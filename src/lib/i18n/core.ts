@@ -10,6 +10,9 @@ export type Dictionary = Record<MessageKey, string>;
 export const locales = { en, nl } as const satisfies Record<string, Dictionary>;
 export type Locale = keyof typeof locales;
 
+/** Each language in its own language, for the language picker. */
+export const LOCALE_NAMES: Record<Locale, string> = { en: "English", nl: "Nederlands" };
+
 export const DEFAULT_LOCALE: Locale = "en";
 export const SUPPORTED_LOCALES = Object.keys(locales) as Locale[];
 

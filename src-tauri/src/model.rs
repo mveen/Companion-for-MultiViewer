@@ -54,6 +54,32 @@ pub struct RaceControlMessage {
     pub sector: Option<u32>,
 }
 
+/// Vlagstatus van één baansector (marshalsector).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SectorFlag {
+    Yellow,
+    DoubleYellow,
+}
+
+/// Een sector waar nu een vlag wappert. Sectoren die niet in de lijst staan zijn vrij.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlaggedSector {
+    pub sector: u32,
+    pub flag: SectorFlag,
+}
+
+/// Overzicht van alle sectoren, afgeleid van de berichten van de wedstrijdleiding.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SectorOverview {
+    /// Hoogste sectornummer dat in een bericht voorkwam (ook als het weer vrij is).
+    pub highest: u32,
+    /// Sectoren met een vlag, oplopend gesorteerd op nummer.
+    pub flagged: Vec<FlaggedSector>,
+}
+
 /// Toestand van de verbinding met MultiViewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -132,19 +158,76 @@ pub fn parse_message_item(item: &Value) -> Option<RaceControlMessage> {
     })
 }
 
-/// Het meest recente bericht van de wedstijdleiding.
+/// Alle bruikbare berichten van de wedstrijdleiding, oudste eerst.
 /// `Messages` is een lijst, maar de ruwe F1-feed gebruikt een object met
 /// cijfers als sleutels; beide worden gelezen.
-pub fn latest_message(state: &Value) -> Option<RaceControlMessage> {
-    let messages = state.get("RaceControlMessages")?.get("Messages")?;
+pub fn messages(state: &Value) -> Vec<RaceControlMessage> {
+    let Some(messages) = state
+        .get("RaceControlMessages")
+        .and_then(|m| m.get("Messages"))
+    else {
+        return Vec::new();
+    };
     match messages {
-        Value::Array(items) => items.iter().rev().find_map(parse_message_item),
-        Value::Object(map) => map
-            .iter()
-            .filter_map(|(key, value)| key.parse::<u64>().ok().map(|index| (index, value)))
-            .max_by_key(|(index, _)| *index)
-            .and_then(|(_, value)| parse_message_item(value)),
-        _ => None,
+        Value::Array(items) => items.iter().filter_map(parse_message_item).collect(),
+        Value::Object(map) => {
+            let mut numbered: Vec<(u64, &Value)> = map
+                .iter()
+                .filter_map(|(key, value)| key.parse::<u64>().ok().map(|index| (index, value)))
+                .collect();
+            numbered.sort_by_key(|(index, _)| *index);
+            numbered
+                .into_iter()
+                .filter_map(|(_, value)| parse_message_item(value))
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Het meest recente bericht van de wedstijdleiding.
+pub fn latest_message(state: &Value) -> Option<RaceControlMessage> {
+    messages(state).pop()
+}
+
+/// Leidt per sector af of er een vlag wappert door de berichten van oud naar
+/// nieuw af te spelen. Bij het terugspoelen van een replay klopt het dus
+/// vanzelf: het overzicht wordt elke keer opnieuw opgebouwd.
+///
+/// - `YELLOW` / `DOUBLE YELLOW` met bereik `Sector`: sector krijgt die vlag.
+/// - `CLEAR` / `GREEN` met bereik `Sector`: sector is weer vrij.
+/// - `CLEAR` / `GREEN` met bereik `Track`: alle sectoren zijn weer vrij.
+pub fn sector_overview(state: &Value) -> SectorOverview {
+    let mut flags: std::collections::BTreeMap<u32, SectorFlag> = std::collections::BTreeMap::new();
+    let mut highest = 0u32;
+
+    for message in messages(state) {
+        let scope = message.scope.as_deref().unwrap_or("").to_uppercase();
+        let flag = message.flag.as_deref().unwrap_or("").to_uppercase();
+        let clears = flag == "CLEAR" || flag == "GREEN";
+
+        match (scope.as_str(), message.sector) {
+            ("SECTOR", Some(sector)) if sector > 0 => {
+                highest = highest.max(sector);
+                if flag.contains("DOUBLE YELLOW") {
+                    flags.insert(sector, SectorFlag::DoubleYellow);
+                } else if flag.contains("YELLOW") {
+                    flags.insert(sector, SectorFlag::Yellow);
+                } else if clears {
+                    flags.remove(&sector);
+                }
+            }
+            ("TRACK", _) if clears => flags.clear(),
+            _ => {}
+        }
+    }
+
+    SectorOverview {
+        highest,
+        flagged: flags
+            .into_iter()
+            .map(|(sector, flag)| FlaggedSector { sector, flag })
+            .collect(),
     }
 }
 
@@ -347,5 +430,135 @@ mod tests {
                 "flag": "DOUBLE YELLOW", "scope": "Sector", "sector": 7
             })
         );
+    }
+    // --- sectoroverzicht ---
+
+    fn sector_state(items: Vec<Value>) -> Value {
+        json!({ "RaceControlMessages": { "Messages": items } })
+    }
+    fn flag_msg(flag: &str, scope: &str, sector: Option<u32>) -> Value {
+        let mut v = json!({ "Category": "Flag", "Flag": flag, "Scope": scope,
+            "Message": format!("{flag} {scope}") });
+        if let Some(n) = sector {
+            v["Sector"] = json!(n);
+        }
+        v
+    }
+    fn flagged(overview: &SectorOverview) -> Vec<(u32, SectorFlag)> {
+        overview.flagged.iter().map(|f| (f.sector, f.flag)).collect()
+    }
+
+    #[test]
+    fn no_messages_gives_empty_overview() {
+        assert_eq!(sector_overview(&json!({})), SectorOverview::default());
+        assert_eq!(sector_overview(&Value::Null), SectorOverview::default());
+        assert_eq!(sector_overview(&sector_state(vec![])), SectorOverview::default());
+    }
+
+    #[test]
+    fn yellow_and_double_yellow_are_tracked_per_sector() {
+        let o = sector_overview(&sector_state(vec![
+            flag_msg("YELLOW", "Sector", Some(14)),
+            flag_msg("DOUBLE YELLOW", "Sector", Some(7)),
+        ]));
+        assert_eq!(
+            flagged(&o),
+            vec![(7, SectorFlag::DoubleYellow), (14, SectorFlag::Yellow)]
+        );
+        assert_eq!(o.highest, 14);
+    }
+
+    #[test]
+    fn clear_removes_the_flag_but_keeps_highest() {
+        let o = sector_overview(&sector_state(vec![
+            flag_msg("YELLOW", "Sector", Some(14)),
+            flag_msg("YELLOW", "Sector", Some(3)),
+            flag_msg("CLEAR", "Sector", Some(14)),
+        ]));
+        assert_eq!(flagged(&o), vec![(3, SectorFlag::Yellow)]);
+        assert_eq!(o.highest, 14);
+    }
+
+    #[test]
+    fn double_yellow_can_go_back_to_single_yellow() {
+        let o = sector_overview(&sector_state(vec![
+            flag_msg("DOUBLE YELLOW", "Sector", Some(7)),
+            flag_msg("YELLOW", "Sector", Some(7)),
+        ]));
+        assert_eq!(flagged(&o), vec![(7, SectorFlag::Yellow)]);
+    }
+
+    #[test]
+    fn track_clear_clears_every_sector() {
+        let o = sector_overview(&sector_state(vec![
+            flag_msg("YELLOW", "Sector", Some(2)),
+            flag_msg("DOUBLE YELLOW", "Sector", Some(9)),
+            flag_msg("CLEAR", "Track", None),
+            flag_msg("YELLOW", "Sector", Some(5)),
+        ]));
+        assert_eq!(flagged(&o), vec![(5, SectorFlag::Yellow)]);
+        assert_eq!(o.highest, 9);
+    }
+
+    #[test]
+    fn other_flags_and_scopes_are_ignored() {
+        let o = sector_overview(&sector_state(vec![
+            flag_msg("BLUE", "Driver", None),
+            flag_msg("RED", "Track", None),
+            flag_msg("BLUE", "Sector", Some(4)),
+            flag_msg("YELLOW", "Driver", Some(6)),
+            json!({ "Message": "AWNINGS MAY BE USED" }),
+        ]));
+        assert_eq!(o, SectorOverview { highest: 4, flagged: vec![] });
+    }
+
+    #[test]
+    fn sector_zero_or_missing_number_is_ignored() {
+        let o = sector_overview(&sector_state(vec![
+            flag_msg("YELLOW", "Sector", Some(0)),
+            flag_msg("YELLOW", "Sector", None),
+        ]));
+        assert_eq!(o, SectorOverview::default());
+    }
+
+    #[test]
+    fn overview_reads_lower_and_upper_case_and_object_feed() {
+        let state = json!({ "RaceControlMessages": { "Messages": {
+            "10": { "Message": "x", "Flag": "clear", "Scope": "sector", "Sector": 3 },
+            "2": { "Message": "x", "Flag": "double yellow", "Scope": "SECTOR", "Sector": 3 },
+            "3": { "Message": "x", "Flag": "Yellow", "Scope": "Sector", "Sector": 8 }
+        } } });
+        // Volgorde 2, 3, 10: dubbelgeel in 3, geel in 8, daarna sector 3 vrij.
+        assert_eq!(flagged(&sector_overview(&state)), vec![(8, SectorFlag::Yellow)]);
+    }
+
+    #[test]
+    fn overview_matches_the_real_messages_sample() {
+        let o = sector_overview(&real_messages());
+        assert_eq!(
+            flagged(&o),
+            vec![(7, SectorFlag::DoubleYellow), (14, SectorFlag::Yellow)]
+        );
+        assert_eq!(o.highest, 14);
+    }
+
+    #[test]
+    fn overview_serializes_for_the_frontend() {
+        let o = sector_overview(&real_messages());
+        assert_eq!(
+            serde_json::to_value(&o).unwrap(),
+            json!({ "highest": 14, "flagged": [
+                { "sector": 7, "flag": "doubleYellow" },
+                { "sector": 14, "flag": "yellow" }
+            ] })
+        );
+    }
+
+    #[test]
+    fn messages_are_returned_oldest_first() {
+        let all = messages(&real_messages());
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].message, "AWNINGS MAY BE USED");
+        assert_eq!(all[2].message, "DOUBLE YELLOW IN TRACK SECTOR 7");
     }
 }
