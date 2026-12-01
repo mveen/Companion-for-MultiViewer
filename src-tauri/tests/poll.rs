@@ -2,7 +2,7 @@
 //! MultiViewer-server (gewone TCP-server, geen Tauri nodig).
 
 use companion_for_multiviewer_lib::client::{run_with_url, EventSink, SharedState};
-use companion_for_multiviewer_lib::model::{ConnectionState, TrackState};
+use companion_for_multiviewer_lib::model::{ConnectionState, SectorFlag, TrackState};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -239,6 +239,101 @@ async fn reports_http_errors_and_graphql_errors() {
         )
     })
     .await;
+
+    task.abort();
+}
+
+fn state_with_sector_flags(items: Vec<Value>) -> Value {
+    json!({ "data": { "f1LiveTimingState": {
+        "TrackStatus": { "Status": "2", "Message": "Yellow" },
+        "SessionStatus": { "Status": "Started" },
+        "RaceControlMessages": { "Messages": items }
+    } } })
+}
+
+fn sector_message(message: &str, flag: &str, scope: &str, sector: Option<u32>) -> Value {
+    let mut v = json!({ "Utc": "2026-08-23T12:30:39", "Lap": 1, "Category": "Flag",
+        "Flag": flag, "Scope": scope, "Message": message });
+    if let Some(n) = sector {
+        v["Sector"] = json!(n);
+    }
+    v
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sector_overview_follows_flags_and_replay_seeking() {
+    let yellow14 = sector_message("YELLOW IN TRACK SECTOR 14", "YELLOW", "Sector", Some(14));
+    let double7 = sector_message("DOUBLE YELLOW IN TRACK SECTOR 7", "DOUBLE YELLOW", "Sector", Some(7));
+    let clear14 = sector_message("CLEAR IN TRACK SECTOR 14", "CLEAR", "Sector", Some(14));
+
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_with_sector_flags(vec![
+        yellow14.clone(),
+        double7.clone(),
+    ]))));
+    let url = start_server(mode.clone()).await;
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(
+        recorder.clone(),
+        shared.clone(),
+        url,
+        Duration::from_millis(40),
+    ));
+
+    // 1. Twee sectoren met een vlag.
+    wait_until("twee gevlagde sectoren", || {
+        shared
+            .lock()
+            .unwrap()
+            .sectors
+            .as_ref()
+            .map(|o| o.flagged.len())
+            == Some(2)
+    })
+    .await;
+    {
+        let s = shared.lock().unwrap();
+        let o = s.sectors.as_ref().unwrap();
+        assert_eq!(o.highest, 14);
+        assert_eq!((o.flagged[0].sector, o.flagged[0].flag), (7, SectorFlag::DoubleYellow));
+        assert_eq!((o.flagged[1].sector, o.flagged[1].flag), (14, SectorFlag::Yellow));
+    }
+
+    // 2. Zonder wijziging geen extra events.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(recorder.count("sectors"), 1);
+
+    // 3. Sector 14 wordt weer vrij.
+    *mode.lock().unwrap() = Mode::Body(state_with_sector_flags(vec![
+        yellow14.clone(),
+        double7.clone(),
+        clear14,
+    ]));
+    wait_until("sector 14 vrij", || {
+        shared
+            .lock()
+            .unwrap()
+            .sectors
+            .as_ref()
+            .map(|o| o.flagged.len())
+            == Some(1)
+    })
+    .await;
+    assert_eq!(recorder.count("sectors"), 2);
+
+    // 4. Terugspoelen: alleen het eerste bericht bestaat nog.
+    *mode.lock().unwrap() = Mode::Body(state_with_sector_flags(vec![yellow14]));
+    wait_until("teruggespoeld", || {
+        let s = shared.lock().unwrap();
+        let o = s.sectors.as_ref();
+        o.map(|o| o.flagged.len()) == Some(1) && o.map(|o| o.flagged[0].sector) == Some(14)
+    })
+    .await;
+
+    // 5. Geen sessie: overzicht verdwijnt.
+    *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
+    wait_until("geen overzicht zonder sessie", || shared.lock().unwrap().sectors.is_none()).await;
+    assert_eq!(recorder.last("sectors").unwrap(), Value::Null);
 
     task.abort();
 }

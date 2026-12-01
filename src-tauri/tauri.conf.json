@@ -13,6 +13,19 @@
     "macOSPrivateApi": true,
     "windows": [
       {
+        "label": "config",
+        "title": "Companion for MultiViewer",
+        "url": "/config",
+        "width": 460,
+        "height": 560,
+        "minWidth": 380,
+        "minHeight": 420,
+        "resizable": true,
+        "decorations": true,
+        "center": true,
+        "visible": true
+      },
+      {
         "label": "main",
         "title": "Track status",
         "url": "/",
@@ -20,12 +33,13 @@
         "y": 60,
         "width": 300,
         "height": 110,
-        "resizable": false,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
         "shadow": false,
-        "acceptFirstMouse": true
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": false
       },
       {
         "label": "racecontrol",
@@ -33,14 +47,35 @@
         "url": "/racecontrol",
         "x": 360,
         "y": 60,
-        "width": 520,
-        "height": 110,
-        "resizable": false,
+        "width": 900,
+        "height": 64,
+        "minWidth": 200,
+        "minHeight": 28,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
         "shadow": false,
-        "acceptFirstMouse": true
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
+        "label": "sectors",
+        "title": "Sectors",
+        "url": "/sectors",
+        "x": 40,
+        "y": 190,
+        "width": 270,
+        "height": 700,
+        "minWidth": 150,
+        "minHeight": 260,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
       }
     ],
     "security": {
