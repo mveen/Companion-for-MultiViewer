@@ -1,0 +1,244 @@
+//! Integratietest: de echte verbindingslogica tegen een nagebootste
+//! MultiViewer-server (gewone TCP-server, geen Tauri nodig).
+
+use companion_for_multiviewer_lib::client::{run_with_url, EventSink, SharedState};
+use companion_for_multiviewer_lib::model::{ConnectionState, TrackState};
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+/// Wat de nagebootste server antwoordt.
+#[derive(Clone)]
+enum Mode {
+    /// Antwoord met dit JSON-lichaam, HTTP 200.
+    Body(Value),
+    /// HTTP-foutcode.
+    Status(u16),
+    /// Verbinding meteen verbreken (MultiViewer niet bereikbaar).
+    Close,
+}
+
+type SharedMode = Arc<Mutex<Mode>>;
+
+async fn start_server(mode: SharedMode) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else { return };
+            let mode = mode.lock().unwrap().clone();
+            tokio::spawn(async move {
+                if matches!(mode, Mode::Close) {
+                    return; // socket wordt gesloten bij het verlaten van dit blok
+                }
+                // Lees het hele verzoek (koptekst + lichaam), zodat de client niet vastloopt.
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 2048];
+                loop {
+                    let Ok(n) = socket.read(&mut chunk).await else { return };
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&buf[..pos]).to_lowercase();
+                        let length = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:"))
+                            .and_then(|v| v.trim().parse::<usize>().ok())
+                            .unwrap_or(0);
+                        if buf.len() >= pos + 4 + length {
+                            break;
+                        }
+                    }
+                }
+                let (status, body) = match mode {
+                    Mode::Body(v) => (200, v.to_string()),
+                    Mode::Status(code) => (code, String::from("{}")),
+                    Mode::Close => unreachable!(),
+                };
+                let response = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(response.as_bytes()).await;
+                let _ = socket.shutdown().await;
+            });
+        }
+    });
+    format!("http://{addr}/api/graphql")
+}
+
+/// Legt alle events vast die de verbindingslogica verstuurt.
+#[derive(Clone, Default)]
+struct Recorder(Arc<Mutex<Vec<(String, Value)>>>);
+
+impl EventSink for Recorder {
+    fn emit(&self, event: &str, payload: Value) {
+        self.0.lock().unwrap().push((event.to_string(), payload));
+    }
+}
+
+impl Recorder {
+    fn count(&self, event: &str) -> usize {
+        self.0.lock().unwrap().iter().filter(|(e, _)| e == event).count()
+    }
+    fn last(&self, event: &str) -> Option<Value> {
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|(e, _)| e == event)
+            .map(|(_, v)| v.clone())
+    }
+}
+
+async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if condition() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("time-out terwijl er gewacht werd op: {what}");
+}
+
+fn state_with(track_code: &str, messages: Vec<&str>) -> Value {
+    let items: Vec<Value> = messages
+        .into_iter()
+        .map(|m| json!({ "Utc": "2026-08-23T12:30:39", "Lap": 1, "Category": "Flag", "Message": m }))
+        .collect();
+    json!({ "data": { "f1LiveTimingState": {
+        "TrackStatus": { "Status": track_code, "Message": "x" },
+        "SessionStatus": { "Status": "Started" },
+        "RaceControlMessages": { "Messages": items }
+    } } })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn follows_multiviewer_through_all_situations() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_with("1", vec!["FIRST"]))));
+    let url = start_server(mode.clone()).await;
+
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(
+        recorder.clone(),
+        shared.clone(),
+        url,
+        Duration::from_millis(40),
+    ));
+
+    // 1. Gegevens ontvangen.
+    wait_until("verbonden met gegevens", || {
+        let s = shared.lock().unwrap();
+        s.connection == Some(ConnectionState::Connected)
+            && s.snapshot.as_ref().map(|x| x.track) == Some(TrackState::AllClear)
+            && s.race_control.as_ref().map(|m| m.message.as_str()) == Some("FIRST")
+    })
+    .await;
+
+    // 2. Zonder wijziging geen extra events (ruim meerdere poll-rondes wachten).
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(recorder.count("connection"), 1);
+    assert_eq!(recorder.count("snapshot"), 1);
+    assert_eq!(recorder.count("raceControl"), 1);
+
+    // 3. Nieuw bericht en nieuwe baanstatus komen door.
+    *mode.lock().unwrap() = Mode::Body(state_with("2", vec!["FIRST", "SECOND"]));
+    wait_until("nieuw bericht", || {
+        let s = shared.lock().unwrap();
+        s.race_control.as_ref().map(|m| m.message.as_str()) == Some("SECOND")
+            && s.snapshot.as_ref().map(|x| x.track) == Some(TrackState::Yellow)
+    })
+    .await;
+    assert_eq!(recorder.count("raceControl"), 2);
+    assert_eq!(recorder.count("snapshot"), 2);
+    assert_eq!(
+        recorder.last("raceControl").unwrap()["message"],
+        json!("SECOND")
+    );
+
+    // 4. Bij het terugspoelen van een replay verschijnt een eerder bericht weer.
+    *mode.lock().unwrap() = Mode::Body(state_with("1", vec!["FIRST"]));
+    wait_until("teruggespoeld", || {
+        shared
+            .lock()
+            .unwrap()
+            .race_control
+            .as_ref()
+            .map(|m| m.message.clone())
+            == Some("FIRST".to_string())
+    })
+    .await;
+
+    // 5. MultiViewer draait, maar er is geen sessie.
+    *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
+    wait_until("wachten op sessie", || {
+        let s = shared.lock().unwrap();
+        s.connection == Some(ConnectionState::WaitingForSession)
+            && s.snapshot.is_none()
+            && s.race_control.is_none()
+    })
+    .await;
+    assert_eq!(recorder.last("snapshot").unwrap(), Value::Null);
+    assert_eq!(recorder.last("raceControl").unwrap(), Value::Null);
+
+    // 6. MultiViewer niet bereikbaar.
+    *mode.lock().unwrap() = Mode::Close;
+    wait_until("verbinding verbroken", || {
+        matches!(
+            shared.lock().unwrap().connection,
+            Some(ConnectionState::Disconnected { .. })
+        )
+    })
+    .await;
+
+    // 7. Herstel zodra MultiViewer terug is (wachttijd loopt op tot enkele seconden).
+    *mode.lock().unwrap() = Mode::Body(state_with("4", vec!["BACK"]));
+    wait_until("hersteld", || {
+        let s = shared.lock().unwrap();
+        s.connection == Some(ConnectionState::Connected)
+            && s.snapshot.as_ref().map(|x| x.track) == Some(TrackState::SafetyCar)
+            && s.race_control.as_ref().map(|m| m.message.as_str()) == Some("BACK")
+    })
+    .await;
+
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reports_http_errors_and_graphql_errors() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Status(500)));
+    let url = start_server(mode.clone()).await;
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(
+        Recorder::default(),
+        shared.clone(),
+        url,
+        Duration::from_millis(40),
+    ));
+
+    wait_until("HTTP 500 gemeld", || {
+        matches!(
+            &shared.lock().unwrap().connection,
+            Some(ConnectionState::Disconnected { reason }) if reason.contains("500")
+        )
+    })
+    .await;
+
+    *mode.lock().unwrap() = Mode::Body(json!({ "errors": [{ "message": "boom" }] }));
+    wait_until("GraphQL-fout gemeld", || {
+        matches!(
+            &shared.lock().unwrap().connection,
+            Some(ConnectionState::Disconnected { reason }) if reason.contains("GraphQL") && reason.contains("boom")
+        )
+    })
+    .await;
+
+    task.abort();
+}
