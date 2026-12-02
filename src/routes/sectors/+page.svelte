@@ -2,16 +2,22 @@
   import { onMount } from "svelte";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
-  import { resizeGrip } from "$lib/resize";
+  import { createPlacing } from "$lib/placing.svelte";
+  import PlacementFrame from "$lib/PlacementFrame.svelte";
   import { buildRows } from "$lib/sectors";
   import { settings } from "$lib/settings.svelte";
   import { trackTone } from "$lib/tone";
   import "$lib/overlay.css";
 
+  const place = createPlacing("sectors");
+  const MIN = { width: 150, height: 260 };
+
   onMount(() => {
+    const stopPlacing = place.start();
     const stopLive = live.start();
     const stopSettings = settings.start();
     return () => {
+      stopPlacing();
       stopLive();
       stopSettings();
     };
@@ -45,7 +51,9 @@
       {/each}
     </ul>
   </div>
-  <div class="grip" use:resizeGrip={{ width: 150, height: 260 }} aria-hidden="true"></div>
+  {#if place.placing}
+    <PlacementFrame name={i18n.t("window.sectors")} min={MIN} onfinish={place.finish} />
+  {/if}
 </main>
 
 <style>
@@ -153,30 +161,5 @@
   }
   .tone-red {
     background: #c1281d;
-  }
-
-  .grip {
-    pointer-events: auto !important;
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 22px;
-    height: 22px;
-    cursor: nwse-resize;
-    opacity: 0;
-    background: linear-gradient(
-      135deg,
-      transparent 55%,
-      rgba(255, 255, 255, 0.8) 55%,
-      rgba(255, 255, 255, 0.8) 65%,
-      transparent 65%,
-      transparent 75%,
-      rgba(255, 255, 255, 0.8) 75%,
-      rgba(255, 255, 255, 0.8) 85%,
-      transparent 85%
-    );
-  }
-  .panel:hover .grip {
-    opacity: 1;
   }
 </style>

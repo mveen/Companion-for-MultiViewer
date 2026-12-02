@@ -36,8 +36,15 @@ fn set_overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(
         .get_webview_window(&label)
         .ok_or_else(|| format!("window not found: {label}"))?;
     if visible {
+        if windows::is_placeable(&label) {
+            // Een venster dat tussen meldingen onzichtbaar is, opent altijd in de
+            // plaatsmodus: zichtbaar, met bediening, tot je het vastzet.
+            return placement::begin_placing(&app, &label);
+        }
         window.show().map_err(|e| e.to_string())
     } else {
+        // Een venster dat dicht gaat, stopt ook met plaatsen (en bewaart zijn plek).
+        placement::end_placing(&app, &label);
         window.hide().map_err(|e| e.to_string())
     }
 }
@@ -62,8 +69,10 @@ pub fn run() {
     tauri::Builder::default()
         .manage(SharedState::default())
         .manage(placement::SavedGeometry::default())
+        .manage(placement::Placing::default())
         .setup(|app| {
             placement::restore(app.handle());
+            placement::lock_all(app.handle());
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();
             tauri::async_runtime::spawn(client::run(sink, shared));
@@ -84,7 +93,8 @@ pub fn run() {
             placement::overlay_placed,
             placement::window_bounds,
             placement::set_window_bounds,
-            placement::save_overlay_geometry
+            placement::set_placing,
+            placement::placing_state
         ])
         .run(tauri::generate_context!())
         .expect("fout bij het starten van de applicatie");

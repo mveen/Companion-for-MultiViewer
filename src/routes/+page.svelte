@@ -2,10 +2,22 @@
   import { onMount } from "svelte";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
+  import { createPlacing } from "$lib/placing.svelte";
+  import PlacementFrame from "$lib/PlacementFrame.svelte";
   import { trackTone } from "$lib/tone";
   import "$lib/overlay.css";
 
-  onMount(() => live.start());
+  const place = createPlacing("main");
+  const MIN = { width: 200, height: 60 };
+
+  onMount(() => {
+    const stopPlacing = place.start();
+    const stopLive = live.start();
+    return () => {
+      stopPlacing();
+      stopLive();
+    };
+  });
 
   const connected = $derived(live.connection?.kind === "connected" && !!live.snapshot);
   const tone = $derived(
@@ -30,4 +42,7 @@
 <main class="card tone-{tone}" data-tauri-drag-region>
   <div class="title">{title}</div>
   <div class="detail">{detail}</div>
+  {#if place.placing}
+    <PlacementFrame name={i18n.t("window.main")} min={MIN} onfinish={place.finish} />
+  {/if}
 </main>
