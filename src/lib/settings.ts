@@ -2,19 +2,21 @@
 // Pure functions (no Svelte, no browser) so they are covered by settings.test.ts.
 
 export type Settings = {
-  /** Race control message: at most this many lines. The text shrinks to fit. */
-  raceControlMaxLines: 1 | 2;
+  /** How long a race control message stays on screen, in seconds. */
+  raceControlDisplaySeconds: number;
   /** Show "Lap n" in front of the race control message. */
   raceControlShowLap: boolean;
   /** Minimum number of rows in the sector overview (grows if a higher sector is reported). */
   sectorCount: number;
 };
 
+export const DISPLAY_SECONDS_MIN = 1;
+export const DISPLAY_SECONDS_MAX = 30;
 export const SECTOR_COUNT_MIN = 1;
 export const SECTOR_COUNT_MAX = 40;
 
 export const DEFAULT_SETTINGS: Settings = {
-  raceControlMaxLines: 1,
+  raceControlDisplaySeconds: 4,
   raceControlShowLap: false,
   sectorCount: 19,
 };
@@ -28,7 +30,12 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
 export function normalizeSettings(raw: unknown): Settings {
   const input = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
   return {
-    raceControlMaxLines: input.raceControlMaxLines === 2 ? 2 : 1,
+    raceControlDisplaySeconds: clampInt(
+      input.raceControlDisplaySeconds,
+      DISPLAY_SECONDS_MIN,
+      DISPLAY_SECONDS_MAX,
+      DEFAULT_SETTINGS.raceControlDisplaySeconds,
+    ),
     raceControlShowLap:
       typeof input.raceControlShowLap === "boolean"
         ? input.raceControlShowLap

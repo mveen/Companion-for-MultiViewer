@@ -22,6 +22,20 @@ const phases = [
   { seconds: 6, track: { Status: "5", Message: "Red" }, session: "Aborted",
     rcm: { Category: "Flag", Flag: "RED", Scope: "Track", Message: "RED FLAG" } },
 ];
+// Steward-style messages for the race control window (the window shows these, not the flag messages).
+const stewards = [
+  { Category: "Other", SubCategory: "LapTimeDeleted", Message: "CAR 43 (COL) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:41:36" },
+  { Category: "Other", SubCategory: "IncidentUnderInvestigation", Message: "FIA STEWARDS: TURN 14 INCIDENT INVOLVING CAR 43 (COL) UNDER INVESTIGATION - YELLOW FLAG INFRINGEMENT (15:04:50)" },
+  { Category: "Other", SubCategory: "DriveThroughPenalty", Message: "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:04:50)" },
+  { Category: "Other", SubCategory: "IncidentNoted", Message: "INCIDENT INVOLVING CAR 5 (BOR) NOTED - LEAVING PIT EXIT ON RED LIGHT (15:33:53)" },
+  { Category: "Flag", Flag: "BLACK AND WHITE", Scope: "Driver", Message: "BLACK AND WHITE FLAG FOR CAR 5 (BOR) - TRACK LIMITS" },
+  { Category: "Flag", Flag: "CHEQUERED", Scope: "Track", Message: "CHEQUERED FLAG" },
+];
+const driverList = {
+  "43": { Tla: "COL", TeamColour: "2293D1" },
+  "5": { Tla: "BOR", TeamColour: "52E252" },
+  "1": { Tla: "VER", TeamColour: "3671C6" },
+};
 const cycleLength = phases.reduce((sum, p) => sum + p.seconds, 0);
 const startedAt = Date.now();
 
@@ -43,11 +57,18 @@ function liveTimingState() {
     Utc: new Date(startedAt + i * 1000).toISOString().slice(0, 19),
     Lap: 1,
     ...p.rcm,
-  }));
+  })).concat(
+    stewards.slice(0, index + 1).map((m, i) => ({
+      Utc: new Date(startedAt + (100 + i) * 1000).toISOString().slice(0, 19),
+      Lap: 1,
+      ...m,
+    })),
+  );
   return {
     TrackStatus: phase.track,
     SessionStatus: { Status: phase.session },
     RaceControlMessages: { Messages },
+    DriverList: driverList,
   };
 }
 

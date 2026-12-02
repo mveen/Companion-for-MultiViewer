@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, SECTOR_COUNT_MAX, SECTOR_COUNT_MIN, normalizeSettings, parseSettings } from "./settings";
+import {
+  DEFAULT_SETTINGS,
+  DISPLAY_SECONDS_MAX,
+  DISPLAY_SECONDS_MIN,
+  SECTOR_COUNT_MAX,
+  SECTOR_COUNT_MIN,
+  normalizeSettings,
+  parseSettings,
+} from "./settings";
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlMaxLines: 2, raceControlShowLap: true, sectorCount: 24 } as const;
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, sectorCount: 24 };
     expect(normalizeSettings(s)).toEqual(s);
+  });
+
+  it("shows messages for 4 seconds by default", () => {
+    expect(DEFAULT_SETTINGS.raceControlDisplaySeconds).toBe(4);
   });
 
   it("falls back to defaults for missing or wrong types", () => {
@@ -13,14 +25,19 @@ describe("normalizeSettings", () => {
     expect(normalizeSettings("x")).toEqual(DEFAULT_SETTINGS);
     expect(normalizeSettings({})).toEqual(DEFAULT_SETTINGS);
     expect(
-      normalizeSettings({ raceControlMaxLines: "2", raceControlShowLap: "yes", sectorCount: "19" }),
+      normalizeSettings({ raceControlDisplaySeconds: "7", raceControlShowLap: "yes", sectorCount: "19" }),
     ).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("only accepts 1 or 2 lines", () => {
-    expect(normalizeSettings({ raceControlMaxLines: 3 }).raceControlMaxLines).toBe(1);
-    expect(normalizeSettings({ raceControlMaxLines: 0 }).raceControlMaxLines).toBe(1);
-    expect(normalizeSettings({ raceControlMaxLines: 2 }).raceControlMaxLines).toBe(2);
+  it("ignores settings that no longer exist (like the old line setting)", () => {
+    expect(normalizeSettings({ raceControlMaxLines: 2 })).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("limits and rounds the display time", () => {
+    expect(normalizeSettings({ raceControlDisplaySeconds: 0 }).raceControlDisplaySeconds).toBe(DISPLAY_SECONDS_MIN);
+    expect(normalizeSettings({ raceControlDisplaySeconds: 999 }).raceControlDisplaySeconds).toBe(DISPLAY_SECONDS_MAX);
+    expect(normalizeSettings({ raceControlDisplaySeconds: 4.4 }).raceControlDisplaySeconds).toBe(4);
+    expect(normalizeSettings({ raceControlDisplaySeconds: NaN }).raceControlDisplaySeconds).toBe(4);
   });
 
   it("limits and rounds the sector count", () => {
@@ -35,16 +52,14 @@ describe("normalizeSettings", () => {
 
 describe("parseSettings", () => {
   it("reads saved text", () => {
-    const text = JSON.stringify({ raceControlMaxLines: 2, raceControlShowLap: true, sectorCount: 21 });
-    expect(parseSettings(text)).toEqual({ raceControlMaxLines: 2, raceControlShowLap: true, sectorCount: 21 });
+    const text = JSON.stringify({ raceControlDisplaySeconds: 6, raceControlShowLap: true, sectorCount: 21 });
+    expect(parseSettings(text)).toEqual({ raceControlDisplaySeconds: 6, raceControlShowLap: true, sectorCount: 21 });
   });
 
   it("never throws on empty or broken text", () => {
-    expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
-    expect(parseSettings(undefined)).toEqual(DEFAULT_SETTINGS);
-    expect(parseSettings("")).toEqual(DEFAULT_SETTINGS);
-    expect(parseSettings("{kapot")).toEqual(DEFAULT_SETTINGS);
-    expect(parseSettings("42")).toEqual(DEFAULT_SETTINGS);
+    for (const bad of [null, undefined, "", "{kapot", "42"]) {
+      expect(parseSettings(bad)).toEqual(DEFAULT_SETTINGS);
+    }
   });
 
   it("returns a fresh object, not the shared default", () => {

@@ -1,68 +1,73 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { DisplayQueue } from "$lib/displayQueue";
   import { fitFontSize } from "$lib/fit";
   import { i18n } from "$lib/i18n/i18n.svelte";
-  import { live } from "$lib/live.svelte";
+  import { live, type RaceControlMessage } from "$lib/live.svelte";
+  import { readableColour, segments, splitMessage } from "$lib/rcm";
+  import RcmIcon from "$lib/RcmIcon.svelte";
   import { resizeGrip } from "$lib/resize";
   import { settings } from "$lib/settings.svelte";
-  import { messageTone } from "$lib/tone";
   import "$lib/overlay.css";
+
+  // A new message appears, stays for a few seconds and disappears again.
+  // Several new messages are shown one after the other.
+  let current = $state<RaceControlMessage | null>(null);
+  let visible = $state(false);
+
+  const queue = new DisplayQueue<RaceControlMessage>({
+    showMs: () => settings.value.raceControlDisplaySeconds * 1000,
+    gapMs: 500,
+    maxQueued: 5,
+    onChange: (message) => {
+      if (message) current = message;
+      visible = message !== null;
+    },
+  });
 
   onMount(() => {
     const stopLive = live.start();
     const stopSettings = settings.start();
+    const stopMessages = live.onRaceControl((message) => queue.push(message));
     return () => {
+      stopMessages();
       stopLive();
       stopSettings();
+      queue.clear();
     };
   });
 
-  const connected = $derived(live.connection?.kind === "connected");
-  const message = $derived(connected ? live.raceControl : null);
-  const tone = $derived(message ? messageTone(message) : "neutral");
-  const stale = $derived(message !== null && !live.raceControlFresh);
-
-  const text = $derived.by(() => {
-    if (connected) return message ? message.message : i18n.t("raceControl.empty");
-    if (live.connection?.kind === "waitingForSession") return i18n.t("status.noSession");
-    if (live.connection?.kind === "disconnected") return i18n.t("status.waiting");
-    return i18n.t("status.connecting");
-  });
+  const lines = $derived(current ? splitMessage(current.message) : []);
   const lap = $derived(
-    settings.value.raceControlShowLap && message && message.lap !== null
-      ? i18n.t("raceControl.lap", { lap: message.lap })
+    settings.value.raceControlShowLap && current && current.lap !== null
+      ? i18n.t("raceControl.lap", { lap: current.lap })
       : "",
   );
 
-  // The text is as large as the window allows, on at most 1 or 2 lines.
-  // Make the window wider or taller and the text grows; a long message shrinks.
+  // Always two lines tall: the text is as large as the window allows, on the
+  // lines given by the message. A wider or taller window gives bigger text.
   const LINE_HEIGHT = 1.15;
+  const LINES = 2;
   let box: HTMLElement | undefined = $state();
-  let line: HTMLElement | undefined = $state();
+  let text: HTMLElement | undefined = $state();
 
   function refit() {
-    if (!box || !line) return;
-    const maxLines = settings.value.raceControlMaxLines;
-    const room = box.clientHeight;
+    if (!box || !text) return;
+    const room = box.clientHeight - 6;
     const size = fitFontSize({
       min: 9,
-      max: Math.min(160, Math.floor(room / LINE_HEIGHT)),
+      max: Math.min(160, Math.floor(room / (LINES * LINE_HEIGHT))),
       fits: (px) => {
         box!.style.fontSize = `${px}px`;
-        return (
-          line!.scrollWidth <= line!.clientWidth + 1 &&
-          line!.scrollHeight <= Math.min(room, maxLines * px * LINE_HEIGHT + 1)
-        );
+        return text!.scrollWidth <= text!.clientWidth + 1;
       },
     });
     box.style.fontSize = `${size}px`;
   }
 
   $effect(() => {
-    // Refit whenever the text or the settings change.
-    void text;
+    void current;
     void lap;
-    void settings.value.raceControlMaxLines;
     void i18n.locale;
     refit();
   });
@@ -76,30 +81,36 @@
   });
 </script>
 
-<main
-  class="rc tone-{tone}"
-  class:stale
-  class:one-line={settings.value.raceControlMaxLines === 1}
-  data-tauri-drag-region
-  bind:this={box}
->
-  <span class="marker"></span>
-  <div class="line" bind:this={line}>
-    {#if lap}<span class="lap">{lap}</span>{/if}{text}
+<main class="rc" data-tauri-drag-region bind:this={box}>
+  <div class="content" class:visible>
+    {#if current}
+      <RcmIcon kind={current.kind} />
+      <div class="text" bind:this={text}>
+        {#each lines as line, i}
+          <div class="line">
+            {#if i === 0 && lap}<span class="lap">{lap}</span>{/if}
+            {#each segments(line, current.drivers) as part}
+              <span
+                class:red={part.tone === "red"}
+                class:orange={part.tone === "orange"}
+                class:green={part.tone === "green"}
+                style={part.colour ? `color: ${readableColour(part.colour)}` : undefined}
+              >{part.text}</span>
+            {/each}
+          </div>
+        {/each}
+      </div>
+    {/if}
   </div>
   <div class="grip" use:resizeGrip={{ width: 200, height: 28 }} aria-hidden="true"></div>
 </main>
 
 <style>
   .rc {
-    --accent: #9a9aa4;
     position: relative;
     box-sizing: border-box;
     height: 100vh;
-    display: flex;
-    align-items: stretch;
-    gap: 0.5em;
-    padding: 2px 6px;
+    padding: 3px 8px;
     border-radius: 8px;
     /* Fully transparent: the video shows through. */
     background: transparent;
@@ -116,26 +127,32 @@
     outline: 1px dashed rgba(255, 255, 255, 0.6);
     outline-offset: -1px;
   }
-  .marker {
-    flex: none;
-    width: 0.3em;
-    align-self: center;
-    height: 85%;
-    margin-left: 0.12em;
-    border-radius: 0.15em;
-    background: var(--accent);
-    /* Same outline as the text, so the colour also stands out on light video. */
-    box-shadow: 0 0 0 0.06em rgba(0, 0, 0, 0.8);
+  .content {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    opacity: 0;
+    transform: translateY(-0.3em);
+    transition:
+      opacity 0.35s ease,
+      transform 0.35s ease;
   }
-  .line {
+  .content.visible {
+    opacity: 1;
+    transform: none;
+  }
+  .text {
     flex: 1;
     min-width: 0;
-    align-self: center;
-    font-size: inherit;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     font-weight: 800;
     line-height: 1.15;
     letter-spacing: 0.01em;
-    overflow-wrap: normal;
+    word-spacing: 0.12em;
     /* Legible on any picture: dark outline behind the letters plus a soft shadow. */
     color: #fff;
     -webkit-text-stroke: 0.17em rgba(0, 0, 0, 0.9);
@@ -144,17 +161,22 @@
       0 0 0.12em rgba(0, 0, 0, 0.9),
       0 0.06em 0.25em rgba(0, 0, 0, 0.8);
   }
-  .one-line .line {
+  .line {
     white-space: nowrap;
-    overflow: hidden;
   }
   .lap {
     font-weight: 600;
     opacity: 0.85;
     margin-right: 0.6em;
   }
-  .stale .marker {
-    opacity: 0.45;
+  .red {
+    color: #ff4a4a;
+  }
+  .orange {
+    color: #ffa726;
+  }
+  .green {
+    color: #4cd964;
   }
   .grip {
     pointer-events: auto !important;
@@ -180,24 +202,5 @@
   }
   .rc:hover .grip {
     opacity: 1;
-  }
-
-  .tone-green {
-    --accent: #2fb24c;
-  }
-  .tone-yellow {
-    --accent: #f5c800;
-  }
-  .tone-orange {
-    --accent: #f08a00;
-  }
-  .tone-red {
-    --accent: #e0262f;
-  }
-  .tone-blue {
-    --accent: #2f86f0;
-  }
-  .tone-bw {
-    --accent: #ffffff;
   }
 </style>

@@ -1,10 +1,11 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { emit } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
-  import { SECTOR_COUNT_MAX, SECTOR_COUNT_MIN } from "$lib/settings";
+  import { DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN, SECTOR_COUNT_MAX, SECTOR_COUNT_MIN } from "$lib/settings";
   import { settings } from "$lib/settings.svelte";
 
   const WINDOWS = ["main", "racecontrol", "sectors"] as const;
@@ -51,6 +52,22 @@
     return { ok: false, text: i18n.t("status.connecting") };
   });
 
+  function onDisplaySeconds(event: Event) {
+    const value = (event.currentTarget as HTMLInputElement).valueAsNumber;
+    if (Number.isFinite(value)) settings.update({ raceControlDisplaySeconds: value });
+  }
+
+  // Lets you see (and size) the race control window without waiting for a real message.
+  function showTestMessage() {
+    void emit("raceControl", {
+      utc: "",
+      lap: 6,
+      message: "FIA STEWARDS: CAR 43 (COL) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:41:36",
+      kind: "lapTimeDeleted",
+      drivers: [{ number: "43", tla: "COL", colour: "#2293D1" }],
+    });
+  }
+
   function onSectorCount(event: Event) {
     const value = (event.currentTarget as HTMLInputElement).valueAsNumber;
     if (Number.isFinite(value)) settings.update({ sectorCount: value });
@@ -77,25 +94,24 @@
       {/each}
     </ul>
     <p class="hint">{i18n.t("config.windowsHint")}</p>
+    <button class="test" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
     {#if error}<p class="error">{error}</p>{/if}
   </section>
 
   <section>
     <h2>{i18n.t("config.settings")}</h2>
 
-    <div class="field">
-      <span>{i18n.t("config.maxLines")}</span>
-      <div class="segmented" role="group">
-        <button
-          class:active={settings.value.raceControlMaxLines === 1}
-          onclick={() => settings.update({ raceControlMaxLines: 1 })}
-        >{i18n.t("config.maxLines.one")}</button>
-        <button
-          class:active={settings.value.raceControlMaxLines === 2}
-          onclick={() => settings.update({ raceControlMaxLines: 2 })}
-        >{i18n.t("config.maxLines.two")}</button>
-      </div>
-    </div>
+    <label class="field">
+      <span>{i18n.t("config.displaySeconds")}</span>
+      <input
+        type="number"
+        min={DISPLAY_SECONDS_MIN}
+        max={DISPLAY_SECONDS_MAX}
+        step="1"
+        value={settings.value.raceControlDisplaySeconds}
+        onchange={onDisplaySeconds}
+      />
+    </label>
 
     <label class="field">
       <span>{i18n.t("config.showLap")}</span>
@@ -203,6 +219,9 @@
   p.hint {
     margin: 10px 2px 0;
   }
+  button.test {
+    margin-top: 10px;
+  }
   .error {
     color: #d33;
     font-size: 12px;
@@ -231,25 +250,6 @@
   }
   .field small {
     display: block;
-  }
-  .segmented {
-    display: flex;
-  }
-  .segmented button {
-    min-width: 0;
-    border-radius: 0;
-  }
-  .segmented button:first-child {
-    border-radius: 8px 0 0 8px;
-  }
-  .segmented button:last-child {
-    border-radius: 0 8px 8px 0;
-    margin-left: -1px;
-  }
-  .segmented button.active {
-    background: #2b7de9;
-    border-color: #2b7de9;
-    color: #fff;
   }
   input[type="number"] {
     width: 64px;

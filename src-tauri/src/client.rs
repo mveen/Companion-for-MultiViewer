@@ -5,8 +5,8 @@
 //! hele verbindingslogica met een gewone `cargo test` worden gecontroleerd.
 
 use crate::model::{
-    backoff, latest_message, parse_snapshot, sector_overview, ConnectionState, RaceControlMessage,
-    SectorOverview, Snapshot,
+    backoff, displayable_messages, parse_snapshot, sector_overview, ConnectionState,
+    MessageTracker, SectorOverview, Snapshot,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -17,7 +17,7 @@ const DEFAULT_URL: &str = "http://127.0.0.1:10101/api/graphql";
 pub const POLL_INTERVAL: Duration = Duration::from_millis(1000);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 const QUERY: &str =
-    "{ f1LiveTimingState { TrackStatus SessionStatus RaceControlMessages } }";
+    "{ f1LiveTimingState { TrackStatus SessionStatus RaceControlMessages DriverList } }";
 
 /// Waar events naartoe gaan (in de app: de vensters).
 pub trait EventSink: Send + Sync + 'static {
@@ -30,7 +30,6 @@ pub trait EventSink: Send + Sync + 'static {
 pub struct Shared {
     pub connection: Option<ConnectionState>,
     pub snapshot: Option<Snapshot>,
-    pub race_control: Option<RaceControlMessage>,
     pub sectors: Option<SectorOverview>,
 }
 
@@ -84,18 +83,6 @@ fn set_snapshot<S: EventSink>(sink: &S, shared: &SharedState, snapshot: Option<S
     }
 }
 
-fn set_race_control<S: EventSink>(
-    sink: &S,
-    shared: &SharedState,
-    message: Option<RaceControlMessage>,
-) {
-    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
-    if state.race_control != message {
-        sink.emit("raceControl", to_json(&message));
-        state.race_control = message;
-    }
-}
-
 fn set_sectors<S: EventSink>(sink: &S, shared: &SharedState, sectors: Option<SectorOverview>) {
     let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
     if state.sectors != sectors {
@@ -121,6 +108,7 @@ pub async fn run_with_url<S: EventSink>(
         .build()
         .expect("http-client kon niet worden aangemaakt");
     let mut failures: u32 = 0;
+    let mut tracker = MessageTracker::default();
 
     loop {
         let wait = match fetch(&http, &url).await {
@@ -130,7 +118,10 @@ pub async fn run_with_url<S: EventSink>(
                     Some(snapshot) => {
                         set_connection(&sink, &shared, ConnectionState::Connected);
                         set_snapshot(&sink, &shared, Some(snapshot));
-                        set_race_control(&sink, &shared, latest_message(&state));
+                        // Elk nieuw bericht gaat apart naar het race control-venster.
+                        for message in tracker.update(&displayable_messages(&state)) {
+                            sink.emit("raceControl", to_json(&message));
+                        }
                         set_sectors(&sink, &shared, Some(sector_overview(&state)));
                     }
                     None => {
@@ -143,7 +134,7 @@ pub async fn run_with_url<S: EventSink>(
                             );
                         }
                         set_snapshot(&sink, &shared, None);
-                        set_race_control(&sink, &shared, None);
+                        tracker.reset();
                         set_sectors(&sink, &shared, None);
                     }
                 }

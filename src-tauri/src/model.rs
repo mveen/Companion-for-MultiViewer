@@ -48,6 +48,7 @@ pub struct RaceControlMessage {
     pub utc: String,
     pub lap: Option<u32>,
     pub category: String,
+    pub sub_category: Option<String>,
     pub message: String,
     pub flag: Option<String>,
     pub scope: Option<String>,
@@ -151,6 +152,7 @@ pub fn parse_message_item(item: &Value) -> Option<RaceControlMessage> {
         utc: as_text(item.get("Utc")).unwrap_or_default(),
         lap: as_u32(item.get("Lap")),
         category: as_text(item.get("Category")).unwrap_or_default(),
+        sub_category: as_text(item.get("SubCategory")),
         message: message.to_string(),
         flag: as_text(item.get("Flag")),
         scope: as_text(item.get("Scope")),
@@ -228,6 +230,256 @@ pub fn sector_overview(state: &Value) -> SectorOverview {
             .into_iter()
             .map(|(sector, flag)| FlaggedSector { sector, flag })
             .collect(),
+    }
+}
+
+/// Soort bericht van de wedstrijdleiding; bepaalt welk icoon het venster toont.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MessageKind {
+    FlagBlackOrange,
+    FlagBlackWhite,
+    FlagChequered,
+    IncidentNoted,
+    IncidentUnderInvestigation,
+    IncidentNoFurtherInvestigation,
+    IncidentNoFurtherAction,
+    IncidentInvestigationAfterSession,
+    LapTimeDeleted,
+    OffTrack,
+    Spun,
+    MissedApex,
+    CarStopped,
+    GripLow,
+    GripSlippery,
+    GripNormal,
+    TimePenalty,
+    StopGoPenalty,
+    DriveThroughPenalty,
+    TrackTestCompleted,
+    SessionResume,
+    SessionStartDelayed,
+    SessionDurationChanged,
+    Correction,
+    Weather,
+    PitEntryOpen,
+    PitEntryClosed,
+    PitExitOpen,
+    PitExitClosed,
+    SafetyCarPitLane,
+    SafetyCarStartFinish,
+    DrsEnabled,
+    DrsDisabled,
+    LappedCarsMayOvertake,
+    LappedCarsMayNotOvertake,
+    Other,
+}
+
+/// Bepaalt of een bericht in het race control-venster hoort en van welk soort het is.
+/// `None` betekent: niet tonen.
+///
+/// Dit volgt de keuze van het venster "Single Race Control Message" van UF1:
+/// een vaste lijst categorieën (de subcategorie gaat voor de categorie), van de
+/// vlaggen alleen zwart-wit, zwart-oranje en geblokt, en van de Safety Car alleen
+/// twee berichten. Gele/rode/blauwe vlaggen, sectorvlaggen en "TRACK CLEAR" horen
+/// er dus niet bij. Toegevoegd: een drive-through penalty wordt altijd getoond.
+pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
+    use MessageKind::*;
+    let effective = message
+        .sub_category
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&message.category);
+    let flag = message.flag.as_deref().unwrap_or("").to_uppercase();
+    let text = message.message.to_uppercase();
+
+    let kind = match effective {
+        "Flag" => match flag.as_str() {
+            "BLACK AND ORANGE" => FlagBlackOrange,
+            "BLACK AND WHITE" => FlagBlackWhite,
+            "CHEQUERED" => FlagChequered,
+            _ => return None,
+        },
+        "IncidentNoted" => IncidentNoted,
+        "IncidentUnderInvestigation" => IncidentUnderInvestigation,
+        "IncidentNoFurtherInvestigation" => IncidentNoFurtherInvestigation,
+        "IncidentNoFurtherAction" => IncidentNoFurtherAction,
+        "IncidentInvestigationAfterSession" => IncidentInvestigationAfterSession,
+        "LapTimeDeleted" => LapTimeDeleted,
+        "OffTrackAndContinued" => OffTrack,
+        "SpunAndContinued" => Spun,
+        "MissedApex" => MissedApex,
+        "CarStopped" => CarStopped,
+        "LowGripConditions" => GripLow,
+        "TrackSurfaceSlippery" => GripSlippery,
+        "NormalGripConditions" => GripNormal,
+        "TimePenalty" => TimePenalty,
+        "StopGoPenalty" => StopGoPenalty,
+        "DriveThroughPenalty" => DriveThroughPenalty,
+        "TrackTestCompleted" => TrackTestCompleted,
+        "SessionResume" => SessionResume,
+        "SessionStartDelayed" => SessionStartDelayed,
+        "SessionDurationChanged" => SessionDurationChanged,
+        "Correction" => Correction,
+        "Weather" => Weather,
+        "PitEntry" => match flag.as_str() {
+            "OPEN" => PitEntryOpen,
+            "CLOSED" => PitEntryClosed,
+            _ => Other,
+        },
+        "PitExit" => match flag.as_str() {
+            "OPEN" => PitExitOpen,
+            "CLOSED" => PitExitClosed,
+            _ => Other,
+        },
+        "SafetyCar" => match text.as_str() {
+            "SAFETY CAR THROUGH THE PIT LANE" => SafetyCarPitLane,
+            "SAFETY CAR WILL USE START/FINISH STRAIGHT" => SafetyCarStartFinish,
+            _ => return None,
+        },
+        "Drs" => match flag.as_str() {
+            "ENABLED" => DrsEnabled,
+            "DISABLED" => DrsDisabled,
+            _ => Other,
+        },
+        "LappedCarsMayOvertake" => LappedCarsMayOvertake,
+        "LappedCarsMayNotOvertake" => LappedCarsMayNotOvertake,
+        "Other" => Other,
+        _ if text.contains("DRIVE THROUGH PENALTY") => DriveThroughPenalty,
+        _ => return None,
+    };
+    Some(kind)
+}
+
+/// Een coureur die in een bericht genoemd wordt, met de teamkleur uit MultiViewer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriverTag {
+    pub number: String,
+    pub tla: String,
+    /// Teamkleur als "#RRGGBB".
+    pub colour: String,
+}
+
+fn valid_colour(raw: &str) -> Option<String> {
+    let hex = raw.trim().trim_start_matches('#');
+    (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()))
+        .then(|| format!("#{}", hex.to_uppercase()))
+}
+
+/// Zoekt "43 (COL)" in de tekst en geeft de teamkleur uit `DriverList` (sleutel: startnummer).
+pub fn drivers_in(text: &str, driver_list: Option<&Value>) -> Vec<DriverTag> {
+    let Some(Value::Object(list)) = driver_list else {
+        return Vec::new();
+    };
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    let mut found: Vec<DriverTag> = Vec::new();
+    for pair in tokens.windows(2) {
+        let number = pair[0];
+        let Some(tla) = pair[1]
+            .trim_end_matches([',', '.', ';', ':'])
+            .strip_prefix('(')
+            .and_then(|t| t.strip_suffix(')'))
+        else {
+            continue;
+        };
+        if number.is_empty()
+            || !number.chars().all(|c| c.is_ascii_digit())
+            || tla.is_empty()
+            || found.iter().any(|d| d.number == number)
+        {
+            continue;
+        }
+        let colour = list
+            .get(number)
+            .and_then(|d| d.get("TeamColour"))
+            .and_then(Value::as_str)
+            .and_then(valid_colour)
+            .or_else(|| {
+                list.values()
+                    .find(|d| d.get("Tla").and_then(Value::as_str) == Some(tla))
+                    .and_then(|d| d.get("TeamColour"))
+                    .and_then(Value::as_str)
+                    .and_then(valid_colour)
+            });
+        if let Some(colour) = colour {
+            found.push(DriverTag {
+                number: number.to_string(),
+                tla: tla.to_string(),
+                colour,
+            });
+        }
+    }
+    found
+}
+
+/// Een bericht zoals het race control-venster het toont.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayMessage {
+    pub utc: String,
+    pub lap: Option<u32>,
+    pub message: String,
+    pub kind: MessageKind,
+    pub drivers: Vec<DriverTag>,
+}
+
+/// Alle berichten die het venster mag tonen, oudste eerst.
+pub fn displayable_messages(state: &Value) -> Vec<DisplayMessage> {
+    let driver_list = state.get("DriverList").filter(|v| !v.is_null());
+    messages(state)
+        .into_iter()
+        .filter_map(|m| {
+            let kind = classify(&m)?;
+            Some(DisplayMessage {
+                drivers: drivers_in(&m.message, driver_list),
+                utc: m.utc,
+                lap: m.lap,
+                message: m.message,
+                kind,
+            })
+        })
+        .collect()
+}
+
+/// Hoeveel nieuwe berichten er hooguit tegelijk worden doorgegeven (bij een grote
+/// sprong in een replay zou je anders tientallen berichten na elkaar zien).
+pub const MAX_NEW_AT_ONCE: usize = 3;
+
+/// Houdt bij welke berichten al gezien zijn en geeft alleen de nieuwe door.
+///
+/// - De eerste keer (na het starten, of nadat er geen sessie was) wordt alles als
+///   "al gezien" beschouwd: oude berichten verschijnen niet opnieuw.
+/// - Spoel je terug in een replay, dan worden de verdwenen berichten vergeten; ze
+///   zijn weer nieuw zodra de replay er opnieuw langskomt.
+#[derive(Debug, Default)]
+pub struct MessageTracker {
+    seen: Option<std::collections::HashSet<String>>,
+}
+
+fn key(message: &DisplayMessage) -> String {
+    format!("{}|{}", message.utc, message.message)
+}
+
+impl MessageTracker {
+    /// Geen sessie: de volgende gegevens zijn weer een nieuw beginpunt.
+    pub fn reset(&mut self) {
+        self.seen = None;
+    }
+
+    pub fn update(&mut self, current: &[DisplayMessage]) -> Vec<DisplayMessage> {
+        let keys: std::collections::HashSet<String> = current.iter().map(key).collect();
+        let new: Vec<DisplayMessage> = match &self.seen {
+            None => Vec::new(),
+            Some(seen) => current
+                .iter()
+                .filter(|m| !seen.contains(&key(m)))
+                .cloned()
+                .collect(),
+        };
+        self.seen = Some(keys);
+        let skip = new.len().saturating_sub(MAX_NEW_AT_ONCE);
+        new.into_iter().skip(skip).collect()
     }
 }
 
@@ -425,7 +677,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&m).unwrap(),
             json!({
-                "utc": "2026-08-23T12:30:39", "lap": 1, "category": "Flag",
+                "utc": "2026-08-23T12:30:39", "lap": 1, "category": "Flag", "subCategory": null,
                 "message": "DOUBLE YELLOW IN TRACK SECTOR 7",
                 "flag": "DOUBLE YELLOW", "scope": "Sector", "sector": 7
             })
@@ -560,5 +812,270 @@ mod tests {
         assert_eq!(all.len(), 3);
         assert_eq!(all[0].message, "AWNINGS MAY BE USED");
         assert_eq!(all[2].message, "DOUBLE YELLOW IN TRACK SECTOR 7");
+    }
+
+    // --- welke berichten het venster toont ---
+
+    fn msg(category: &str, sub: Option<&str>, flag: Option<&str>, text: &str) -> RaceControlMessage {
+        RaceControlMessage {
+            utc: "2026-08-23T12:30:39".into(),
+            lap: Some(1),
+            category: category.into(),
+            sub_category: sub.map(str::to_string),
+            message: text.into(),
+            flag: flag.map(str::to_string),
+            scope: None,
+            sector: None,
+        }
+    }
+
+    #[test]
+    fn only_three_flags_are_shown() {
+        use MessageKind::*;
+        assert_eq!(classify(&msg("Flag", None, Some("BLACK AND WHITE"), "x")), Some(FlagBlackWhite));
+        assert_eq!(classify(&msg("Flag", None, Some("BLACK AND ORANGE"), "x")), Some(FlagBlackOrange));
+        assert_eq!(classify(&msg("Flag", None, Some("CHEQUERED"), "x")), Some(FlagChequered));
+        for flag in ["YELLOW", "DOUBLE YELLOW", "CLEAR", "RED", "GREEN", "BLUE"] {
+            assert_eq!(classify(&msg("Flag", None, Some(flag), "x")), None, "{flag}");
+        }
+        assert_eq!(classify(&msg("Flag", None, None, "TRACK CLEAR")), None);
+    }
+
+    #[test]
+    fn sector_messages_are_never_shown() {
+        let mut m = msg("Flag", None, Some("YELLOW"), "YELLOW IN TRACK SECTOR 14");
+        m.scope = Some("Sector".into());
+        m.sector = Some(14);
+        assert_eq!(classify(&m), None);
+        m.flag = Some("CLEAR".into());
+        assert_eq!(classify(&m), None);
+    }
+
+    #[test]
+    fn steward_messages_get_their_kind() {
+        use MessageKind::*;
+        let cases = [
+            ("IncidentNoted", IncidentNoted),
+            ("IncidentUnderInvestigation", IncidentUnderInvestigation),
+            ("IncidentNoFurtherInvestigation", IncidentNoFurtherInvestigation),
+            ("IncidentNoFurtherAction", IncidentNoFurtherAction),
+            ("IncidentInvestigationAfterSession", IncidentInvestigationAfterSession),
+            ("LapTimeDeleted", LapTimeDeleted),
+            ("TimePenalty", TimePenalty),
+            ("StopGoPenalty", StopGoPenalty),
+            ("DriveThroughPenalty", DriveThroughPenalty),
+            ("OffTrackAndContinued", OffTrack),
+            ("SpunAndContinued", Spun),
+            ("MissedApex", MissedApex),
+            ("CarStopped", CarStopped),
+            ("LowGripConditions", GripLow),
+            ("TrackSurfaceSlippery", GripSlippery),
+            ("NormalGripConditions", GripNormal),
+            ("Weather", Weather),
+            ("Correction", Correction),
+        ];
+        for (name, kind) in cases {
+            assert_eq!(classify(&msg("Other", Some(name), None, "x")), Some(kind), "{name}");
+            // Ook zonder subcategorie, als de categorie zelf zo heet.
+            assert_eq!(classify(&msg(name, None, None, "x")), Some(kind), "{name}");
+        }
+    }
+
+    #[test]
+    fn subcategory_wins_over_category() {
+        // "Other" met een onbekende subcategorie (bijv. luifels) wordt niet getoond.
+        assert_eq!(classify(&msg("Other", Some("AwningsAllowed"), None, "AWNINGS MAY BE USED")), None);
+        assert_eq!(classify(&msg("Other", None, None, "ANY OTHER NOTICE")), Some(MessageKind::Other));
+        assert_eq!(classify(&msg("Other", Some(""), None, "ANY OTHER NOTICE")), Some(MessageKind::Other));
+    }
+
+    #[test]
+    fn pit_drs_and_safety_car_depend_on_flag_or_text() {
+        use MessageKind::*;
+        assert_eq!(classify(&msg("PitExit", None, Some("OPEN"), "PIT EXIT OPEN")), Some(PitExitOpen));
+        assert_eq!(classify(&msg("PitExit", None, Some("CLOSED"), "PIT EXIT CLOSED")), Some(PitExitClosed));
+        assert_eq!(classify(&msg("PitEntry", None, Some("OPEN"), "x")), Some(PitEntryOpen));
+        assert_eq!(classify(&msg("PitEntry", None, Some("CLOSED"), "x")), Some(PitEntryClosed));
+        assert_eq!(classify(&msg("PitEntry", None, None, "x")), Some(Other));
+        assert_eq!(classify(&msg("Drs", None, Some("ENABLED"), "DRS ENABLED")), Some(DrsEnabled));
+        assert_eq!(classify(&msg("Drs", None, Some("DISABLED"), "DRS DISABLED")), Some(DrsDisabled));
+        assert_eq!(
+            classify(&msg("SafetyCar", None, None, "SAFETY CAR THROUGH THE PIT LANE")),
+            Some(SafetyCarPitLane)
+        );
+        assert_eq!(
+            classify(&msg("SafetyCar", None, None, "SAFETY CAR WILL USE START/FINISH STRAIGHT")),
+            Some(SafetyCarStartFinish)
+        );
+        assert_eq!(classify(&msg("SafetyCar", None, None, "SAFETY CAR DEPLOYED")), None);
+    }
+
+    #[test]
+    fn drive_through_is_found_by_text_even_with_unknown_category() {
+        assert_eq!(
+            classify(&msg(
+                "Other",
+                Some("SomethingNew"),
+                None,
+                "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:04:50)"
+            )),
+            Some(MessageKind::DriveThroughPenalty)
+        );
+        assert_eq!(classify(&msg("Other", Some("SomethingNew"), None, "SOMETHING ELSE")), None);
+    }
+
+    // --- coureurs en teamkleur ---
+
+    fn driver_list() -> Value {
+        json!({
+            "43": { "Tla": "COL", "TeamColour": "2293D1" },
+            "5": { "Tla": "BOR", "TeamColour": "#52e252" },
+            "87": { "Tla": "BEA", "TeamColour": "" },
+            "1": "kapot"
+        })
+    }
+
+    #[test]
+    fn finds_drivers_with_team_colour() {
+        let list = driver_list();
+        let tags = drivers_in("TURN 14 INCIDENT INVOLVING CAR 43 (COL) UNDER INVESTIGATION", Some(&list));
+        assert_eq!(
+            tags,
+            vec![DriverTag { number: "43".into(), tla: "COL".into(), colour: "#2293D1".into() }]
+        );
+        let tags = drivers_in("CARS 5 (BOR), 43 (COL).", Some(&list));
+        assert_eq!(tags.len(), 2);
+        assert_eq!(tags[0].colour, "#52E252");
+    }
+
+    #[test]
+    fn drivers_without_usable_colour_are_skipped() {
+        let list = driver_list();
+        assert!(drivers_in("CAR 87 (BEA) NOTED", Some(&list)).is_empty()); // lege kleur
+        assert!(drivers_in("CAR 99 (XXX) NOTED", Some(&list)).is_empty()); // onbekend
+        assert!(drivers_in("CAR 43 (COL)", None).is_empty());
+        assert!(drivers_in("CAR 43 (COL)", Some(&json!(null))).is_empty());
+        assert!(drivers_in("CAR 43 (COL)", Some(&json!([1, 2]))).is_empty());
+        assert!(drivers_in("TIME 1:29.772 (LAP)", Some(&list)).is_empty());
+    }
+
+    #[test]
+    fn driver_is_found_by_tla_when_number_differs() {
+        let list = json!({ "43": { "Tla": "COL", "TeamColour": "2293D1" } });
+        let tags = drivers_in("CAR 12 (COL) NOTED", Some(&list));
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].number, "12");
+        assert_eq!(tags[0].colour, "#2293D1");
+    }
+
+    #[test]
+    fn same_driver_is_listed_once() {
+        let list = driver_list();
+        assert_eq!(drivers_in("CAR 43 (COL) AND CAR 43 (COL)", Some(&list)).len(), 1);
+    }
+
+    // --- bericht voor het venster ---
+
+    fn feed() -> Value {
+        json!({
+            "DriverList": driver_list(),
+            "RaceControlMessages": { "Messages": [
+                { "Utc": "t1", "Lap": 1, "Category": "Flag", "Flag": "YELLOW", "Scope": "Sector", "Sector": 7,
+                  "Message": "YELLOW IN TRACK SECTOR 7" },
+                { "Utc": "t2", "Lap": 2, "Category": "Other", "SubCategory": "LapTimeDeleted",
+                  "Message": "CAR 43 (COL) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:41:36" },
+                { "Utc": "t3", "Lap": 2, "Category": "Flag", "Flag": "CLEAR", "Scope": "Sector", "Sector": 7,
+                  "Message": "CLEAR IN TRACK SECTOR 7" }
+            ] }
+        })
+    }
+
+    #[test]
+    fn displayable_skips_sector_and_flag_messages() {
+        let all = displayable_messages(&feed());
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].kind, MessageKind::LapTimeDeleted);
+        assert_eq!(all[0].lap, Some(2));
+        assert_eq!(all[0].drivers.len(), 1);
+        assert_eq!(all[0].drivers[0].colour, "#2293D1");
+    }
+
+    #[test]
+    fn displayable_serializes_for_the_frontend() {
+        let all = displayable_messages(&feed());
+        assert_eq!(
+            serde_json::to_value(&all[0]).unwrap(),
+            json!({
+                "utc": "t2", "lap": 2,
+                "message": "CAR 43 (COL) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:41:36",
+                "kind": "lapTimeDeleted",
+                "drivers": [{ "number": "43", "tla": "COL", "colour": "#2293D1" }]
+            })
+        );
+    }
+
+    #[test]
+    fn displayable_handles_missing_or_empty_data() {
+        assert!(displayable_messages(&json!({})).is_empty());
+        assert!(displayable_messages(&Value::Null).is_empty());
+        assert!(displayable_messages(&json!({ "RaceControlMessages": { "Messages": [] } })).is_empty());
+    }
+
+    // --- nieuwe berichten bijhouden ---
+
+    fn dm(id: &str) -> DisplayMessage {
+        DisplayMessage {
+            utc: id.into(),
+            lap: None,
+            message: format!("MESSAGE {id}"),
+            kind: MessageKind::Other,
+            drivers: vec![],
+        }
+    }
+    fn ids(list: &[DisplayMessage]) -> Vec<String> {
+        list.iter().map(|m| m.utc.clone()).collect()
+    }
+
+    #[test]
+    fn tracker_ignores_what_was_there_at_the_start() {
+        let mut t = MessageTracker::default();
+        assert!(t.update(&[dm("a"), dm("b")]).is_empty());
+        assert!(t.update(&[dm("a"), dm("b")]).is_empty());
+    }
+
+    #[test]
+    fn tracker_reports_new_messages_in_order() {
+        let mut t = MessageTracker::default();
+        t.update(&[dm("a")]);
+        assert_eq!(ids(&t.update(&[dm("a"), dm("b"), dm("c")])), vec!["b", "c"]);
+        assert!(t.update(&[dm("a"), dm("b"), dm("c")]).is_empty());
+    }
+
+    #[test]
+    fn tracker_limits_a_burst_to_the_most_recent() {
+        let mut t = MessageTracker::default();
+        t.update(&[]);
+        let burst: Vec<DisplayMessage> = ["1", "2", "3", "4", "5"].iter().map(|i| dm(i)).collect();
+        assert_eq!(ids(&t.update(&burst)), vec!["3", "4", "5"]);
+    }
+
+    #[test]
+    fn tracker_forgets_messages_after_seeking_back() {
+        let mut t = MessageTracker::default();
+        t.update(&[dm("a")]);
+        assert_eq!(ids(&t.update(&[dm("a"), dm("b")])), vec!["b"]);
+        // Terugspoelen: b bestaat nog niet.
+        assert!(t.update(&[dm("a")]).is_empty());
+        // Opnieuw voorbij b: weer nieuw.
+        assert_eq!(ids(&t.update(&[dm("a"), dm("b")])), vec!["b"]);
+    }
+
+    #[test]
+    fn tracker_starts_over_after_reset() {
+        let mut t = MessageTracker::default();
+        t.update(&[dm("a")]);
+        t.reset();
+        assert!(t.update(&[dm("x"), dm("y")]).is_empty());
+        assert_eq!(ids(&t.update(&[dm("x"), dm("y"), dm("z")])), vec!["z"]);
     }
 }

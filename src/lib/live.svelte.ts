@@ -2,6 +2,8 @@
 // Each window is its own web page, so each gets its own instance of this store.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { DriverTag } from "./rcm";
+import type { MessageKind } from "./rcmIcons";
 import type { SectorOverview } from "./sectors";
 import type { TrackState } from "./tone";
 
@@ -9,40 +11,30 @@ export type Snapshot = { track: TrackState; trackMessage: string; session: strin
 export type Connection =
   | { kind: "waitingForSession" | "connected" }
   | { kind: "disconnected"; reason: string };
+/** A race control message ready to show (already filtered by the core). */
 export type RaceControlMessage = {
   utc: string;
   lap: number | null;
-  category: string;
   message: string;
-  flag: string | null;
-  scope: string | null;
-  sector: number | null;
+  kind: MessageKind;
+  drivers: DriverTag[];
 };
 type Shared = {
   connection: Connection | null;
   snapshot: Snapshot | null;
-  raceControl: RaceControlMessage | null;
   sectors: SectorOverview | null;
 };
-
-/** How long a new race control message counts as "fresh" (shown at full strength). */
-export const FRESH_MS = 15_000;
 
 class Live {
   connection = $state<Connection | null>(null);
   snapshot = $state<Snapshot | null>(null);
-  raceControl = $state<RaceControlMessage | null>(null);
   sectors = $state<SectorOverview | null>(null);
-  /** True for FRESH_MS after a new race control message arrives. */
-  raceControlFresh = $state(false);
-  #freshTimer: ReturnType<typeof setTimeout> | undefined;
+  #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
 
-  #markFresh(isNew: boolean) {
-    clearTimeout(this.#freshTimer);
-    this.raceControlFresh = isNew;
-    if (isNew) {
-      this.#freshTimer = setTimeout(() => (this.raceControlFresh = false), FRESH_MS);
-    }
+  /** Calls `handler` for every NEW race control message. Returns a function that stops again. */
+  onRaceControl(handler: (message: RaceControlMessage) => void): () => void {
+    this.#raceControlHandlers.add(handler);
+    return () => this.#raceControlHandlers.delete(handler);
   }
 
   /** Starts listening. Returns a function that stops again. */
@@ -58,9 +50,8 @@ class Live {
         listen<Snapshot | null>("snapshot", (e) => {
           this.snapshot = e.payload;
         }),
-        listen<RaceControlMessage | null>("raceControl", (e) => {
-          this.raceControl = e.payload;
-          this.#markFresh(e.payload !== null);
+        listen<RaceControlMessage>("raceControl", (e) => {
+          this.#raceControlHandlers.forEach((handler) => handler(e.payload));
         }),
         listen<SectorOverview | null>("sectors", (e) => {
           this.sectors = e.payload;
@@ -77,14 +68,12 @@ class Live {
       if (this.connection === null) {
         this.connection = current.connection;
         this.snapshot = current.snapshot;
-        this.raceControl = current.raceControl;
         this.sectors = current.sectors;
       }
     })();
 
     return () => {
       alive = false;
-      clearTimeout(this.#freshTimer);
       stop.forEach((fn) => fn());
     };
   }
