@@ -29,6 +29,7 @@ export const nl: Record<MessageKey, string> = {
   "sectors.clear": "Vrij",
   "sectors.yellow": "Geel",
   "sectors.doubleYellow": "Dubbel geel",
+  "sectors.waiting": "Wachten op baangegevens",
 
   "placing.hint": "Sleep om te verplaatsen · sleep de randen voor het formaat · Esc om vast te zetten",
   "placing.done": "Klaar",
@@ -60,7 +61,5 @@ export const nl: Record<MessageKey, string> = {
   "config.displaySeconds": "Race control-bericht zichtbaar (seconden)",
   "config.testMessage": "Testbericht tonen",
   "config.showLap": "Rondenummer tonen in het race control-bericht",
-  "config.sectorCount": "Getoonde sectoren",
-  "config.sectorCountHint": "Groeit vanzelf als een hogere sector wordt gemeld.",
   "config.language": "Taal",
 };

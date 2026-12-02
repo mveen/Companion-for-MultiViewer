@@ -31,6 +31,7 @@ export const en = {
   "sectors.clear": "Clear",
   "sectors.yellow": "Yellow",
   "sectors.doubleYellow": "Double yellow",
+  "sectors.waiting": "Waiting for circuit data",
 
   "placing.hint": "Drag to move · drag edges to resize · Esc to lock",
   "placing.done": "Done",
@@ -62,8 +63,6 @@ export const en = {
   "config.displaySeconds": "Race control message visible for (seconds)",
   "config.testMessage": "Show test message",
   "config.showLap": "Show lap number in the race control message",
-  "config.sectorCount": "Sectors shown",
-  "config.sectorCountHint": "Grows by itself when a higher sector is reported.",
   "config.language": "Language",
 } as const;
 

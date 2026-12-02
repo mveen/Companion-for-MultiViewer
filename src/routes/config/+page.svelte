@@ -5,7 +5,7 @@
     import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
-  import { DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN, SECTOR_COUNT_MAX, SECTOR_COUNT_MIN } from "$lib/settings";
+  import { DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN } from "$lib/settings";
   import { settings } from "$lib/settings.svelte";
 
   const WINDOWS = ["main", "racecontrol", "sectors", "crash"] as const;
@@ -79,10 +79,6 @@
     });
   }
 
-  function onSectorCount(event: Event) {
-    const value = (event.currentTarget as HTMLInputElement).valueAsNumber;
-    if (Number.isFinite(value)) settings.update({ sectorCount: value });
-  }
 </script>
 
 <main>
@@ -130,21 +126,6 @@
         type="checkbox"
         checked={settings.value.raceControlShowLap}
         onchange={(e) => settings.update({ raceControlShowLap: e.currentTarget.checked })}
-      />
-    </label>
-
-    <label class="field">
-      <span>
-        {i18n.t("config.sectorCount")}
-        <small class="hint">{i18n.t("config.sectorCountHint")}</small>
-      </span>
-      <input
-        type="number"
-        min={SECTOR_COUNT_MIN}
-        max={SECTOR_COUNT_MAX}
-        step="1"
-        value={settings.value.sectorCount}
-        onchange={onSectorCount}
       />
     </label>
 
@@ -258,9 +239,6 @@
     justify-content: space-between;
     gap: 16px;
     padding: 8px 2px;
-  }
-  .field small {
-    display: block;
   }
   input[type="number"] {
     width: 64px;

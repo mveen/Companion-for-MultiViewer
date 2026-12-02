@@ -24,7 +24,7 @@
   });
 
   const connected = $derived(live.connection?.kind === "connected" && !!live.snapshot);
-  const rows = $derived(buildRows(connected ? live.sectors : null, settings.value.sectorCount));
+  const rows = $derived(buildRows(connected ? live.sectors : null));
 
   const banner = $derived.by(() => {
     if (connected && live.snapshot) return i18n.t(`track.${live.snapshot.track}`);
@@ -40,6 +40,9 @@
 <main class="panel" data-tauri-drag-region>
   <div class="inner" style="--rows: {rows.length}; --chars: {Math.max(banner.length, 6)}">
     <div class="banner tone-{bannerTone}">{banner}</div>
+    {#if connected && rows.length === 0}
+      <p class="empty">{i18n.t("sectors.waiting")}</p>
+    {/if}
     <ul>
       {#each rows as row (row.sector)}
         <li>
@@ -94,6 +97,12 @@
     white-space: nowrap;
     /* As large as the height allows, but never wider than the banner. */
     font-size: min(calc(var(--u) * 0.72), calc(86cqw / (var(--chars) * 0.64)));
+  }
+  .empty {
+    margin: auto 0;
+    text-align: center;
+    color: #9a9aa4;
+    font-size: min(calc(var(--u) * 0.5), 6cqw);
   }
   ul {
     list-style: none;

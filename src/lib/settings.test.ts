@@ -3,15 +3,13 @@ import {
   DEFAULT_SETTINGS,
   DISPLAY_SECONDS_MAX,
   DISPLAY_SECONDS_MIN,
-  SECTOR_COUNT_MAX,
-  SECTOR_COUNT_MIN,
   normalizeSettings,
   parseSettings,
 } from "./settings";
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, sectorCount: 24 };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -25,7 +23,7 @@ describe("normalizeSettings", () => {
     expect(normalizeSettings("x")).toEqual(DEFAULT_SETTINGS);
     expect(normalizeSettings({})).toEqual(DEFAULT_SETTINGS);
     expect(
-      normalizeSettings({ raceControlDisplaySeconds: "7", raceControlShowLap: "yes", sectorCount: "19" }),
+      normalizeSettings({ raceControlDisplaySeconds: "7", raceControlShowLap: "yes" }),
     ).toEqual(DEFAULT_SETTINGS);
   });
 
@@ -40,20 +38,15 @@ describe("normalizeSettings", () => {
     expect(normalizeSettings({ raceControlDisplaySeconds: NaN }).raceControlDisplaySeconds).toBe(4);
   });
 
-  it("limits and rounds the sector count", () => {
-    expect(normalizeSettings({ sectorCount: 0 }).sectorCount).toBe(SECTOR_COUNT_MIN);
-    expect(normalizeSettings({ sectorCount: -5 }).sectorCount).toBe(SECTOR_COUNT_MIN);
-    expect(normalizeSettings({ sectorCount: 999 }).sectorCount).toBe(SECTOR_COUNT_MAX);
-    expect(normalizeSettings({ sectorCount: 20.6 }).sectorCount).toBe(21);
-    expect(normalizeSettings({ sectorCount: NaN }).sectorCount).toBe(DEFAULT_SETTINGS.sectorCount);
-    expect(normalizeSettings({ sectorCount: Infinity }).sectorCount).toBe(DEFAULT_SETTINGS.sectorCount);
+  it("ignores the old sector count setting (the circuit decides now)", () => {
+    expect(normalizeSettings({ sectorCount: 24 })).toEqual(DEFAULT_SETTINGS);
   });
 });
 
 describe("parseSettings", () => {
   it("reads saved text", () => {
-    const text = JSON.stringify({ raceControlDisplaySeconds: 6, raceControlShowLap: true, sectorCount: 21 });
-    expect(parseSettings(text)).toEqual({ raceControlDisplaySeconds: 6, raceControlShowLap: true, sectorCount: 21 });
+    const text = JSON.stringify({ raceControlDisplaySeconds: 6, raceControlShowLap: true });
+    expect(parseSettings(text)).toEqual({ raceControlDisplaySeconds: 6, raceControlShowLap: true });
   });
 
   it("never throws on empty or broken text", () => {

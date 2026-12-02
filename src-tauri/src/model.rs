@@ -79,6 +79,40 @@ pub struct SectorOverview {
     pub highest: u32,
     /// Sectoren met een vlag, oplopend gesorteerd op nummer.
     pub flagged: Vec<FlaggedSector>,
+    /// Aantal marshalsectoren van de baan, uit de baandata van MultiViewer.
+    /// `None` zolang die nog niet binnen is.
+    pub total: Option<u32>,
+}
+
+/// Welke baan en welk jaar de sessie heeft (sleutel voor de baandata).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CircuitRef {
+    pub key: u32,
+    pub year: u32,
+}
+
+/// Leest baansleutel en jaar uit `SessionInfo`. `None` als een van beide ontbreekt.
+pub fn circuit_ref(state: &Value) -> Option<CircuitRef> {
+    let info = state.get("SessionInfo")?;
+    let key = as_u32(info.pointer("/Meeting/Circuit/Key"))?;
+    let date = info.get("StartDate").and_then(Value::as_str)?;
+    let year: u32 = date.get(..4)?.parse().ok()?;
+    if key == 0 || !(1950..=2100).contains(&year) {
+        return None;
+    }
+    Some(CircuitRef { key, year })
+}
+
+/// Aantal marshalsectoren in de baandata: het hoogste sectornummer.
+/// `None` bij een onbruikbaar antwoord (geen lijst, geen geldige nummers).
+pub fn marshal_sector_count(circuit: &Value) -> Option<u32> {
+    let highest = circuit
+        .get("marshalSectors")?
+        .as_array()?
+        .iter()
+        .filter_map(|item| as_u32(item.get("number")))
+        .max()?;
+    (1..=200).contains(&highest).then_some(highest)
 }
 
 /// Toestand van de verbinding met MultiViewer.
@@ -230,6 +264,7 @@ pub fn sector_overview(state: &Value) -> SectorOverview {
             .into_iter()
             .map(|(sector, flag)| FlaggedSector { sector, flag })
             .collect(),
+        total: None,
     }
 }
 
@@ -683,6 +718,47 @@ mod tests {
             })
         );
     }
+    // --- baandata ---
+    #[test]
+    fn circuit_ref_reads_key_and_year() {
+        let state = json!({ "SessionInfo": {
+            "StartDate": "2025-08-29T12:30:00",
+            "Meeting": { "Circuit": { "Key": 55, "ShortName": "Zandvoort" } } } });
+        assert_eq!(circuit_ref(&state), Some(CircuitRef { key: 55, year: 2025 }));
+    }
+
+    #[test]
+    fn circuit_ref_is_none_for_missing_or_bad_data() {
+        assert_eq!(circuit_ref(&json!({})), None);
+        assert_eq!(circuit_ref(&Value::Null), None);
+        assert_eq!(circuit_ref(&json!({ "SessionInfo": { "StartDate": "2025-08-29" } })), None);
+        assert_eq!(
+            circuit_ref(&json!({ "SessionInfo": { "Meeting": { "Circuit": { "Key": 55 } } } })),
+            None
+        );
+        let bad_year = json!({ "SessionInfo": { "StartDate": "abcd-01-01",
+            "Meeting": { "Circuit": { "Key": 55 } } } });
+        assert_eq!(circuit_ref(&bad_year), None);
+        let zero = json!({ "SessionInfo": { "StartDate": "2025-01-01",
+            "Meeting": { "Circuit": { "Key": 0 } } } });
+        assert_eq!(circuit_ref(&zero), None);
+    }
+
+    #[test]
+    fn marshal_sector_count_is_the_highest_number() {
+        let body = json!({ "marshalSectors": [{ "number": 1 }, { "number": 19 }, { "number": 7 }] });
+        assert_eq!(marshal_sector_count(&body), Some(19));
+    }
+
+    #[test]
+    fn marshal_sector_count_rejects_unusable_answers() {
+        assert_eq!(marshal_sector_count(&json!({})), None);
+        assert_eq!(marshal_sector_count(&json!({ "marshalSectors": [] })), None);
+        assert_eq!(marshal_sector_count(&json!({ "marshalSectors": "x" })), None);
+        assert_eq!(marshal_sector_count(&json!({ "marshalSectors": [{ "number": 0 }] })), None);
+        assert_eq!(marshal_sector_count(&json!({ "marshalSectors": [{ "number": 5000 }] })), None);
+    }
+
     // --- sectoroverzicht ---
 
     fn sector_state(items: Vec<Value>) -> Value {
@@ -761,7 +837,7 @@ mod tests {
             flag_msg("YELLOW", "Driver", Some(6)),
             json!({ "Message": "AWNINGS MAY BE USED" }),
         ]));
-        assert_eq!(o, SectorOverview { highest: 4, flagged: vec![] });
+        assert_eq!(o, SectorOverview { highest: 4, flagged: vec![], total: None });
     }
 
     #[test]
@@ -799,11 +875,14 @@ mod tests {
         let o = sector_overview(&real_messages());
         assert_eq!(
             serde_json::to_value(&o).unwrap(),
-            json!({ "highest": 14, "flagged": [
+            json!({ "highest": 14, "total": null, "flagged": [
                 { "sector": 7, "flag": "doubleYellow" },
                 { "sector": 14, "flag": "yellow" }
             ] })
         );
+        let mut with_total = o;
+        with_total.total = Some(19);
+        assert_eq!(serde_json::to_value(&with_total).unwrap()["total"], json!(19));
     }
 
     #[test]

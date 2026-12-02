@@ -6,11 +6,12 @@
 
 use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::model::{
-    backoff, displayable_messages, parse_snapshot, sector_overview, ConnectionState,
-    MessageTracker, SectorOverview, Snapshot,
+    backoff, circuit_ref, displayable_messages, marshal_sector_count, parse_snapshot,
+    sector_overview, CircuitRef, ConnectionState, MessageTracker, SectorOverview, Snapshot,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,11 @@ const DEFAULT_URL: &str = "http://127.0.0.1:10101/api/graphql";
 /// Elke 250 ms: de crashdetectie telt metingen (4 achter elkaar is ongeveer 1 seconde).
 pub const POLL_INTERVAL: Duration = Duration::from_millis(250);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+/// Baandata van MultiViewer zelf (zelfde bron als FastF1 gebruikt). Eén verzoek per baan.
+const DEFAULT_CIRCUIT_URL: &str = "https://api.multiviewer.app/api/v1/circuits";
+const CIRCUIT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Na een mislukte poging pas na deze tijd opnieuw proberen.
+const CIRCUIT_RETRY: Duration = Duration::from_secs(30);
 const QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo \
      RaceControlMessages DriverList CarData TimingData } }";
 
@@ -102,6 +108,63 @@ fn set_crashes<S: EventSink>(sink: &S, shared: &SharedState, crashes: Vec<CrashA
     }
 }
 
+/// Aantal marshalsectoren per baan, eenmaal opgehaald en daarna onthouden.
+#[derive(Default)]
+struct CircuitCache {
+    known: HashMap<CircuitRef, u32>,
+    in_flight: Option<CircuitRef>,
+    last_attempt: Option<(CircuitRef, Instant)>,
+}
+
+type SharedCircuits = Arc<Mutex<CircuitCache>>;
+
+async fn fetch_sector_count(
+    http: &reqwest::Client,
+    base: &str,
+    circuit: CircuitRef,
+) -> Result<u32, String> {
+    let url = format!("{}/{}/{}", base.trim_end_matches('/'), circuit.key, circuit.year);
+    let response = http.get(&url).send().await.map_err(|e| e.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    let body: Value = response.json().await.map_err(|e| e.to_string())?;
+    marshal_sector_count(&body).ok_or_else(|| "no marshal sectors in the answer".to_string())
+}
+
+/// Haalt de sectorlijst van de baan op de achtergrond op als die nog niet bekend is.
+/// Blokkeert de 250 ms-meting niet; bij een fout wordt na 30 s opnieuw geprobeerd.
+fn ensure_circuit(cache: &SharedCircuits, http: &reqwest::Client, base: &str, wanted: CircuitRef) {
+    {
+        let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if c.known.contains_key(&wanted) || c.in_flight.is_some() {
+            return;
+        }
+        if let Some((last, at)) = c.last_attempt {
+            if last == wanted && at.elapsed() < CIRCUIT_RETRY {
+                return;
+            }
+        }
+        c.in_flight = Some(wanted);
+        c.last_attempt = Some((wanted, Instant::now()));
+    }
+    let (cache, http, base) = (cache.clone(), http.clone(), base.to_string());
+    tokio::spawn(async move {
+        let result = fetch_sector_count(&http, &base, wanted).await;
+        let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
+        c.in_flight = None;
+        match result {
+            Ok(count) => {
+                c.known.insert(wanted, count);
+            }
+            Err(reason) => eprintln!(
+                "[companion] cannot get sectors for circuit {} ({}): {reason}",
+                wanted.key, wanted.year
+            ),
+        }
+    });
+}
+
 /// Start de verbinding met het adres uit `COMPANION_MV_URL`, of het standaardadres.
 pub async fn run<S: EventSink>(sink: S, shared: SharedState) {
     let url = std::env::var("COMPANION_MV_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
@@ -117,6 +180,11 @@ pub async fn run_with_url<S: EventSink>(
     run_with_config(sink, shared, url, poll_interval, CrashConfig::default()).await
 }
 
+/// Adres van de baandata: `COMPANION_CIRCUIT_URL` of het standaardadres.
+fn circuit_base_url() -> String {
+    std::env::var("COMPANION_CIRCUIT_URL").unwrap_or_else(|_| DEFAULT_CIRCUIT_URL.to_string())
+}
+
 /// Zoals `run_with_url`, met eigen instellingen voor de crashdetectie (voor tests).
 pub async fn run_with_config<S: EventSink>(
     sink: S,
@@ -125,6 +193,23 @@ pub async fn run_with_config<S: EventSink>(
     poll_interval: Duration,
     crash_config: CrashConfig,
 ) {
+    run_with_circuits(sink, shared, url, poll_interval, crash_config, circuit_base_url()).await
+}
+
+/// Zoals `run_with_config`, met een eigen adres voor de baandata (voor tests).
+pub async fn run_with_circuits<S: EventSink>(
+    sink: S,
+    shared: SharedState,
+    url: String,
+    poll_interval: Duration,
+    crash_config: CrashConfig,
+    circuit_url: String,
+) {
+    let circuits: SharedCircuits = Arc::default();
+    let circuit_http = reqwest::Client::builder()
+        .timeout(CIRCUIT_TIMEOUT)
+        .build()
+        .expect("http-client voor baandata kon niet worden aangemaakt");
     let mut detector = CrashDetector::new(crash_config);
     let started_at = Instant::now();
     let http = reqwest::Client::builder()
@@ -146,7 +231,13 @@ pub async fn run_with_config<S: EventSink>(
                         for message in tracker.update(&displayable_messages(&state)) {
                             sink.emit("raceControl", to_json(&message));
                         }
-                        set_sectors(&sink, &shared, Some(sector_overview(&state)));
+                        let mut overview = sector_overview(&state);
+                        if let Some(circuit) = circuit_ref(&state) {
+                            ensure_circuit(&circuits, &circuit_http, &circuit_url, circuit);
+                            let cache = circuits.lock().unwrap_or_else(|e| e.into_inner());
+                            overview.total = cache.known.get(&circuit).copied();
+                        }
+                        set_sectors(&sink, &shared, Some(overview));
                         let now_ms = started_at.elapsed().as_millis() as u64;
                         set_crashes(&sink, &shared, detector.update(&state, now_ms));
                     }
