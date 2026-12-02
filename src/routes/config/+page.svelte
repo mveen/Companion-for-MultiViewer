@@ -2,17 +2,19 @@
   import { invoke } from "@tauri-apps/api/core";
   import { emit } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
+  import { MOVE_MODE_EVENT } from "$lib/crash";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
   import { DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN, SECTOR_COUNT_MAX, SECTOR_COUNT_MIN } from "$lib/settings";
   import { settings } from "$lib/settings.svelte";
 
-  const WINDOWS = ["main", "racecontrol", "sectors"] as const;
+  const WINDOWS = ["main", "racecontrol", "sectors", "crash"] as const;
   type WindowLabel = (typeof WINDOWS)[number];
 
   let visible = $state<Record<string, boolean>>({});
   let error = $state("");
+  let crashMove = $state(false);
 
   async function refresh() {
     try {
@@ -24,8 +26,27 @@
 
   async function toggle(label: WindowLabel) {
     error = "";
+    const closing = visible[label];
     try {
-      await invoke("set_overlay_visible", { label, visible: !visible[label] });
+      await invoke("set_overlay_visible", { label, visible: !closing });
+      // A closed crash window can no longer be in position mode.
+      if (label === "crash" && closing && crashMove) {
+        crashMove = false;
+        await emit(MOVE_MODE_EVENT, false);
+      }
+    } catch (e) {
+      error = String(e);
+    }
+    await refresh();
+  }
+
+  async function onCrashMove(event: Event) {
+    const on = (event.currentTarget as HTMLInputElement).checked;
+    crashMove = on;
+    error = "";
+    try {
+      if (on && !visible.crash) await invoke("set_overlay_visible", { label: "crash", visible: true });
+      await emit(MOVE_MODE_EVENT, on);
     } catch (e) {
       error = String(e);
     }
@@ -95,6 +116,13 @@
     </ul>
     <p class="hint">{i18n.t("config.windowsHint")}</p>
     <button class="test" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
+    <label class="field">
+      <span>
+        {i18n.t("config.crashMove")}
+        <small class="hint">{i18n.t("config.crashMoveHint")}</small>
+      </span>
+      <input type="checkbox" checked={crashMove} onchange={onCrashMove} />
+    </label>
     {#if error}<p class="error">{error}</p>{/if}
   </section>
 

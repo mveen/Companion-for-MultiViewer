@@ -1,4 +1,5 @@
 pub mod client;
+pub mod crash;
 pub mod model;
 pub mod windows;
 

@@ -15,7 +15,7 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 | Race control messages | working |
 | Track info (DRS, pit lane, session timer) | planned |
 | Sector status (mini-sectors, slippery) | planned |
-| Crash detection | planned |
+| Crash detection (invisible until a car stops on track) | working |
 
 ## Requirements
 
