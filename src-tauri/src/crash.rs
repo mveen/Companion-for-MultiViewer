@@ -10,12 +10,19 @@
 //! - Er wordt alleen gekeken als de sessie loopt (`Started`), de baan niet rood
 //!   is en de start-respijttijd voorbij is. De formatieronde en het opstellen op
 //!   de grid vallen daardoor buiten de detectie.
+//! - Na een rode vlag (standing start met een of meer formatieronden) rijden de
+//!   auto's rond en nemen ze een voor een hun plek op de grid in. Dat zijn geen
+//!   crashes. Daarom staat er in een race een "herstartbewaker" aan vanaf de rode
+//!   vlag of een bericht over formatieronde of standing start. Die gaat pas uit
+//!   als de grid zich eerst heeft gevuld en daarna weer leegloopt (lichten uit).
+//!   Een extra formatieronde zet hem opnieuw aan.
 //! - Een melding blijft `display_ms` staan (standaard 6 seconden) en komt niet
 //!   opnieuw zolang de auto stilstaat.
 
 use serde::Serialize;
+use crate::model::{messages, RaceControlMessage};
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Aantal afwijkende metingen achter elkaar voordat het een melding wordt.
 pub const SAMPLES_TO_CONFIRM: u32 = 4;
@@ -29,6 +36,20 @@ pub const START_GRACE_MS: u64 = 10_000;
 pub const SPEED_LIMIT_RACE: f64 = 30.0;
 /// Snelheidsdrempel (km/u) in training, kwalificatie en onder (V)SC.
 pub const SPEED_LIMIT_SLOW: f64 = 10.0;
+
+/// Zo lang blijft de herstartbewaker aan zonder nieuw teken van de grid, een bericht
+/// of een rode vlag. Een formatieronde met het innemen van de grid duurt korter.
+/// Zolang de rode vlag wappert, of de grid zich vult, wordt hij steeds vernieuwd.
+pub const GUARD_MS: u64 = 4 * 60 * 1_000;
+/// Na een sprong in de tijd (terugspoelen) en bij het opstarten midden in een
+/// herstart: zo lang geldt de bewaker zonder dat we een grid hebben gezien.
+pub const HISTORY_GUARD_MS: u64 = 150_000;
+/// Een bericht over een herstart telt mee als het hooguit zo lang geleden is.
+pub const HISTORY_WINDOW_SECS: f64 = 15.0 * 60.0;
+/// Een sprong in de meettijd groter dan dit (seconden) is terugspoelen of vooruitspoelen.
+pub const SEEK_JUMP_SECS: f64 = 10.0;
+/// Snelheid (km/u) waarboven een auto "rijdt" bij het herkennen van lichten uit.
+const MOVING_SPEED: f64 = 60.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CrashConfig {
@@ -88,8 +109,19 @@ pub struct CrashDetector {
     shown: Vec<Shown>,
     next_id: u64,
     last_utc: Option<String>,
+    last_secs: Option<f64>,
     was_started: bool,
     grace_until_ms: u64,
+    /// Herstartbewaker: tot dit tijdstip worden geen meldingen gedaan.
+    guard_until_ms: u64,
+    /// De grid heeft zich gevuld (de meeste auto's stonden stil) sinds de bewaker aanging.
+    grid_seen: bool,
+    /// Berichten van de wedstrijdleiding die we al gezien hebben.
+    seen_messages: HashSet<String>,
+    messages_baselined: bool,
+    /// Aangekondigde extra formatieronden die nog gereden moeten worden. Het wegrijden
+    /// daarvoor lijkt op "lichten uit" maar is dat niet.
+    extra_laps: u32,
 }
 
 impl Default for CrashDetector {
@@ -227,19 +259,31 @@ impl CrashDetector {
             shown: Vec::new(),
             next_id: 1,
             last_utc: None,
+            last_secs: None,
             was_started: false,
             grace_until_ms: 0,
+            guard_until_ms: 0,
+            grid_seen: false,
+            seen_messages: HashSet::new(),
+            messages_baselined: false,
+            extra_laps: 0,
         }
     }
 
-    /// Vergeet alles (bijvoorbeeld als MultiViewer niet meer bereikbaar is of er
-    /// geen sessie loopt).
+    /// Vergeet alles (bijvoorbeeld als MultiViewer niet meer bereikbaar is, er
+    /// geen sessie loopt of er is teruggespoeld).
     pub fn reset(&mut self) {
         self.tracks.clear();
         self.shown.clear();
         self.last_utc = None;
+        self.last_secs = None;
         self.was_started = false;
         self.grace_until_ms = 0;
+        self.guard_until_ms = 0;
+        self.grid_seen = false;
+        self.seen_messages.clear();
+        self.messages_baselined = false;
+        self.extra_laps = 0;
     }
 
     /// De meldingen die nu zichtbaar zijn, oudste eerst.
@@ -254,6 +298,50 @@ impl CrashDetector {
         }
     }
 
+    fn guard_active(&self, now_ms: u64) -> bool {
+        now_ms < self.guard_until_ms
+    }
+
+    fn arm_guard(&mut self, now_ms: u64, duration_ms: u64) {
+        self.guard_until_ms = self.guard_until_ms.max(now_ms.saturating_add(duration_ms));
+    }
+
+    /// Kijkt naar de berichten van de wedstrijdleiding: een nieuw bericht over een
+    /// formatieronde of standing start zet de bewaker (opnieuw) aan. Bij de eerste
+    /// keer kijken (of na terugspoelen) beoordelen we de geschiedenis: ligt er een
+    /// recent herstartbericht, dan kan de grid nog gevuld worden.
+    fn scan_messages(&mut self, state: &Value, now_ms: u64, is_race: bool, now_secs: Option<f64>) {
+        let all = messages(state);
+        let keys: Vec<String> = all
+            .iter()
+            .map(|m| format!("{}|{}", m.utc, m.message))
+            .collect();
+        if !self.messages_baselined {
+            self.messages_baselined = true;
+            self.seen_messages = keys.iter().cloned().collect();
+            if is_race {
+                let recent = all.iter().rev().find(|m| is_restart_message(m));
+                if let (Some(message), Some(now)) = (recent, now_secs) {
+                    let age = utc_seconds(&message.utc).map(|t| now - t);
+                    if matches!(age, Some(a) if a <= HISTORY_WINDOW_SECS) {
+                        self.arm_guard(now_ms, HISTORY_GUARD_MS);
+                    }
+                }
+            }
+            return;
+        }
+        for (message, key) in all.iter().zip(keys) {
+            if self.seen_messages.insert(key) && is_race && is_restart_message(message) {
+                // Een nieuwe (extra) formatieronde: de grid moet nog opnieuw volraken.
+                self.arm_guard(now_ms, GUARD_MS);
+                self.grid_seen = false;
+                if is_extra_lap_message(message) {
+                    self.extra_laps += 1;
+                }
+            }
+        }
+    }
+
     /// Verwerkt de toestand van MultiViewer (`f1LiveTimingState`) op tijdstip
     /// `now_ms` (milliseconden, oplopend) en geeft de zichtbare meldingen terug.
     pub fn update(&mut self, state: &Value, now_ms: u64) -> Vec<CrashAlert> {
@@ -262,6 +350,21 @@ impl CrashDetector {
         let status = text(state.get("SessionStatus").and_then(|s| s.get("Status")));
         let session_type = text(state.get("SessionInfo").and_then(|s| s.get("Type")));
         let track_code = code_of(state.get("TrackStatus").and_then(|s| s.get("Status")));
+        let is_race = session_type.eq_ignore_ascii_case("race");
+
+        let latest = latest_cars(state);
+        let utc = latest.as_ref().and_then(|(_, utc)| utc.clone());
+        let now_secs = utc.as_deref().and_then(utc_seconds);
+
+        // Terugspoelen of vooruitspoelen: alles opnieuw beginnen.
+        if let (Some(previous), Some(now)) = (self.last_secs, now_secs) {
+            if (now - previous).abs() > SEEK_JUMP_SECS {
+                self.reset();
+            }
+        }
+        if now_secs.is_some() {
+            self.last_secs = now_secs;
+        }
 
         let started = status == "Started";
         if started && !self.was_started {
@@ -269,13 +372,22 @@ impl CrashDetector {
         }
         self.was_started = started;
 
+        // Rode vlag: bij de herstart volgen formatieronde(n); de bewaker blijft
+        // aan zolang de vlag wappert en daarna totdat de grid is gezien.
+        let red = track_code == "5" || status == "Aborted";
+        if is_race && red {
+            self.guard_until_ms = now_ms.saturating_add(GUARD_MS);
+            self.grid_seen = false;
+        }
+        self.scan_messages(state, now_ms, is_race, now_secs);
+
         let evaluating = started && track_code != "5" && now_ms >= self.grace_until_ms;
         if !evaluating {
             self.reset_streaks();
             return self.alerts();
         }
 
-        let Some((cars, utc)) = latest_cars(state) else {
+        let Some((cars, _)) = latest else {
             self.reset_streaks();
             return self.alerts();
         };
@@ -289,10 +401,63 @@ impl CrashDetector {
         }
 
         let limit = speed_limit(&session_type, &track_code);
-        let is_race = session_type.eq_ignore_ascii_case("race");
         let lines = state.get("TimingData").and_then(|t| t.get("Lines"));
+        let field = drivers(state);
 
-        for driver in drivers(state) {
+        // Hoeveel auto's staan stil en hoeveel rijden er? (Auto's in de pitstraat
+        // tellen niet mee.)
+        let (mut total, mut stopped, mut moving) = (0usize, 0usize, 0usize);
+        for driver in &field {
+            let timing = lines.and_then(|l| l.get(&driver.number));
+            if flag(timing, "InPit") || (!is_race && flag(timing, "PitOut")) {
+                continue;
+            }
+            let Some(speed) = channel(cars, &driver.number, 2) else { continue };
+            total += 1;
+            if speed <= SPEED_LIMIT_SLOW {
+                stopped += 1;
+            }
+            if speed > MOVING_SPEED {
+                moving += 1;
+            }
+        }
+        let share = |count: usize| count as f64 / total.max(1) as f64;
+
+        // Vangnet: staat het halve veld tegelijk stil, dan is dat de grid of een
+        // rode vlag en geen crash, ook zonder bericht van de wedstrijdleiding.
+        let mass_stop = stopped >= 6 && share(stopped) >= 0.6;
+        if mass_stop {
+            self.arm_guard(now_ms, GUARD_MS);
+            self.grid_seen = true;
+        } else if self.guard_active(now_ms) && stopped >= 5 && share(stopped) >= 0.5 {
+            // De grid is aan het vollopen.
+            self.arm_guard(now_ms, GUARD_MS);
+            self.grid_seen = true;
+        }
+        // Lichten uit: de grid was vol en loopt nu leeg terwijl het veld wegrijdt.
+        if self.guard_active(now_ms)
+            && self.grid_seen
+            && total >= 6
+            && share(stopped) <= 0.15
+            && share(moving) >= 0.5
+        {
+            self.grid_seen = false;
+            if self.extra_laps > 0 {
+                // Dit is het wegrijden voor een extra formatieronde, niet de start.
+                self.extra_laps -= 1;
+                self.arm_guard(now_ms, GUARD_MS);
+            } else {
+                self.guard_until_ms = 0;
+                self.grace_until_ms = now_ms.saturating_add(self.config.start_grace_ms);
+            }
+        }
+        if self.guard_active(now_ms) || now_ms < self.grace_until_ms {
+            self.reset_streaks();
+            return self.alerts();
+        }
+
+        let is_race_session = is_race;
+        for driver in field {
             let timing = lines.and_then(|l| l.get(&driver.number));
             let in_pit = flag(timing, "InPit");
             let pit_out = flag(timing, "PitOut");
@@ -307,7 +472,7 @@ impl CrashDetector {
 
             // In de pitstraat mag een auto stilstaan; bij training/kwalificatie
             // geldt dat ook voor het wachten bij het pituitrijlicht.
-            if in_pit || (!is_race && pit_out) {
+            if in_pit || (!is_race_session && pit_out) {
                 track.weird = 0;
                 track.ok = 0;
                 track.latched = false;
@@ -350,6 +515,50 @@ impl CrashDetector {
     }
 }
 
+/// Een bericht dat een herstart met formatieronde(n) aankondigt.
+fn is_restart_message(message: &RaceControlMessage) -> bool {
+    let text = message.message.to_uppercase();
+    ["FORMATION LAP", "STANDING START", "RACE WILL RESUME", "RESTART"]
+        .iter()
+        .any(|marker| text.contains(marker))
+}
+
+/// Een bericht dat een extra formatieronde aankondigt.
+fn is_extra_lap_message(message: &RaceControlMessage) -> bool {
+    let text = message.message.to_uppercase();
+    text.contains("EXTRA FORMATION LAP") || text.contains("ADDITIONAL FORMATION LAP")
+}
+
+/// Tijdstip als seconden sinds 1970, uit `2026-08-23T15:33:47(.123)(Z)`.
+/// Alleen om verschillen te meten; de tijdzone maakt niet uit.
+pub fn utc_seconds(text: &str) -> Option<f64> {
+    let text = text.trim().trim_end_matches('Z');
+    let (date, time) = text.split_once('T')?;
+    let mut d = date.split('-');
+    let year: i64 = d.next()?.parse().ok()?;
+    let month: i64 = d.next()?.parse().ok()?;
+    let day: i64 = d.next()?.parse().ok()?;
+    if d.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let mut t = time.split(':');
+    let hours: f64 = t.next()?.parse().ok()?;
+    let minutes: f64 = t.next()?.parse().ok()?;
+    let seconds: f64 = t.next()?.parse().ok()?;
+    if t.next().is_some() {
+        return None;
+    }
+    // Dagen sinds 1970 (Howard Hinnant's algoritme).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = if month > 2 { month - 3 } else { month + 9 };
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days as f64 * 86_400.0 + hours * 3_600.0 + minutes * 60.0 + seconds)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -380,18 +589,36 @@ mod tests {
         }
     }
 
-    fn driver_list() -> Value {
-        json!({
-            "1": { "RacingNumber": "1", "Tla": "VER", "FirstName": "Max",
-                   "LastName": "Verstappen", "TeamColour": "3671C6" },
-            "44": { "RacingNumber": "44", "Tla": "HAM", "FirstName": "Lewis",
-                    "LastName": "Hamilton", "TeamColour": "27F4D2" },
-            "63": { "RacingNumber": "63", "Tla": "RUS", "FirstName": "",
-                    "LastName": "", "TeamColour": "kapot" }
-        })
+    fn driver_list(cars: &[Car]) -> Value {
+        let mut list = serde_json::Map::new();
+        for c in cars {
+            let entry = match c.num {
+                "1" => json!({ "RacingNumber": "1", "Tla": "VER", "FirstName": "Max",
+                               "LastName": "Verstappen", "TeamColour": "3671C6" }),
+                "44" => json!({ "RacingNumber": "44", "Tla": "HAM", "FirstName": "Lewis",
+                                "LastName": "Hamilton", "TeamColour": "27F4D2" }),
+                "63" => json!({ "RacingNumber": "63", "Tla": "RUS", "FirstName": "",
+                                "LastName": "", "TeamColour": "kapot" }),
+                n => json!({ "RacingNumber": n, "Tla": format!("D{n}"), "FirstName": "Driver",
+                             "LastName": format!("number {n}"), "TeamColour": "808080" }),
+            };
+            list.insert(c.num.to_string(), entry);
+        }
+        Value::Object(list)
     }
 
     fn state(status: &str, kind: &str, track: &str, utc: &str, cars: &[Car]) -> Value {
+        state_with_messages(status, kind, track, utc, cars, &[])
+    }
+
+    fn state_with_messages(
+        status: &str,
+        kind: &str,
+        track: &str,
+        utc: &str,
+        cars: &[Car],
+        messages: &[Value],
+    ) -> Value {
         let mut channels = serde_json::Map::new();
         let mut lines = serde_json::Map::new();
         for c in cars {
@@ -406,9 +633,10 @@ mod tests {
             );
         }
         json!({
-            "DriverList": driver_list(),
+            "DriverList": driver_list(cars),
             "CarData": { "Entries": [ { "Utc": utc, "Cars": channels } ] },
             "TimingData": { "Lines": lines },
+            "RaceControlMessages": { "Messages": messages },
             "SessionStatus": { "Status": status },
             "SessionInfo": { "Type": kind },
             "TrackStatus": { "Status": track, "Message": "x" }
@@ -423,11 +651,27 @@ mod tests {
         status: &'static str,
         kind: &'static str,
         track: &'static str,
+        messages: Vec<Value>,
+    }
+
+    /// Tijdstempel van meting `n` (250 ms per meting, vanaf 15:00:00).
+    fn iso(n: u32) -> String {
+        let total_ms = u64::from(n) * 250;
+        let (s, ms) = (total_ms / 1000, total_ms % 1000);
+        format!("2026-08-23T{:02}:{:02}:{:02}.{:03}Z", 15 + s / 3600, (s / 60) % 60, s % 60, ms)
     }
 
     impl Rig {
         fn new(status: &'static str, kind: &'static str, track: &'static str) -> Self {
-            Rig { det: CrashDetector::default(), now: 0, n: 0, status, kind, track }
+            Rig {
+                det: CrashDetector::default(),
+                now: 0,
+                n: 0,
+                status,
+                kind,
+                track,
+                messages: Vec::new(),
+            }
         }
         /// Een lopende race waarvan de start-respijttijd al voorbij is.
         fn race() -> Self {
@@ -440,7 +684,14 @@ mod tests {
         fn tick(&mut self, cars: &[Car]) -> Vec<CrashAlert> {
             self.now += STEP_MS;
             self.n += 1;
-            let s = state(self.status, self.kind, self.track, &format!("u{:06}", self.n), cars);
+            let s = state_with_messages(
+                self.status,
+                self.kind,
+                self.track,
+                &iso(self.n),
+                cars,
+                &self.messages,
+            );
             self.det.update(&s, self.now)
         }
         fn ticks(&mut self, count: u32, cars: &[Car]) -> Vec<CrashAlert> {
@@ -508,12 +759,12 @@ mod tests {
 
     #[test]
     fn grace_starts_again_after_a_restart() {
+        // Een sessie die zonder rode vlag opnieuw begint (bijvoorbeeld afgebroken
+        // training): 10 seconden respijt, daarna telt het weer.
         let mut rig = Rig::race();
-        rig.status = "Aborted";
-        rig.track = "5";
+        rig.status = "Inactive";
         assert!(rig.ticks(40, &stopped_one()).is_empty());
         rig.status = "Started";
-        rig.track = "1";
         assert!(rig.ticks(39, &stopped_one()).is_empty());
         assert_eq!(rig.ticks(5, &stopped_one()).len(), 1);
     }
@@ -691,7 +942,7 @@ mod tests {
         let mut rig = Rig::race();
         for i in 0..4 {
             let s = json!({
-                "DriverList": driver_list(),
+                "DriverList": driver_list(&[car("1", 0.0)]),
                 "CarData": { "Entries": [ { "Utc": format!("z{i}"),
                     "Cars": { "1": { "Channels": [10500, 0, 0, 5] } } } ] },
                 "SessionStatus": { "Status": "Started" },
@@ -754,6 +1005,233 @@ mod tests {
         assert!(rig.det.alerts().is_empty());
         // Na een reset geldt de start-respijttijd opnieuw.
         assert!(rig.ticks(30, &stopped_one()).is_empty());
+    }
+
+    // ---------- herstart na een rode vlag ----------
+
+    fn nums() -> Vec<&'static str> {
+        vec!["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"]
+    }
+
+    /// Een veld van 20 auto's; `speeds` bepaalt per nummer de snelheid.
+    fn field(speed_of: impl Fn(usize) -> f64) -> Vec<Car> {
+        nums().into_iter().enumerate().map(|(i, n)| car(n, speed_of(i))).collect()
+    }
+
+    fn red_flag_and_restart(rig: &mut Rig) {
+        rig.status = "Aborted";
+        rig.track = "5";
+        rig.ticks(40, &field(|_| 0.0));
+        rig.status = "Started";
+        rig.track = "1";
+    }
+
+    /// Auto's die een voor een hun plek op de grid innemen: elke seconde komt er een tot stilstand.
+    fn take_grid_places(rig: &mut Rig, alerts: &mut Vec<CrashAlert>) {
+        for stopped in 0..=20usize {
+            for _ in 0..4 {
+                let cars = field(|i| if i < stopped { 0.0 } else { 140.0 });
+                alerts.extend(rig.tick(&cars));
+            }
+        }
+    }
+
+    #[test]
+    fn standing_restart_after_a_red_flag_gives_no_alerts_on_the_grid() {
+        let mut rig = Rig::race();
+        red_flag_and_restart(&mut rig);
+        let mut alerts = Vec::new();
+        // Formatieronde: iedereen rijdt rond.
+        for _ in 0..200 {
+            alerts.extend(rig.tick(&field(|_| 140.0)));
+        }
+        take_grid_places(&mut rig, &mut alerts);
+        // Een tijd stilstaan op de grid, dan lichten uit.
+        for _ in 0..80 {
+            alerts.extend(rig.tick(&field(|_| 0.0)));
+        }
+        for _ in 0..12 {
+            alerts.extend(rig.tick(&field(|_| 90.0)));
+        }
+        assert!(alerts.is_empty(), "onterechte meldingen: {alerts:?}");
+    }
+
+    #[test]
+    fn a_crash_after_the_standing_restart_is_reported_again() {
+        let mut rig = Rig::race();
+        red_flag_and_restart(&mut rig);
+        let mut alerts = Vec::new();
+        for _ in 0..40 {
+            alerts.extend(rig.tick(&field(|_| 140.0)));
+        }
+        take_grid_places(&mut rig, &mut alerts);
+        for _ in 0..40 {
+            alerts.extend(rig.tick(&field(|_| 0.0)));
+        }
+        // Lichten uit, het veld rijdt weg.
+        for _ in 0..60 {
+            alerts.extend(rig.tick(&field(|_| 150.0)));
+        }
+        assert!(alerts.is_empty());
+        // Een auto valt stil: nu wel een melding.
+        let alerts = rig.ticks(4, &field(|i| if i == 3 { 0.0 } else { 150.0 }));
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].number, "4");
+    }
+
+    #[test]
+    fn an_extra_formation_lap_arms_the_guard_again() {
+        let mut rig = Rig::race();
+        red_flag_and_restart(&mut rig);
+        let mut alerts = Vec::new();
+        for _ in 0..40 {
+            alerts.extend(rig.tick(&field(|_| 140.0)));
+        }
+        take_grid_places(&mut rig, &mut alerts);
+        for _ in 0..40 {
+            alerts.extend(rig.tick(&field(|_| 0.0)));
+        }
+        // De wedstrijdleiding kondigt een extra formatieronde aan: de auto's rijden weer weg
+        // (dat lijkt op lichten uit) en nemen daarna opnieuw hun plek in.
+        rig.messages.push(json!({ "Utc": iso(rig.n), "Lap": 4, "Category": "Other",
+                                  "Message": "EXTRA FORMATION LAP" }));
+        for _ in 0..40 {
+            alerts.extend(rig.tick(&field(|_| 0.0)));
+        }
+        for _ in 0..80 {
+            alerts.extend(rig.tick(&field(|_| 140.0)));
+        }
+        take_grid_places(&mut rig, &mut alerts);
+        for _ in 0..40 {
+            alerts.extend(rig.tick(&field(|_| 0.0)));
+        }
+        for _ in 0..12 {
+            alerts.extend(rig.tick(&field(|_| 90.0)));
+        }
+        assert!(alerts.is_empty(), "onterechte meldingen: {alerts:?}");
+    }
+
+    #[test]
+    fn a_restart_message_alone_also_guards_the_grid() {
+        // Geen rode vlag gezien (bijvoorbeeld de app startte net), maar de
+        // wedstrijdleiding meldt een standing start.
+        let mut rig = Rig::race();
+        rig.messages.push(json!({ "Utc": iso(rig.n), "Lap": 3, "Category": "Other",
+                                  "Message": "STANDING START" }));
+        let mut alerts = Vec::new();
+        for _ in 0..20 {
+            alerts.extend(rig.tick(&field(|_| 140.0)));
+        }
+        take_grid_places(&mut rig, &mut alerts);
+        assert!(alerts.is_empty(), "{alerts:?}");
+    }
+
+    #[test]
+    fn messages_that_were_already_there_do_not_arm_the_guard() {
+        let mut rig = Rig::race();
+        // Een oud bericht (uren geleden) bij het opstarten.
+        rig.det.reset();
+        rig.messages.push(json!({ "Utc": "2026-08-23T11:00:00", "Lap": 3,
+                                  "Message": "STANDING START" }));
+        rig.ticks(45, &field(|_| 140.0));
+        assert_eq!(rig.ticks(4, &field(|i| if i == 0 { 0.0 } else { 140.0 })).len(), 1);
+    }
+
+    #[test]
+    fn a_recent_restart_message_at_startup_guards_for_a_while_only() {
+        let mut rig = Rig::race();
+        rig.det.reset();
+        rig.messages.push(json!({ "Utc": iso(rig.n), "Lap": 3,
+                                  "Message": "STANDING START" }));
+        // Eerste 2,5 minuten (HISTORY_GUARD_MS): geen meldingen, ook niet voor een stilstaande auto.
+        rig.ticks(45, &field(|_| 140.0));
+        assert!(rig.ticks(20, &field(|i| if i == 0 { 0.0 } else { 140.0 })).is_empty());
+        rig.ticks(600, &field(|_| 140.0));
+        assert_eq!(rig.ticks(4, &field(|i| if i == 0 { 0.0 } else { 140.0 })).len(), 1);
+    }
+
+    #[test]
+    fn mass_stop_is_a_safety_net_without_any_message() {
+        // Het halve veld staat tegelijk stil (grid of rode vlag) zonder dat we iets wisten.
+        let mut rig = Rig::race();
+        let alerts = rig.ticks(40, &field(|_| 0.0));
+        assert!(alerts.is_empty());
+        rig.ticks(12, &field(|_| 100.0));
+        assert!(rig.ticks(40, &field(|_| 100.0)).is_empty());
+        assert_eq!(rig.ticks(4, &field(|i| if i == 5 { 0.0 } else { 100.0 })).len(), 1);
+    }
+
+    #[test]
+    fn a_real_multi_car_crash_below_the_mass_stop_limit_is_still_reported() {
+        let mut rig = Rig::race();
+        let alerts = rig.ticks(4, &field(|i| if i < 4 { 0.0 } else { 200.0 }));
+        assert_eq!(alerts.len(), 4);
+    }
+
+    #[test]
+    fn without_a_grid_the_guard_expires_after_a_few_minutes() {
+        let mut rig = Rig::race();
+        red_flag_and_restart(&mut rig);
+        // Een herstart zonder dat de grid zich vult (bijvoorbeeld terugspoelen midden in de race).
+        assert!(rig.ticks(40, &field(|i| if i == 0 { 0.0 } else { 140.0 })).is_empty());
+        rig.ticks(1000, &field(|_| 140.0));
+        assert_eq!(rig.ticks(4, &field(|i| if i == 0 { 0.0 } else { 140.0 })).len(), 1);
+    }
+
+    #[test]
+    fn rewinding_the_replay_starts_over() {
+        let mut rig = Rig::race();
+        rig.ticks(4, &stopped_one());
+        assert_eq!(rig.det.alerts().len(), 1);
+        // Terugspoelen: de meettijd springt een half uur terug.
+        rig.now += STEP_MS;
+        let s = state("Started", "Race", "1", "2026-08-23T14:30:00.000Z", &stopped_one());
+        assert!(rig.det.update(&s, rig.now).is_empty());
+    }
+
+    #[test]
+    fn small_steps_in_time_are_not_a_seek() {
+        let mut rig = Rig::race();
+        rig.ticks(4, &stopped_one());
+        assert_eq!(rig.det.alerts().len(), 1);
+        // 8 seconden verder (bijvoorbeeld versneld afspelen): geen reset, melding blijft.
+        let start = rig.n;
+        rig.now += STEP_MS;
+        let s = state("Started", "Race", "1", &iso(start + 32), &stopped_one());
+        assert_eq!(rig.det.update(&s, rig.now).len(), 1);
+    }
+
+    #[test]
+    fn restart_messages_are_recognised() {
+        let m = |t: &str| RaceControlMessage {
+            utc: String::new(), lap: None, category: String::new(), sub_category: None, message: t.to_string(),
+            flag: None, scope: None, sector: None,
+        };
+        for text in ["STANDING START", "EXTRA FORMATION LAP", "RACE WILL RESUME AT 15:33",
+                     "standing start", "RESTART"] {
+            assert!(is_restart_message(&m(text)), "{text}");
+        }
+        for text in ["YELLOW IN TRACK SECTOR 13", "SAFETY CAR LIGHTS ON", "TRACK CLEAR", ""] {
+            assert!(!is_restart_message(&m(text)), "{text}");
+        }
+    }
+
+    #[test]
+    fn times_are_parsed_to_seconds() {
+        assert_eq!(utc_seconds("1970-01-01T00:00:00"), Some(0.0));
+        assert_eq!(utc_seconds("1970-01-02T00:00:01Z"), Some(86_401.0));
+        assert_eq!(utc_seconds("2026-08-23T15:33:47"), Some(1_787_499_227.0));
+        assert_eq!(utc_seconds("2026-08-23T15:33:47.250Z"), Some(1_787_499_227.25));
+        // Verschil over middernacht en maandgrens.
+        let a = utc_seconds("2026-02-28T23:59:59").unwrap();
+        let b = utc_seconds("2026-03-01T00:00:01").unwrap();
+        assert_eq!(b - a, 2.0);
+        let c = utc_seconds("2028-02-28T23:59:59").unwrap();
+        let d = utc_seconds("2028-03-01T00:00:01").unwrap();
+        assert_eq!(d - c, 2.0 + 86_400.0); // 2028 is a leap year
+        for bad in ["", "kapot", "2026-08-23", "2026-13-01T00:00:00", "2026-08-23T15:33", "x-y-zT1:2:3"] {
+            assert_eq!(utc_seconds(bad), None, "{bad}");
+        }
     }
 
     #[test]
