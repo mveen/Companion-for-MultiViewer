@@ -12,6 +12,8 @@ export type Crash = {
 
 /** Sent by the configuration window to switch "position mode" on or off. */
 export const MOVE_MODE_EVENT = "crash-move-mode";
+/** Sent by the crash window itself when the user pressed Esc and locked it. */
+export const MOVE_DONE_EVENT = "crash-move-done";
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 

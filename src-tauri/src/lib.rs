@@ -82,9 +82,8 @@ pub fn run() {
             set_overlay_visible,
             overlay_visibility,
             placement::overlay_placed,
-            placement::start_region_select,
-            placement::finish_region_select,
-            placement::cancel_region_select,
+            placement::window_bounds,
+            placement::set_window_bounds,
             placement::save_overlay_geometry
         ])
         .run(tauri::generate_context!())
