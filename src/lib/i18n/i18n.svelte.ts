@@ -22,12 +22,13 @@ function readStoredLocale(): Locale {
   }
 }
 
-let current = $state<Locale>(readStoredLocale());
+const initialLocale = readStoredLocale();
+let current = $state<Locale>(initialLocale);
 
 function applyDocumentLanguage(locale: Locale) {
   if (typeof document !== "undefined") document.documentElement.lang = locale;
 }
-applyDocumentLanguage(current);
+applyDocumentLanguage(initialLocale);
 
 export const i18n = {
   get locale(): Locale {

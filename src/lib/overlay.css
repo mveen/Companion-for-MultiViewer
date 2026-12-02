@@ -22,7 +22,7 @@ body {
   color: #fff;
   background: rgba(40, 40, 46, 0.82);
   cursor: grab;
-  transition: opacity 0.4s ease;
+  transition: filter 0.4s ease;
 }
 /* Children let dragging pass through to the card itself. */
 .card > * {
@@ -40,9 +40,10 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Old information is shown a bit quieter. */
+/* Old information is shown a bit quieter, but stays fully opaque so the text
+   remains readable over busy content such as the timing screen. */
 .card.stale {
-  opacity: 0.6;
+  filter: saturate(0.5) brightness(0.8);
 }
 
 .tone-green {

@@ -5,7 +5,8 @@
 //! hele verbindingslogica met een gewone `cargo test` worden gecontroleerd.
 
 use crate::model::{
-    backoff, latest_message, parse_snapshot, ConnectionState, RaceControlMessage, Snapshot,
+    backoff, latest_message, parse_snapshot, sector_overview, ConnectionState, RaceControlMessage,
+    SectorOverview, Snapshot,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -30,6 +31,7 @@ pub struct Shared {
     pub connection: Option<ConnectionState>,
     pub snapshot: Option<Snapshot>,
     pub race_control: Option<RaceControlMessage>,
+    pub sectors: Option<SectorOverview>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -94,6 +96,14 @@ fn set_race_control<S: EventSink>(
     }
 }
 
+fn set_sectors<S: EventSink>(sink: &S, shared: &SharedState, sectors: Option<SectorOverview>) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.sectors != sectors {
+        sink.emit("sectors", to_json(&sectors));
+        state.sectors = sectors;
+    }
+}
+
 /// Start de verbinding met het adres uit `COMPANION_MV_URL`, of het standaardadres.
 pub async fn run<S: EventSink>(sink: S, shared: SharedState) {
     let url = std::env::var("COMPANION_MV_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
@@ -121,6 +131,7 @@ pub async fn run_with_url<S: EventSink>(
                         set_connection(&sink, &shared, ConnectionState::Connected);
                         set_snapshot(&sink, &shared, Some(snapshot));
                         set_race_control(&sink, &shared, latest_message(&state));
+                        set_sectors(&sink, &shared, Some(sector_overview(&state)));
                     }
                     None => {
                         // Eén keer per wijziging loggen wat MultiViewer echt antwoordde.
@@ -133,6 +144,7 @@ pub async fn run_with_url<S: EventSink>(
                         }
                         set_snapshot(&sink, &shared, None);
                         set_race_control(&sink, &shared, None);
+                        set_sectors(&sink, &shared, None);
                     }
                 }
                 poll_interval

@@ -1,9 +1,11 @@
 pub mod client;
 pub mod model;
+pub mod windows;
 
 use client::{EventSink, Shared, SharedState};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager};
+use std::collections::HashMap;
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 /// Stuurt events van de verbindingslogica naar alle vensters.
 struct TauriSink(AppHandle);
@@ -20,6 +22,38 @@ fn current_state(state: tauri::State<'_, SharedState>) -> Shared {
     state.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// Toont of verbergt een overlay-venster. Andere labels worden geweigerd, zodat
+/// het configuratievenster niet per ongeluk verdwijnt.
+#[tauri::command]
+fn set_overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), String> {
+    if !windows::is_overlay(&label) {
+        return Err(format!("unknown overlay window: {label}"));
+    }
+    let window = app
+        .get_webview_window(&label)
+        .ok_or_else(|| format!("window not found: {label}"))?;
+    if visible {
+        window.show().map_err(|e| e.to_string())
+    } else {
+        window.hide().map_err(|e| e.to_string())
+    }
+}
+
+/// Welke overlay-vensters nu zichtbaar zijn.
+#[tauri::command]
+fn overlay_visibility(app: AppHandle) -> HashMap<String, bool> {
+    windows::OVERLAYS
+        .iter()
+        .map(|label| {
+            let visible = app
+                .get_webview_window(label)
+                .and_then(|w| w.is_visible().ok())
+                .unwrap_or(false);
+            ((*label).to_string(), visible)
+        })
+        .collect()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -30,7 +64,19 @@ pub fn run() {
             tauri::async_runtime::spawn(client::run(sink, shared));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![current_state])
+        // Het configuratievenster sluiten sluit de hele app af.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { .. } = event {
+                if window.label() == windows::CONFIG {
+                    window.app_handle().exit(0);
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            current_state,
+            set_overlay_visible,
+            overlay_visibility
+        ])
         .run(tauri::generate_context!())
         .expect("fout bij het starten van de applicatie");
 }
