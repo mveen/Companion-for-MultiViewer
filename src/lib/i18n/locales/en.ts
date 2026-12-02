@@ -32,6 +32,10 @@ export const en = {
   "sectors.yellow": "Yellow",
   "sectors.doubleYellow": "Double yellow",
 
+  "crash.title": "Possible crash",
+  "crash.example": "Example DRIVER",
+  "crash.moveHint": "Drag to move, use the corner to resize",
+
   "config.title": "Companion for MultiViewer",
   "config.status.connected": "Connected to MultiViewer",
   "config.windows": "Windows",
@@ -44,6 +48,10 @@ export const en = {
   "config.window.racecontrol.hint": "New race control messages, shown briefly over the video",
   "config.window.sectors": "Sector overview",
   "config.window.sectors.hint": "Flag status of every track sector",
+  "config.window.crash": "Crash detection",
+  "config.window.crash.hint": "Invisible until a car stops on track; then flashes the driver's name for 6 seconds",
+  "config.crashMove": "Position the crash window",
+  "config.crashMoveHint": "Shows the window so you can drag and resize it over another window. Turn it off when it is in place: the window is then invisible and lets clicks through.",
   "config.settings": "Settings",
   "config.displaySeconds": "Race control message visible for (seconds)",
   "config.testMessage": "Show test message",

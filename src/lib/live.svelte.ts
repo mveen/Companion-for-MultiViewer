@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { DriverTag } from "./rcm";
 import type { MessageKind } from "./rcmIcons";
+import { normalizeCrashes, type Crash } from "./crash";
 import type { SectorOverview } from "./sectors";
 import type { TrackState } from "./tone";
 
@@ -23,6 +24,7 @@ type Shared = {
   connection: Connection | null;
   snapshot: Snapshot | null;
   sectors: SectorOverview | null;
+  crashes: Crash[];
 };
 
 class Live {
@@ -30,6 +32,8 @@ class Live {
   snapshot = $state<Snapshot | null>(null);
   sectors = $state<SectorOverview | null>(null);
   #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
+  /** Cars that seem to have crashed and are still on screen (oldest first). */
+  crashes = $state<Crash[]>([]);
 
   /** Calls `handler` for every NEW race control message. Returns a function that stops again. */
   onRaceControl(handler: (message: RaceControlMessage) => void): () => void {
@@ -56,6 +60,9 @@ class Live {
         listen<SectorOverview | null>("sectors", (e) => {
           this.sectors = e.payload;
         }),
+        listen<unknown>("crashes", (e) => {
+          this.crashes = normalizeCrashes(e.payload);
+        }),
       ]);
       if (!alive) {
         unlisten.forEach((fn) => fn());
@@ -69,6 +76,7 @@ class Live {
         this.connection = current.connection;
         this.snapshot = current.snapshot;
         this.sectors = current.sectors;
+        this.crashes = normalizeCrashes(current.crashes);
       }
     })();
 

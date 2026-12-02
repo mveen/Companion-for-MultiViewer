@@ -1,7 +1,8 @@
 //! Integratietest: de echte verbindingslogica tegen een nagebootste
 //! MultiViewer-server (gewone TCP-server, geen Tauri nodig).
 
-use companion_for_multiviewer_lib::client::{run_with_url, EventSink, SharedState};
+use companion_for_multiviewer_lib::client::{run_with_config, run_with_url, EventSink, SharedState};
+use companion_for_multiviewer_lib::crash::CrashConfig;
 use companion_for_multiviewer_lib::model::{ConnectionState, SectorFlag, TrackState};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -330,6 +331,117 @@ async fn sector_overview_follows_flags_and_replay_seeking() {
     *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
     wait_until("geen overzicht zonder sessie", || shared.lock().unwrap().sectors.is_none()).await;
     assert_eq!(recorder.last("sectors").unwrap(), Value::Null);
+
+    task.abort();
+}
+
+// --- crashdetectie ---
+
+fn crash_body(utc: u32, speed: f64) -> Value {
+    json!({ "data": { "f1LiveTimingState": {
+        "TrackStatus": { "Status": "1", "Message": "AllClear" },
+        "SessionStatus": { "Status": "Started" },
+        "SessionInfo": { "Type": "Race" },
+        "RaceControlMessages": { "Messages": [] },
+        "DriverList": { "1": { "RacingNumber": "1", "Tla": "VER", "FirstName": "Max",
+                               "LastName": "Verstappen", "TeamColour": "3671C6" } },
+        "CarData": { "Entries": [ { "Utc": format!("u{utc:06}"),
+                                    "Cars": { "1": { "Channels": { "0": 10500, "2": speed, "3": 5 } } } } ] },
+        "TimingData": { "Lines": { "1": { "InPit": false, "PitOut": false } } }
+    } } })
+}
+
+/// Zet `times` keer een nieuwe meting klaar, iets sneller dan de poll-interval (40 ms).
+async fn drive(mode: &SharedMode, counter: &mut u32, speed: f64, times: u32) {
+    for _ in 0..times {
+        *counter += 1;
+        *mode.lock().unwrap() = Mode::Body(crash_body(*counter, speed));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+}
+
+fn crash_config(display_ms: u64) -> CrashConfig {
+    CrashConfig {
+        display_ms,
+        start_grace_ms: 0,
+        ..CrashConfig::default()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_car_is_reported_once_and_disappears_after_the_display_time() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(crash_body(0, 250.0))));
+    let url = start_server(mode.clone()).await;
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_config(
+        recorder.clone(),
+        shared.clone(),
+        url,
+        Duration::from_millis(40),
+        crash_config(400),
+    ));
+    let mut n = 0;
+
+    // 1. Normaal rijden: geen melding.
+    drive(&mode, &mut n, 250.0, 12).await;
+    assert!(shared.lock().unwrap().crashes.is_empty());
+    assert_eq!(recorder.count("crashes"), 0);
+
+    // 2. Stilvallen: na enkele metingen verschijnt de coureur.
+    drive(&mode, &mut n, 0.0, 3).await;
+    assert!(shared.lock().unwrap().crashes.is_empty(), "te vroeg gemeld");
+    drive(&mode, &mut n, 0.0, 4).await;
+    wait_until("melding", || shared.lock().unwrap().crashes.len() == 1).await;
+    let event = recorder.last("crashes").unwrap();
+    assert_eq!(event[0]["name"], json!("Max VERSTAPPEN"));
+    assert_eq!(event[0]["tla"], json!("VER"));
+    assert_eq!(event[0]["color"], json!("#3671C6"));
+    assert_eq!(event[0]["id"], json!(1));
+
+    // 3. Na de weergavetijd is hij weg, en hij komt niet terug zolang de auto stilstaat.
+    drive(&mode, &mut n, 0.0, 25).await;
+    wait_until("melding verdwenen", || shared.lock().unwrap().crashes.is_empty()).await;
+    drive(&mode, &mut n, 0.0, 25).await;
+    assert!(shared.lock().unwrap().crashes.is_empty());
+    assert_eq!(recorder.count("crashes"), 2); // verschijnen + verdwijnen
+
+    // 4. Weer rijden en opnieuw stilvallen: een nieuwe melding met een nieuw nummer.
+    drive(&mode, &mut n, 250.0, 8).await;
+    drive(&mode, &mut n, 0.0, 8).await;
+    wait_until("tweede melding", || shared.lock().unwrap().crashes.len() == 1).await;
+    assert_eq!(recorder.last("crashes").unwrap()[0]["id"], json!(2));
+
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn alerts_are_cleared_when_multiviewer_goes_away_or_has_no_session() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(crash_body(0, 250.0))));
+    let url = start_server(mode.clone()).await;
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_config(
+        Recorder::default(),
+        shared.clone(),
+        url,
+        Duration::from_millis(40),
+        crash_config(60_000),
+    ));
+    let mut n = 0;
+
+    drive(&mode, &mut n, 250.0, 8).await;
+    drive(&mode, &mut n, 0.0, 8).await;
+    wait_until("melding", || shared.lock().unwrap().crashes.len() == 1).await;
+
+    *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
+    wait_until("gewist zonder sessie", || shared.lock().unwrap().crashes.is_empty()).await;
+
+    drive(&mode, &mut n, 250.0, 8).await;
+    drive(&mode, &mut n, 0.0, 8).await;
+    wait_until("weer een melding", || shared.lock().unwrap().crashes.len() == 1).await;
+
+    *mode.lock().unwrap() = Mode::Close;
+    wait_until("gewist zonder verbinding", || shared.lock().unwrap().crashes.is_empty()).await;
 
     task.abort();
 }

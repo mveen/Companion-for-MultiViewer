@@ -4,6 +4,7 @@
 //! Dit bestand kent Tauri niet: events gaan via `EventSink`. Daardoor kan de
 //! hele verbindingslogica met een gewone `cargo test` worden gecontroleerd.
 
+use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::model::{
     backoff, displayable_messages, parse_snapshot, sector_overview, ConnectionState,
     MessageTracker, SectorOverview, Snapshot,
@@ -11,13 +12,14 @@ use crate::model::{
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const DEFAULT_URL: &str = "http://127.0.0.1:10101/api/graphql";
-pub const POLL_INTERVAL: Duration = Duration::from_millis(1000);
+/// Elke 250 ms: de crashdetectie telt metingen (4 achter elkaar is ongeveer 1 seconde).
+pub const POLL_INTERVAL: Duration = Duration::from_millis(250);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
-const QUERY: &str =
-    "{ f1LiveTimingState { TrackStatus SessionStatus RaceControlMessages DriverList } }";
+const QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo \
+     RaceControlMessages DriverList CarData TimingData } }";
 
 /// Waar events naartoe gaan (in de app: de vensters).
 pub trait EventSink: Send + Sync + 'static {
@@ -31,6 +33,7 @@ pub struct Shared {
     pub connection: Option<ConnectionState>,
     pub snapshot: Option<Snapshot>,
     pub sectors: Option<SectorOverview>,
+    pub crashes: Vec<CrashAlert>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -91,6 +94,14 @@ fn set_sectors<S: EventSink>(sink: &S, shared: &SharedState, sectors: Option<Sec
     }
 }
 
+fn set_crashes<S: EventSink>(sink: &S, shared: &SharedState, crashes: Vec<CrashAlert>) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.crashes != crashes {
+        sink.emit("crashes", to_json(&crashes));
+        state.crashes = crashes;
+    }
+}
+
 /// Start de verbinding met het adres uit `COMPANION_MV_URL`, of het standaardadres.
 pub async fn run<S: EventSink>(sink: S, shared: SharedState) {
     let url = std::env::var("COMPANION_MV_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
@@ -103,6 +114,19 @@ pub async fn run_with_url<S: EventSink>(
     url: String,
     poll_interval: Duration,
 ) {
+    run_with_config(sink, shared, url, poll_interval, CrashConfig::default()).await
+}
+
+/// Zoals `run_with_url`, met eigen instellingen voor de crashdetectie (voor tests).
+pub async fn run_with_config<S: EventSink>(
+    sink: S,
+    shared: SharedState,
+    url: String,
+    poll_interval: Duration,
+    crash_config: CrashConfig,
+) {
+    let mut detector = CrashDetector::new(crash_config);
+    let started_at = Instant::now();
     let http = reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
@@ -123,6 +147,8 @@ pub async fn run_with_url<S: EventSink>(
                             sink.emit("raceControl", to_json(&message));
                         }
                         set_sectors(&sink, &shared, Some(sector_overview(&state)));
+                        let now_ms = started_at.elapsed().as_millis() as u64;
+                        set_crashes(&sink, &shared, detector.update(&state, now_ms));
                     }
                     None => {
                         // Eén keer per wijziging loggen wat MultiViewer echt antwoordde.
@@ -136,11 +162,15 @@ pub async fn run_with_url<S: EventSink>(
                         set_snapshot(&sink, &shared, None);
                         tracker.reset();
                         set_sectors(&sink, &shared, None);
+                        detector.reset();
+                        set_crashes(&sink, &shared, Vec::new());
                     }
                 }
                 poll_interval
             }
             Err(reason) => {
+                detector.reset();
+                set_crashes(&sink, &shared, Vec::new());
                 let wait = backoff(failures);
                 failures = failures.saturating_add(1);
                 if set_connection(

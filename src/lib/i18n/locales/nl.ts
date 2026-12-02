@@ -30,6 +30,10 @@ export const nl: Record<MessageKey, string> = {
   "sectors.yellow": "Geel",
   "sectors.doubleYellow": "Dubbel geel",
 
+  "crash.title": "Mogelijke crash",
+  "crash.example": "Voorbeeld COUREUR",
+  "crash.moveHint": "Sleep om te verplaatsen, gebruik het hoekje om het formaat aan te passen",
+
   "config.title": "Companion for MultiViewer",
   "config.status.connected": "Verbonden met MultiViewer",
   "config.windows": "Vensters",
@@ -42,6 +46,10 @@ export const nl: Record<MessageKey, string> = {
   "config.window.racecontrol.hint": "Nieuwe berichten van de wedstrijdleiding, kort in beeld over de video",
   "config.window.sectors": "Sectoroverzicht",
   "config.window.sectors.hint": "Vlagstatus van elke baansector",
+  "config.window.crash": "Crashdetectie",
+  "config.window.crash.hint": "Onzichtbaar tot een auto stilvalt op de baan; toont dan 6 seconden knipperend de naam van de coureur",
+  "config.crashMove": "Crashvenster positioneren",
+  "config.crashMoveHint": "Toont het venster zodat je het over een ander venster kunt slepen en het formaat kunt aanpassen. Zet het uit als het goed staat: het venster is dan onzichtbaar en laat klikken door.",
   "config.settings": "Instellingen",
   "config.displaySeconds": "Race control-bericht zichtbaar (seconden)",
   "config.testMessage": "Testbericht tonen",

@@ -60,6 +60,24 @@
         "resizable": true
       },
       {
+        "label": "crash",
+        "title": "Crash detection",
+        "url": "/crash",
+        "x": 360,
+        "y": 140,
+        "width": 380,
+        "height": 300,
+        "minWidth": 200,
+        "minHeight": 120,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
         "label": "sectors",
         "title": "Sectors",
         "url": "/sectors",

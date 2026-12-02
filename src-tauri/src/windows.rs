@@ -2,7 +2,7 @@
 
 /// Labels van de overlay-vensters (zoals in `tauri.conf.json`).
 /// Het configuratievenster (`config`) hoort hier bewust niet bij.
-pub const OVERLAYS: [&str; 3] = ["main", "racecontrol", "sectors"];
+pub const OVERLAYS: [&str; 4] = ["main", "racecontrol", "sectors", "crash"];
 
 /// Label van het configuratievenster.
 pub const CONFIG: &str = "config";
@@ -20,6 +20,7 @@ mod tests {
         assert!(is_overlay("main"));
         assert!(is_overlay("racecontrol"));
         assert!(is_overlay("sectors"));
+        assert!(is_overlay("crash"));
     }
 
     #[test]

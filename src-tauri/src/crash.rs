@@ -1,0 +1,774 @@
+//! Crashdetectie: bepaalt uit de MultiViewer-gegevens welke auto's lijken te
+//! zijn gecrasht. Pure logica zonder Tauri of netwerk, dus volledig met
+//! `cargo test` te controleren.
+//!
+//! Werking in het kort:
+//! - Per meting (nieuwe `CarData`-regel) kijken we per auto naar toerental en
+//!   snelheid. "Afwijkend" is: toerental 0, of snelheid onder de drempel.
+//! - Pas na `samples_to_confirm` afwijkende metingen achter elkaar (standaard
+//!   4, ongeveer 1 seconde) is het een melding.
+//! - Er wordt alleen gekeken als de sessie loopt (`Started`), de baan niet rood
+//!   is en de start-respijttijd voorbij is. De formatieronde en het opstellen op
+//!   de grid vallen daardoor buiten de detectie.
+//! - Een melding blijft `display_ms` staan (standaard 6 seconden) en komt niet
+//!   opnieuw zolang de auto stilstaat.
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+use std::collections::HashMap;
+
+/// Aantal afwijkende metingen achter elkaar voordat het een melding wordt.
+pub const SAMPLES_TO_CONFIRM: u32 = 4;
+/// Aantal normale metingen achter elkaar voordat een auto opnieuw kan worden gemeld.
+pub const SAMPLES_TO_RECOVER: u32 = 4;
+/// Hoe lang een melding zichtbaar blijft.
+pub const DISPLAY_MS: u64 = 6_000;
+/// Wachttijd na het (her)starten van een sessie, zodat de start geen meldingen geeft.
+pub const START_GRACE_MS: u64 = 10_000;
+/// Snelheidsdrempel (km/u) in een race onder groene vlag.
+pub const SPEED_LIMIT_RACE: f64 = 30.0;
+/// Snelheidsdrempel (km/u) in training, kwalificatie en onder (V)SC.
+pub const SPEED_LIMIT_SLOW: f64 = 10.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CrashConfig {
+    pub samples_to_confirm: u32,
+    pub samples_to_recover: u32,
+    pub display_ms: u64,
+    pub start_grace_ms: u64,
+}
+
+impl Default for CrashConfig {
+    fn default() -> Self {
+        Self {
+            samples_to_confirm: SAMPLES_TO_CONFIRM,
+            samples_to_recover: SAMPLES_TO_RECOVER,
+            display_ms: DISPLAY_MS,
+            start_grace_ms: START_GRACE_MS,
+        }
+    }
+}
+
+/// Eén melding zoals het venster die toont.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrashAlert {
+    /// Oplopend nummer; het venster herkent hieraan een nieuwe melding.
+    pub id: u64,
+    pub number: String,
+    pub name: String,
+    pub tla: String,
+    /// Teamkleur als `#RRGGBB`.
+    pub color: String,
+}
+
+#[derive(Debug, Clone)]
+struct Shown {
+    alert: CrashAlert,
+    until_ms: u64,
+}
+
+#[derive(Debug, Default, Clone)]
+struct DriverTrack {
+    /// Afwijkende metingen achter elkaar.
+    weird: u32,
+    /// Normale metingen achter elkaar.
+    ok: u32,
+    /// Al gemeld en nog niet weer normaal gaan rijden.
+    latched: bool,
+    /// Bij het begin van de huidige reeks was de auto al uitgevallen of gestopt
+    /// (officiële vlag), dus geen nieuws.
+    excused: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct CrashDetector {
+    config: CrashConfig,
+    tracks: HashMap<String, DriverTrack>,
+    shown: Vec<Shown>,
+    next_id: u64,
+    last_utc: Option<String>,
+    was_started: bool,
+    grace_until_ms: u64,
+}
+
+impl Default for CrashDetector {
+    fn default() -> Self {
+        Self::new(CrashConfig::default())
+    }
+}
+
+// ---------- gegevens lezen ----------
+
+fn code_of(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(s)) => s.trim().to_string(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn text(value: Option<&Value>) -> String {
+    value
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+fn flag(timing: Option<&Value>, key: &str) -> bool {
+    timing
+        .and_then(|t| t.get(key))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Teamkleur als `#RRGGBB`; bij rommel een neutrale grijstint.
+fn color_of(raw: &str) -> String {
+    let hex = raw.trim().trim_start_matches('#');
+    if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        format!("#{}", hex.to_uppercase())
+    } else {
+        "#808080".to_string()
+    }
+}
+
+struct Driver {
+    number: String,
+    name: String,
+    tla: String,
+    color: String,
+}
+
+/// Alle coureurs uit `DriverList`, op nummer gesorteerd (voor een vaste volgorde).
+fn drivers(state: &Value) -> Vec<Driver> {
+    let Some(Value::Object(list)) = state.get("DriverList") else {
+        return Vec::new();
+    };
+    let mut result: Vec<Driver> = list
+        .iter()
+        .filter(|(key, _)| !key.starts_with('_'))
+        .filter_map(|(key, value)| {
+            let info = value.as_object()?;
+            let number = match info.get("RacingNumber") {
+                Some(v) => code_of(Some(v)),
+                None => key.clone(),
+            };
+            let number = if number.is_empty() { key.clone() } else { number };
+            let tla = text(info.get("Tla"));
+            let first = text(info.get("FirstName"));
+            let last = text(info.get("LastName"));
+            let name = if !first.is_empty() && !last.is_empty() {
+                format!("{first} {}", last.to_uppercase())
+            } else if !tla.is_empty() {
+                tla.clone()
+            } else {
+                number.clone()
+            };
+            Some(Driver {
+                number,
+                name,
+                tla,
+                color: color_of(&text(info.get("TeamColour"))),
+            })
+        })
+        .collect();
+    result.sort_by(|a, b| match (a.number.parse::<u32>(), b.number.parse::<u32>()) {
+        (Ok(x), Ok(y)) => x.cmp(&y),
+        _ => a.number.cmp(&b.number),
+    });
+    result
+}
+
+/// De nieuwste regel uit `CarData.Entries` (hoogste `Utc`; zonder tijd: de laatste).
+fn latest_cars(state: &Value) -> Option<(&Map<String, Value>, Option<String>)> {
+    let entries = state.get("CarData")?.get("Entries")?.as_array()?;
+    let best = entries
+        .iter()
+        .filter(|e| e.get("Cars").map(Value::is_object).unwrap_or(false))
+        .max_by(|a, b| {
+            let ua = a.get("Utc").and_then(Value::as_str).unwrap_or("");
+            let ub = b.get("Utc").and_then(Value::as_str).unwrap_or("");
+            ua.cmp(ub)
+        })?;
+    let cars = best.get("Cars")?.as_object()?;
+    let utc = best.get("Utc").and_then(Value::as_str).map(str::to_string);
+    Some((cars, utc))
+}
+
+/// Kanaal 0 = toerental, 2 = snelheid (km/u). Kan een object met cijfers als
+/// sleutels zijn of een lijst.
+fn channel(cars: &Map<String, Value>, number: &str, index: usize) -> Option<f64> {
+    let channels = cars.get(number)?.get("Channels")?;
+    let value = match channels {
+        Value::Object(map) => map.get(&index.to_string()),
+        Value::Array(items) => items.get(index),
+        _ => None,
+    }?;
+    value.as_f64().filter(|v| v.is_finite())
+}
+
+/// Snelheidsdrempel voor deze sessie en baanstatus.
+pub fn speed_limit(session_type: &str, track_code: &str) -> f64 {
+    let kind = session_type.trim().to_lowercase();
+    // Onbekend sessietype: voorzichtig zijn (lage drempel, minder meldingen).
+    if kind != "race" || matches!(track_code, "4" | "6" | "7") {
+        SPEED_LIMIT_SLOW
+    } else {
+        SPEED_LIMIT_RACE
+    }
+}
+
+impl CrashDetector {
+    pub fn new(config: CrashConfig) -> Self {
+        Self {
+            config,
+            tracks: HashMap::new(),
+            shown: Vec::new(),
+            next_id: 1,
+            last_utc: None,
+            was_started: false,
+            grace_until_ms: 0,
+        }
+    }
+
+    /// Vergeet alles (bijvoorbeeld als MultiViewer niet meer bereikbaar is of er
+    /// geen sessie loopt).
+    pub fn reset(&mut self) {
+        self.tracks.clear();
+        self.shown.clear();
+        self.last_utc = None;
+        self.was_started = false;
+        self.grace_until_ms = 0;
+    }
+
+    /// De meldingen die nu zichtbaar zijn, oudste eerst.
+    pub fn alerts(&self) -> Vec<CrashAlert> {
+        self.shown.iter().map(|s| s.alert.clone()).collect()
+    }
+
+    fn reset_streaks(&mut self) {
+        for track in self.tracks.values_mut() {
+            track.weird = 0;
+            track.ok = 0;
+        }
+    }
+
+    /// Verwerkt de toestand van MultiViewer (`f1LiveTimingState`) op tijdstip
+    /// `now_ms` (milliseconden, oplopend) en geeft de zichtbare meldingen terug.
+    pub fn update(&mut self, state: &Value, now_ms: u64) -> Vec<CrashAlert> {
+        self.shown.retain(|s| s.until_ms > now_ms);
+
+        let status = text(state.get("SessionStatus").and_then(|s| s.get("Status")));
+        let session_type = text(state.get("SessionInfo").and_then(|s| s.get("Type")));
+        let track_code = code_of(state.get("TrackStatus").and_then(|s| s.get("Status")));
+
+        let started = status == "Started";
+        if started && !self.was_started {
+            self.grace_until_ms = now_ms.saturating_add(self.config.start_grace_ms);
+        }
+        self.was_started = started;
+
+        let evaluating = started && track_code != "5" && now_ms >= self.grace_until_ms;
+        if !evaluating {
+            self.reset_streaks();
+            return self.alerts();
+        }
+
+        let Some((cars, utc)) = latest_cars(state) else {
+            self.reset_streaks();
+            return self.alerts();
+        };
+        // Dezelfde meting twee keer krijgen telt niet mee (gepauzeerde replay,
+        // of sneller pollen dan MultiViewer vernieuwt).
+        if let Some(u) = &utc {
+            if self.last_utc.as_deref() == Some(u.as_str()) {
+                return self.alerts();
+            }
+            self.last_utc = Some(u.clone());
+        }
+
+        let limit = speed_limit(&session_type, &track_code);
+        let is_race = session_type.eq_ignore_ascii_case("race");
+        let lines = state.get("TimingData").and_then(|t| t.get("Lines"));
+
+        for driver in drivers(state) {
+            let timing = lines.and_then(|l| l.get(&driver.number));
+            let in_pit = flag(timing, "InPit");
+            let pit_out = flag(timing, "PitOut");
+            let track = self.tracks.entry(driver.number.clone()).or_default();
+
+            let Some(speed) = channel(cars, &driver.number, 2) else {
+                track.weird = 0;
+                track.ok = 0;
+                continue;
+            };
+            let rpm = channel(cars, &driver.number, 0);
+
+            // In de pitstraat mag een auto stilstaan; bij training/kwalificatie
+            // geldt dat ook voor het wachten bij het pituitrijlicht.
+            if in_pit || (!is_race && pit_out) {
+                track.weird = 0;
+                track.ok = 0;
+                track.latched = false;
+                continue;
+            }
+
+            let weird = rpm == Some(0.0) || speed <= limit;
+            if weird {
+                track.ok = 0;
+                if track.weird == 0 {
+                    track.excused = flag(timing, "Retired") || flag(timing, "Stopped");
+                }
+                track.weird = track.weird.saturating_add(1);
+                if track.weird >= self.config.samples_to_confirm && !track.latched && !track.excused
+                {
+                    track.latched = true;
+                    let alert = CrashAlert {
+                        id: self.next_id,
+                        number: driver.number.clone(),
+                        name: driver.name.clone(),
+                        tla: driver.tla.clone(),
+                        color: driver.color.clone(),
+                    };
+                    self.next_id += 1;
+                    self.shown.push(Shown {
+                        alert,
+                        until_ms: now_ms.saturating_add(self.config.display_ms),
+                    });
+                }
+            } else {
+                track.weird = 0;
+                track.ok = track.ok.saturating_add(1);
+                if track.ok >= self.config.samples_to_recover {
+                    track.latched = false;
+                }
+            }
+        }
+
+        self.alerts()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const STEP_MS: u64 = 250;
+
+    #[derive(Clone)]
+    struct Car {
+        num: &'static str,
+        rpm: f64,
+        speed: f64,
+        in_pit: bool,
+        pit_out: bool,
+        retired: bool,
+        stopped: bool,
+    }
+
+    fn car(num: &'static str, speed: f64) -> Car {
+        Car {
+            num,
+            rpm: 10_500.0,
+            speed,
+            in_pit: false,
+            pit_out: false,
+            retired: false,
+            stopped: false,
+        }
+    }
+
+    fn driver_list() -> Value {
+        json!({
+            "1": { "RacingNumber": "1", "Tla": "VER", "FirstName": "Max",
+                   "LastName": "Verstappen", "TeamColour": "3671C6" },
+            "44": { "RacingNumber": "44", "Tla": "HAM", "FirstName": "Lewis",
+                    "LastName": "Hamilton", "TeamColour": "27F4D2" },
+            "63": { "RacingNumber": "63", "Tla": "RUS", "FirstName": "",
+                    "LastName": "", "TeamColour": "kapot" }
+        })
+    }
+
+    fn state(status: &str, kind: &str, track: &str, utc: &str, cars: &[Car]) -> Value {
+        let mut channels = serde_json::Map::new();
+        let mut lines = serde_json::Map::new();
+        for c in cars {
+            channels.insert(
+                c.num.to_string(),
+                json!({ "Channels": { "0": c.rpm, "2": c.speed, "3": 5 } }),
+            );
+            lines.insert(
+                c.num.to_string(),
+                json!({ "InPit": c.in_pit, "PitOut": c.pit_out,
+                        "Retired": c.retired, "Stopped": c.stopped }),
+            );
+        }
+        json!({
+            "DriverList": driver_list(),
+            "CarData": { "Entries": [ { "Utc": utc, "Cars": channels } ] },
+            "TimingData": { "Lines": lines },
+            "SessionStatus": { "Status": status },
+            "SessionInfo": { "Type": kind },
+            "TrackStatus": { "Status": track, "Message": "x" }
+        })
+    }
+
+    /// Speelt metingen af, 250 ms uit elkaar, met unieke tijdstempels.
+    struct Rig {
+        det: CrashDetector,
+        now: u64,
+        n: u32,
+        status: &'static str,
+        kind: &'static str,
+        track: &'static str,
+    }
+
+    impl Rig {
+        fn new(status: &'static str, kind: &'static str, track: &'static str) -> Self {
+            Rig { det: CrashDetector::default(), now: 0, n: 0, status, kind, track }
+        }
+        /// Een lopende race waarvan de start-respijttijd al voorbij is.
+        fn race() -> Self {
+            let mut rig = Rig::new("Started", "Race", "1");
+            for _ in 0..45 {
+                rig.tick(&[car("1", 250.0), car("44", 250.0), car("63", 250.0)]);
+            }
+            rig
+        }
+        fn tick(&mut self, cars: &[Car]) -> Vec<CrashAlert> {
+            self.now += STEP_MS;
+            self.n += 1;
+            let s = state(self.status, self.kind, self.track, &format!("u{:06}", self.n), cars);
+            self.det.update(&s, self.now)
+        }
+        fn ticks(&mut self, count: u32, cars: &[Car]) -> Vec<CrashAlert> {
+            let mut last = Vec::new();
+            for _ in 0..count {
+                last = self.tick(cars);
+            }
+            last
+        }
+    }
+
+    fn stopped_one() -> Vec<Car> {
+        vec![car("1", 0.0), car("44", 250.0)]
+    }
+
+    #[test]
+    fn needs_four_measurements_not_three() {
+        let mut rig = Rig::race();
+        assert!(rig.ticks(3, &stopped_one()).is_empty());
+        let alerts = rig.tick(&stopped_one());
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].number, "1");
+        assert_eq!(alerts[0].name, "Max VERSTAPPEN");
+        assert_eq!(alerts[0].tla, "VER");
+        assert_eq!(alerts[0].color, "#3671C6");
+    }
+
+    #[test]
+    fn an_interrupted_streak_starts_over() {
+        let mut rig = Rig::race();
+        rig.ticks(3, &stopped_one());
+        rig.tick(&[car("1", 120.0), car("44", 250.0)]);
+        assert!(rig.ticks(3, &stopped_one()).is_empty());
+        assert_eq!(rig.tick(&stopped_one()).len(), 1);
+    }
+
+    #[test]
+    fn zero_rpm_counts_even_at_high_speed() {
+        let mut rig = Rig::race();
+        let mut dead = car("1", 180.0);
+        dead.rpm = 0.0;
+        assert_eq!(rig.ticks(4, &[dead]).len(), 1);
+    }
+
+    #[test]
+    fn no_detection_during_formation_lap_or_on_the_grid() {
+        // Voor de start staat de sessie op Inactive; de auto's staan stil op de grid.
+        let mut rig = Rig::new("Inactive", "Race", "1");
+        let grid = [car("1", 0.0), car("44", 0.0), car("63", 0.0)];
+        assert!(rig.ticks(200, &grid).is_empty());
+    }
+
+    #[test]
+    fn grid_start_is_ignored_for_the_grace_period_then_checked() {
+        let mut rig = Rig::new("Inactive", "Race", "1");
+        let grid = [car("1", 0.0), car("44", 0.0)];
+        rig.ticks(20, &grid);
+        rig.status = "Started";
+        // Lichten uit: nog 10 seconden respijt, ook als een auto blijft staan.
+        assert!(rig.ticks(39, &grid).is_empty());
+        // Daarna telt het wel: auto's die blijven staan worden gemeld.
+        let alerts = rig.ticks(6, &grid);
+        assert_eq!(alerts.len(), 2);
+    }
+
+    #[test]
+    fn grace_starts_again_after_a_restart() {
+        let mut rig = Rig::race();
+        rig.status = "Aborted";
+        rig.track = "5";
+        assert!(rig.ticks(40, &stopped_one()).is_empty());
+        rig.status = "Started";
+        rig.track = "1";
+        assert!(rig.ticks(39, &stopped_one()).is_empty());
+        assert_eq!(rig.ticks(5, &stopped_one()).len(), 1);
+    }
+
+    #[test]
+    fn nothing_under_red_flag_or_after_the_finish() {
+        let mut rig = Rig::race();
+        rig.track = "5";
+        assert!(rig.ticks(40, &stopped_one()).is_empty());
+        rig.track = "1";
+        rig.status = "Finished";
+        assert!(rig.ticks(40, &stopped_one()).is_empty());
+        rig.status = "Finalised";
+        assert!(rig.ticks(40, &stopped_one()).is_empty());
+    }
+
+    #[test]
+    fn cars_in_the_pit_lane_are_excused_and_can_be_reported_later() {
+        let mut rig = Rig::race();
+        let mut pit = car("1", 0.0);
+        pit.in_pit = true;
+        assert!(rig.ticks(40, &[pit]).is_empty());
+        // Weer de baan op en daar stilvallen: nu wel.
+        assert_eq!(rig.ticks(4, &[car("1", 0.0)]).len(), 1);
+    }
+
+    #[test]
+    fn pit_exit_wait_is_excused_in_practice_but_not_in_a_race() {
+        let mut practice = Rig::new("Started", "Practice", "1");
+        practice.ticks(45, &[car("1", 200.0)]);
+        let mut waiting = car("1", 0.0);
+        waiting.pit_out = true;
+        assert!(practice.ticks(40, &[waiting.clone()]).is_empty());
+
+        let mut race = Rig::race();
+        assert_eq!(race.ticks(4, &[waiting]).len(), 1);
+    }
+
+    #[test]
+    fn already_retired_cars_are_not_news() {
+        let mut rig = Rig::race();
+        let mut old = car("1", 0.0);
+        old.retired = true;
+        assert!(rig.ticks(40, &[old]).is_empty());
+        let mut old = car("1", 0.0);
+        old.stopped = true;
+        let mut rig = Rig::race();
+        assert!(rig.ticks(40, &[old]).is_empty());
+    }
+
+    #[test]
+    fn a_retired_flag_that_appears_during_the_stop_does_not_hide_the_crash() {
+        let mut rig = Rig::race();
+        rig.ticks(2, &stopped_one());
+        let mut late = car("1", 0.0);
+        late.retired = true;
+        rig.tick(&[late.clone()]);
+        assert_eq!(rig.tick(&[late]).len(), 1);
+    }
+
+    #[test]
+    fn an_alert_is_not_repeated_while_the_car_stays_put() {
+        let mut rig = Rig::race();
+        assert_eq!(rig.ticks(4, &stopped_one()).len(), 1);
+        // Na de weergavetijd verdwijnt hij en komt niet terug.
+        assert!(rig.ticks(60, &stopped_one()).is_empty());
+        assert_eq!(rig.det.next_id, 2);
+    }
+
+    #[test]
+    fn a_car_that_drives_off_can_be_reported_again() {
+        let mut rig = Rig::race();
+        rig.ticks(4, &stopped_one());
+        rig.ticks(4, &[car("1", 150.0), car("44", 250.0)]);
+        rig.ticks(4, &stopped_one());
+        assert!(rig.det.alerts().iter().any(|a| a.id == 2));
+    }
+
+    #[test]
+    fn an_alert_stays_for_exactly_six_seconds() {
+        let mut rig = Rig::race();
+        rig.ticks(4, &stopped_one());
+        let shown_at = rig.now;
+        // Net voor de zes seconden: nog zichtbaar.
+        let mut alerts = Vec::new();
+        while rig.now + STEP_MS < shown_at + DISPLAY_MS {
+            alerts = rig.tick(&[car("1", 150.0), car("44", 250.0)]);
+        }
+        assert_eq!(rig.now, shown_at + DISPLAY_MS - STEP_MS);
+        assert_eq!(alerts.len(), 1);
+        // Op 6 seconden is hij weg.
+        let alerts = rig.tick(&[car("1", 150.0), car("44", 250.0)]);
+        assert_eq!(rig.now, shown_at + DISPLAY_MS);
+        assert!(alerts.is_empty());
+    }
+
+    #[test]
+    fn several_crashes_are_listed_one_below_the_other_in_order() {
+        let mut rig = Rig::race();
+        rig.ticks(4, &[car("1", 0.0), car("44", 250.0), car("63", 250.0)]);
+        rig.ticks(2, &[car("1", 0.0), car("44", 250.0), car("63", 250.0)]);
+        let alerts = rig.ticks(
+            4,
+            &[car("1", 0.0), car("44", 0.0), car("63", 250.0)],
+        );
+        let numbers: Vec<&str> = alerts.iter().map(|a| a.number.as_str()).collect();
+        assert_eq!(numbers, vec!["1", "44"]);
+        assert_eq!(alerts[0].id, 1);
+        assert_eq!(alerts[1].id, 2);
+    }
+
+    #[test]
+    fn two_cars_in_the_same_measurement_come_out_in_number_order() {
+        let mut rig = Rig::race();
+        let alerts = rig.ticks(4, &[car("63", 0.0), car("44", 0.0), car("1", 0.0)]);
+        let numbers: Vec<&str> = alerts.iter().map(|a| a.number.as_str()).collect();
+        assert_eq!(numbers, vec!["1", "44", "63"]);
+    }
+
+    #[test]
+    fn thresholds_depend_on_session_and_track() {
+        assert_eq!(speed_limit("Race", "1"), 30.0);
+        assert_eq!(speed_limit("Race", "2"), 30.0);
+        assert_eq!(speed_limit("Race", "4"), 10.0);
+        assert_eq!(speed_limit("Race", "6"), 10.0);
+        assert_eq!(speed_limit("Race", "7"), 10.0);
+        assert_eq!(speed_limit("Qualifying", "1"), 10.0);
+        assert_eq!(speed_limit("Practice", "1"), 10.0);
+        assert_eq!(speed_limit("", "1"), 10.0);
+        assert_eq!(speed_limit(" race ", "1"), 30.0);
+
+        // 20 km/u: in een race onder groen te langzaam, onder de safety car niet.
+        let mut green = Rig::race();
+        assert_eq!(green.ticks(4, &[car("1", 20.0)]).len(), 1);
+        let mut sc = Rig::race();
+        sc.track = "4";
+        assert!(sc.ticks(20, &[car("1", 20.0)]).is_empty());
+        let mut quali = Rig::new("Started", "Qualifying", "1");
+        quali.ticks(45, &[car("1", 200.0)]);
+        assert!(quali.ticks(20, &[car("1", 20.0)]).is_empty());
+        assert_eq!(quali.ticks(4, &[car("1", 5.0)]).len(), 1);
+    }
+
+    #[test]
+    fn the_same_measurement_twice_counts_once() {
+        let mut rig = Rig::race();
+        let s = state("Started", "Race", "1", "same", &stopped_one());
+        for i in 0..20 {
+            rig.det.update(&s, rig.now + i * STEP_MS);
+        }
+        assert!(rig.det.alerts().is_empty());
+    }
+
+    #[test]
+    fn uses_the_newest_entry_by_time() {
+        let mut rig = Rig::race();
+        for i in 0..4 {
+            let utc_old = format!("a{i}");
+            let utc_new = format!("b{i}");
+            let mut s = state("Started", "Race", "1", &utc_new, &stopped_one());
+            let old = state("Started", "Race", "1", &utc_old, &[car("1", 250.0), car("44", 250.0)]);
+            // Nieuwe regel staat eerst, oude erna: de nieuwste (hoogste Utc) telt.
+            let mut entries = s["CarData"]["Entries"].as_array().unwrap().clone();
+            entries.push(old["CarData"]["Entries"][0].clone());
+            s["CarData"]["Entries"] = Value::Array(entries);
+            rig.now += STEP_MS;
+            rig.det.update(&s, rig.now);
+        }
+        // Per meting stond de oude regel (a) achter de nieuwe (b): b is de nieuwste.
+        assert_eq!(rig.det.alerts().len(), 1);
+    }
+
+    #[test]
+    fn channels_can_also_be_a_list() {
+        let mut rig = Rig::race();
+        for i in 0..4 {
+            let s = json!({
+                "DriverList": driver_list(),
+                "CarData": { "Entries": [ { "Utc": format!("z{i}"),
+                    "Cars": { "1": { "Channels": [10500, 0, 0, 5] } } } ] },
+                "SessionStatus": { "Status": "Started" },
+                "SessionInfo": { "Type": "Race" },
+                "TrackStatus": { "Status": "1" }
+            });
+            rig.now += STEP_MS;
+            rig.det.update(&s, rig.now);
+        }
+        assert_eq!(rig.det.alerts().len(), 1);
+    }
+
+    #[test]
+    fn missing_data_gives_no_alert_and_no_panic() {
+        let mut det = CrashDetector::default();
+        for value in [
+            Value::Null,
+            json!({}),
+            json!({ "SessionStatus": { "Status": "Started" } }),
+            json!({ "SessionStatus": 5, "CarData": "kapot", "DriverList": [] }),
+            json!({ "SessionStatus": { "Status": "Started" }, "CarData": { "Entries": 3 },
+                    "DriverList": { "1": "x" } }),
+            json!({ "SessionStatus": { "Status": "Started" },
+                    "CarData": { "Entries": [ { "Cars": { "1": { "Channels": "x" } } } ] },
+                    "DriverList": { "1": { "Tla": "VER" } } }),
+        ] {
+            for i in 0..60 {
+                assert!(det.update(&value, 1_000 + i * STEP_MS).is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn a_car_without_data_is_not_reported() {
+        let mut rig = Rig::race();
+        // Auto 1 ontbreekt in de autodata.
+        assert!(rig.ticks(20, &[car("44", 250.0)]).is_empty());
+    }
+
+    #[test]
+    fn names_fall_back_to_tla_and_number_and_colors_are_checked() {
+        let mut rig = Rig::race();
+        let alerts = rig.ticks(4, &[car("63", 0.0)]);
+        assert_eq!(alerts[0].name, "RUS");
+        assert_eq!(alerts[0].color, "#808080");
+
+        assert_eq!(color_of("#abcdef"), "#ABCDEF");
+        assert_eq!(color_of(" 3671c6 "), "#3671C6");
+        assert_eq!(color_of("12345"), "#808080");
+        assert_eq!(color_of("zzzzzz"), "#808080");
+        assert_eq!(color_of(""), "#808080");
+    }
+
+    #[test]
+    fn reset_forgets_everything() {
+        let mut rig = Rig::race();
+        rig.ticks(4, &stopped_one());
+        assert_eq!(rig.det.alerts().len(), 1);
+        rig.det.reset();
+        assert!(rig.det.alerts().is_empty());
+        // Na een reset geldt de start-respijttijd opnieuw.
+        assert!(rig.ticks(30, &stopped_one()).is_empty());
+    }
+
+    #[test]
+    fn serializes_for_the_frontend() {
+        let alert = CrashAlert {
+            id: 3,
+            number: "1".into(),
+            name: "Max VERSTAPPEN".into(),
+            tla: "VER".into(),
+            color: "#3671C6".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&alert).unwrap(),
+            json!({ "id": 3, "number": "1", "name": "Max VERSTAPPEN",
+                    "tla": "VER", "color": "#3671C6" })
+        );
+    }
+}
