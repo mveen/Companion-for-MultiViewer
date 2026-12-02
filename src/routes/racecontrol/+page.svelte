@@ -6,7 +6,8 @@
   import { live, type RaceControlMessage } from "$lib/live.svelte";
   import { readableColour, segments, splitMessage } from "$lib/rcm";
   import RcmIcon from "$lib/RcmIcon.svelte";
-  import { resizeGrip } from "$lib/resize";
+  import { createPlacing } from "$lib/placing.svelte";
+  import PlacementFrame from "$lib/PlacementFrame.svelte";
   import { settings } from "$lib/settings.svelte";
   import "$lib/overlay.css";
 
@@ -25,11 +26,19 @@
     },
   });
 
+  // Placing mode (started from the configuration window): the window is clearly
+  // visible and shows an example message; drag to move, drag the edges to resize,
+  // Esc locks it. Otherwise it is invisible and lets clicks through.
+  const place = createPlacing("racecontrol");
+  const MIN = { width: 200, height: 28 };
+
   onMount(() => {
+    const stopPlacing = place.start();
     const stopLive = live.start();
     const stopSettings = settings.start();
     const stopMessages = live.onRaceControl((message) => queue.push(message));
     return () => {
+      stopPlacing();
       stopMessages();
       stopLive();
       stopSettings();
@@ -37,7 +46,13 @@
     };
   });
 
-  const lines = $derived(current ? splitMessage(current.message) : []);
+  const lines = $derived(
+    place.placing
+      ? [i18n.t("raceControl.example"), i18n.t("raceControl.exampleSub")]
+      : current
+        ? splitMessage(current.message)
+        : [],
+  );
   const lap = $derived(
     settings.value.raceControlShowLap && current && current.lap !== null
       ? i18n.t("raceControl.lap", { lap: current.lap })
@@ -67,6 +82,7 @@
 
   $effect(() => {
     void current;
+    void place.placing;
     void lap;
     void i18n.locale;
     refit();
@@ -82,8 +98,15 @@
 </script>
 
 <main class="rc" data-tauri-drag-region bind:this={box}>
-  <div class="content" class:visible>
-    {#if current}
+  <div class="content" class:visible={visible || place.placing}>
+    {#if place.placing}
+      <RcmIcon kind="other" />
+      <div class="text" bind:this={text}>
+        {#each lines as line}
+          <div class="line">{line}</div>
+        {/each}
+      </div>
+    {:else if current}
       <RcmIcon kind={current.kind} />
       <div class="text" bind:this={text}>
         {#each lines as line, i}
@@ -102,7 +125,9 @@
       </div>
     {/if}
   </div>
-  <div class="grip" use:resizeGrip={{ width: 200, height: 28 }} aria-hidden="true"></div>
+  {#if place.placing}
+    <PlacementFrame name={i18n.t("window.racecontrol")} min={MIN} onfinish={place.finish} />
+  {/if}
 </main>
 
 <style>
@@ -114,18 +139,11 @@
     border-radius: 8px;
     /* Fully transparent: the video shows through. */
     background: transparent;
-    cursor: grab;
     color: #fff;
     font-size: 16px;
   }
   .rc > * {
     pointer-events: none;
-  }
-  /* While you hover, the edges of the window become visible so you can grab it. */
-  .rc:hover {
-    background: rgba(0, 0, 0, 0.35);
-    outline: 1px dashed rgba(255, 255, 255, 0.6);
-    outline-offset: -1px;
   }
   .content {
     height: 100%;
@@ -177,30 +195,5 @@
   }
   .green {
     color: #4cd964;
-  }
-  .grip {
-    pointer-events: auto !important;
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 22px;
-    height: 22px;
-    cursor: nwse-resize;
-    opacity: 0;
-    border-radius: 0 0 8px 0;
-    background: linear-gradient(
-      135deg,
-      transparent 55%,
-      rgba(255, 255, 255, 0.85) 55%,
-      rgba(255, 255, 255, 0.85) 65%,
-      transparent 65%,
-      transparent 75%,
-      rgba(255, 255, 255, 0.85) 75%,
-      rgba(255, 255, 255, 0.85) 85%,
-      transparent 85%
-    );
-  }
-  .rc:hover .grip {
-    opacity: 1;
   }
 </style>

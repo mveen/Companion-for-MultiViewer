@@ -109,7 +109,14 @@ export function edgeResize(node: HTMLElement, options: { edge: Edge; min: Size }
     if (!pending) return;
     const b = pending;
     pending = null;
-    void invoke("set_window_bounds", { x: b.x, y: b.y, w: b.width, h: b.height }).catch(() => {});
+    void invoke("set_window_bounds", {
+        x: b.x,
+        y: b.y,
+        w: b.width,
+        h: b.height,
+        minW: min.width,
+        minH: min.height,
+      }).catch(() => {});
   }
 
   async function down(event: PointerEvent) {
