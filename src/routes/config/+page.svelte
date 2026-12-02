@@ -12,11 +12,13 @@
   type WindowLabel = (typeof WINDOWS)[number];
 
   let visible = $state<Record<string, boolean>>({});
+  let placing = $state<string[]>([]);
   let error = $state("");
 
   async function refresh() {
     try {
       visible = await invoke<Record<string, boolean>>("overlay_visibility");
+      placing = await invoke<string[]>("placing_state");
     } catch (e) {
       error = String(e);
     }
@@ -28,6 +30,17 @@
       // Opening the race control or crash window starts it in placing mode:
       // visible, with its own controls, until you lock it (Esc or Done).
       await invoke("set_overlay_visible", { label, visible: !visible[label] });
+    } catch (e) {
+      error = String(e);
+    }
+    await refresh();
+  }
+
+  /** Move or resize an open window again: it gets its yellow frame back until you press Done. */
+  async function place(label: WindowLabel) {
+    error = "";
+    try {
+      await invoke("set_placing", { label, placing: true });
     } catch (e) {
       error = String(e);
     }
@@ -98,9 +111,16 @@
             <div class="name">{i18n.t(`config.window.${label}`)}</div>
             <div class="hint">{i18n.t(`config.window.${label}.hint`)}</div>
           </div>
-          <button class:on={visible[label]} onclick={() => toggle(label)}>
-            {visible[label] ? i18n.t("config.close") : i18n.t("config.open")}
-          </button>
+          <div class="buttons">
+            {#if visible[label]}
+              <button class:on={placing.includes(label)} onclick={() => place(label)}>
+                {i18n.t("config.place")}
+              </button>
+            {/if}
+            <button class:on={visible[label]} onclick={() => toggle(label)}>
+              {visible[label] ? i18n.t("config.close") : i18n.t("config.open")}
+            </button>
+          </div>
         </li>
       {/each}
     </ul>
@@ -220,6 +240,10 @@
     border-radius: 10px;
     background: color-mix(in srgb, CanvasText 6%, transparent);
   }
+  .buttons {
+    display: flex;
+    gap: 8px;
+  }
   .name {
     font-weight: 600;
   }
@@ -246,6 +270,7 @@
     color: inherit;
     cursor: pointer;
     min-width: 84px;
+    white-space: nowrap;
   }
   button.on {
     background: #2b7de9;
