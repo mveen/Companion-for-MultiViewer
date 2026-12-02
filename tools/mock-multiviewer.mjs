@@ -67,6 +67,8 @@ function liveTimingState() {
   return {
     TrackStatus: phase.track,
     SessionStatus: { Status: phase.session },
+    // Zandvoort: the app looks up its sector count from MultiViewer's circuit data (internet needed).
+    SessionInfo: { Type: "Race", StartDate: "2025-08-29T12:30:00", Meeting: { Circuit: { Key: 55 } } },
     RaceControlMessages: { Messages },
     DriverList: driverList,
   };

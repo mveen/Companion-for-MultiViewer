@@ -1,7 +1,9 @@
 //! Integratietest: de echte verbindingslogica tegen een nagebootste
 //! MultiViewer-server (gewone TCP-server, geen Tauri nodig).
 
-use companion_for_multiviewer_lib::client::{run_with_config, run_with_url, EventSink, SharedState};
+use companion_for_multiviewer_lib::client::{
+    run_with_circuits, run_with_config, run_with_url, EventSink, SharedState,
+};
 use companion_for_multiviewer_lib::crash::CrashConfig;
 use companion_for_multiviewer_lib::model::{ConnectionState, SectorFlag, TrackState};
 use serde_json::{json, Value};
@@ -331,6 +333,127 @@ async fn sector_overview_follows_flags_and_replay_seeking() {
     *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
     wait_until("geen overzicht zonder sessie", || shared.lock().unwrap().sectors.is_none()).await;
     assert_eq!(recorder.last("sectors").unwrap(), Value::Null);
+
+    task.abort();
+}
+
+// --- sectoren van de baan ---
+
+fn state_on_circuit(key: u32, start_date: &str, items: Vec<Value>) -> Value {
+    json!({ "data": { "f1LiveTimingState": {
+        "TrackStatus": { "Status": "1", "Message": "AllClear" },
+        "SessionStatus": { "Status": "Started" },
+        "SessionInfo": { "Type": "Race", "StartDate": start_date,
+            "Meeting": { "Circuit": { "Key": key } } },
+        "RaceControlMessages": { "Messages": items }
+    } } })
+}
+
+fn circuit_body(count: u32) -> Value {
+    let sectors: Vec<Value> = (1..=count).map(|n| json!({ "number": n })).collect();
+    json!({ "marshalSectors": sectors, "circuitKey": 55 })
+}
+
+/// Zoals `start_server`, maar telt de verzoeken en onthoudt het laatste pad.
+async fn start_counting_server(body: Value) -> (String, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let requests: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = requests.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else { return };
+            let (body, seen) = (body.to_string(), seen.clone());
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 2048];
+                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let Ok(n) = socket.read(&mut chunk).await else { return };
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                }
+                let line = String::from_utf8_lossy(&buf).lines().next().unwrap_or("").to_string();
+                seen.lock().unwrap().push(line);
+                let response = format!(
+                    "HTTP/1.1 200 X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(response.as_bytes()).await;
+                let _ = socket.shutdown().await;
+            });
+        }
+    });
+    (format!("http://{addr}/api/v1/circuits"), requests)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sector_total_comes_from_the_circuit_data_and_is_fetched_once() {
+    let yellow3 = sector_message("YELLOW IN TRACK SECTOR 3", "YELLOW", "Sector", Some(3));
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(
+        55,
+        "2025-08-29T12:30:00",
+        vec![yellow3],
+    ))));
+    let url = start_server(mode).await;
+    let (circuit_url, requests) = start_counting_server(circuit_body(19)).await;
+
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_circuits(
+        Recorder::default(),
+        shared.clone(),
+        url,
+        Duration::from_millis(20),
+        CrashConfig::default(),
+        circuit_url,
+    ));
+
+    wait_until("sectortotaal uit de baandata", || {
+        shared.lock().unwrap().sectors.as_ref().and_then(|o| o.total) == Some(19)
+    })
+    .await;
+    // Het overzicht blijft ondertussen gewoon de vlaggen volgen.
+    assert_eq!(shared.lock().unwrap().sectors.as_ref().unwrap().flagged.len(), 1);
+
+    // Nog even doorpollen: de baan wordt niet opnieuw opgehaald.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let seen = requests.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1, "baandata moet één keer worden opgehaald: {seen:?}");
+    assert!(seen[0].starts_with("GET /api/v1/circuits/55/2025 "), "{seen:?}");
+
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unreachable_circuit_data_does_not_disturb_the_rest() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(
+        55,
+        "2025-08-29T12:30:00",
+        vec![],
+    ))));
+    let url = start_server(mode).await;
+    // Niets luistert op dit adres: de baandata is niet bereikbaar.
+    let dead = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead_url = format!("http://{}/api/v1/circuits", dead.local_addr().unwrap());
+    drop(dead);
+
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_circuits(
+        Recorder::default(),
+        shared.clone(),
+        url,
+        Duration::from_millis(20),
+        CrashConfig::default(),
+        dead_url,
+    ));
+
+    wait_until("overzicht zonder baandata", || shared.lock().unwrap().sectors.is_some()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let state = shared.lock().unwrap();
+    assert_eq!(state.connection, Some(ConnectionState::Connected));
+    assert_eq!(state.sectors.as_ref().unwrap().total, None);
+    drop(state);
 
     task.abort();
 }

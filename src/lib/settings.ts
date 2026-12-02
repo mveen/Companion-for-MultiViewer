@@ -6,19 +6,14 @@ export type Settings = {
   raceControlDisplaySeconds: number;
   /** Show "Lap n" in front of the race control message. */
   raceControlShowLap: boolean;
-  /** Minimum number of rows in the sector overview (grows if a higher sector is reported). */
-  sectorCount: number;
 };
 
 export const DISPLAY_SECONDS_MIN = 1;
 export const DISPLAY_SECONDS_MAX = 30;
-export const SECTOR_COUNT_MIN = 1;
-export const SECTOR_COUNT_MAX = 40;
 
 export const DEFAULT_SETTINGS: Settings = {
   raceControlDisplaySeconds: 4,
   raceControlShowLap: false,
-  sectorCount: 19,
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -40,12 +35,6 @@ export function normalizeSettings(raw: unknown): Settings {
       typeof input.raceControlShowLap === "boolean"
         ? input.raceControlShowLap
         : DEFAULT_SETTINGS.raceControlShowLap,
-    sectorCount: clampInt(
-      input.sectorCount,
-      SECTOR_COUNT_MIN,
-      SECTOR_COUNT_MAX,
-      DEFAULT_SETTINGS.sectorCount,
-    ),
   };
 }
 
