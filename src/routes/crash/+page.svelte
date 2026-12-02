@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
@@ -12,21 +13,39 @@
   // "Position mode": the configuration window switches it on so you can drag
   // and resize this window. Otherwise it is invisible and lets clicks through.
   let moveMode = $state(false);
+  // After choosing an area the window shows itself for a moment, so you can see
+  // where it ended up. Then it is invisible again.
+  const PREVIEW_MS = 3000;
+  let preview = $state(false);
 
   onMount(() => {
     const stopLive = live.start();
     const stopSettings = settings.start();
     let alive = true;
-    let stopMove: (() => void) | undefined;
-    void listen<boolean>(MOVE_MODE_EVENT, (e) => {
-      moveMode = e.payload === true;
-    }).then((unlisten) => {
-      if (alive) stopMove = unlisten;
+    let previewTimer: ReturnType<typeof setTimeout> | undefined;
+    const stops: Array<() => void> = [];
+    const keep = (unlisten: () => void) => {
+      if (alive) stops.push(unlisten);
       else unlisten();
-    });
+    };
+    void listen<boolean>(MOVE_MODE_EVENT, (e) => {
+      const on = e.payload === true;
+      // Leaving position mode: remember where the window now is.
+      if (moveMode && !on) {
+        void invoke("save_overlay_geometry", { label: "crash" }).catch(() => {});
+      }
+      moveMode = on;
+    }).then(keep);
+    void listen<string>("overlay-placed", (e) => {
+      if (e.payload !== "crash") return;
+      preview = true;
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => (preview = false), PREVIEW_MS);
+    }).then(keep);
     return () => {
       alive = false;
-      stopMove?.();
+      clearTimeout(previewTimer);
+      stops.forEach((stop) => stop());
       stopLive();
       stopSettings();
     };
@@ -42,13 +61,13 @@
   const rows = $derived(
     live.crashes.length > 0 && connected
       ? live.crashes
-      : moveMode
+      : moveMode || preview
         ? exampleCrashes(i18n.t("crash.example"))
         : [],
   );
 </script>
 
-<main class="crash" class:move={moveMode} data-tauri-drag-region style="--rows: {rows.length + 1}">
+<main class="crash" class:move={moveMode || preview} data-tauri-drag-region style="--rows: {rows.length + 1}">
   {#if rows.length > 0}
     <div class="stack">
       <div class="title">{i18n.t("crash.title")}</div>

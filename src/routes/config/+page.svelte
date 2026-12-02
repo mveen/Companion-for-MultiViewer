@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { emit } from "@tauri-apps/api/event";
+  import { emit, listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { MOVE_MODE_EVENT } from "$lib/crash";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
@@ -24,10 +24,26 @@
     }
   }
 
+  /** Lets you draw where the crash window goes (a transparent layer over the screen). */
+  async function chooseCrashArea() {
+    error = "";
+    try {
+      await invoke("start_region_select");
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
   async function toggle(label: WindowLabel) {
     error = "";
     const closing = visible[label];
     try {
+      // The first time the crash window is opened there is no place for it yet:
+      // let the user draw one instead of showing a window nobody can find.
+      if (label === "crash" && !closing && !(await invoke<boolean>("overlay_placed", { label }))) {
+        await invoke("start_region_select");
+        return;
+      }
       await invoke("set_overlay_visible", { label, visible: !closing });
       // A closed crash window can no longer be in position mode.
       if (label === "crash" && closing && crashMove) {
@@ -57,9 +73,17 @@
     const stopLive = live.start();
     const stopSettings = settings.start();
     void refresh();
+    let alive = true;
+    let stopPlaced: (() => void) | undefined;
+    void listen("overlay-placed", () => void refresh()).then((unlisten) => {
+      if (alive) stopPlaced = unlisten;
+      else unlisten();
+    });
     // Overlay windows load at startup: give them the saved settings and language.
     settings.broadcast();
     return () => {
+      alive = false;
+      stopPlaced?.();
       stopLive();
       stopSettings();
     };
@@ -116,6 +140,13 @@
     </ul>
     <p class="hint">{i18n.t("config.windowsHint")}</p>
     <button class="test" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
+    <div class="field">
+      <span>
+        {i18n.t("config.crashPlace")}
+        <small class="hint">{i18n.t("config.crashPlaceHint")}</small>
+      </span>
+      <button onclick={chooseCrashArea}>{i18n.t("config.crashPlaceButton")}</button>
+    </div>
     <label class="field">
       <span>
         {i18n.t("config.crashMove")}

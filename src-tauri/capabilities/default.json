@@ -7,7 +7,8 @@
     "main",
     "racecontrol",
     "sectors",
-    "crash"
+    "crash",
+    "picker-*"
   ],
   "permissions": [
     "core:default",

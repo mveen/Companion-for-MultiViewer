@@ -1,6 +1,8 @@
 pub mod client;
 pub mod crash;
+pub mod geometry;
 pub mod model;
+pub mod placement;
 pub mod windows;
 
 use client::{EventSink, Shared, SharedState};
@@ -59,7 +61,9 @@ fn overlay_visibility(app: AppHandle) -> HashMap<String, bool> {
 pub fn run() {
     tauri::Builder::default()
         .manage(SharedState::default())
+        .manage(placement::SavedGeometry::default())
         .setup(|app| {
+            placement::restore(app.handle());
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();
             tauri::async_runtime::spawn(client::run(sink, shared));
@@ -76,7 +80,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             current_state,
             set_overlay_visible,
-            overlay_visibility
+            overlay_visibility,
+            placement::overlay_placed,
+            placement::start_region_select,
+            placement::finish_region_select,
+            placement::cancel_region_select,
+            placement::save_overlay_geometry
         ])
         .run(tauri::generate_context!())
         .expect("fout bij het starten van de applicatie");
