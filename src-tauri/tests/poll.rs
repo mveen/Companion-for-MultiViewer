@@ -110,7 +110,7 @@ async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
 fn state_with(track_code: &str, messages: Vec<&str>) -> Value {
     let items: Vec<Value> = messages
         .into_iter()
-        .map(|m| json!({ "Utc": "2026-08-23T12:30:39", "Lap": 1, "Category": "Flag", "Message": m }))
+        .map(|m| json!({ "Utc": format!("utc-{m}"), "Lap": 1, "Category": "Other", "Message": m }))
         .collect();
     json!({ "data": { "f1LiveTimingState": {
         "TrackStatus": { "Status": track_code, "Message": "x" },
@@ -138,57 +138,52 @@ async fn follows_multiviewer_through_all_situations() {
         let s = shared.lock().unwrap();
         s.connection == Some(ConnectionState::Connected)
             && s.snapshot.as_ref().map(|x| x.track) == Some(TrackState::AllClear)
-            && s.race_control.as_ref().map(|m| m.message.as_str()) == Some("FIRST")
     })
     .await;
 
-    // 2. Zonder wijziging geen extra events (ruim meerdere poll-rondes wachten).
+    // 2. Berichten die er al waren worden niet opnieuw getoond; zonder wijziging geen extra events.
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert_eq!(recorder.count("connection"), 1);
     assert_eq!(recorder.count("snapshot"), 1);
-    assert_eq!(recorder.count("raceControl"), 1);
+    assert_eq!(recorder.count("raceControl"), 0);
 
-    // 3. Nieuw bericht en nieuwe baanstatus komen door.
+    // 3. Een nieuw bericht komt precies één keer door, samen met de nieuwe baanstatus.
     *mode.lock().unwrap() = Mode::Body(state_with("2", vec!["FIRST", "SECOND"]));
-    wait_until("nieuw bericht", || {
-        let s = shared.lock().unwrap();
-        s.race_control.as_ref().map(|m| m.message.as_str()) == Some("SECOND")
-            && s.snapshot.as_ref().map(|x| x.track) == Some(TrackState::Yellow)
-    })
-    .await;
-    assert_eq!(recorder.count("raceControl"), 2);
+    wait_until("nieuw bericht", || recorder.count("raceControl") == 1).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(recorder.count("raceControl"), 1);
     assert_eq!(recorder.count("snapshot"), 2);
-    assert_eq!(
-        recorder.last("raceControl").unwrap()["message"],
-        json!("SECOND")
-    );
+    assert_eq!(recorder.last("raceControl").unwrap()["message"], json!("SECOND"));
+    assert_eq!(recorder.last("raceControl").unwrap()["kind"], json!("other"));
 
-    // 4. Bij het terugspoelen van een replay verschijnt een eerder bericht weer.
+    // 4. Terugspoelen toont niets; opnieuw voorbij het bericht wel weer.
     *mode.lock().unwrap() = Mode::Body(state_with("1", vec!["FIRST"]));
-    wait_until("teruggespoeld", || {
-        shared
-            .lock()
-            .unwrap()
-            .race_control
-            .as_ref()
-            .map(|m| m.message.clone())
-            == Some("FIRST".to_string())
-    })
-    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(recorder.count("raceControl"), 1);
+    *mode.lock().unwrap() = Mode::Body(state_with("1", vec!["FIRST", "SECOND"]));
+    wait_until("opnieuw getoond na terugspoelen", || recorder.count("raceControl") == 2).await;
 
-    // 5. MultiViewer draait, maar er is geen sessie.
+    // 5. Twee berichten tegelijk: beide komen door, in volgorde.
+    *mode.lock().unwrap() = Mode::Body(state_with("1", vec!["FIRST", "SECOND", "THIRD", "FOURTH"]));
+    wait_until("twee nieuwe berichten", || recorder.count("raceControl") == 4).await;
+    let events = recorder.0.lock().unwrap().clone();
+    let texts: Vec<String> = events
+        .iter()
+        .filter(|(e, _)| e == "raceControl")
+        .map(|(_, v)| v["message"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(texts, vec!["SECOND", "SECOND", "THIRD", "FOURTH"]);
+
+    // 6. MultiViewer draait, maar er is geen sessie.
     *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
     wait_until("wachten op sessie", || {
         let s = shared.lock().unwrap();
-        s.connection == Some(ConnectionState::WaitingForSession)
-            && s.snapshot.is_none()
-            && s.race_control.is_none()
+        s.connection == Some(ConnectionState::WaitingForSession) && s.snapshot.is_none()
     })
     .await;
     assert_eq!(recorder.last("snapshot").unwrap(), Value::Null);
-    assert_eq!(recorder.last("raceControl").unwrap(), Value::Null);
 
-    // 6. MultiViewer niet bereikbaar.
+    // 7. MultiViewer niet bereikbaar.
     *mode.lock().unwrap() = Mode::Close;
     wait_until("verbinding verbroken", || {
         matches!(
@@ -198,15 +193,16 @@ async fn follows_multiviewer_through_all_situations() {
     })
     .await;
 
-    // 7. Herstel zodra MultiViewer terug is (wachttijd loopt op tot enkele seconden).
+    // 8. Herstel: de berichten van de nieuwe sessie zijn het nieuwe beginpunt, dus niet "nieuw".
     *mode.lock().unwrap() = Mode::Body(state_with("4", vec!["BACK"]));
     wait_until("hersteld", || {
         let s = shared.lock().unwrap();
         s.connection == Some(ConnectionState::Connected)
             && s.snapshot.as_ref().map(|x| x.track) == Some(TrackState::SafetyCar)
-            && s.race_control.as_ref().map(|m| m.message.as_str()) == Some("BACK")
     })
     .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(recorder.count("raceControl"), 4);
 
     task.abort();
 }
