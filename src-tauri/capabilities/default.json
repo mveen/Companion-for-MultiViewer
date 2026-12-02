@@ -7,13 +7,13 @@
     "main",
     "racecontrol",
     "sectors",
-    "crash",
-    "picker-*"
+    "crash"
   ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
     "core:window:allow-set-size",
+    "core:window:allow-set-focus",
     "core:window:allow-set-ignore-cursor-events"
   ]
 }

@@ -1,28 +1,42 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { listen } from "@tauri-apps/api/event";
+  import { emit, listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
-  import { exampleCrashes, MOVE_MODE_EVENT, safeColor } from "$lib/crash";
+  import { exampleCrashes, MOVE_DONE_EVENT, MOVE_MODE_EVENT, safeColor } from "$lib/crash";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
-  import { resizeGrip } from "$lib/resize";
+  import { edgeResize, type Edge } from "$lib/resize";
   import { settings } from "$lib/settings.svelte";
   import "$lib/overlay.css";
 
-  // "Position mode": the configuration window switches it on so you can drag
-  // and resize this window. Otherwise it is invisible and lets clicks through.
+  // "Position mode": the configuration window switches it on. The window is then
+  // visible, you drag it to move it and drag its edges or corners to resize it,
+  // and Esc (or the Done button) locks it. Otherwise it is invisible and lets
+  // clicks through.
   let moveMode = $state(false);
-  // After choosing an area the window shows itself for a moment, so you can see
-  // where it ended up. Then it is invisible again.
-  const PREVIEW_MS = 3000;
-  let preview = $state(false);
+  const MIN = { width: 200, height: 120 };
+  const EDGES: Edge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+
+  /** Lock the window: remember where it is and make it click-through again. */
+  function finish() {
+    if (!moveMode) return;
+    moveMode = false;
+    void invoke("save_overlay_geometry", { label: "crash" }).catch(() => {});
+    void emit(MOVE_DONE_EVENT).catch(() => {});
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (moveMode && (event.key === "Escape" || event.key === "Enter")) {
+      event.preventDefault();
+      finish();
+    }
+  }
 
   onMount(() => {
     const stopLive = live.start();
     const stopSettings = settings.start();
     let alive = true;
-    let previewTimer: ReturnType<typeof setTimeout> | undefined;
     const stops: Array<() => void> = [];
     const keep = (unlisten: () => void) => {
       if (alive) stops.push(unlisten);
@@ -30,21 +44,16 @@
     };
     void listen<boolean>(MOVE_MODE_EVENT, (e) => {
       const on = e.payload === true;
-      // Leaving position mode: remember where the window now is.
       if (moveMode && !on) {
+        // Switched off from the configuration window: lock and remember.
         void invoke("save_overlay_geometry", { label: "crash" }).catch(() => {});
       }
       moveMode = on;
-    }).then(keep);
-    void listen<string>("overlay-placed", (e) => {
-      if (e.payload !== "crash") return;
-      preview = true;
-      clearTimeout(previewTimer);
-      previewTimer = setTimeout(() => (preview = false), PREVIEW_MS);
+      // Esc only reaches a window that has the keyboard focus.
+      if (on) void getCurrentWindow().setFocus().catch(() => {});
     }).then(keep);
     return () => {
       alive = false;
-      clearTimeout(previewTimer);
       stops.forEach((stop) => stop());
       stopLive();
       stopSettings();
@@ -61,13 +70,15 @@
   const rows = $derived(
     live.crashes.length > 0 && connected
       ? live.crashes
-      : moveMode || preview
+      : moveMode
         ? exampleCrashes(i18n.t("crash.example"))
         : [],
   );
 </script>
 
-<main class="crash" class:move={moveMode || preview} data-tauri-drag-region style="--rows: {rows.length + 1}">
+<svelte:window onkeydown={onKeydown} />
+
+<main class="crash" class:move={moveMode} data-tauri-drag-region style="--rows: {rows.length + 1}">
   {#if rows.length > 0}
     <div class="stack">
       <div class="title">{i18n.t("crash.title")}</div>
@@ -79,8 +90,13 @@
     </div>
   {/if}
   {#if moveMode}
-    <div class="hint">{i18n.t("crash.moveHint")}</div>
-    <div class="grip" use:resizeGrip={{ width: 200, height: 120 }} aria-hidden="true"></div>
+    {#each EDGES as edge (edge)}
+      <div class="handle {edge}" use:edgeResize={{ edge, min: MIN }} aria-hidden="true"></div>
+    {/each}
+    <div class="panel">
+      <span>{i18n.t("crash.moveHint")}</span>
+      <button onclick={finish}>{i18n.t("crash.moveDone")}</button>
+    </div>
   {/if}
 </main>
 
@@ -100,7 +116,7 @@
     pointer-events: none;
   }
   .crash.move {
-    background: rgba(0, 0, 0, 0.35);
+    background: rgba(0, 0, 0, 0.5);
     outline: 2px dashed rgba(255, 255, 255, 0.75);
     outline-offset: -2px;
     cursor: grab;
@@ -154,33 +170,105 @@
     }
   }
 
-  .hint {
+  .panel {
+    pointer-events: none;
     position: absolute;
-    left: 10px;
-    bottom: 8px;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100% - 28px);
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.8);
     font-size: 12px;
     font-weight: 600;
-    text-shadow: 0 0 3px #000;
+    white-space: nowrap;
   }
-  .grip {
+  .panel button {
+    pointer-events: auto;
+    padding: 3px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: #2a9d4b;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  /* Invisible hit areas along the edges and corners; the corners are visible. */
+  .handle {
     pointer-events: auto !important;
     position: absolute;
-    right: 0;
+  }
+  .handle.n,
+  .handle.s {
+    left: 14px;
+    right: 14px;
+    height: 10px;
+    cursor: ns-resize;
+  }
+  .handle.e,
+  .handle.w {
+    top: 14px;
+    bottom: 14px;
+    width: 10px;
+    cursor: ew-resize;
+  }
+  .handle.n {
+    top: 0;
+  }
+  .handle.s {
     bottom: 0;
+  }
+  .handle.e {
+    right: 0;
+  }
+  .handle.w {
+    left: 0;
+  }
+  .handle.ne,
+  .handle.nw,
+  .handle.se,
+  .handle.sw {
     width: 22px;
     height: 22px;
+    border: 4px solid #fff;
+    box-sizing: border-box;
+    filter: drop-shadow(0 0 2px #000);
+  }
+  .handle.ne {
+    top: 0;
+    right: 0;
+    cursor: nesw-resize;
+    border-left: 0;
+    border-bottom: 0;
+    border-top-right-radius: 10px;
+  }
+  .handle.nw {
+    top: 0;
+    left: 0;
     cursor: nwse-resize;
-    border-radius: 0 0 8px 0;
-    background: linear-gradient(
-      135deg,
-      transparent 55%,
-      rgba(255, 255, 255, 0.85) 55%,
-      rgba(255, 255, 255, 0.85) 65%,
-      transparent 65%,
-      transparent 75%,
-      rgba(255, 255, 255, 0.85) 75%,
-      rgba(255, 255, 255, 0.85) 85%,
-      transparent 85%
-    );
+    border-right: 0;
+    border-bottom: 0;
+    border-top-left-radius: 10px;
+  }
+  .handle.se {
+    bottom: 0;
+    right: 0;
+    cursor: nwse-resize;
+    border-left: 0;
+    border-top: 0;
+    border-bottom-right-radius: 10px;
+  }
+  .handle.sw {
+    bottom: 0;
+    left: 0;
+    cursor: nesw-resize;
+    border-right: 0;
+    border-top: 0;
+    border-bottom-left-radius: 10px;
   }
 </style>

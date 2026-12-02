@@ -2,7 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { emit, listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
-  import { MOVE_MODE_EVENT } from "$lib/crash";
+  import { MOVE_DONE_EVENT, MOVE_MODE_EVENT } from "$lib/crash";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
@@ -24,27 +24,16 @@
     }
   }
 
-  /** Lets you draw where the crash window goes (a transparent layer over the screen). */
-  async function chooseCrashArea() {
-    error = "";
-    try {
-      await invoke("start_region_select");
-    } catch (e) {
-      error = String(e);
-    }
-  }
-
   async function toggle(label: WindowLabel) {
     error = "";
     const closing = visible[label];
     try {
-      // The first time the crash window is opened there is no place for it yet:
-      // let the user draw one instead of showing a window nobody can find.
-      if (label === "crash" && !closing && !(await invoke<boolean>("overlay_placed", { label }))) {
-        await invoke("start_region_select");
-        return;
-      }
       await invoke("set_overlay_visible", { label, visible: !closing });
+      // The first time the crash window is opened there is no place for it yet:
+      // start in position mode, so you drag it where you want it and press Esc.
+      if (label === "crash" && !closing && !(await invoke<boolean>("overlay_placed", { label }))) {
+        await startPlacing();
+      }
       // A closed crash window can no longer be in position mode.
       if (label === "crash" && closing && crashMove) {
         crashMove = false;
@@ -56,13 +45,22 @@
     await refresh();
   }
 
-  async function onCrashMove(event: Event) {
-    const on = (event.currentTarget as HTMLInputElement).checked;
-    crashMove = on;
+  /** Shows the crash window and lets you drag and resize it; Esc locks it. */
+  async function startPlacing() {
+    crashMove = true;
+    await emit(MOVE_MODE_EVENT, true);
+  }
+
+  async function onCrashMove() {
     error = "";
     try {
-      if (on && !visible.crash) await invoke("set_overlay_visible", { label: "crash", visible: true });
-      await emit(MOVE_MODE_EVENT, on);
+      if (crashMove) {
+        crashMove = false;
+        await emit(MOVE_MODE_EVENT, false);
+      } else {
+        if (!visible.crash) await invoke("set_overlay_visible", { label: "crash", visible: true });
+        await startPlacing();
+      }
     } catch (e) {
       error = String(e);
     }
@@ -74,16 +72,20 @@
     const stopSettings = settings.start();
     void refresh();
     let alive = true;
-    let stopPlaced: (() => void) | undefined;
-    void listen("overlay-placed", () => void refresh()).then((unlisten) => {
-      if (alive) stopPlaced = unlisten;
+    let stopDone: (() => void) | undefined;
+    // The crash window locks itself when you press Esc in it.
+    void listen(MOVE_DONE_EVENT, () => {
+      crashMove = false;
+      void refresh();
+    }).then((unlisten) => {
+      if (alive) stopDone = unlisten;
       else unlisten();
     });
     // Overlay windows load at startup: give them the saved settings and language.
     settings.broadcast();
     return () => {
       alive = false;
-      stopPlaced?.();
+      stopDone?.();
       stopLive();
       stopSettings();
     };
@@ -142,18 +144,13 @@
     <button class="test" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
     <div class="field">
       <span>
-        {i18n.t("config.crashPlace")}
-        <small class="hint">{i18n.t("config.crashPlaceHint")}</small>
-      </span>
-      <button onclick={chooseCrashArea}>{i18n.t("config.crashPlaceButton")}</button>
-    </div>
-    <label class="field">
-      <span>
         {i18n.t("config.crashMove")}
         <small class="hint">{i18n.t("config.crashMoveHint")}</small>
       </span>
-      <input type="checkbox" checked={crashMove} onchange={onCrashMove} />
-    </label>
+      <button class:on={crashMove} onclick={onCrashMove}>
+        {crashMove ? i18n.t("config.crashMoveStop") : i18n.t("config.crashMoveStart")}
+      </button>
+    </div>
     {#if error}<p class="error">{error}</p>{/if}
   </section>
 

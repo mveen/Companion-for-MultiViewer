@@ -1,6 +1,6 @@
-//! Een venster een plek geven: een doorzichtige laag over elk scherm waarop de
-//! gebruiker met de muis een rechthoek trekt (zoals bij een schermafbeelding).
-//! Het venster krijgt daarna die plek en grootte, en de app onthoudt dat.
+//! Een venster een plek geven: het venster zelf is tijdens het plaatsen zichtbaar,
+//! te slepen en van formaat te veranderen; met Esc laat de gebruiker het los.
+//! De app onthoudt plek en grootte voor de volgende start.
 //!
 //! De rekenregels staan in `geometry.rs` (getest zonder Tauri); dit bestand
 //! regelt alleen de vensters en het bewaren van het bestand.
@@ -10,10 +10,7 @@ use crate::windows;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
-};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 /// Plaats en grootte die de gebruiker koos (alleen overlay-vensters).
 #[derive(Default)]
@@ -76,14 +73,6 @@ fn current_rect(window: &WebviewWindow) -> Result<Rect, String> {
     ))
 }
 
-fn close_pickers(app: &AppHandle) {
-    for (label, window) in app.webview_windows() {
-        if windows::is_picker(&label) {
-            let _ = window.close();
-        }
-    }
-}
-
 /// Bij het starten: zet de vensters terug waar de gebruiker ze eerder neerzette.
 /// Een bewaarde plek die niet meer op een scherm valt wordt vergeten.
 pub fn restore(app: &AppHandle) {
@@ -109,89 +98,35 @@ pub fn overlay_placed(state: tauri::State<'_, SavedGeometry>, label: String) -> 
     lock(&state).contains_key(&label)
 }
 
-/// Toont over elk scherm een doorzichtige laag om een rechthoek op te trekken.
+/// Plek en grootte van het aanroepende venster in logische punten (om mee te slepen).
 #[tauri::command]
-pub async fn start_region_select(app: AppHandle) -> Result<(), String> {
-    if app.webview_windows().keys().any(|label| windows::is_picker(label)) {
-        return Ok(());
+pub fn window_bounds(window: WebviewWindow) -> Result<[f64; 4], String> {
+    if !windows::is_overlay(window.label()) {
+        return Err(format!("unknown overlay window: {}", window.label()));
     }
-    let monitors = app.available_monitors().map_err(|e| e.to_string())?;
-    if monitors.is_empty() {
-        return Err("no screen found".to_string());
-    }
-    for (index, monitor) in monitors.iter().enumerate() {
-        let label = format!("{}{index}", windows::PICKER_PREFIX);
-        let window = WebviewWindowBuilder::new(&app, label, WebviewUrl::App("picker".into()))
-            .title("Choose area")
-            .decorations(false)
-            .transparent(true)
-            .always_on_top(true)
-            .shadow(false)
-            .resizable(false)
-            .skip_taskbar(true)
-            .focused(index == 0)
-            .build()
-            .map_err(|e| e.to_string())?;
-        let rect = Rect::new(
-            monitor.position().x as f64,
-            monitor.position().y as f64,
-            monitor.size().width as f64,
-            monitor.size().height as f64,
-        );
-        apply(&window, rect)?;
-    }
-    Ok(())
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let rect = current_rect(&window)?;
+    Ok([rect.x / scale, rect.y / scale, rect.w / scale, rect.h / scale])
 }
 
-/// De gebruiker liet los: `x`, `y`, `w` en `h` zijn de getrokken rechthoek in
-/// het venster van de laag (CSS-pixels). Het gekozen venster krijgt die plek.
+/// Zet het aanroepende venster op deze plek en grootte (logische punten), tijdens
+/// het slepen aan een rand of hoek. De grootte blijft binnen de grenzen van `geometry`.
 #[tauri::command]
-pub fn finish_region_select(
-    app: AppHandle,
+pub fn set_window_bounds(
     window: WebviewWindow,
-    state: tauri::State<'_, SavedGeometry>,
-    label: String,
     x: f64,
     y: f64,
     w: f64,
     h: f64,
 ) -> Result<(), String> {
-    if !windows::is_overlay(&label) {
-        return Err(format!("unknown overlay window: {label}"));
+    if !windows::is_overlay(window.label()) {
+        return Err(format!("unknown overlay window: {}", window.label()));
     }
-    let target = app
-        .get_webview_window(&label)
-        .ok_or_else(|| format!("window not found: {label}"))?;
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
-    let origin = window.outer_position().map_err(|e| e.to_string())?;
-    let drawn = Rect::new(
-        origin.x as f64 + x * scale,
-        origin.y as f64 + y * scale,
-        w * scale,
-        h * scale,
-    );
-    let rect = geometry::clamp_rect(drawn, MIN_WIDTH * scale, MIN_HEIGHT * scale)
-        .ok_or_else(|| "invalid area".to_string())?;
-
-    apply(&target, rect)?;
-    target.show().map_err(|e| e.to_string())?;
-
-    let snapshot = {
-        let mut saved = lock(&state);
-        saved.insert(label.clone(), rect);
-        saved.clone()
-    };
-    write_file(&app, &snapshot);
-
-    close_pickers(&app);
-    let _ = app.emit("overlay-placed", label);
-    Ok(())
-}
-
-/// Sluit de lagen zonder iets te veranderen.
-#[tauri::command]
-pub fn cancel_region_select(app: AppHandle) {
-    close_pickers(&app);
+    let wanted = Rect::new(x * scale, y * scale, w * scale, h * scale);
+    let rect = geometry::clamp_rect(wanted, MIN_WIDTH * scale, MIN_HEIGHT * scale)
+        .ok_or_else(|| "invalid bounds".to_string())?;
+    apply(&window, rect)
 }
 
 /// Bewaart de plek en grootte die een venster nu heeft (na verplaatsen in de positiemodus).
