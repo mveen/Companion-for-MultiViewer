@@ -62,7 +62,7 @@ export const en = {
   "config.window.sectors": "Sector overview",
   "config.window.sectors.hint": "Flag status of every track sector",
   "config.window.crash": "Crash detection",
-  "config.window.crash.hint": "Invisible until a car stops on track; then flashes the driver's name for 6 seconds",
+  "config.window.crash.hint": "Invisible until a car stops on track; then flashes the driver's name; it stays up to 30 seconds, or until the car drives off",
   "config.settings": "Settings",
   "config.displaySeconds": "Race control message visible for (seconds)",
   "config.testMessage": "Show test message",
