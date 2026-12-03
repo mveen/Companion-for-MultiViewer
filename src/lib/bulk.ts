@@ -1,0 +1,40 @@
+// "Open all", "Lock all" and "Close all" in the configuration window. They use the
+// same core commands as the buttons per window, one window at a time. Without
+// Tauri, so this is covered by unit tests.
+
+import { PLACEABLE, type Placeable } from "./placing";
+
+export type BulkAction = "open" | "lock" | "close";
+
+export interface WindowState {
+  visible: Record<string, boolean>;
+  placing: readonly string[];
+}
+
+export type Invoke = (command: string, args: Record<string, unknown>) => Promise<unknown>;
+
+/** The windows this action would change. Empty means there is nothing to do. */
+export function bulkTargets(action: BulkAction, state: WindowState): Placeable[] {
+  return PLACEABLE.filter((label) => {
+    if (action === "open") return !state.visible[label];
+    if (action === "lock") return state.placing.includes(label);
+    return state.visible[label] === true;
+  });
+}
+
+/**
+ * Runs the action. One window that fails does not stop the others; the returned
+ * list holds the error messages (empty when everything worked).
+ */
+export async function runBulk(action: BulkAction, state: WindowState, invoke: Invoke): Promise<string[]> {
+  const errors: string[] = [];
+  for (const label of bulkTargets(action, state)) {
+    try {
+      if (action === "lock") await invoke("set_placing", { label, placing: false });
+      else await invoke("set_overlay_visible", { label, visible: action === "open" });
+    } catch (e) {
+      errors.push(`${label}: ${String(e)}`);
+    }
+  }
+  return errors;
+}

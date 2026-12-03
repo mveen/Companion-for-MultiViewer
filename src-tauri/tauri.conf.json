@@ -17,7 +17,7 @@
         "title": "Companion for MultiViewer",
         "url": "/config",
         "width": 460,
-        "height": 560,
+        "height": 610,
         "minWidth": 380,
         "minHeight": 420,
         "resizable": true,
