@@ -60,7 +60,7 @@ export const nl: Record<MessageKey, string> = {
   "config.window.sectors": "Sectoroverzicht",
   "config.window.sectors.hint": "Vlagstatus van elke baansector",
   "config.window.crash": "Crashdetectie",
-  "config.window.crash.hint": "Onzichtbaar tot een auto stilvalt op de baan; toont dan 6 seconden knipperend de naam van de coureur",
+  "config.window.crash.hint": "Onzichtbaar tot een auto stilvalt op de baan; toont dan knipperend de naam van de coureur, maximaal 30 seconden of tot de auto wegrijdt",
   "config.settings": "Instellingen",
   "config.displaySeconds": "Race control-bericht zichtbaar (seconden)",
   "config.testMessage": "Testbericht tonen",
