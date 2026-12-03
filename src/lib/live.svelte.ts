@@ -25,12 +25,15 @@ type Shared = {
   snapshot: Snapshot | null;
   sectors: SectorOverview | null;
   crashes: Crash[];
+  remaining: number | null;
 };
 
 class Live {
   connection = $state<Connection | null>(null);
   snapshot = $state<Snapshot | null>(null);
   sectors = $state<SectorOverview | null>(null);
+  /** Remaining session time in seconds; null while unknown. */
+  remaining = $state<number | null>(null);
   #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
   /** Cars that seem to have crashed and are still on screen (oldest first). */
   crashes = $state<Crash[]>([]);
@@ -60,6 +63,9 @@ class Live {
         listen<SectorOverview | null>("sectors", (e) => {
           this.sectors = e.payload;
         }),
+        listen<number | null>("remaining", (e) => {
+          this.remaining = e.payload;
+        }),
         listen<unknown>("crashes", (e) => {
           this.crashes = normalizeCrashes(e.payload);
         }),
@@ -76,6 +82,7 @@ class Live {
         this.connection = current.connection;
         this.snapshot = current.snapshot;
         this.sectors = current.sectors;
+        this.remaining = current.remaining;
         this.crashes = normalizeCrashes(current.crashes);
       }
     })();

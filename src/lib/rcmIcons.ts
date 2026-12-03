@@ -35,6 +35,8 @@ export const MESSAGE_KINDS = [
   "safetyCarStartFinish",
   "drsEnabled",
   "drsDisabled",
+  "overtakeEnabled",
+  "overtakeDisabled",
   "lappedCarsMayOvertake",
   "lappedCarsMayNotOvertake",
   "other",
@@ -62,6 +64,7 @@ export type IconId =
   | "badgeOut"
   | "badgeSc"
   | "badgeDrs"
+  | "badgeOt"
   | "overtake";
 export type IconTone = "red" | "orange" | "green" | "white";
 
@@ -111,6 +114,7 @@ export const ICON_SVG: Record<IconId, string> = {
   badgeOut: badge("OUT", 8),
   badgeSc: badge("SC", 9),
   badgeDrs: badge("DRS", 8),
+  badgeOt: badge("OT", 9),
   overtake: `<path d="M3.5 8h14M13.5 4l4 4-4 4M20.5 16h-14M10.5 12l-4 4 4 4" ${stroke}/>`,
   flagBlackWhite:
     flagPole +
@@ -166,6 +170,8 @@ export const ICON_FOR: Record<MessageKind, { icon: IconId; tone: IconTone }> = {
   safetyCarStartFinish: { icon: "badgeSc", tone: "orange" },
   drsEnabled: { icon: "badgeDrs", tone: "green" },
   drsDisabled: { icon: "badgeDrs", tone: "red" },
+  overtakeEnabled: { icon: "badgeOt", tone: "green" },
+  overtakeDisabled: { icon: "badgeOt", tone: "red" },
   lappedCarsMayOvertake: { icon: "overtake", tone: "green" },
   lappedCarsMayNotOvertake: { icon: "overtake", tone: "red" },
   other: { icon: "info", tone: "white" },

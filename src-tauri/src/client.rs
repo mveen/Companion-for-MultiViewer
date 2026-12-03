@@ -7,13 +7,13 @@
 use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::model::{
     backoff, circuit_ref, displayable_messages, marshal_sector_count, parse_snapshot,
-    sector_overview, CircuitRef, ConnectionState, MessageTracker, SectorOverview, Snapshot,
+    sector_overview, session_remaining, CircuitRef, ConnectionState, MessageTracker, SectorOverview, Snapshot,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const DEFAULT_URL: &str = "http://127.0.0.1:10101/api/graphql";
 /// Elke 250 ms: de crashdetectie telt metingen (4 achter elkaar is ongeveer 1 seconde).
@@ -25,7 +25,11 @@ const CIRCUIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Na een mislukte poging pas na deze tijd opnieuw proberen.
 const CIRCUIT_RETRY: Duration = Duration::from_secs(30);
 const QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo \
-     RaceControlMessages DriverList CarData TimingData } }";
+     RaceControlMessages DriverList CarData TimingData ExtrapolatedClock } \
+     liveTimingClock { paused systemTime trackTime } }";
+/// Zonder de spelerklok: als die vraag fouten geeft, blijft de rest gewoon werken.
+const QUERY_WITHOUT_CLOCK: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo \
+     RaceControlMessages DriverList CarData TimingData ExtrapolatedClock } }";
 
 /// Waar events naartoe gaan (in de app: de vensters).
 pub trait EventSink: Send + Sync + 'static {
@@ -40,6 +44,8 @@ pub struct Shared {
     pub snapshot: Option<Snapshot>,
     pub sectors: Option<SectorOverview>,
     pub crashes: Vec<CrashAlert>,
+    /// Resterende sessietijd in seconden.
+    pub remaining: Option<u32>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -48,24 +54,36 @@ fn to_json<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
+/// Haalt `f1LiveTimingState` op, met `liveTimingClock` erin gevoegd.
 async fn fetch(http: &reqwest::Client, url: &str) -> Result<Value, String> {
+    let mut body = request(http, url, QUERY).await?;
+    if body.get("errors").is_some() {
+        body = request(http, url, QUERY_WITHOUT_CLOCK).await?;
+    }
+    if let Some(errors) = body.get("errors") {
+        return Err(format!("GraphQL: {errors}"));
+    }
+    let mut state = body
+        .pointer("/data/f1LiveTimingState")
+        .cloned()
+        .unwrap_or(Value::Null);
+    if let (Some(object), Some(clock)) = (state.as_object_mut(), body.pointer("/data/liveTimingClock")) {
+        object.insert("liveTimingClock".to_string(), clock.clone());
+    }
+    Ok(state)
+}
+
+async fn request(http: &reqwest::Client, url: &str, query: &str) -> Result<Value, String> {
     let response = http
         .post(url)
-        .json(&json!({ "query": QUERY }))
+        .json(&json!({ "query": query }))
         .send()
         .await
         .map_err(|e| e.to_string())?;
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
     }
-    let body: Value = response.json().await.map_err(|e| e.to_string())?;
-    if let Some(errors) = body.get("errors") {
-        return Err(format!("GraphQL: {errors}"));
-    }
-    Ok(body
-        .pointer("/data/f1LiveTimingState")
-        .cloned()
-        .unwrap_or(Value::Null))
+    response.json().await.map_err(|e| e.to_string())
 }
 
 /// Verstuurt alleen een event als er echt iets veranderd is.
@@ -106,6 +124,20 @@ fn set_crashes<S: EventSink>(sink: &S, shared: &SharedState, crashes: Vec<CrashA
         sink.emit("crashes", to_json(&crashes));
         state.crashes = crashes;
     }
+}
+
+fn set_remaining<S: EventSink>(sink: &S, shared: &SharedState, remaining: Option<u32>) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.remaining != remaining {
+        sink.emit("remaining", to_json(&remaining));
+        state.remaining = remaining;
+    }
+}
+
+fn epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Aantal marshalsectoren per baan, eenmaal opgehaald en daarna onthouden.
@@ -238,6 +270,7 @@ pub async fn run_with_circuits<S: EventSink>(
                             overview.total = cache.known.get(&circuit).copied();
                         }
                         set_sectors(&sink, &shared, Some(overview));
+                        set_remaining(&sink, &shared, session_remaining(&state, epoch_ms()));
                         let now_ms = started_at.elapsed().as_millis() as u64;
                         set_crashes(&sink, &shared, detector.update(&state, now_ms));
                     }
@@ -253,6 +286,7 @@ pub async fn run_with_circuits<S: EventSink>(
                         set_snapshot(&sink, &shared, None);
                         tracker.reset();
                         set_sectors(&sink, &shared, None);
+                        set_remaining(&sink, &shared, None);
                         detector.reset();
                         set_crashes(&sink, &shared, Vec::new());
                     }
@@ -260,6 +294,7 @@ pub async fn run_with_circuits<S: EventSink>(
                 poll_interval
             }
             Err(reason) => {
+                set_remaining(&sink, &shared, None);
                 detector.reset();
                 set_crashes(&sink, &shared, Vec::new());
                 let wait = backoff(failures);

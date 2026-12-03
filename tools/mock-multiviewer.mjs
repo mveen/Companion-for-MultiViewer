@@ -29,8 +29,12 @@ const stewards = [
   { Category: "Other", SubCategory: "DriveThroughPenalty", Message: "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:04:50)" },
   { Category: "Other", SubCategory: "IncidentNoted", Message: "INCIDENT INVOLVING CAR 5 (BOR) NOTED - LEAVING PIT EXIT ON RED LIGHT (15:33:53)" },
   { Category: "Flag", Flag: "BLACK AND WHITE", Scope: "Driver", Message: "BLACK AND WHITE FLAG FOR CAR 5 (BOR) - TRACK LIMITS" },
+  { Category: "Other", SubCategory: "OvertakeMode", Flag: "ENABLED", Message: "OVERTAKE ENABLED" },
+  { Category: "Other", Message: "PIT EXIT OPEN" },
   { Category: "Flag", Flag: "CHEQUERED", Scope: "Track", Message: "CHEQUERED FLAG" },
 ];
+// Assumed shape (from UF1): no sector field, the number is in the text.
+const slippery = { Category: "Other", SubCategory: "TrackSurfaceSlippery", Message: "TRACK SURFACE SLIPPERY IN TRACK SECTOR 12" };
 const driverList = {
   "43": { Tla: "COL", TeamColour: "2293D1" },
   "5": { Tla: "BOR", TeamColour: "52E252" },
@@ -64,7 +68,9 @@ function liveTimingState() {
       ...m,
     })),
   );
+  if (index >= 1) Messages.push({ Utc: new Date(startedAt).toISOString().slice(0, 19), Lap: 1, ...slippery });
   return {
+    ExtrapolatedClock: { Utc: new Date(startedAt).toISOString(), Remaining: "02:00:00", Extrapolating: true },
     TrackStatus: phase.track,
     SessionStatus: { Status: phase.session },
     // Zandvoort: the app looks up its sector count from MultiViewer's circuit data (internet needed).
@@ -79,7 +85,8 @@ const server = http.createServer((req, res) => {
     req.on("data", () => {});
     req.on("end", () => {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ data: { f1LiveTimingState: liveTimingState() } }));
+      const clock = { paused: false, systemTime: String(startedAt), trackTime: String(startedAt) };
+      res.end(JSON.stringify({ data: { f1LiveTimingState: liveTimingState(), liveTimingClock: clock } }));
     });
     return;
   }

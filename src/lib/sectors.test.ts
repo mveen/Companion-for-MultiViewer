@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRows, sectorTone } from "./sectors";
+import { buildRows, formatRemaining, sectorTone } from "./sectors";
 
 describe("buildRows", () => {
   it("makes one clear row per sector of the circuit", () => {
@@ -50,5 +50,28 @@ describe("sectorTone", () => {
     expect(sectorTone("clear")).toBe("green");
     expect(sectorTone("yellow")).toBe("yellow");
     expect(sectorTone("doubleYellow")).toBe("yellow");
+  });
+});
+
+describe("formatRemaining", () => {
+  it("shows hours only when there are any", () => {
+    expect(formatRemaining(6650)).toBe("1:50:50");
+    expect(formatRemaining(3600)).toBe("1:00:00");
+    expect(formatRemaining(725)).toBe("12:05");
+    expect(formatRemaining(0)).toBe("0:00");
+  });
+
+  it("shows nothing when the time is unknown", () => {
+    expect(formatRemaining(null)).toBe("");
+    expect(formatRemaining(-1)).toBe("");
+    expect(formatRemaining(Number.NaN)).toBe("");
+  });
+});
+
+describe("slippery sectors", () => {
+  it("are shown as their own state", () => {
+    const rows = buildRows({ highest: 2, total: 3, flagged: [{ sector: 2, flag: "slippery" }] });
+    expect(rows.map((r) => r.flag)).toEqual(["clear", "slippery", "clear"]);
+    expect(sectorTone("slippery")).toBe("yellow");
   });
 });

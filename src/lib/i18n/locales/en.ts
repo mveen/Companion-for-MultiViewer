@@ -31,6 +31,7 @@ export const en = {
   "sectors.clear": "Clear",
   "sectors.yellow": "Yellow",
   "sectors.doubleYellow": "Double yellow",
+  "sectors.slippery": "Slippery",
   "sectors.waiting": "Waiting for circuit data",
 
   "placing.hint": "Drag to move · drag edges to resize · Esc to lock",
@@ -60,7 +61,7 @@ export const en = {
   "config.window.racecontrol": "Race control message",
   "config.window.racecontrol.hint": "New race control messages, shown briefly over the video",
   "config.window.sectors": "Sector overview",
-  "config.window.sectors.hint": "Flag status of every track sector",
+  "config.window.sectors.hint": "Session time left, track status and flags or slippery surface per sector",
   "config.window.crash": "Crash detection",
   "config.window.crash.hint": "Invisible until a car stops on track; then flashes the driver's name; it stays up to 30 seconds, or until the car drives off",
   "config.settings": "Settings",
