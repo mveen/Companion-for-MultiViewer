@@ -62,6 +62,8 @@
 <style>
   /* Everything scales with the window: one row = --u tall. */
   .panel {
+    /* One green for both the banner and the "clear" pills. */
+    --clear-green: #2f9e44;
     position: relative;
     box-sizing: border-box;
     height: 100vh;
@@ -142,7 +144,7 @@
     font-size: 0.92em;
   }
   .pill.clear {
-    background: #4aab33;
+    background: var(--clear-green);
   }
   .pill.yellow {
     background: #f5c800;
@@ -159,7 +161,7 @@
   }
 
   .tone-green {
-    background: #2f9e44;
+    background: var(--clear-green);
   }
   .tone-yellow {
     background: #f5c800;
