@@ -1,7 +1,9 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { emit, listen } from "@tauri-apps/api/event";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
+  import { bulkTargets, runBulk, type BulkAction } from "$lib/bulk";
     import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
@@ -14,6 +16,7 @@
   let visible = $state<Record<string, boolean>>({});
   let placing = $state<string[]>([]);
   let error = $state("");
+  let busy = $state(false);
 
   async function refresh() {
     try {
@@ -45,6 +48,29 @@
       error = String(e);
     }
     await refresh();
+  }
+
+  const BULK: { action: BulkAction; text: "config.openAll" | "config.lockAll" | "config.closeAll" }[] = [
+    { action: "open", text: "config.openAll" },
+    { action: "lock", text: "config.lockAll" },
+    { action: "close", text: "config.closeAll" },
+  ];
+
+  async function all(action: BulkAction) {
+    error = "";
+    busy = true;
+    try {
+      await refresh();
+      const errors = await runBulk(action, { visible, placing }, invoke);
+      if (errors.length > 0) error = errors.join("; ");
+      // Each opened window takes the keyboard; give it back, so "Lock all" is one click.
+      if (action === "open") await getCurrentWindow().setFocus();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      await refresh();
+      busy = false;
+    }
   }
 
   onMount(() => {
@@ -100,6 +126,17 @@
 
   <section>
     <h2>{i18n.t("config.windows")}</h2>
+    <div class="bulk">
+      {#each BULK as { action, text } (action)}
+        <button
+          class:on={action === "lock" && placing.length > 0}
+          disabled={busy || bulkTargets(action, { visible, placing }).length === 0}
+          onclick={() => all(action)}
+        >
+          {i18n.t(text)}
+        </button>
+      {/each}
+    </div>
     <ul class="windows">
       {#each WINDOWS as label (label)}
         <li>
@@ -203,6 +240,18 @@
   }
   .ok .dot {
     background: #2fb24c;
+  }
+  .bulk {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .bulk button {
+    flex: 1;
+  }
+  button:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
   .windows {
     list-style: none;
