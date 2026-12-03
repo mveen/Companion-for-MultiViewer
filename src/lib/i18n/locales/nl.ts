@@ -29,6 +29,7 @@ export const nl: Record<MessageKey, string> = {
   "sectors.clear": "Vrij",
   "sectors.yellow": "Geel",
   "sectors.doubleYellow": "Dubbel geel",
+  "sectors.slippery": "Glad",
   "sectors.waiting": "Wachten op baangegevens",
 
   "placing.hint": "Sleep om te verplaatsen · sleep de randen voor het formaat · Esc om vast te zetten",
@@ -58,7 +59,7 @@ export const nl: Record<MessageKey, string> = {
   "config.window.racecontrol": "Race control-bericht",
   "config.window.racecontrol.hint": "Nieuwe berichten van de wedstrijdleiding, kort in beeld over de video",
   "config.window.sectors": "Sectoroverzicht",
-  "config.window.sectors.hint": "Vlagstatus van elke baansector",
+  "config.window.sectors.hint": "Resterende sessietijd, baanstatus en per sector vlaggen of gladde baan",
   "config.window.crash": "Crashdetectie",
   "config.window.crash.hint": "Onzichtbaar tot een auto stilvalt op de baan; toont dan knipperend de naam van de coureur, maximaal 30 seconden of tot de auto wegrijdt",
   "config.settings": "Instellingen",

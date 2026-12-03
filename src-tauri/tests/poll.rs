@@ -17,6 +17,8 @@ use tokio::net::TcpListener;
 enum Mode {
     /// Antwoord met dit JSON-lichaam, HTTP 200.
     Body(Value),
+    /// GraphQL-fout zodra naar de spelerklok wordt gevraagd; anders dit lichaam.
+    NoClock(Value),
     /// HTTP-foutcode.
     Status(u16),
     /// Verbinding meteen verbreken (MultiViewer niet bereikbaar).
@@ -57,7 +59,10 @@ async fn start_server(mode: SharedMode) -> String {
                         }
                     }
                 }
+                let asked_clock = String::from_utf8_lossy(&buf).contains("liveTimingClock");
                 let (status, body) = match mode {
+                    Mode::NoClock(_) if asked_clock => (200, json!({"errors": [{"message": "no clock"}], "data": null}).to_string()),
+                    Mode::NoClock(v) => (200, v.to_string()),
                     Mode::Body(v) => (200, v.to_string()),
                     Mode::Status(code) => (code, String::from("{}")),
                     Mode::Close => unreachable!(),
@@ -566,5 +571,58 @@ async fn alerts_are_cleared_when_multiviewer_goes_away_or_has_no_session() {
     *mode.lock().unwrap() = Mode::Close;
     wait_until("gewist zonder verbinding", || shared.lock().unwrap().crashes.is_empty()).await;
 
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn session_time_is_sent_and_removed_when_multiviewer_disappears() {
+    let body = json!({"data": {
+        "f1LiveTimingState": {
+            "TrackStatus": {"Status": "1", "Message": "AllClear"},
+            "SessionStatus": {"Status": "Started"},
+            "ExtrapolatedClock": {"Utc": "2026-08-23T13:33:00.994Z", "Remaining": "01:58:00", "Extrapolating": true}
+        },
+        "liveTimingClock": {"paused": true, "systemTime": "1796301945615", "trackTime": "1787492411190"}
+    }});
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(body)));
+    let url = start_server(mode.clone()).await;
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(recorder.clone(), shared.clone(), url, Duration::from_millis(20)));
+
+    let wait_for = |wanted: Option<u32>| {
+        let shared = shared.clone();
+        async move {
+            let start = Instant::now();
+            while shared.lock().unwrap().remaining != wanted {
+                assert!(start.elapsed() < Duration::from_secs(5), "waiting for {wanted:?}");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }
+    };
+    wait_for(Some(6650)).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(recorder.count("remaining"), 1, "a paused replay sends the time once");
+    *mode.lock().unwrap() = Mode::Close;
+    wait_for(None).await;
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_error_on_the_player_clock_does_not_break_the_rest() {
+    let body = json!({"data": {"f1LiveTimingState": {
+        "TrackStatus": {"Status": "1", "Message": "AllClear"},
+        "SessionStatus": {"Status": "Started"},
+        "ExtrapolatedClock": {"Utc": "2026-08-23T13:33:00Z", "Remaining": "01:58:00", "Extrapolating": true}
+    }}});
+    let url = start_server(Arc::new(Mutex::new(Mode::NoClock(body)))).await;
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(Recorder::default(), shared.clone(), url, Duration::from_millis(20)));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    {
+        let state = shared.lock().unwrap();
+        assert_eq!(state.connection, Some(ConnectionState::Connected));
+        assert_eq!(state.remaining, None, "a running clock without player time is not guessed");
+    }
     task.abort();
 }

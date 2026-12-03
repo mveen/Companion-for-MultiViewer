@@ -61,6 +61,8 @@ pub struct RaceControlMessage {
 pub enum SectorFlag {
     Yellow,
     DoubleYellow,
+    /// Gladde baan ("TrackSurfaceSlippery").
+    Slippery,
 }
 
 /// Een sector waar nu een vlag wappert. Sectoren die niet in de lijst staan zijn vrij.
@@ -242,6 +244,20 @@ pub fn sector_overview(state: &Value) -> SectorOverview {
         let flag = message.flag.as_deref().unwrap_or("").to_uppercase();
         let clears = flag == "CLEAR" || flag == "GREEN";
 
+        // Een gladde baan heeft geen bereik en vaak geen sectorveld: het nummer
+        // staat dan in de tekst. Een latere vlag of "clear" voor die sector vervangt het.
+        if message.sub_category.as_deref() == Some("TrackSurfaceSlippery") {
+            if let Some(sector) = message
+                .sector
+                .or_else(|| sector_in_text(&message.message))
+                .filter(|n| (1..=200).contains(n))
+            {
+                highest = highest.max(sector);
+                flags.insert(sector, SectorFlag::Slippery);
+            }
+            continue;
+        }
+
         match (scope.as_str(), message.sector) {
             ("SECTOR", Some(sector)) if sector > 0 => {
                 highest = highest.max(sector);
@@ -266,6 +282,65 @@ pub fn sector_overview(state: &Value) -> SectorOverview {
             .collect(),
         total: None,
     }
+}
+
+/// Het sectornummer na het woord "SECTOR" ("... IN TRACK SECTOR 7").
+/// Andere getallen in de tekst (bochten, tijden) tellen niet.
+fn sector_in_text(text: &str) -> Option<u32> {
+    let upper = text.to_uppercase();
+    let (_, after) = upper.split_once("SECTOR")?;
+    let digits: String = after
+        .trim_start()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// "01:58:00" (eventueel met fractie) als milliseconden.
+fn duration_ms(text: &str) -> Option<i64> {
+    let mut parts = text.trim().split(':');
+    let hours: u32 = parts.next()?.parse().ok()?;
+    let minutes: u32 = parts.next()?.parse().ok()?;
+    let seconds: f64 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || hours > 99 || minutes > 59 || !(0.0..60.0).contains(&seconds) {
+        return None;
+    }
+    Some(i64::from(hours * 3600 + minutes * 60) * 1000 + (seconds * 1000.0).round() as i64)
+}
+
+fn as_millis(value: Option<&Value>) -> Option<f64> {
+    match value? {
+        Value::String(s) => s.trim().parse().ok(),
+        Value::Number(n) => n.as_f64(),
+        _ => None,
+    }
+}
+
+/// Resterende sessietijd in hele seconden (naar boven afgerond).
+///
+/// `ExtrapolatedClock` zegt hoeveel tijd er op moment `Utc` over was. Loopt de klok
+/// (`Extrapolating`), dan trekken we af wat er sindsdien in de sessie verstreken is.
+/// Dat moment komt uit `liveTimingClock` van MultiViewer, zodat pauzeren en spoelen
+/// in een replay kloppen. `now_ms` is de klok van deze computer (sinds 1970).
+/// `None` als het niet betrouwbaar te bepalen is: dan tonen we niets.
+pub fn session_remaining(state: &Value, now_ms: u64) -> Option<u32> {
+    let clock = state.get("ExtrapolatedClock")?;
+    let remaining = duration_ms(clock.get("Remaining")?.as_str()?)?;
+    let left = if clock.get("Extrapolating").and_then(Value::as_bool)? {
+        let since = crate::crash::utc_seconds(clock.get("Utc")?.as_str()?)? * 1000.0;
+        let player = state.get("liveTimingClock")?;
+        let track = as_millis(player.get("trackTime"))?;
+        let track_now = if player.get("paused").and_then(Value::as_bool)? {
+            track
+        } else {
+            track + (now_ms as f64 - as_millis(player.get("systemTime"))?).max(0.0)
+        };
+        remaining - (track_now - since).max(0.0) as i64
+    } else {
+        remaining
+    };
+    u32::try_from((left.max(0) + 999) / 1000).ok()
 }
 
 /// Soort bericht van de wedstrijdleiding; bepaalt welk icoon het venster toont.
@@ -305,6 +380,8 @@ pub enum MessageKind {
     SafetyCarStartFinish,
     DrsEnabled,
     DrsDisabled,
+    OvertakeEnabled,
+    OvertakeDisabled,
     LappedCarsMayOvertake,
     LappedCarsMayNotOvertake,
     Other,
@@ -377,13 +454,32 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
             "DISABLED" => DrsDisabled,
             _ => Other,
         },
+        "OvertakeMode" => match flag.as_str() {
+            "ENABLED" => OvertakeEnabled,
+            "DISABLED" => OvertakeDisabled,
+            _ => Other,
+        },
         "LappedCarsMayOvertake" => LappedCarsMayOvertake,
         "LappedCarsMayNotOvertake" => LappedCarsMayNotOvertake,
-        "Other" => Other,
+        // "PIT EXIT OPEN" komt na de start zonder subcategorie en vlag.
+        "Other" => pit_lane_kind(&text).unwrap_or(Other),
         _ if text.contains("DRIVE THROUGH PENALTY") => DriveThroughPenalty,
         _ => return None,
     };
     Some(kind)
+}
+
+/// Herkent een pitstraatbericht aan het einde van de tekst.
+fn pit_lane_kind(text: &str) -> Option<MessageKind> {
+    use MessageKind::*;
+    [
+        ("PIT EXIT OPEN", PitExitOpen),
+        ("PIT EXIT CLOSED", PitExitClosed),
+        ("PIT ENTRY OPEN", PitEntryOpen),
+        ("PIT ENTRY CLOSED", PitEntryClosed),
+    ]
+    .into_iter()
+    .find_map(|(end, kind)| text.trim_end().ends_with(end).then_some(kind))
 }
 
 /// Een coureur die in een bericht genoemd wordt, met de teamkleur uit MultiViewer.
@@ -1156,5 +1252,103 @@ mod tests {
         t.reset();
         assert!(t.update(&[dm("x"), dm("y")]).is_empty());
         assert_eq!(ids(&t.update(&[dm("x"), dm("y"), dm("z")])), vec!["z"]);
+    }
+
+    fn slippery(sector: Option<u32>, text: &str) -> Value {
+        let mut m = json!({"Category": "Other", "SubCategory": "TrackSurfaceSlippery", "Message": text});
+        if let Some(n) = sector {
+            m["Sector"] = json!(n);
+        }
+        m
+    }
+
+    fn overview_of(messages: Vec<Value>) -> SectorOverview {
+        sector_overview(&json!({"RaceControlMessages": {"Messages": messages}}))
+    }
+
+    #[test]
+    fn slippery_track_marks_the_sector_from_field_or_text() {
+        let o = overview_of(vec![
+            slippery(None, "TRACK SURFACE SLIPPERY IN TRACK SECTOR 7"),
+            slippery(Some(3), "SLIPPERY SURFACE"),
+        ]);
+        let got: Vec<_> = o.flagged.iter().map(|f| (f.sector, f.flag)).collect();
+        assert_eq!(got, vec![(3, SectorFlag::Slippery), (7, SectorFlag::Slippery)]);
+        assert_eq!(o.highest, 7);
+    }
+
+    #[test]
+    fn slippery_track_without_a_sector_number_marks_nothing() {
+        for text in ["TRACK SURFACE SLIPPERY AT TURN 7", "SLIPPERY IN SECTOR", "SLIPPERY SECTOR 9999"] {
+            assert!(overview_of(vec![slippery(None, text)]).flagged.is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn later_messages_replace_or_clear_a_slippery_sector() {
+        let wet = || slippery(None, "TRACK SURFACE SLIPPERY IN TRACK SECTOR 7");
+        let sector = |flag: &str| json!({"Category": "Flag", "Flag": flag, "Scope": "Sector", "Sector": 7, "Message": "x"});
+        let track = json!({"Category": "Flag", "Flag": "CLEAR", "Scope": "Track", "Message": "TRACK CLEAR"});
+        assert_eq!(overview_of(vec![wet(), sector("YELLOW")]).flagged[0].flag, SectorFlag::Yellow);
+        assert!(overview_of(vec![wet(), sector("CLEAR")]).flagged.is_empty());
+        assert!(overview_of(vec![wet(), track]).flagged.is_empty());
+        assert_eq!(overview_of(vec![sector("CLEAR"), wet()]).flagged[0].flag, SectorFlag::Slippery);
+    }
+
+    #[test]
+    fn overtake_and_pit_lane_messages_from_a_real_replay() {
+        use MessageKind::*;
+        let kind = |v: Value| classify(&parse_message_item(&v).unwrap());
+        for (item, expected) in [
+            (json!({"Category": "Other", "SubCategory": "OvertakeMode", "Flag": "ENABLED", "Message": "OVERTAKE ENABLED"}), OvertakeEnabled),
+            (json!({"Category": "Other", "SubCategory": "OvertakeMode", "Flag": "DISABLED", "Message": "OVERTAKE DISABLED"}), OvertakeDisabled),
+            (json!({"Category": "Flag", "SubCategory": "PitExit", "Flag": "OPEN", "Scope": "Track", "Message": "GREEN LIGHT - PIT EXIT OPEN"}), PitExitOpen),
+            (json!({"Category": "Other", "SubCategory": "PitExit", "Flag": "CLOSED", "Message": "PIT EXIT CLOSED"}), PitExitClosed),
+            (json!({"Category": "Other", "Message": "PIT EXIT OPEN"}), PitExitOpen),
+            (json!({"Category": "Other", "Message": "PIT ENTRY CLOSED"}), PitEntryClosed),
+            (json!({"Category": "Other", "Message": "RACE START"}), Other),
+        ] {
+            assert_eq!(kind(item.clone()), Some(expected), "{item}");
+        }
+    }
+
+    /// Waarden zoals MultiViewer ze gaf bij de replay van Zandvoort 2026.
+    fn clock_state(extrapolating: bool, paused: bool) -> Value {
+        json!({
+            "ExtrapolatedClock": {"Utc": "2026-08-23T13:33:00.994Z", "Remaining": "01:58:00", "Extrapolating": extrapolating},
+            "liveTimingClock": {"paused": paused, "systemTime": "1796301945615", "trackTime": "1787492411190"}
+        })
+    }
+
+    #[test]
+    fn session_time_while_paused_does_not_move() {
+        let state = clock_state(true, true);
+        assert_eq!(session_remaining(&state, 1_796_301_945_615), Some(6650)); // 1:50:50
+        assert_eq!(session_remaining(&state, 1_796_309_999_999), Some(6650));
+    }
+
+    #[test]
+    fn session_time_counts_down_while_playing() {
+        let state = clock_state(true, false);
+        assert_eq!(session_remaining(&state, 1_796_301_945_615), Some(6650));
+        assert_eq!(session_remaining(&state, 1_796_301_955_615), Some(6640));
+        // Nooit onder nul.
+        assert_eq!(session_remaining(&state, 1_796_401_955_615), Some(0));
+    }
+
+    #[test]
+    fn a_stopped_session_clock_is_shown_as_it_is() {
+        assert_eq!(session_remaining(&clock_state(false, false), 1_796_309_999_999), Some(7080));
+    }
+
+    #[test]
+    fn unusable_clock_data_shows_nothing() {
+        let mut no_player = clock_state(true, false);
+        no_player["liveTimingClock"] = Value::Null;
+        let mut bad = clock_state(false, false);
+        bad["ExtrapolatedClock"]["Remaining"] = json!("soon");
+        for state in [json!({}), json!({"ExtrapolatedClock": null}), no_player, bad] {
+            assert_eq!(session_remaining(&state, 0), None, "{state}");
+        }
     }
 }

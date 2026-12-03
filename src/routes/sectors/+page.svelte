@@ -4,7 +4,7 @@
   import { live } from "$lib/live.svelte";
   import { createPlacing } from "$lib/placing.svelte";
   import PlacementFrame from "$lib/PlacementFrame.svelte";
-  import { buildRows } from "$lib/sectors";
+  import { buildRows, formatRemaining } from "$lib/sectors";
   import { settings } from "$lib/settings.svelte";
   import { trackTone } from "$lib/tone";
   import "$lib/overlay.css";
@@ -32,6 +32,7 @@
     if (live.connection?.kind === "disconnected") return i18n.t("status.waiting");
     return i18n.t("status.connecting");
   });
+  const time = $derived(connected ? formatRemaining(live.remaining) : "");
   const bannerTone = $derived(
     connected && live.snapshot ? trackTone(live.snapshot.track) : "neutral",
   );
@@ -39,7 +40,10 @@
 
 <main class="panel" data-tauri-drag-region>
   <div class="inner" style="--rows: {rows.length}; --chars: {Math.max(banner.length, 6)}">
-    <div class="banner tone-{bannerTone}">{banner}</div>
+    <div class="banner tone-{bannerTone}" class:timed={time}>
+      <span class="status">{banner}</span>
+      {#if time}<span class="time">{time}</span>{/if}
+    </div>
     {#if connected && rows.length === 0}
       <p class="empty">{i18n.t("sectors.waiting")}</p>
     {/if}
@@ -78,7 +82,7 @@
     pointer-events: none;
   }
   .inner {
-    --u: calc(100cqh / (var(--rows) + 2.7));
+    --u: calc(100cqh / (var(--rows) + 3.5));
     box-sizing: border-box;
     height: 100%;
     padding: calc(var(--u) * 0.3) calc(var(--u) * 0.35);
@@ -88,8 +92,10 @@
   }
   .banner {
     flex: none;
-    height: calc(var(--u) * 1.5);
+    /* Always room for two lines, so the rows do not jump when the time appears. */
+    height: calc(var(--u) * 2.3);
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     border-radius: calc(var(--u) * 0.6);
@@ -99,6 +105,13 @@
     white-space: nowrap;
     /* As large as the height allows, but never wider than the banner. */
     font-size: min(calc(var(--u) * 0.72), calc(86cqw / (var(--chars) * 0.64)));
+  }
+  .banner span {
+    line-height: 1.15;
+  }
+  .time {
+    font-size: 1.25em;
+    font-variant-numeric: tabular-nums;
   }
   .empty {
     margin: auto 0;
@@ -154,6 +167,13 @@
     background: repeating-linear-gradient(135deg, #f5c800 0 0.5em, #e69a00 0.5em 1em);
     color: #1a1a1a;
     font-size: 0.8em;
+  }
+  /* Yellow/red stripes like the flag, with a calm dark middle so the word stays readable. */
+  .pill.slippery {
+    background:
+      linear-gradient(90deg, transparent 16%, #17171a 16% 84%, transparent 84%),
+      repeating-linear-gradient(90deg, #f5c800 0 0.34em, #d9361f 0.34em 0.68em);
+    color: #fff;
   }
   .pill.unknown {
     background: #3a3a42;

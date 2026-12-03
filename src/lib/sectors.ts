@@ -1,7 +1,7 @@
 // Rows of the sector overview. Pure functions, covered by sectors.test.ts.
 import type { Tone } from "./tone";
 
-export type SectorFlag = "yellow" | "doubleYellow";
+export type SectorFlag = "yellow" | "doubleYellow" | "slippery";
 export type SectorOverview = {
   highest: number;
   /** Number of marshal sectors of the circuit (from MultiViewer's circuit data); null until known. */
@@ -28,4 +28,14 @@ export function buildRows(overview: SectorOverview | null): SectorRow[] {
 
 export function sectorTone(flag: SectorFlag | "clear"): Tone {
   return flag === "clear" ? "green" : "yellow";
+}
+
+/** Remaining session time as "1:50:50" or "12:05". Unknown or invalid gives "". */
+export function formatRemaining(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return "";
+  const total = Math.floor(seconds);
+  const two = (n: number) => String(n).padStart(2, "0");
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(total % 60)}` : `${minutes}:${two(total % 60)}`;
 }
