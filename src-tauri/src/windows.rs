@@ -20,6 +20,16 @@ pub fn is_placeable(label: &str) -> bool {
     PLACEABLE.contains(&label)
 }
 
+/// Kleinste grootte per venster in logische punten, gelijk aan de `MIN` van de
+/// bijbehorende pagina. Een bewaarde maat wordt nooit kleiner hersteld.
+pub fn min_size(label: &str) -> (f64, f64) {
+    match label {
+        "racecontrol" => (200.0, 28.0),
+        "sectors" => (150.0, 260.0),
+        _ => (200.0, 120.0),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -40,6 +50,20 @@ mod tests {
         assert!(!is_placeable(CONFIG));
         assert!(!is_placeable(""));
         assert!(PLACEABLE.iter().all(|l| is_overlay(l)));
+    }
+
+    #[test]
+    fn minimum_sizes_match_the_pages() {
+        let pages = [
+            ("racecontrol", include_str!("../../src/routes/racecontrol/+page.svelte")),
+            ("sectors", include_str!("../../src/routes/sectors/+page.svelte")),
+            ("crash", include_str!("../../src/routes/crash/+page.svelte")),
+        ];
+        for (label, page) in pages {
+            let (w, h) = min_size(label);
+            let line = format!("const MIN = {{ width: {w}, height: {h} }};");
+            assert!(page.contains(&line), "{label}: {line}");
+        }
     }
 
     #[test]

@@ -14,7 +14,7 @@ use crate::windows;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
 
 /// Plaats en grootte die de gebruiker koos (alleen overlay-vensters).
 #[derive(Default)]
@@ -28,7 +28,9 @@ fn config_file(app: &AppHandle) -> Option<PathBuf> {
     app.path()
         .app_config_dir()
         .ok()
-        .map(|dir| dir.join("geometry.json"))
+        // Het oude `geometry.json` bevatte pixels die per scherm anders telden en
+        // na herstellen verkeerde maten gaven; dat lezen we bewust niet meer.
+        .map(|dir| dir.join("window-positions.json"))
 }
 
 fn write_file(app: &AppHandle, saved: &BTreeMap<String, Rect>) {
@@ -41,40 +43,89 @@ fn write_file(app: &AppHandle, saved: &BTreeMap<String, Rect>) {
     }
 }
 
-/// De schermen als rechthoeken in fysieke pixels.
+/// De schermen als rechthoeken in logische punten.
 fn monitor_rects(app: &AppHandle) -> Vec<Rect> {
     app.available_monitors()
         .unwrap_or_default()
         .iter()
         .map(|m| {
-            Rect::new(
+            let pixels = Rect::new(
                 m.position().x as f64,
                 m.position().y as f64,
                 m.size().width as f64,
                 m.size().height as f64,
-            )
+            );
+            geometry::to_logical(pixels, m.scale_factor())
         })
         .collect()
 }
 
+/// Het actieve scherm: dat waar de muisaanwijzer nu staat.
+fn active_monitor(app: &AppHandle) -> Option<Rect> {
+    let cursor = app.cursor_position().ok()?;
+    // De vensterbibliotheek geeft de muisplek in pixels van het hoofdscherm.
+    let scale = app.primary_monitor().ok().flatten()?.scale_factor();
+    let point = geometry::to_logical(Rect::new(cursor.x, cursor.y, 0.0, 0.0), scale);
+    geometry::monitor_at(point.x, point.y, &monitor_rects(app))
+}
+
 fn apply(window: &WebviewWindow, rect: Rect) -> Result<(), String> {
     window
-        .set_size(PhysicalSize::new(rect.w.round() as u32, rect.h.round() as u32))
+        .set_size(LogicalSize::new(rect.w, rect.h))
         .map_err(|e| e.to_string())?;
     window
-        .set_position(PhysicalPosition::new(rect.x.round() as i32, rect.y.round() as i32))
+        .set_position(LogicalPosition::new(rect.x, rect.y))
         .map_err(|e| e.to_string())
 }
 
 fn current_rect(window: &WebviewWindow) -> Result<Rect, String> {
     let pos = window.outer_position().map_err(|e| e.to_string())?;
     let size = window.inner_size().map_err(|e| e.to_string())?;
-    Ok(Rect::new(
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let pixels = Rect::new(
         pos.x as f64,
         pos.y as f64,
         size.width as f64,
         size.height as f64,
-    ))
+    );
+    Ok(geometry::to_logical(pixels, scale))
+}
+
+/// Opent het configuratievenster midden op het actieve scherm. Het staat in
+/// `tauri.conf.json` op onzichtbaar, zodat het niet eerst elders verschijnt. Wat er
+/// ook misgaat: het wordt altijd getoond.
+pub fn show_config(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
+    if let Some(monitor) = active_monitor(app) {
+        if let Ok(rect) = current_rect(&window) {
+            let target = geometry::centered_on(monitor, rect.w, rect.h);
+            if let Err(e) = window.set_position(LogicalPosition::new(target.x, target.y)) {
+                eprintln!("[companion] could not move the configuration window: {e}");
+            }
+        }
+    }
+    if let Err(e) = window.show() {
+        eprintln!("[companion] could not show the configuration window: {e}");
+    }
+    let _ = window.set_focus();
+}
+
+/// Een overlay-venster zonder bewaarde plek verschijnt op het actieve scherm, op
+/// zijn standaardplek uit `tauri.conf.json`.
+fn move_to_active_monitor(app: &AppHandle, window: &WebviewWindow) {
+    let Some(monitor) = active_monitor(app) else { return };
+    let Some(config) = app.config().app.windows.iter().find(|w| w.label == window.label()) else {
+        return;
+    };
+    let offset = Rect::new(
+        config.x.unwrap_or(0.0),
+        config.y.unwrap_or(0.0),
+        config.width,
+        config.height,
+    );
+    if let Err(e) = apply(window, geometry::placed_on(monitor, offset)) {
+        eprintln!("[companion] could not move window {}: {e}", window.label());
+    }
 }
 
 /// Bij het starten: zet de vensters terug waar de gebruiker ze eerder neerzette.
@@ -86,9 +137,12 @@ pub fn restore(app: &AppHandle) {
     let monitors = monitor_rects(app);
     let mut saved = geometry::parse_saved(&text);
     saved.retain(|label, rect| windows::is_overlay(label) && geometry::visible_enough(rect, &monitors));
-    for (label, rect) in &saved {
+    for (label, rect) in &mut saved {
+        let (min_w, min_h) = windows::min_size(label);
+        let Some(usable) = geometry::clamp_rect(*rect, min_w, min_h) else { continue };
+        *rect = usable;
         if let Some(window) = app.get_webview_window(label) {
-            if let Err(e) = apply(&window, *rect) {
+            if let Err(e) = apply(&window, usable) {
                 eprintln!("[companion] could not restore window {label}: {e}");
             }
         }
@@ -108,9 +162,8 @@ pub fn window_bounds(window: WebviewWindow) -> Result<[f64; 4], String> {
     if !windows::is_overlay(window.label()) {
         return Err(format!("unknown overlay window: {}", window.label()));
     }
-    let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let rect = current_rect(&window)?;
-    Ok([rect.x / scale, rect.y / scale, rect.w / scale, rect.h / scale])
+    Ok([rect.x, rect.y, rect.w, rect.h])
 }
 
 /// Zet het aanroepende venster op deze plek en grootte (logische punten), tijdens
@@ -128,12 +181,10 @@ pub fn set_window_bounds(
     if !windows::is_overlay(window.label()) {
         return Err(format!("unknown overlay window: {}", window.label()));
     }
-    let scale = window.scale_factor().map_err(|e| e.to_string())?;
-    let wanted = Rect::new(x * scale, y * scale, w * scale, h * scale);
     // Elk venster geeft zijn eigen minimum op; nooit kleiner dan de vaste ondergrens.
     let min_w = if min_w.is_finite() { min_w.max(FLOOR_WIDTH) } else { MIN_WIDTH };
     let min_h = if min_h.is_finite() { min_h.max(FLOOR_HEIGHT) } else { MIN_HEIGHT };
-    let rect = geometry::clamp_rect(wanted, min_w * scale, min_h * scale)
+    let rect = geometry::clamp_rect(Rect::new(x, y, w, h), min_w, min_h)
         .ok_or_else(|| "invalid bounds".to_string())?;
     apply(&window, rect)
 }
@@ -194,6 +245,10 @@ pub fn begin_placing(app: &AppHandle, label: &str) -> Result<(), String> {
         .get_webview_window(label)
         .ok_or_else(|| format!("window not found: {label}"))?;
     placing_lock(&app.state::<Placing>()).insert(label.to_string());
+    let unplaced = !lock(&app.state::<SavedGeometry>()).contains_key(label);
+    if unplaced && !window.is_visible().unwrap_or(false) {
+        move_to_active_monitor(app, &window);
+    }
     window.show().map_err(|e| e.to_string())?;
     let _ = window.set_focus();
     announce(app, &window, label, true);
@@ -237,6 +292,16 @@ pub fn end_placing(app: &AppHandle, label: &str) {
     if let Some(window) = app.get_webview_window(label) {
         let _ = save_current(app, label);
         announce(app, &window, label, false);
+    }
+}
+
+/// Bij afsluiten: bewaar ook de vensters die nog niet waren vastgezet.
+pub fn save_all_placing(app: &AppHandle) {
+    let open: Vec<String> = placing_lock(&app.state::<Placing>()).iter().cloned().collect();
+    for label in open {
+        if let Err(e) = save_current(app, &label) {
+            eprintln!("[companion] could not save window position: {e}");
+        }
     }
 }
 
