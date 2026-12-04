@@ -31,7 +31,8 @@ const stewards = [
   { Category: "Flag", Flag: "BLACK AND WHITE", Scope: "Driver", Message: "BLACK AND WHITE FLAG FOR CAR 5 (BOR) - TRACK LIMITS" },
   { Category: "Other", SubCategory: "OvertakeMode", Flag: "ENABLED", Message: "OVERTAKE ENABLED" },
   { Category: "Other", Message: "PIT EXIT OPEN" },
-  { Category: "Flag", Flag: "CHEQUERED", Scope: "Track", Message: "CHEQUERED FLAG" },
+  { Category: "Other", Message: "STANDING START" },
+  { Category: "Other", Message: "EXTRA FORMATION LAP" },
 ];
 // Assumed shape (from UF1): no sector field, the number is in the text.
 const slippery = { Category: "Other", SubCategory: "TrackSurfaceSlippery", Message: "TRACK SURFACE SLIPPERY IN TRACK SECTOR 12" };

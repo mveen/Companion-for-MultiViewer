@@ -349,7 +349,9 @@ pub fn session_remaining(state: &Value, now_ms: u64) -> Option<u32> {
 pub enum MessageKind {
     FlagBlackOrange,
     FlagBlackWhite,
-    FlagChequered,
+    StandingStart,
+    RollingStart,
+    ExtraFormationLap,
     IncidentNoted,
     IncidentUnderInvestigation,
     IncidentNoFurtherInvestigation,
@@ -392,9 +394,11 @@ pub enum MessageKind {
 ///
 /// Dit volgt de keuze van het venster "Single Race Control Message" van UF1:
 /// een vaste lijst categorieën (de subcategorie gaat voor de categorie), van de
-/// vlaggen alleen zwart-wit, zwart-oranje en geblokt, en van de Safety Car alleen
+/// vlaggen alleen zwart-wit en zwart-oranje, en van de Safety Car alleen
 /// twee berichten. Gele/rode/blauwe vlaggen, sectorvlaggen en "TRACK CLEAR" horen
-/// er dus niet bij. Toegevoegd: een drive-through penalty wordt altijd getoond.
+/// er dus niet bij. Toegevoegd: een drive-through penalty wordt altijd getoond, net
+/// als standing/rolling start en een extra formatieronde. Bewust niet getoond:
+/// "RACE START" en de geblokte vlag.
 pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
     use MessageKind::*;
     let effective = message
@@ -405,11 +409,21 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
     let flag = message.flag.as_deref().unwrap_or("").to_uppercase();
     let text = message.message.to_uppercase();
 
+    if text.trim() == "RACE START" || text.trim() == "CHEQUERED FLAG" || flag == "CHEQUERED" {
+        return None;
+    }
+    // Startberichten worden aan de tekst herkend, ongeacht categorie en vlag.
+    // Berichten van de stewards over een coureur houden hun eigen soort.
+    if !effective.starts_with("Incident") && !effective.ends_with("Penalty") {
+        if let Some(kind) = start_kind(&text) {
+            return Some(kind);
+        }
+    }
+
     let kind = match effective {
         "Flag" => match flag.as_str() {
             "BLACK AND ORANGE" => FlagBlackOrange,
             "BLACK AND WHITE" => FlagBlackWhite,
-            "CHEQUERED" => FlagChequered,
             _ => return None,
         },
         "IncidentNoted" => IncidentNoted,
@@ -467,6 +481,24 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
         _ => return None,
     };
     Some(kind)
+}
+
+/// Herkent een aankondiging over de (her)start. Teksten over een coureur of een
+/// overtreding horen daar niet bij.
+fn start_kind(text: &str) -> Option<MessageKind> {
+    use MessageKind::*;
+    if ["INCIDENT", "INFRINGEMENT", "PENALTY", "("].iter().any(|w| text.contains(w)) {
+        return None;
+    }
+    if text.contains("EXTRA FORMATION LAP") || text.contains("ADDITIONAL FORMATION LAP") {
+        Some(ExtraFormationLap)
+    } else if text.contains("STANDING START") {
+        Some(StandingStart)
+    } else if text.contains("ROLLING START") {
+        Some(RollingStart)
+    } else {
+        None
+    }
 }
 
 /// Herkent een pitstraatbericht aan het einde van de tekst.
@@ -1005,15 +1037,49 @@ mod tests {
     }
 
     #[test]
-    fn only_three_flags_are_shown() {
+    fn only_two_flags_are_shown() {
         use MessageKind::*;
         assert_eq!(classify(&msg("Flag", None, Some("BLACK AND WHITE"), "x")), Some(FlagBlackWhite));
         assert_eq!(classify(&msg("Flag", None, Some("BLACK AND ORANGE"), "x")), Some(FlagBlackOrange));
-        assert_eq!(classify(&msg("Flag", None, Some("CHEQUERED"), "x")), Some(FlagChequered));
-        for flag in ["YELLOW", "DOUBLE YELLOW", "CLEAR", "RED", "GREEN", "BLUE"] {
+        for flag in ["CHEQUERED", "YELLOW", "DOUBLE YELLOW", "CLEAR", "RED", "GREEN", "BLUE"] {
             assert_eq!(classify(&msg("Flag", None, Some(flag), "x")), None, "{flag}");
         }
         assert_eq!(classify(&msg("Flag", None, None, "TRACK CLEAR")), None);
+    }
+
+    #[test]
+    fn start_announcements_are_shown_whatever_their_category() {
+        use MessageKind::*;
+        let cases = [
+            ("STANDING START", StandingStart),
+            ("RACE WILL RESUME WITH A STANDING START", StandingStart),
+            ("ROLLING START", RollingStart),
+            ("EXTRA FORMATION LAP", ExtraFormationLap),
+            ("ADDITIONAL FORMATION LAP", ExtraFormationLap),
+        ];
+        for (text, kind) in cases {
+            for (category, sub) in [("Other", None), ("Flag", None), ("SafetyCar", None), ("Other", Some("SomethingNew"))] {
+                assert_eq!(classify(&msg(category, sub, None, text)), Some(kind), "{text} {category} {sub:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn steward_messages_about_a_start_keep_their_own_kind() {
+        use MessageKind::*;
+        let noted = msg("Other", Some("IncidentNoted"), None, "INCIDENT INVOLVING CAR 5 (BOR) NOTED - STANDING START INFRINGEMENT");
+        assert_eq!(classify(&noted), Some(IncidentNoted));
+        let penalty = msg("Other", Some("TimePenalty"), None, "5 SECOND TIME PENALTY FOR CAR 5 (BOR) - ROLLING START INFRINGEMENT");
+        assert_eq!(classify(&penalty), Some(TimePenalty));
+        let plain = msg("Other", None, None, "CAR 5 (BOR) STANDING START PROCEDURE INFRINGEMENT");
+        assert_eq!(classify(&plain), Some(Other));
+    }
+
+    #[test]
+    fn race_start_and_chequered_flag_are_not_shown() {
+        assert_eq!(classify(&msg("Other", None, None, "RACE START")), None);
+        assert_eq!(classify(&msg("Flag", None, Some("CHEQUERED"), "CHEQUERED FLAG")), None);
+        assert_eq!(classify(&msg("Other", None, None, "CHEQUERED FLAG")), None);
     }
 
     #[test]
@@ -1306,7 +1372,6 @@ mod tests {
             (json!({"Category": "Other", "SubCategory": "PitExit", "Flag": "CLOSED", "Message": "PIT EXIT CLOSED"}), PitExitClosed),
             (json!({"Category": "Other", "Message": "PIT EXIT OPEN"}), PitExitOpen),
             (json!({"Category": "Other", "Message": "PIT ENTRY CLOSED"}), PitEntryClosed),
-            (json!({"Category": "Other", "Message": "RACE START"}), Other),
         ] {
             assert_eq!(kind(item.clone()), Some(expected), "{item}");
         }
