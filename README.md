@@ -9,6 +9,10 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 > download per circuit of the circuit layout (the number of marshal sectors) from
 > MultiViewer's own public API (`api.multiviewer.app`), with no personal data
 > and no telemetry.
+> While the rain radar window is open, it also downloads radar images from
+> [LibreWXR](https://librewxr.net/) (CC BY 4.0; tiles with Italian radar CC BY-SA 4.0)
+> and a background map from [OpenFreeMap](https://openfreemap.org/)
+> (© OpenStreetMap contributors).
 
 ## Windows
 
@@ -17,12 +21,20 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 | Race control messages (incl. DRS, overtake and pit lane) | working |
 | Sector status (track status and session time left; flags and slippery surface per marshal sector) | working |
 | Crash detection (invisible until a car stops on track) | working |
+| Rain radar around the circuit (past 2 hours, 1 hour forecast) | trial |
 
 Click a window to unlock it, then move or resize it; press Esc or Done to lock
 it. Open windows catch all clicks, also where they are invisible.
 
 The configuration window opens on the screen where your mouse pointer is. So does
 a window you have never placed; placed windows return to where you left them.
+
+## Rain radar
+
+The radar shows the weather **now**, so it does not match an old replay. It follows
+the circuit of the session, or one you pick in the configuration window. Where there
+is no ground radar it says **Satellite estimate**. This is not a safety or forecast
+service.
 
 ## Requirements
 

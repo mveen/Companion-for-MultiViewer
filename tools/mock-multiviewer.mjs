@@ -7,6 +7,8 @@ import http from "node:http";
 
 const PORT = Number(process.env.PORT ?? 10101);
 const MODE = process.env.MODE ?? "cycle";
+// F1 circuit key, e.g. CIRCUIT=10 for Melbourne (rain radar window).
+const CIRCUIT = Number(process.env.CIRCUIT ?? 55);
 
 const phases = [
   { seconds: 8, track: { Status: "1", Message: "AllClear" }, session: "Started",
@@ -76,7 +78,7 @@ function liveTimingState() {
     TrackStatus: phase.track,
     SessionStatus: { Status: phase.session },
     // Zandvoort: the app looks up its sector count from MultiViewer's circuit data (internet needed).
-    SessionInfo: { Type: "Race", StartDate: "2025-08-29T12:30:00", Meeting: { Circuit: { Key: 55 } } },
+    SessionInfo: { Type: "Race", StartDate: "2025-08-29T12:30:00", Meeting: { Circuit: { Key: CIRCUIT } } },
     RaceControlMessages: { Messages },
     DriverList: driverList,
   };

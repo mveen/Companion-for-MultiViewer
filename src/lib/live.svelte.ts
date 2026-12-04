@@ -26,6 +26,7 @@ type Shared = {
   sectors: SectorOverview | null;
   crashes: Crash[];
   remaining: number | null;
+  circuit: number | null;
 };
 
 class Live {
@@ -34,6 +35,8 @@ class Live {
   sectors = $state<SectorOverview | null>(null);
   /** Remaining session time in seconds; null while unknown. */
   remaining = $state<number | null>(null);
+  /** F1 key of the session's circuit; stays after the session ends. */
+  circuit = $state<number | null>(null);
   #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
   /** Cars that seem to have crashed and are still on screen (oldest first). */
   crashes = $state<Crash[]>([]);
@@ -66,6 +69,9 @@ class Live {
         listen<number | null>("remaining", (e) => {
           this.remaining = e.payload;
         }),
+        listen<number>("circuit", (e) => {
+          this.circuit = e.payload;
+        }),
         listen<unknown>("crashes", (e) => {
           this.crashes = normalizeCrashes(e.payload);
         }),
@@ -78,6 +84,7 @@ class Live {
 
       // A window that has just opened asks once for the last known state.
       const current = await invoke<Shared>("current_state");
+      this.circuit ??= current.circuit;
       if (this.connection === null) {
         this.connection = current.connection;
         this.snapshot = current.snapshot;

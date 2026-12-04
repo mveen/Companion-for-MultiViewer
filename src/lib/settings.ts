@@ -1,11 +1,18 @@
 // Settings the user can change in the configuration window.
 // Pure functions (no Svelte, no browser) so they are covered by settings.test.ts.
 
+import { circuitByKey, type CircuitChoice } from "./radar/circuits";
+import { RANGES_KM, type RangeKm } from "./radar/geo";
+
 export type Settings = {
   /** How long a race control message stays on screen, in seconds. */
   raceControlDisplaySeconds: number;
   /** Show "Lap n" in front of the race control message. */
   raceControlShowLap: boolean;
+  /** Which circuit the rain radar shows: the session's, or one picked by hand. */
+  radarCircuit: CircuitChoice;
+  /** Distance from the circuit to the edge of the radar window. */
+  radarRangeKm: RangeKm;
 };
 
 export const DISPLAY_SECONDS_MIN = 1;
@@ -14,6 +21,8 @@ export const DISPLAY_SECONDS_MAX = 30;
 export const DEFAULT_SETTINGS: Settings = {
   raceControlDisplaySeconds: 4,
   raceControlShowLap: false,
+  radarCircuit: "auto",
+  radarRangeKm: 50,
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -35,6 +44,11 @@ export function normalizeSettings(raw: unknown): Settings {
       typeof input.raceControlShowLap === "boolean"
         ? input.raceControlShowLap
         : DEFAULT_SETTINGS.raceControlShowLap,
+    radarCircuit:
+      typeof input.radarCircuit === "number" && circuitByKey(input.radarCircuit)
+        ? input.radarCircuit
+        : DEFAULT_SETTINGS.radarCircuit,
+    radarRangeKm: RANGES_KM.find((r) => r === input.radarRangeKm) ?? DEFAULT_SETTINGS.radarRangeKm,
   };
 }
 

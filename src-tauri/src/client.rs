@@ -46,6 +46,9 @@ pub struct Shared {
     pub crashes: Vec<CrashAlert>,
     /// Resterende sessietijd in seconden.
     pub remaining: Option<u32>,
+    /// F1-sleutel van de baan van de laatst geziene sessie (voor de regenradar).
+    /// Blijft staan als de sessie stopt: het weer is er dan nog steeds.
+    pub circuit: Option<u32>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -131,6 +134,14 @@ fn set_remaining<S: EventSink>(sink: &S, shared: &SharedState, remaining: Option
     if state.remaining != remaining {
         sink.emit("remaining", to_json(&remaining));
         state.remaining = remaining;
+    }
+}
+
+fn set_circuit<S: EventSink>(sink: &S, shared: &SharedState, circuit: u32) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.circuit != Some(circuit) {
+        sink.emit("circuit", to_json(&circuit));
+        state.circuit = Some(circuit);
     }
 }
 
@@ -265,6 +276,7 @@ pub async fn run_with_circuits<S: EventSink>(
                         }
                         let mut overview = sector_overview(&state);
                         if let Some(circuit) = circuit_ref(&state) {
+                            set_circuit(&sink, &shared, circuit.key);
                             ensure_circuit(&circuits, &circuit_http, &circuit_url, circuit);
                             let cache = circuits.lock().unwrap_or_else(|e| e.into_inner());
                             overview.total = cache.known.get(&circuit).copied();

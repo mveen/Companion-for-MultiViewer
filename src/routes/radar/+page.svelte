@@ -1,0 +1,415 @@
+<script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
+  import { onMount, untrack } from "svelte";
+  import { i18n } from "$lib/i18n/i18n.svelte";
+  import { live } from "$lib/live.svelte";
+  import { createPlacing } from "$lib/placing.svelte";
+  import PlacementFrame from "$lib/PlacementFrame.svelte";
+  import { createBasemap, type Basemap } from "$lib/radar/basemap";
+  import { browserDeps, type RadarImage } from "$lib/radar/browser";
+  import { chosenCircuit } from "$lib/radar/circuits";
+  import { createFeed, frameKey, type FeedState } from "$lib/radar/feed";
+  import { ageMinutes, holdMs, latestObserved, offsetMinutes, STALE_MINUTES } from "$lib/radar/frames";
+  import { mapZoomFor, placeImage, radiusPx, ringsFor } from "$lib/radar/geo";
+  import { LEVELS } from "$lib/radar/palette";
+  import { settings } from "$lib/settings.svelte";
+  import "$lib/overlay.css";
+
+  const place = createPlacing("radar");
+  const MIN = { width: 280, height: 280 };
+
+  let open = $state(false);
+  let width = $state(0);
+  let height = $state(0);
+  let radar = $state.raw<FeedState<RadarImage>>({ frames: [], images: new Map(), problem: null });
+  let index = $state(0);
+  let now = $state(Date.now());
+  let mapFailed = $state(false);
+  let mapBox = $state<HTMLDivElement>();
+  let canvas = $state<HTMLCanvasElement>();
+  let basemap: Basemap | null = null;
+  let mapRequested = false;
+
+  const feed = createFeed(browserDeps, (next) => (radar = next));
+
+  const circuit = $derived(chosenCircuit(settings.value.radarCircuit, live.circuit));
+  const range = $derived(settings.value.radarRangeKm);
+  const zoom = $derived(circuit && width > 0 && height > 0 ? mapZoomFor(circuit.lat, range, width, height) : null);
+  const placed = $derived(zoom === null ? null : placeImage(zoom, width, height));
+  const rings = $derived(
+    circuit && zoom !== null ? ringsFor(range).map((km) => ({ km, r: radiusPx(circuit.lat, km, zoom) })) : [],
+  );
+
+  // Only frames whose image has arrived take part in the animation.
+  const frames = $derived(radar.frames.filter((f) => radar.images.has(frameKey(f, radar.frames))));
+  const frame = $derived(frames[Math.min(index, frames.length - 1)]);
+  const image = $derived(frame ? radar.images.get(frameKey(frame, radar.frames)) : undefined);
+  const newest = $derived(radar.frames[latestObserved(radar.frames)]);
+  const age = $derived(newest ? ageMinutes(newest.time, now) : null);
+  const stale = $derived(age !== null && age > STALE_MINUTES);
+  const dry = $derived(frames.length > 0 && [...radar.images.values()].every((i) => i.wet === 0));
+
+  const clock = (time: number) =>
+    new Date(time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const label = $derived.by(() => {
+    if (!frame) return "";
+    const minutes = offsetMinutes(frame, radar.frames);
+    if (frame.forecast) return i18n.t("radar.forecast", { n: minutes, time: clock(frame.time) });
+    if (minutes === 0) return i18n.t("radar.latest", { time: clock(frame.time) });
+    return i18n.t("radar.past", { n: -minutes, time: clock(frame.time) });
+  });
+
+  const message = $derived.by(() => {
+    if (!circuit) return i18n.t(settings.value.radarCircuit === "auto" ? "radar.noSession" : "radar.unknownCircuit");
+    if (frames.length === 0) return i18n.t(radar.problem ? "radar.unavailable" : "radar.loading");
+    return "";
+  });
+
+  // Ask for images only while the window is open; wait a moment while resizing.
+  $effect(() => {
+    if (!open || !circuit || !placed) {
+      feed.setTarget(null);
+      return;
+    }
+    const target = { lat: circuit.lat, lon: circuit.lon, zoom: placed.zoom };
+    const timer = setTimeout(() => feed.setTarget(target), 250);
+    return () => clearTimeout(timer);
+  });
+
+  // A change of circuit must never show the previous circuit's rain.
+  $effect(() => {
+    void circuit?.key;
+    untrack(() => feed.setTarget(null));
+  });
+
+  $effect(() => {
+    if (!open || !circuit || zoom === null || !mapBox) return;
+    const view = { lat: circuit.lat, lon: circuit.lon, zoom };
+    if (basemap) basemap.show(view.lat, view.lon, view.zoom);
+    else if (!mapRequested) {
+      mapRequested = true;
+      createBasemap(mapBox, view, () => (mapFailed = true))
+        .then((map) => {
+          basemap = map;
+          // The window may have changed while the map library was loading.
+          if (circuit && zoom !== null) map.show(circuit.lat, circuit.lon, zoom);
+        })
+        .catch(() => (mapFailed = true));
+    }
+  });
+
+  // Animation: stands still while the window is closed.
+  $effect(() => {
+    if (!open || frames.length < 2) return;
+    const current = Math.min(index, frames.length - 1);
+    const timer = setTimeout(() => (index = (current + 1) % frames.length), holdMs(current, frames));
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    if (!canvas || width === 0) return;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const context = canvas.getContext("2d");
+    if (!context || !image || !placed) return;
+    context.scale(ratio, ratio);
+    context.imageSmoothingEnabled = true;
+    context.drawImage(image.canvas, placed.left, placed.top, placed.size, placed.size);
+  });
+
+  onMount(() => {
+    const stopPlacing = place.start();
+    const stopLive = live.start();
+    const stopSettings = settings.start();
+    let alive = true;
+    let unlisten: (() => void) | undefined;
+    void listen<{ label: string; visible: boolean }>("overlay-visibility", (e) => {
+      if (e.payload.label === "radar") open = e.payload.visible;
+    }).then((fn) => {
+      if (alive) unlisten = fn;
+      else fn();
+    });
+    void invoke<Record<string, boolean>>("overlay_visibility")
+      .then((v) => (open = v.radar === true))
+      .catch(() => {});
+    const tick = setInterval(() => (now = Date.now()), 30_000);
+    return () => {
+      alive = false;
+      unlisten?.();
+      clearInterval(tick);
+      feed.setTarget(null);
+      basemap?.remove();
+      stopPlacing();
+      stopLive();
+      stopSettings();
+    };
+  });
+</script>
+
+<main class="panel" data-tauri-drag-region>
+  <header>
+    <span class="circuit">{circuit?.name ?? i18n.t("window.radar")}</span>
+    {#if circuit}
+      <span class="badge {circuit.kind}">{i18n.t(`radar.${circuit.kind}`)}</span>
+    {/if}
+  </header>
+
+  <div class="view" bind:clientWidth={width} bind:clientHeight={height}>
+    <div class="map" bind:this={mapBox}></div>
+    <canvas bind:this={canvas}></canvas>
+    {#if circuit}
+      <svg {width} {height} aria-hidden="true">
+        <g transform="translate({width / 2} {height / 2})">
+          {#each rings as ring (ring.km)}
+            <circle r={ring.r} />
+            <!-- Upper right: clear of the time label (top left) and the notes (bottom). -->
+            <text x={ring.r * Math.SQRT1_2} y={-ring.r * Math.SQRT1_2 + 4}>{ring.km} km</text>
+          {/each}
+          <circle class="spot" r="5" />
+        </g>
+      </svg>
+    {/if}
+    {#if frame && !message}
+      <div class="time" class:ahead={frame.forecast}>{label}</div>
+    {/if}
+    <div class="notes">
+      {#if stale}<div class="note warn">{i18n.t("radar.stale", { n: age ?? 0 })}</div>
+      {:else if radar.problem === "list" && frames.length > 0}<div class="note warn">{i18n.t("radar.unavailable")}</div>
+      {:else if radar.problem === "images" && frames.length > 0}<div class="note">{i18n.t("radar.gaps")}</div>{/if}
+      {#if mapFailed}<div class="note">{i18n.t("radar.noMap")}</div>{/if}
+      {#if dry && !message}<div class="note">{i18n.t("radar.dry")}</div>{/if}
+    </div>
+    {#if message}<div class="message">{message}</div>{/if}
+  </div>
+
+  <footer>
+    {#if circuit?.kind === "estimate"}<div class="estimate-note">{i18n.t("radar.estimateNote")}</div>{/if}
+    <div class="timeline">
+      {#each radar.frames as f (f.path)}
+        <i
+          class:ahead={f.forecast}
+          class:now={f === newest}
+          class:on={f === frame}
+          class:ready={radar.images.has(frameKey(f, radar.frames))}
+        ></i>
+      {/each}
+    </div>
+    <div class="legend">
+      <span>{i18n.t("radar.light")}</span>
+      {#each LEVELS as level (level.from)}
+        <b style="background: rgb({level.rgba.slice(0, 3).join(' ')})"></b>
+      {/each}
+      <span>{i18n.t("radar.heavy")}</span>
+      <span class="live">{i18n.t("radar.liveNote")}</span>
+    </div>
+    <div class="credit">
+      LibreWXR{circuit ? ` · ${circuit.source}` : ""} · © OpenStreetMap · OpenFreeMap
+    </div>
+  </footer>
+
+  {#if place.placing}
+    <PlacementFrame name={i18n.t("window.radar")} min={MIN} onfinish={place.finish} />
+  {/if}
+</main>
+
+<style>
+  .panel {
+    position: relative;
+    box-sizing: border-box;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    background: #0d0e11;
+    color: #fff;
+    cursor: grab;
+    overflow: hidden;
+  }
+  /* Everything passes presses on to the panel: a click unlocks, holding drags. */
+  .panel > header,
+  .panel > .view,
+  .panel > footer {
+    pointer-events: none;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+  }
+  .circuit {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+  .badge {
+    flex: none;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+  .badge.radar {
+    background: #2f9e44;
+  }
+  .badge.estimate {
+    background: #e07b00;
+  }
+  .view {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: #14161a;
+  }
+  .map,
+  canvas,
+  svg {
+    position: absolute;
+    inset: 0;
+  }
+  .view .map {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    /* The stock dark style is barely readable as a small overlay on top of video. */
+    filter: brightness(1.7);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+  }
+  circle {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.4);
+    stroke-width: 1;
+  }
+  circle.spot {
+    fill: #fff;
+    stroke: #e10600;
+    stroke-width: 3;
+  }
+  text {
+    fill: rgba(255, 255, 255, 0.75);
+    stroke: rgba(0, 0, 0, 0.8);
+    stroke-width: 3;
+    paint-order: stroke;
+    font-size: 10px;
+    text-anchor: middle;
+  }
+  .time {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.82);
+    font-size: 13px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .time.ahead {
+    background: #6d3fd1;
+  }
+  .notes {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .note {
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.82);
+    font-size: 11px;
+  }
+  .note.warn {
+    color: #ffc46b;
+  }
+  .message {
+    position: absolute;
+    top: 62%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 85%;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.85);
+    font-size: 12px;
+    text-align: center;
+  }
+  footer {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 10px;
+  }
+  .estimate-note {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    color: #ffc46b;
+  }
+  .timeline {
+    display: flex;
+    gap: 2px;
+    height: 7px;
+  }
+  .timeline i {
+    flex: 1;
+    border-radius: 2px;
+    background: #24262c;
+  }
+  .timeline i.ready {
+    background: #50545f;
+  }
+  .timeline i.ready.ahead {
+    background: #4a357f;
+  }
+  .timeline i.now {
+    box-shadow: 3px 0 0 -1px #fff;
+  }
+  .timeline i.ready.on {
+    background: #fff;
+  }
+  .timeline i.ready.ahead.on {
+    background: #a77bff;
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10px;
+    color: #b7b9c2;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .legend b {
+    width: 12px;
+    height: 7px;
+  }
+  .legend .live {
+    margin-left: auto;
+    padding-left: 8px;
+  }
+  /* Credits are a licence condition: they wrap in a small window, never get cut off. */
+  .credit {
+    line-height: 1.25;
+    font-size: 9px;
+    color: #8a8d97;
+  }
+</style>

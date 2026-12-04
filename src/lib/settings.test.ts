@@ -9,7 +9,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, radarCircuit: 10, radarRangeKm: 150 as const };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -38,6 +38,12 @@ describe("normalizeSettings", () => {
     expect(normalizeSettings({ raceControlDisplaySeconds: NaN }).raceControlDisplaySeconds).toBe(4);
   });
 
+  it("rejects unknown radar circuits and ranges", () => {
+    for (const bad of [{ radarCircuit: 9999, radarRangeKm: 60 }, { radarCircuit: "10", radarRangeKm: "50" }]) {
+      expect(normalizeSettings(bad)).toEqual(DEFAULT_SETTINGS);
+    }
+  });
+
   it("ignores the old sector count setting (the circuit decides now)", () => {
     expect(normalizeSettings({ sectorCount: 24 })).toEqual(DEFAULT_SETTINGS);
   });
@@ -45,8 +51,8 @@ describe("normalizeSettings", () => {
 
 describe("parseSettings", () => {
   it("reads saved text", () => {
-    const text = JSON.stringify({ raceControlDisplaySeconds: 6, raceControlShowLap: true });
-    expect(parseSettings(text)).toEqual({ raceControlDisplaySeconds: 6, raceControlShowLap: true });
+    const text = JSON.stringify({ raceControlDisplaySeconds: 6, raceControlShowLap: true, radarCircuit: "auto", radarRangeKm: 25 });
+    expect(parseSettings(text)).toEqual({ raceControlDisplaySeconds: 6, raceControlShowLap: true, radarCircuit: "auto", radarRangeKm: 25 });
   });
 
   it("never throws on empty or broken text", () => {
