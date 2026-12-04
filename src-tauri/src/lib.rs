@@ -73,6 +73,7 @@ pub fn run() {
         .setup(|app| {
             placement::restore(app.handle());
             placement::catch_clicks(app.handle());
+            placement::show_config(app.handle());
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();
             tauri::async_runtime::spawn(client::run(sink, shared));
@@ -82,6 +83,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {
                 if window.label() == windows::CONFIG {
+                    placement::save_all_placing(window.app_handle());
                     window.app_handle().exit(0);
                 }
             }

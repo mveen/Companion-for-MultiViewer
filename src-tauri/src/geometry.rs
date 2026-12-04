@@ -1,7 +1,8 @@
 //! Plaats en grootte van overlay-vensters. Pure logica zonder Tauri, dus met
-//! `cargo test` te controleren. Alle waarden zijn echte schermpixels (fysiek),
-//! in de coördinaten van alle schermen samen; dat klopt ook met meerdere
-//! schermen van verschillende scherpte.
+//! `cargo test` te controleren. Alle waarden zijn logische punten in de
+//! coördinaten van alle schermen samen: de enige maat die op macOS hetzelfde
+//! blijft op schermen van verschillende scherpte (Retina-laptop naast een
+//! gewoon extern scherm). Echte pixels worden per scherm anders geteld.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -64,6 +65,45 @@ pub fn clamp_rect(rect: Rect, min_w: f64, min_h: f64) -> Option<Rect> {
         w: w.max(min_w).min(MAX_SIDE),
         h: h.max(min_h).min(MAX_SIDE),
     })
+}
+
+/// Rekent echte pixels om naar logische punten met de schaal van het scherm (of
+/// venster) waar die pixels bij horen.
+pub fn to_logical(rect: Rect, scale: f64) -> Rect {
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    Rect::new(rect.x / scale, rect.y / scale, rect.w / scale, rect.h / scale)
+}
+
+/// Het scherm waar het punt op ligt (bijvoorbeeld de muisaanwijzer).
+pub fn monitor_at(x: f64, y: f64, monitors: &[Rect]) -> Option<Rect> {
+    monitors
+        .iter()
+        .find(|m| x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h)
+        .copied()
+}
+
+/// Een venster van `w` x `h` midden op het scherm. Past het niet, dan blijft de
+/// linkerbovenhoek (met de titelbalk) op het scherm.
+pub fn centered_on(monitor: Rect, w: f64, h: f64) -> Rect {
+    Rect::new(
+        monitor.x + ((monitor.w - w) / 2.0).max(0.0),
+        monitor.y + ((monitor.h - h) / 2.0).max(0.0),
+        w,
+        h,
+    )
+}
+
+/// Een standaardplek (gemeten vanaf de linkerbovenhoek van een scherm) op dit
+/// scherm, zo nodig naar binnen geschoven en verkleind zodat het venster past.
+pub fn placed_on(monitor: Rect, offset: Rect) -> Rect {
+    let w = offset.w.min(monitor.w);
+    let h = offset.h.min(monitor.h);
+    Rect::new(
+        monitor.x + offset.x.min(monitor.w - w).max(0.0),
+        monitor.y + offset.y.min(monitor.h - h).max(0.0),
+        w,
+        h,
+    )
 }
 
 /// Is het grootste deel van het venster op een van de schermen te zien?
@@ -172,6 +212,60 @@ mod tests {
         saved.insert("crash".to_string(), Rect::new(10.0, 20.0, 700.0, 300.0));
         saved.insert("sectors".to_string(), Rect::new(-30.5, 5.0, 270.0, 700.0));
         assert_eq!(parse_saved(&serialize_saved(&saved)), saved);
+    }
+
+    // MacBook (Retina, schaal 2) met rechts ernaast een extern scherm (schaal 1),
+    // zoals macOS ze in punten neerlegt.
+    const LAPTOP: Rect = Rect { x: 0.0, y: 0.0, w: 1512.0, h: 982.0 };
+    const EXTERNAL: Rect = Rect { x: 1512.0, y: -200.0, w: 3440.0, h: 1440.0 };
+
+    #[test]
+    fn pixels_become_points_with_the_scale_of_their_own_screen() {
+        // Zo meldt de vensterbibliotheek de twee schermen: elk keer zijn eigen schaal.
+        let laptop = to_logical(Rect::new(0.0, 0.0, 3024.0, 1964.0), 2.0);
+        let external = to_logical(Rect::new(1512.0, -200.0, 3440.0, 1440.0), 1.0);
+        assert_eq!(laptop, LAPTOP);
+        assert_eq!(external, EXTERNAL);
+        // Een venster op het externe scherm houdt zijn maat, ook al start de app op de laptop.
+        let window = to_logical(Rect::new(1800.0, 300.0, 900.0, 64.0), 1.0);
+        assert_eq!(window, Rect::new(1800.0, 300.0, 900.0, 64.0));
+        assert!(visible_enough(&window, &[laptop, external]));
+    }
+
+    #[test]
+    fn a_broken_scale_is_ignored() {
+        let r = Rect::new(10.0, 20.0, 30.0, 40.0);
+        for scale in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(to_logical(r, scale), r);
+        }
+    }
+
+    #[test]
+    fn the_screen_under_the_mouse_is_found() {
+        let screens = [LAPTOP, EXTERNAL];
+        assert_eq!(monitor_at(10.0, 10.0, &screens), Some(LAPTOP));
+        assert_eq!(monitor_at(1511.9, 981.0, &screens), Some(LAPTOP));
+        assert_eq!(monitor_at(1512.0, 10.0, &screens), Some(EXTERNAL));
+        assert_eq!(monitor_at(3000.0, -150.0, &screens), Some(EXTERNAL));
+        assert_eq!(monitor_at(100.0, -150.0, &screens), None);
+        assert_eq!(monitor_at(f64::NAN, 0.0, &screens), None);
+        assert_eq!(monitor_at(0.0, 0.0, &[]), None);
+    }
+
+    #[test]
+    fn centering_uses_the_given_screen() {
+        assert_eq!(centered_on(EXTERNAL, 460.0, 610.0), Rect::new(3002.0, 215.0, 460.0, 610.0));
+        // Hoger dan het scherm: bovenkant blijft zichtbaar.
+        assert_eq!(centered_on(LAPTOP, 460.0, 1200.0).y, 0.0);
+    }
+
+    #[test]
+    fn a_default_place_moves_to_the_given_screen_and_stays_on_it() {
+        let sectors = Rect::new(40.0, 190.0, 270.0, 700.0);
+        assert_eq!(placed_on(EXTERNAL, sectors), Rect::new(1552.0, -10.0, 270.0, 700.0));
+        let small = Rect::new(-800.0, 0.0, 800.0, 600.0);
+        let r = placed_on(small, Rect::new(360.0, 60.0, 900.0, 700.0));
+        assert_eq!(r, Rect::new(-800.0, 0.0, 800.0, 600.0));
     }
 
     #[test]
