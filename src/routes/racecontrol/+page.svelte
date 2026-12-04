@@ -175,8 +175,10 @@
     letter-spacing: 0.01em;
     word-spacing: 0.12em;
     color: #fff;
-    /* Only a very subtle shadow, no outline around the letters. */
-    text-shadow: 0 0.03em 0.1em rgba(0, 0, 0, 0.45);
+    /* A soft, subtle shadow, no outline around the letters. */
+    text-shadow:
+      0 0.04em 0.1em rgba(0, 0, 0, 0.7),
+      0 0 0.2em rgba(0, 0, 0, 0.35);
   }
   .line {
     white-space: nowrap;
