@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { isPlacing, placingFromEvent } from "./placing";
+import { isPlacing, placingFromEvent, unlocksOnPress } from "./placing";
 
 declare global {
   interface Window {
@@ -37,11 +37,19 @@ export function createPlacing(label: string) {
       const onScript = (event: Event) => {
         placing = (event as CustomEvent<boolean>).detail === true;
       };
+      // A press anywhere on a locked window unlocks it. The window itself is a
+      // drag region, so holding the button moves it right away.
+      const onPress = (event: PointerEvent) => {
+        if (!unlocksOnPress(event.button, placing)) return;
+        placing = true;
+        void invoke("set_placing", { label, placing: true }).catch(ask);
+      };
       const onVisible = () => {
         if (document.visibilityState === "visible") void ask();
       };
       window.addEventListener("companion-placing", onScript);
       window.addEventListener("focus", ask);
+      window.addEventListener("pointerdown", onPress);
       document.addEventListener("visibilitychange", onVisible);
       void listen("placing-changed", (e) => {
         const next = placingFromEvent(e.payload, label);
@@ -55,10 +63,11 @@ export function createPlacing(label: string) {
         unlisten?.();
         window.removeEventListener("companion-placing", onScript);
         window.removeEventListener("focus", ask);
+        window.removeEventListener("pointerdown", onPress);
         document.removeEventListener("visibilitychange", onVisible);
       };
     },
-    /** Lock the window: the core saves where it is and makes it click-through again. */
+    /** Lock the window: the core saves where it is. */
     finish() {
       placing = false;
       void invoke("set_placing", { label, placing: false }).catch(() => {});

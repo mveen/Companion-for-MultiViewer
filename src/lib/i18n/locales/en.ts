@@ -51,7 +51,7 @@ export const en = {
   "config.windows": "Windows",
   "config.open": "Open",
   "config.close": "Close",
-  "config.windowsHint": "Every window opens in a yellow frame: drag it to move it, drag its edges to resize it, then press Esc or click Done. After that it lets clicks through to MultiViewer. Use \"Place\" to move it again. \"Lock all\" locks every yellow frame at once.",
+  "config.windowsHint": "Every window opens in a yellow frame: drag it to move it, drag its edges to resize it, then press Esc or click Done. Click a locked window to unlock it again. Locked windows also catch clicks where they are invisible, so you cannot operate MultiViewer underneath them. \"Lock all\" locks every yellow frame at once.",
   "config.openAll": "Open all",
   "config.lockAll": "Lock all",
   "config.closeAll": "Close all",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPlacing, placingFromEvent } from "./placing";
+import { isPlacing, placingFromEvent, unlocksOnPress } from "./placing";
 
 describe("isPlacing", () => {
   it("finds the label in the list", () => {
@@ -26,5 +26,16 @@ describe("placingFromEvent", () => {
     expect(placingFromEvent("crash", "crash")).toBeNull();
     expect(placingFromEvent({ label: "crash" }, "crash")).toBeNull();
     expect(placingFromEvent({ label: "crash", placing: "yes" }, "crash")).toBeNull();
+  });
+});
+
+describe("unlocksOnPress", () => {
+  it("unlocks a locked window with the main button only", () => {
+    expect(unlocksOnPress(0, false)).toBe(true);
+    expect(unlocksOnPress(1, false)).toBe(false);
+    expect(unlocksOnPress(2, false)).toBe(false);
+  });
+  it("does nothing while already unlocked", () => {
+    expect(unlocksOnPress(0, true)).toBe(false);
   });
 });

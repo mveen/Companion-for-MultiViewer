@@ -19,6 +19,9 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 | Sector status (session time left; flags and slippery surface per marshal sector) | working |
 | Crash detection (invisible until a car stops on track) | working |
 
+Click a window to unlock it, then move or resize it; press Esc or Done to lock
+it. Open windows catch all clicks, also where they are invisible.
+
 ## Requirements
 
 - macOS on Apple Silicon
