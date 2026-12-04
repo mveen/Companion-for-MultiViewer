@@ -21,6 +21,7 @@ export const MESSAGE_KINDS = [
   "gripSlippery",
   "gripNormal",
   "timePenalty",
+  "penaltyServed",
   "stopGoPenalty",
   "driveThroughPenalty",
   "trackTestCompleted",
@@ -55,6 +56,7 @@ export type IconId =
   | "checkCircle"
   | "clockX"
   | "clockPlus"
+  | "clockCheck"
   | "stopGo"
   | "driveThrough"
   | "car"
@@ -103,6 +105,9 @@ export const ICON_SVG: Record<IconId, string> = {
   clockPlus:
     `<circle cx="11" cy="13" r="8.5" ${stroke}/><path d="M11 8.4v4.8l3.2 2" ${stroke}/>` +
     `<circle cx="18" cy="6" r="5.5" fill="currentColor"/><path d="M18 3.2v5.6M15.2 6h5.6" stroke="${DARK}" stroke-width="2" stroke-linecap="round"/>`,
+  clockCheck:
+    `<circle cx="11" cy="13" r="8.5" ${stroke}/><path d="M11 8.4v4.8l3.2 2" ${stroke}/>` +
+    `<circle cx="18" cy="6" r="5.5" fill="currentColor"/><path d="M15.4 6.2l1.9 1.9 3.3-3.8" fill="none" stroke="${DARK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   stopGo:
     `<polygon points="8,1.5 16,1.5 22.5,8 22.5,16 16,22.5 8,22.5 1.5,16 1.5,8" fill="currentColor"/>` +
     `<rect x="6.5" y="10.4" width="11" height="3.2" rx="1" fill="${DARK}"/>`,
@@ -152,6 +157,7 @@ export const ICON_FOR: Record<MessageKind, { icon: IconId; tone: IconTone }> = {
   gripSlippery: { icon: "drop", tone: "orange" },
   gripNormal: { icon: "drop", tone: "green" },
   timePenalty: { icon: "clockPlus", tone: "red" },
+  penaltyServed: { icon: "clockCheck", tone: "green" },
   stopGoPenalty: { icon: "stopGo", tone: "red" },
   driveThroughPenalty: { icon: "driveThrough", tone: "red" },
   trackTestCompleted: { icon: "info", tone: "white" },

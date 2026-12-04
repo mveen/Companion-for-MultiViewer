@@ -33,6 +33,7 @@ const stewards = [
   { Category: "Other", Message: "PIT EXIT OPEN" },
   { Category: "Other", Message: "STANDING START" },
   { Category: "Other", Message: "EXTRA FORMATION LAP" },
+  { Category: "Other", Message: "FIA STEWARDS: PENALTY SERVED - 5 SECOND TIME PENALTY FOR CAR 43 (COL) (14:50:05)" },
 ];
 // Assumed shape (from UF1): no sector field, the number is in the text.
 const slippery = { Category: "Other", SubCategory: "TrackSurfaceSlippery", Message: "TRACK SURFACE SLIPPERY IN TRACK SECTOR 12" };

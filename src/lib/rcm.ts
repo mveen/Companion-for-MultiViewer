@@ -22,6 +22,7 @@ export function splitMessage(text: string): string[] {
 
 /** Words that get a colour, by kind of information. Only the first occurrence is coloured. */
 export const KEYWORDS: ReadonlyArray<{ word: string; tone: Tone }> = [
+  { word: "PENALTY SERVED", tone: "green" },
   { word: "DELETED", tone: "red" },
   { word: "PENALTY", tone: "red" },
   { word: "WARNING", tone: "orange" },
@@ -39,7 +40,7 @@ function overlaps(marks: Mark[], start: number, end: number): boolean {
 }
 
 /** Cuts one line into pieces: driver mentions in team colour, key words in red/orange/green. */
-export function segments(line: string, drivers: DriverTag[]): Segment[] {
+export function segments(line: string, drivers: DriverTag[], served = false): Segment[] {
   const marks: Mark[] = [];
 
   for (const driver of drivers) {
@@ -49,6 +50,8 @@ export function segments(line: string, drivers: DriverTag[]): Segment[] {
     }
   }
   for (const { word, tone } of KEYWORDS) {
+    // In a "penalty served" message the original penalty is not new: no red.
+    if (served && word === "PENALTY") continue;
     const match = new RegExp(`\\b${word}\\b`).exec(line);
     if (match && !overlaps(marks, match.index, match.index + word.length)) {
       marks.push({ start: match.index, end: match.index + word.length, tone });

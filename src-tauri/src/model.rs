@@ -366,6 +366,7 @@ pub enum MessageKind {
     GripSlippery,
     GripNormal,
     TimePenalty,
+    PenaltyServed,
     StopGoPenalty,
     DriveThroughPenalty,
     TrackTestCompleted,
@@ -411,6 +412,11 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
 
     if text.trim() == "RACE START" || text.trim() == "CHEQUERED FLAG" || flag == "CHEQUERED" {
         return None;
+    }
+    // "PENALTY SERVED - 5 SECOND TIME PENALTY FOR ...": aan de tekst herkend, vóór
+    // de categorie, zodat het niet als nieuwe straf verschijnt.
+    if text.contains("PENALTY SERVED") {
+        return Some(PenaltyServed);
     }
     // Startberichten worden aan de tekst herkend, ongeacht categorie en vlag.
     // Berichten van de stewards over een coureur houden hun eigen soort.
@@ -1080,6 +1086,18 @@ mod tests {
         assert_eq!(classify(&msg("Other", None, None, "RACE START")), None);
         assert_eq!(classify(&msg("Flag", None, Some("CHEQUERED"), "CHEQUERED FLAG")), None);
         assert_eq!(classify(&msg("Other", None, None, "CHEQUERED FLAG")), None);
+    }
+
+    #[test]
+    fn a_served_penalty_is_shown_as_served_whatever_its_category() {
+        for text in [
+            "FIA STEWARDS: PENALTY SERVED - 5 SECOND TIME PENALTY FOR CAR 23 (ALB) (14:50:05)",
+            "FIA STEWARDS: PENALTY SERVED - DRIVE THROUGH PENALTY FOR CAR 23 (ALB)",
+        ] {
+            for sub in [None, Some("PenaltyServed"), Some("TimePenalty"), Some("DriveThroughPenalty"), Some("SomethingNew")] {
+                assert_eq!(classify(&msg("Other", sub, None, text)), Some(MessageKind::PenaltyServed), "{text} {sub:?}");
+            }
+        }
     }
 
     #[test]

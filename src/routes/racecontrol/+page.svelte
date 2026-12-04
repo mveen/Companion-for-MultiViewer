@@ -112,7 +112,7 @@
         {#each lines as line, i}
           <div class="line">
             {#if i === 0 && lap}<span class="lap">{lap}</span>{/if}
-            {#each segments(line, current.drivers) as part}
+            {#each segments(line, current.drivers, current.kind === "penaltyServed") as part}
               <span
                 class:red={part.tone === "red"}
                 class:orange={part.tone === "orange"}
