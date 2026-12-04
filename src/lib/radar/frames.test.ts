@@ -51,7 +51,7 @@ describe("radar frames", () => {
     expect(ageMinutes(600, 1_200_000)).toBe(10);
     expect(ageMinutes(2000, 1_000_000)).toBe(0);
     const frames = parseManifest(manifest);
-    expect(holdMs(0, frames)).toBe(500);
+    expect(holdMs(0, frames)).toBe(1000);
     expect(holdMs(1, frames)).toBeGreaterThan(holdMs(0, frames));
     expect(holdMs(2, frames)).toBeGreaterThan(holdMs(0, frames));
   });

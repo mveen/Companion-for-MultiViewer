@@ -62,12 +62,12 @@ export function imageUrl(frame: Frame, zoom: number, lat: number, lon: number): 
   return `${RADAR_HOST}${frame.path}/512/${zoom}/${lat.toFixed(4)}/${lon.toFixed(4)}/0/0_0.png`;
 }
 
-/** Two changes per second. */
-export const STEP_MS = 500;
+/** One change per second; the newest observation and the end last twice as long. */
+export const STEP_MS = 1000;
+const PAUSE_MS = 2000;
 
 /** How long each frame stays on screen. The newest observation and the end linger. */
 export function holdMs(index: number, frames: readonly Frame[]): number {
-  if (index === latestObserved(frames)) return 2000;
-  if (index === frames.length - 1) return 1500;
+  if (index === latestObserved(frames) || index === frames.length - 1) return PAUSE_MS;
   return STEP_MS;
 }
