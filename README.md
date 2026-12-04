@@ -28,7 +28,29 @@ a window you have never placed; placed windows return to where you left them.
 
 - macOS on Apple Silicon
 - MultiViewer for F1 with Live Timing (or a Replay) running
-- [Node.js](https://nodejs.org/) and [Rust](https://rustup.rs/) for development
+- [Node.js](https://nodejs.org/) and [Rust](https://rustup.rs/), only to build the app
+
+## Install
+
+Build the installer on a Mac:
+
+```
+npm install
+npm run dmg
+```
+
+The `.dmg` appears in `src-tauri/target/release/bundle/dmg/`. Open it and drag
+**Companion for MultiViewer** to **Applications**.
+
+### First start on another Mac
+
+The app is signed ad hoc, without a paid Apple developer account. On the Mac
+that built it, it just opens. A copy that was downloaded or sent to another Mac
+is blocked the first time:
+
+1. Open the app once and close the warning with **Done**.
+2. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+3. Confirm. Later starts work normally.
 
 ## Development
 
