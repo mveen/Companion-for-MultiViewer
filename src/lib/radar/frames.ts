@@ -19,6 +19,10 @@ function readList(raw: unknown, forecast: boolean): Frame[] {
   });
 }
 
+/** What is shown: from this long before the newest observation until this long after it. */
+export const BACK_SECONDS = 10 * 60;
+export const AHEAD_SECONDS = 60 * 60;
+
 /** Observed frames followed by forecast frames, oldest first. Empty when unusable. */
 export function parseManifest(raw: unknown): Frame[] {
   const radar = (raw as { radar?: { past?: unknown; nowcast?: unknown } } | null)?.radar;
@@ -26,9 +30,9 @@ export function parseManifest(raw: unknown): Frame[] {
   if (past.length === 0) return [];
   const latest = past[past.length - 1].time;
   const ahead = readList(radar?.nowcast, true)
-    .filter((f) => f.time > latest)
+    .filter((f) => f.time > latest && f.time <= latest + AHEAD_SECONDS)
     .sort((a, b) => a.time - b.time);
-  return [...past, ...ahead];
+  return [...past.filter((f) => f.time >= latest - BACK_SECONDS), ...ahead];
 }
 
 /** Index of the newest observed frame, or -1. */
@@ -58,9 +62,12 @@ export function imageUrl(frame: Frame, zoom: number, lat: number, lon: number): 
   return `${RADAR_HOST}${frame.path}/512/${zoom}/${lat.toFixed(4)}/${lon.toFixed(4)}/0/0_0.png`;
 }
 
+/** Two changes per second. */
+export const STEP_MS = 500;
+
 /** How long each frame stays on screen. The newest observation and the end linger. */
 export function holdMs(index: number, frames: readonly Frame[]): number {
   if (index === latestObserved(frames)) return 2000;
   if (index === frames.length - 1) return 1500;
-  return 450;
+  return STEP_MS;
 }

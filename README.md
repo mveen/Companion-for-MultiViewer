@@ -21,7 +21,7 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 | Race control messages (incl. DRS, overtake and pit lane) | working |
 | Sector status (track status and session time left; flags and slippery surface per marshal sector) | working |
 | Crash detection (invisible until a car stops on track) | working |
-| Rain radar around the circuit (past 2 hours, 1 hour forecast) | trial |
+| Rain radar around the circuit (10 minutes back, 1 hour forecast) | trial |
 
 Click a window to unlock it, then move or resize it; press Esc or Done to lock
 it. Open windows catch all clicks, also where they are invisible.

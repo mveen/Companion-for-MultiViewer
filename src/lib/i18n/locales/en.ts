@@ -75,7 +75,7 @@ export const en = {
   "radar.heavy": "Heavy",
   "radar.liveNote": "Live weather, not replay",
   "config.window.radar": "Rain radar",
-  "config.window.radar.hint": "Rain around the circuit: past 2 hours and 1 hour ahead",
+  "config.window.radar.hint": "Rain around the circuit: 10 minutes back to 1 hour ahead",
   "config.radarCircuit": "Radar circuit",
   "config.radarAuto": "Follow the session",
   "config.radarRange": "Radar range",

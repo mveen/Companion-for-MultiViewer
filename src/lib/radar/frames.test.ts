@@ -34,6 +34,14 @@ describe("radar frames", () => {
     expect(frames.every((f) => !f.forecast)).toBe(true);
   });
 
+  it("shows from 10 minutes back to 1 hour ahead", () => {
+    const frame = (minutes: number) => ({ time: 100_000 + minutes * 60, path: `/v2/radar/m${minutes + 500}` });
+    const frames = parseManifest({
+      radar: { past: [-110, -20, -10, 0].map(frame), nowcast: [10, 60, 70].map(frame) },
+    });
+    expect(frames.map((f) => offsetMinutes(f, frames))).toEqual([-10, 0, 10, 60]);
+  });
+
   it("builds an image address on the fixed host", () => {
     const frame = parseManifest(manifest)[0];
     expect(imageUrl(frame, 9, -37.8497, 144.968)).toBe("https://api.librewxr.net/v2/radar/600/512/9/-37.8497/144.9680/0/0_0.png");
@@ -43,6 +51,7 @@ describe("radar frames", () => {
     expect(ageMinutes(600, 1_200_000)).toBe(10);
     expect(ageMinutes(2000, 1_000_000)).toBe(0);
     const frames = parseManifest(manifest);
+    expect(holdMs(0, frames)).toBe(500);
     expect(holdMs(1, frames)).toBeGreaterThan(holdMs(0, frames));
     expect(holdMs(2, frames)).toBeGreaterThan(holdMs(0, frames));
   });

@@ -74,7 +74,7 @@ export const nl: Record<MessageKey, string> = {
   "radar.heavy": "Zwaar",
   "radar.liveNote": "Weer van nu, niet de replay",
   "config.window.radar": "Regenradar",
-  "config.window.radar.hint": "Regen rond het circuit: 2 uur terug en 1 uur vooruit",
+  "config.window.radar.hint": "Regen rond het circuit: 10 minuten terug tot 1 uur vooruit",
   "config.radarCircuit": "Radarcircuit",
   "config.radarAuto": "Volg de sessie",
   "config.radarRange": "Radarbereik",
