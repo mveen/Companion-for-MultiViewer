@@ -19,7 +19,7 @@
     flex: none;
     width: 2.3em;
     height: 2.3em;
-    /* Same very subtle shadow as the text. */
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+    /* Same soft shadow as the text. */
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 3px rgba(0, 0, 0, 0.35));
   }
 </style>
