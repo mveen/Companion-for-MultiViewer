@@ -63,6 +63,10 @@ npm run tauri dev                                # run the app
 
 Without MultiViewer you can use the fake server: `node tools/mock-multiviewer.mjs`.
 
+To analyse a missed or false crash alert, record what MultiViewer reports while
+the moment plays: `node tools/record-session.mjs` (stop with Ctrl+C). The
+recording is saved in your Downloads folder.
+
 The UI is English by default and ready for more languages (`src/lib/i18n`).
 
 ## License
