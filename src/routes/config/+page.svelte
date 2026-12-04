@@ -31,7 +31,8 @@
     error = "";
     try {
       // Opening the race control or crash window starts it in placing mode:
-      // visible, with its own controls, until you lock it (Esc or Done).
+      // visible, with its own controls, until you lock it (Esc or Done). A click on
+      // a locked window unlocks it again.
       await invoke("set_overlay_visible", { label, visible: !visible[label] });
     } catch (e) {
       error = String(e);

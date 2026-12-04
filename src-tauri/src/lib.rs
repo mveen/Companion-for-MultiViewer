@@ -72,7 +72,7 @@ pub fn run() {
         .manage(placement::Placing::default())
         .setup(|app| {
             placement::restore(app.handle());
-            placement::lock_all(app.handle());
+            placement::catch_clicks(app.handle());
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();
             tauri::async_runtime::spawn(client::run(sink, shared));

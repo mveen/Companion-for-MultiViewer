@@ -5,6 +5,11 @@
 export const PLACEABLE = ["main", "racecontrol", "sectors", "crash"] as const;
 export type Placeable = (typeof PLACEABLE)[number];
 
+/** Does this mouse press unlock a window? Only the main button on a locked window. */
+export function unlocksOnPress(button: number, placing: boolean): boolean {
+  return button === 0 && !placing;
+}
+
 /** Is `label` in the list the core sent? Anything unexpected counts as "no". */
 export function isPlacing(list: unknown, label: string): boolean {
   return Array.isArray(list) && list.includes(label);

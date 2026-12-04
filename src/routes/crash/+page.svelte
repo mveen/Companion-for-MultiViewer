@@ -10,7 +10,7 @@
 
   // Placing mode (started from the configuration window): the window is clearly
   // visible, you drag it to move it and drag its edges to resize it, and Esc locks
-  // it. Otherwise it is invisible and lets clicks through (the core takes care of that).
+  // it. Otherwise it is invisible; a click on it unlocks it again.
   const place = createPlacing("crash");
   const MIN = { width: 200, height: 120 };
 
@@ -59,7 +59,8 @@
     container-type: size;
     padding: 6px;
     border-radius: 10px;
-    background: transparent;
+    /* Looks transparent, but is just solid enough to catch a click anywhere. */
+    background: rgba(0, 0, 0, 0.004);
     color: #fff;
     overflow: hidden;
   }

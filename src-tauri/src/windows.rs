@@ -12,8 +12,8 @@ pub fn is_overlay(label: &str) -> bool {
 }
 
 /// Vensters met een plaatsmodus: bij het openen zijn ze zichtbaar, sleepbaar en
-/// aanpasbaar totdat je ze vastzet (Esc of Klaar). Daarna laten ze alle muisklikken
-/// door naar MultiViewer. Alle overlay-vensters werken zo: één bediening voor allemaal.
+/// aanpasbaar totdat je ze vastzet (Esc of Klaar). Een klik op een vergrendeld
+/// venster ontgrendelt het weer. Alle overlay-vensters werken zo: één bediening voor allemaal.
 pub const PLACEABLE: [&str; 4] = ["main", "racecontrol", "sectors", "crash"];
 
 pub fn is_placeable(label: &str) -> bool {

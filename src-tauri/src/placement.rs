@@ -175,11 +175,15 @@ fn announce(app: &AppHandle, window: &WebviewWindow, label: &str, placing: bool)
     let _ = app.emit("placing-changed", serde_json::json!({ "label": label, "placing": placing }));
 }
 
-/// Alle vensters die tussen meldingen onzichtbaar zijn laten klikken door, tot ze geplaatst worden.
-pub fn lock_all(app: &AppHandle) {
+/// Alle overlay-vensters vangen muisklikken, ook vergrendeld en waar ze onzichtbaar
+/// zijn: een klik ontgrendelt het venster. Uitdrukkelijk instellen is nodig, anders
+/// laat macOS klikken op volledig doorzichtige plekken door.
+pub fn catch_clicks(app: &AppHandle) {
     for label in windows::PLACEABLE {
         if let Some(window) = app.get_webview_window(label) {
-            let _ = window.set_ignore_cursor_events(true);
+            if let Err(e) = window.set_ignore_cursor_events(false) {
+                eprintln!("[companion] window {label} cannot catch clicks: {e}");
+            }
         }
     }
 }
@@ -191,15 +195,13 @@ pub fn begin_placing(app: &AppHandle, label: &str) -> Result<(), String> {
         .ok_or_else(|| format!("window not found: {label}"))?;
     placing_lock(&app.state::<Placing>()).insert(label.to_string());
     window.show().map_err(|e| e.to_string())?;
-    window.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
     let _ = window.set_focus();
     announce(app, &window, label, true);
     Ok(())
 }
 
-/// Zet de plaatsmodus van een venster aan of uit. Aan: het venster wordt getoond,
-/// pakt muisklikken en krijgt het toetsenbord (voor Esc). Uit: plek en grootte worden
-/// bewaard en het venster laat klikken weer door.
+/// Zet de plaatsmodus van een venster aan of uit. Aan: het venster wordt getoond
+/// en krijgt het toetsenbord (voor Esc). Uit: plek en grootte worden bewaard.
 #[tauri::command]
 pub fn set_placing(
     app: AppHandle,
@@ -216,13 +218,10 @@ pub fn set_placing(
     let window = app
         .get_webview_window(&label)
         .ok_or_else(|| format!("window not found: {label}"))?;
-    {
-        let was = placing_lock(&state).remove(&label);
-        window.set_ignore_cursor_events(true).map_err(|e| e.to_string())?;
-        if was {
-            if let Err(e) = save_current(&app, &label) {
-                eprintln!("[companion] could not save window position: {e}");
-            }
+    let was = placing_lock(&state).remove(&label);
+    if was {
+        if let Err(e) = save_current(&app, &label) {
+            eprintln!("[companion] could not save window position: {e}");
         }
     }
     announce(&app, &window, &label, false);
@@ -236,7 +235,6 @@ pub fn end_placing(app: &AppHandle, label: &str) {
         return;
     }
     if let Some(window) = app.get_webview_window(label) {
-        let _ = window.set_ignore_cursor_events(true);
         let _ = save_current(app, label);
         announce(app, &window, label, false);
     }
