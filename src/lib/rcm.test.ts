@@ -67,6 +67,12 @@ describe("segments", () => {
     expect(tones("DRS DISABLED")).toEqual(["DISABLED:red"]);
   });
 
+  it("shows a served penalty in green, without a red penalty", () => {
+    const tones = (line: string) => segments(line, [], true).filter((s) => s.tone).map((s) => `${s.text}:${s.tone}`);
+    expect(tones("PENALTY SERVED")).toEqual(["PENALTY SERVED:green"]);
+    expect(tones("5 SECOND TIME PENALTY FOR CAR 23 (ALB) (14:50:05)")).toEqual([]);
+  });
+
   it("only matches whole words and only the first occurrence", () => {
     expect(segments("REOPENED", []).filter((s) => s.tone)).toEqual([]);
     expect(segments("PENALTY AND PENALTY", []).filter((s) => s.tone)).toHaveLength(1);
