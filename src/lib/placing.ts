@@ -2,7 +2,7 @@
 // The Rust core owns the state; these are the pure helpers around it.
 
 /** Windows that have a placing mode (all overlay windows: one control for all). */
-export const PLACEABLE = ["main", "racecontrol", "sectors", "crash"] as const;
+export const PLACEABLE = ["racecontrol", "sectors", "crash"] as const;
 export type Placeable = (typeof PLACEABLE)[number];
 
 /** Does this mouse press unlock a window? Only the main button on a locked window. */

@@ -26,22 +26,6 @@
         "visible": true
       },
       {
-        "label": "main",
-        "title": "Track status",
-        "url": "/",
-        "x": 40,
-        "y": 60,
-        "width": 300,
-        "height": 110,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": true,
-        "shadow": false,
-        "acceptFirstMouse": true,
-        "visible": false,
-        "resizable": false
-      },
-      {
         "label": "racecontrol",
         "title": "Race control",
         "url": "/racecontrol",
@@ -82,7 +66,7 @@
         "title": "Sectors",
         "url": "/sectors",
         "x": 40,
-        "y": 190,
+        "y": 60,
         "width": 270,
         "height": 700,
         "minWidth": 150,
