@@ -4,7 +4,6 @@
   "description": "Capability for the overlay windows",
   "windows": [
     "config",
-    "main",
     "racecontrol",
     "sectors",
     "crash"

@@ -23,10 +23,6 @@ export function resolveLocale(candidate: string | null | undefined): Locale | nu
   return (SUPPORTED_LOCALES as string[]).includes(base) ? (base as Locale) : null;
 }
 
-export function hasMessage(key: string): key is MessageKey {
-  return Object.prototype.hasOwnProperty.call(en, key);
-}
-
 /**
  * Looks up a message. Falls back to English, then to the key itself, so a
  * missing translation never shows an empty label. `{name}` placeholders are

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LOCALE,
   SUPPORTED_LOCALES,
-  hasMessage,
   locales,
   resolveLocale,
   translate,
@@ -60,14 +59,14 @@ describe("translate", () => {
   });
 
   it("fills in placeholders and leaves unknown ones untouched", () => {
-    expect(translate("en", "status.waitingDetail", { reason: "timeout" })).toBe(
-      "Cannot reach MultiViewer: timeout",
+    expect(translate("en", "raceControl.lap", { lap: 6 })).toBe(
+      "Lap 6",
     );
-    expect(translate("en", "status.waitingDetail")).toBe(
-      "Cannot reach MultiViewer: {reason}",
+    expect(translate("en", "raceControl.lap")).toBe(
+      "Lap {lap}",
     );
-    expect(translate("en", "status.waitingDetail", { other: 1 })).toBe(
-      "Cannot reach MultiViewer: {reason}",
+    expect(translate("en", "raceControl.lap", { other: 1 })).toBe(
+      "Lap {lap}",
     );
   });
 
@@ -79,13 +78,5 @@ describe("translate", () => {
 
   it("falls back to the key when nothing is known", () => {
     expect(translate("en", "nope" as never)).toBe("nope");
-  });
-});
-
-describe("hasMessage", () => {
-  it("recognises known keys only", () => {
-    expect(hasMessage("session.Started")).toBe(true);
-    expect(hasMessage("session.Banana")).toBe(false);
-    expect(hasMessage("toString")).toBe(false);
   });
 });

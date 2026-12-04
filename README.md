@@ -14,9 +14,8 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 
 | Window | Status |
 | --- | --- |
-| Track status (flag colour, session state) | working |
 | Race control messages (incl. DRS, overtake and pit lane) | working |
-| Sector status (session time left; flags and slippery surface per marshal sector) | working |
+| Sector status (track status and session time left; flags and slippery surface per marshal sector) | working |
 | Crash detection (invisible until a car stops on track) | working |
 
 Click a window to unlock it, then move or resize it; press Esc or Done to lock

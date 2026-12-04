@@ -10,19 +10,9 @@ export const en = {
   "track.virtualSafetyCarEnding": "VSC ending",
   "track.unknown": "Unknown",
 
-  // Session status values as sent by F1 (shown as-is when no translation exists).
-  "session.Inactive": "Inactive",
-  "session.Started": "In progress",
-  "session.Aborted": "Aborted",
-  "session.Finished": "Finished",
-  "session.Finalised": "Finalised",
-  "session.Ends": "Ended",
-
   "status.connecting": "Connecting…",
   "status.noSession": "No session",
-  "status.noSessionHint": "Open Live Timing or a replay in MultiViewer",
   "status.waiting": "Waiting for MultiViewer",
-  "status.waitingDetail": "Cannot reach MultiViewer: {reason}",
 
   // The message text itself comes from race control and is not translated.
   "raceControl.lap": "Lap {lap}",
@@ -40,11 +30,9 @@ export const en = {
   "window.crash": "Crash detection",
   "raceControl.example": "Example race control message",
   "raceControl.exampleSub": "Shown for a few seconds over the video",
-  "window.main": "Track status",
   "window.sectors": "Sector overview",
   "crash.title": "Possible crash",
   "crash.example": "Example DRIVER",
-
 
   "config.title": "Companion for MultiViewer",
   "config.status.connected": "Connected to MultiViewer",
@@ -56,8 +44,6 @@ export const en = {
   "config.lockAll": "Lock all",
   "config.closeAll": "Close all",
   "config.place": "Place",
-  "config.window.main": "Track status",
-  "config.window.main.hint": "Clear, yellow, Safety Car or red flag",
   "config.window.racecontrol": "Race control message",
   "config.window.racecontrol.hint": "New race control messages, shown briefly over the video",
   "config.window.sectors": "Sector overview",

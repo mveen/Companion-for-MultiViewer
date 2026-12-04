@@ -2,7 +2,6 @@
 // automatically when the language changes.
 import {
   DEFAULT_LOCALE,
-  hasMessage,
   resolveLocale,
   translate,
   type Locale,
@@ -47,10 +46,5 @@ export const i18n = {
   },
   t(key: MessageKey, params?: Params): string {
     return translate(current, key, params);
-  },
-  /** Translates `prefix.value` if it exists, otherwise returns `value` as-is. */
-  tOr(prefix: string, value: string): string {
-    const key = `${prefix}.${value}`;
-    return hasMessage(key) ? translate(current, key) : value;
   },
 };

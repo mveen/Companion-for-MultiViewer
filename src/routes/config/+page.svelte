@@ -4,13 +4,13 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
   import { bulkTargets, runBulk, type BulkAction } from "$lib/bulk";
-    import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
+  import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
   import { DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN } from "$lib/settings";
   import { settings } from "$lib/settings.svelte";
 
-  const WINDOWS = ["main", "racecontrol", "sectors", "crash"] as const;
+  const WINDOWS = ["racecontrol", "sectors", "crash"] as const;
   type WindowLabel = (typeof WINDOWS)[number];
 
   let visible = $state<Record<string, boolean>>({});

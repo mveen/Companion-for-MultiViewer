@@ -10,18 +10,9 @@ export const nl: Record<MessageKey, string> = {
   "track.virtualSafetyCarEnding": "VSC eindigt",
   "track.unknown": "Onbekend",
 
-  "session.Inactive": "Niet actief",
-  "session.Started": "Bezig",
-  "session.Aborted": "Afgebroken",
-  "session.Finished": "Afgelopen",
-  "session.Finalised": "Definitief",
-  "session.Ends": "Einde",
-
   "status.connecting": "Verbinden…",
   "status.noSession": "Geen sessie",
-  "status.noSessionHint": "Open Live Timing of een replay in MultiViewer",
   "status.waiting": "Wacht op MultiViewer",
-  "status.waitingDetail": "MultiViewer niet bereikbaar: {reason}",
 
   "raceControl.lap": "Ronde {lap}",
 
@@ -38,11 +29,9 @@ export const nl: Record<MessageKey, string> = {
   "window.crash": "Crashdetectie",
   "raceControl.example": "Voorbeeld van een race control-bericht",
   "raceControl.exampleSub": "Een paar seconden in beeld over de video",
-  "window.main": "Baanstatus",
   "window.sectors": "Sectoroverzicht",
   "crash.title": "Mogelijke crash",
   "crash.example": "Voorbeeld COUREUR",
-
 
   "config.title": "Companion for MultiViewer",
   "config.status.connected": "Verbonden met MultiViewer",
@@ -54,8 +43,6 @@ export const nl: Record<MessageKey, string> = {
   "config.lockAll": "Alles vastzetten",
   "config.closeAll": "Alles sluiten",
   "config.place": "Plaatsen",
-  "config.window.main": "Baanstatus",
-  "config.window.main.hint": "Vrij, geel, Safety Car of rode vlag",
   "config.window.racecontrol": "Race control-bericht",
   "config.window.racecontrol.hint": "Nieuwe berichten van de wedstrijdleiding, kort in beeld over de video",
   "config.window.sectors": "Sectoroverzicht",
