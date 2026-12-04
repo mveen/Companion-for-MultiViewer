@@ -4,7 +4,9 @@
 export const MESSAGE_KINDS = [
   "flagBlackOrange",
   "flagBlackWhite",
-  "flagChequered",
+  "standingStart",
+  "rollingStart",
+  "extraFormationLap",
   "incidentNoted",
   "incidentUnderInvestigation",
   "incidentNoFurtherInvestigation",
@@ -46,7 +48,8 @@ export type MessageKind = (typeof MESSAGE_KINDS)[number];
 export type IconId =
   | "flagBlackWhite"
   | "flagBlackOrange"
-  | "flagChequered"
+  | "startLights"
+  | "formationLap"
   | "incident"
   | "investigation"
   | "checkCircle"
@@ -83,6 +86,10 @@ const stroke = `fill="none" stroke="currentColor" stroke-width="2.2" stroke-line
 const flagPole = `<path d="M4.5 3v19" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`;
 
 export const ICON_SVG: Record<IconId, string> = {
+  startLights:
+    `<rect x="6.5" y="1" width="11" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>` +
+    [6, 12, 18].map((y) => `<circle cx="12" cy="${y}" r="2.4" fill="currentColor"/>`).join(""),
+  formationLap: `<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7" ${stroke} stroke-width="2.6"/><path d="M17.6 1.8v5h-5" ${stroke} stroke-width="2.6"/>`,
   incident:
     `<circle cx="12" cy="12" r="10.5" fill="currentColor"/>` +
     `<rect x="10.8" y="5.5" width="2.4" height="8" rx="1.2" fill="${DARK}"/><circle cx="12" cy="17.6" r="1.5" fill="${DARK}"/>`,
@@ -123,23 +130,14 @@ export const ICON_SVG: Record<IconId, string> = {
   flagBlackOrange:
     flagPole +
     `<rect x="5.5" y="4" width="15.5" height="11.5" fill="#111" stroke="#fff" stroke-width="1.4"/><circle cx="13.2" cy="9.8" r="3.6" fill="#ff8a00"/>`,
-  flagChequered:
-    flagPole +
-    `<rect x="5.5" y="4" width="15.5" height="11.5" fill="#fff"/>` +
-    [0, 1, 2, 3]
-      .flatMap((c) =>
-        [0, 1, 2].filter((r) => (c + r) % 2 === 0).map(
-          (r) => `<rect x="${5.5 + c * 3.875}" y="${4 + r * 3.833}" width="3.875" height="3.833" fill="#111"/>`,
-        ),
-      )
-      .join("") +
-    `<rect x="5.5" y="4" width="15.5" height="11.5" fill="none" stroke="#fff" stroke-width="1.2"/>`,
 };
 
 export const ICON_FOR: Record<MessageKind, { icon: IconId; tone: IconTone }> = {
   flagBlackOrange: { icon: "flagBlackOrange", tone: "white" },
   flagBlackWhite: { icon: "flagBlackWhite", tone: "white" },
-  flagChequered: { icon: "flagChequered", tone: "white" },
+  standingStart: { icon: "startLights", tone: "red" },
+  rollingStart: { icon: "startLights", tone: "orange" },
+  extraFormationLap: { icon: "formationLap", tone: "orange" },
   incidentNoted: { icon: "incident", tone: "orange" },
   incidentUnderInvestigation: { icon: "investigation", tone: "red" },
   incidentNoFurtherInvestigation: { icon: "checkCircle", tone: "green" },

@@ -149,6 +149,7 @@
     height: 100%;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.45em;
     opacity: 0;
     transform: translateY(-0.3em);
@@ -161,7 +162,9 @@
     transform: none;
   }
   .text {
-    flex: 1;
+    /* Only as wide as the words, so icon and text are centred together. */
+    flex: 0 1 auto;
+    text-align: center;
     min-width: 0;
     overflow: hidden;
     display: flex;
@@ -171,13 +174,9 @@
     line-height: 1.15;
     letter-spacing: 0.01em;
     word-spacing: 0.12em;
-    /* Legible on any picture: dark outline behind the letters plus a soft shadow. */
     color: #fff;
-    -webkit-text-stroke: 0.17em rgba(0, 0, 0, 0.9);
-    paint-order: stroke fill;
-    text-shadow:
-      0 0 0.12em rgba(0, 0, 0, 0.9),
-      0 0.06em 0.25em rgba(0, 0, 0, 0.8);
+    /* Only a very subtle shadow, no outline around the letters. */
+    text-shadow: 0 0.03em 0.1em rgba(0, 0, 0, 0.45);
   }
   .line {
     white-space: nowrap;

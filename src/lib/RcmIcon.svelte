@@ -19,7 +19,7 @@
     flex: none;
     width: 2.3em;
     height: 2.3em;
-    /* Dark outline so the icon is visible on any picture. */
-    filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+    /* Same very subtle shadow as the text. */
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
   }
 </style>
