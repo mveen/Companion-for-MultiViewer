@@ -26,6 +26,8 @@ export const en = {
 
   "placing.hint": "Drag to move · drag edges to resize · Esc to lock",
   "placing.done": "Done",
+  "menu.reload": "Reload",
+  "menu.alwaysOnTop": "Always on top",
   "window.racecontrol": "Race control message",
   "window.crash": "Crash detection",
   "raceControl.example": "Example race control message",
@@ -39,7 +41,8 @@ export const en = {
   "config.windows": "Windows",
   "config.open": "Open",
   "config.close": "Close",
-  "config.windowsHint": "Every window opens in a yellow frame: drag it to move it, drag its edges to resize it, then press Esc or click Done. Click a locked window to unlock it again. Locked windows also catch clicks where they are invisible, so you cannot operate MultiViewer underneath them. \"Lock all\" locks every yellow frame at once.",
+  "config.windowsHint": "Every window opens in a yellow frame: drag it to move it, drag its edges to resize it, then press Esc or click Done. Click a locked window to unlock it again. Locked windows also catch clicks where they are invisible, so you cannot operate MultiViewer underneath them. \"Lock all\" locks every yellow frame at once. Right-click a window for Reload and Always on top.",
+  "config.notOnTop": "Always on top is off: other windows can cover it",
   "config.openAll": "Open all",
   "config.lockAll": "Lock all",
   "config.closeAll": "Close all",

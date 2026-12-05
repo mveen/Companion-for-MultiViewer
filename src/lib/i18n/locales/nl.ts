@@ -25,6 +25,8 @@ export const nl: Record<MessageKey, string> = {
 
   "placing.hint": "Sleep om te verplaatsen · sleep de randen voor het formaat · Esc om vast te zetten",
   "placing.done": "Klaar",
+  "menu.reload": "Herladen",
+  "menu.alwaysOnTop": "Altijd bovenop",
   "window.racecontrol": "Race control-bericht",
   "window.crash": "Crashdetectie",
   "raceControl.example": "Voorbeeld van een race control-bericht",
@@ -38,7 +40,8 @@ export const nl: Record<MessageKey, string> = {
   "config.windows": "Vensters",
   "config.open": "Openen",
   "config.close": "Sluiten",
-  "config.windowsHint": "Elk venster opent in een geel kader: sleep het om te verplaatsen, sleep de randen voor het formaat en druk dan op Esc of klik op Klaar. Klik op een vastgezet venster om het weer los te maken. Ook waar een vastgezet venster onzichtbaar is vangt het klikken, dus MultiViewer eronder kun je daar niet bedienen. \"Alles vastzetten\" zet alle gele kaders in één keer vast.",
+  "config.windowsHint": "Elk venster opent in een geel kader: sleep het om te verplaatsen, sleep de randen voor het formaat en druk dan op Esc of klik op Klaar. Klik op een vastgezet venster om het weer los te maken. Ook waar een vastgezet venster onzichtbaar is vangt het klikken, dus MultiViewer eronder kun je daar niet bedienen. \"Alles vastzetten\" zet alle gele kaders in één keer vast. Klik met rechts op een venster voor Herladen en Altijd bovenop.",
+  "config.notOnTop": "Altijd bovenop staat uit: andere vensters kunnen eroverheen",
   "config.openAll": "Alles openen",
   "config.lockAll": "Alles vastzetten",
   "config.closeAll": "Alles sluiten",
