@@ -15,6 +15,18 @@ describe("circuits", () => {
     expect(CIRCUITS).toHaveLength(27);
   });
 
+  it("only mixes in radar where the estimate is all there is", () => {
+    const mixed = CIRCUITS.filter((c) => c.realPast);
+    expect(mixed.map((c) => c.name)).toEqual(["Melbourne", "Shanghai", "Istanbul", "Mexico City", "São Paulo"]);
+    expect(mixed.every((c) => c.kind === "estimate")).toBe(true);
+  });
+
+  it("never claims detail without a named model", () => {
+    for (const c of CIRCUITS) {
+      expect(c.forecast.km === null).toBe(c.forecast.model === null);
+    }
+  });
+
   it("follows the session or the user's pick", () => {
     expect(chosenCircuit("auto", 55)?.name).toBe("Zandvoort");
     expect(chosenCircuit("auto", null)).toBeNull();

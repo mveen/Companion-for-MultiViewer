@@ -23,10 +23,11 @@ export function levelFor(dbz: number): Level | null {
  * Recolours RGBA pixels in place. Returns how many pixels show rain, so the window
  * can say "no rain" instead of just showing an empty map.
  */
-export function recolour(pixels: Uint8ClampedArray): number {
+export function recolourBy(pixels: Uint8ClampedArray, dbzAt: (index: number) => number | null): number {
   let wet = 0;
   for (let i = 0; i < pixels.length; i += 4) {
-    const level = pixels[i + 3] === 0 ? null : levelFor((pixels[i] & 127) - 32);
+    const dbz = dbzAt(i);
+    const level = dbz === null ? null : levelFor(dbz);
     if (level) {
       pixels.set(level.rgba, i);
       wet++;
@@ -35,4 +36,9 @@ export function recolour(pixels: Uint8ClampedArray): number {
     }
   }
   return wet;
+}
+
+/** LibreWXR's raw pixels. */
+export function recolour(pixels: Uint8ClampedArray): number {
+  return recolourBy(pixels, (i) => (pixels[i + 3] === 0 ? null : (pixels[i] & 127) - 32));
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFeed, frameKey, loadOrder, REFRESH_MS, RETRY_MS, type FeedState } from "./feed";
 import { parseManifest } from "./frames";
+import { REAL_MANIFEST_URL } from "./rainviewer";
 
 const manifest = (latest: number) => ({
   radar: {
@@ -14,11 +15,18 @@ function harness() {
   const timers: Array<{ run: () => void; ms: number; cancelled: boolean }> = [];
   let latest = 1200;
   let broken = false;
+  let realDown = false;
   const flaky = new Map<string, number>();
-  let state: FeedState<string> = { frames: [], images: new Map(), problem: null };
+  let state: FeedState<string> = { frames: [], zoom: null, images: new Map(), problem: null };
   const feed = createFeed<string>(
     {
-      fetchJson: async () => {
+      fetchJson: async (url) => {
+        if (url === REAL_MANIFEST_URL) {
+          log.push("real list");
+          if (realDown) throw new Error("offline");
+          const past = [1800, 1200, 600, 0].map((ago) => ({ time: latest - ago, path: `/v2/radar/real${latest - ago}` }));
+          return { radar: { past } };
+        }
         log.push("list");
         if (broken) throw new Error("offline");
         return manifest(latest);
@@ -42,7 +50,7 @@ function harness() {
     (s) => (state = s),
   );
   const settle = () => new Promise((r) => setTimeout(r, 0));
-  return { feed, log, timers, settle, state: () => state, advance: () => (latest += 600), drop: (part: string, times: number) => flaky.set(part, times), breakIt: (v: boolean) => (broken = v) };
+  return { feed, log, timers, settle, state: () => state, advance: () => (latest += 600), drop: (part: string, times: number) => flaky.set(part, times), breakIt: (v: boolean) => (broken = v), breakReal: (v: boolean) => (realDown = v) };
 }
 
 const view = { lat: 50, lon: 5, zoom: 8 };
@@ -132,6 +140,46 @@ describe("radar feed", () => {
     h.feed.setTarget({ ...view });
     await h.settle();
     expect(h.log.filter((l) => l === "list")).toHaveLength(1);
+  });
+
+  it("takes the past from RainViewer when asked to", async () => {
+    const h = harness();
+    h.feed.setTarget({ ...view, realPast: true });
+    await h.settle();
+    expect(h.state().frames.map((f) => [f.time, !!f.real, f.forecast])).toEqual([
+      [0, true, false], [600, true, false], [1200, true, false], [1800, false, true],
+    ]);
+    expect(h.state().images.size).toBe(4);
+    // The newest radar image proves the service works before it replaces anything, and is not asked twice.
+    expect(h.log.filter((l) => l.includes("real1200/"))).toEqual([
+      "https://tilecache.rainviewer.com/v2/radar/real1200/512/7/50.0000/5.0000/2/0_0.png",
+    ]);
+  });
+
+  it("falls back to the estimate when RainViewer's list fails", async () => {
+    const h = harness();
+    h.breakReal(true);
+    h.feed.setTarget({ ...view, realPast: true });
+    await h.settle();
+    expect(h.state().frames.some((f) => f.real)).toBe(false);
+    expect(h.state().images.size).toBe(3);
+    expect(h.state().problem).toBeNull();
+  });
+
+  it("falls back to the estimate when RainViewer's images fail", async () => {
+    const h = harness();
+    h.drop("tilecache.rainviewer.com", 2);
+    h.feed.setTarget({ ...view, realPast: true });
+    await h.settle();
+    expect(h.state().frames.some((f) => f.real)).toBe(false);
+    expect(h.state().images.size).toBe(3);
+  });
+
+  it("never asks RainViewer for other circuits", async () => {
+    const h = harness();
+    h.feed.setTarget(view);
+    await h.settle();
+    expect(h.log).not.toContain("real list");
   });
 
   it("orders loading and expires forecasts", () => {

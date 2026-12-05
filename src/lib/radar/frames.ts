@@ -5,11 +5,12 @@
 export const RADAR_HOST = "https://api.librewxr.net";
 export const MANIFEST_URL = `${RADAR_HOST}/public/weather-maps.json`;
 
-export type Frame = { time: number; path: string; forecast: boolean };
+/** `real`: a RainViewer radar image, used for the past where LibreWXR only estimates. */
+export type Frame = { time: number; path: string; forecast: boolean; real?: true };
 
-const PATH = /^\/v2\/[A-Za-z0-9_\-/]+$/;
+export const PATH = /^\/v2\/[A-Za-z0-9_\-/]+$/;
 
-function readList(raw: unknown, forecast: boolean): Frame[] {
+export function readList(raw: unknown, forecast: boolean): Frame[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((item) => {
     const f = item as { time?: unknown; path?: unknown } | null;
@@ -57,9 +58,20 @@ export function offsetMinutes(frame: Frame, frames: readonly Frame[]): number {
   return base ? Math.round((frame.time - base.time) / 60) : 0;
 }
 
+/** RainViewer's free service gives no finer images than this. */
+export const REAL_ZOOM_MAX = 7;
+export const REAL_HOST = "https://tilecache.rainviewer.com";
+
+export function imageZoom(frame: Frame, zoom: number): number {
+  return frame.real ? Math.min(zoom, REAL_ZOOM_MAX) : zoom;
+}
+
 export function imageUrl(frame: Frame, zoom: number, lat: number, lon: number): string {
-  // Colour scheme 0 = raw values (we colour them ourselves); 0_0 = no smoothing, no snow flag.
-  return `${RADAR_HOST}${frame.path}/512/${zoom}/${lat.toFixed(4)}/${lon.toFixed(4)}/0/0_0.png`;
+  // LibreWXR: colour scheme 0 = raw values (we colour them ourselves). RainViewer
+  // only has its own scheme 2, which we translate back. 0_0 = no smoothing, no snow.
+  const [host, scheme] = frame.real ? [REAL_HOST, 2] : [RADAR_HOST, 0];
+  const at = `${imageZoom(frame, zoom)}/${lat.toFixed(4)}/${lon.toFixed(4)}`;
+  return `${host}${frame.path}/512/${at}/${scheme}/0_0.png`;
 }
 
 /** One change per second; the newest observation and the end last twice as long. */

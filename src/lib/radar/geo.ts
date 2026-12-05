@@ -1,6 +1,7 @@
 // Web Mercator sums for the radar window. Pure functions, covered by geo.test.ts.
-// "Tile zoom" z: the world is 256·2^z pixels wide (radar images). MapLibre counts
-// with 512-pixel tiles, so its zoom is one lower for the same scale.
+// A centred radar image at zoom z covers exactly the area of one standard map
+// tile of zoom z: 1/2^z of the world's width, whatever its size in pixels.
+// MapLibre draws the world 512·2^zoom pixels wide.
 
 const EARTH_CIRCUMFERENCE_M = 40_075_016.686;
 const MAP_TILE = 512;
@@ -45,8 +46,13 @@ export type ImagePlacement = { zoom: number; size: number; left: number; top: nu
  */
 export function placeImage(mapZoom: number, width: number, height: number): ImagePlacement {
   const longest = Math.max(1, width, height);
-  const wanted = Math.floor(mapZoom + 1 + Math.log2(IMAGE_SIZE / longest));
+  const wanted = Math.floor(mapZoom + Math.log2(IMAGE_SIZE / longest));
   const zoom = Math.min(IMAGE_ZOOM_MAX, Math.max(IMAGE_ZOOM_MIN, wanted));
-  const size = IMAGE_SIZE * 2 ** (mapZoom + 1 - zoom);
+  return placeAt(mapZoom, zoom, width, height);
+}
+
+/** Where an image of a given zoom level belongs on the map. */
+export function placeAt(mapZoom: number, zoom: number, width: number, height: number): ImagePlacement {
+  const size = MAP_TILE * 2 ** (mapZoom - zoom);
   return { zoom, size, left: (width - size) / 2, top: (height - size) / 2 };
 }
