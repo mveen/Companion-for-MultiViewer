@@ -26,6 +26,9 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 Click a window to unlock it, then move or resize it; press Esc or Done to lock
 it. Open windows catch all clicks, also where they are invisible.
 
+**Cmd+W** closes the active window (closing the configuration window quits the
+app) and **Cmd+Q** quits.
+
 Right-click a window for **Reload** and **Always on top**. Overlay windows are on
 top by default, the configuration window is not; your choice is remembered.
 

@@ -85,6 +85,12 @@
     let alive = true;
     let stopDone: (() => void) | undefined;
     let stopOnTop: (() => void) | undefined;
+    let stopVisibility: (() => void) | undefined;
+    // Cmd+W closes a window without the configuration window being involved.
+    void listen("overlay-visibility", () => void refresh()).then((unlisten) => {
+      if (alive) stopVisibility = unlisten;
+      else unlisten();
+    });
     void listen("on-top-changed", () => void refresh()).then((unlisten) => {
       if (alive) stopOnTop = unlisten;
       else unlisten();
@@ -100,6 +106,7 @@
       alive = false;
       stopDone?.();
       stopOnTop?.();
+      stopVisibility?.();
       stopLive();
       stopSettings();
     };

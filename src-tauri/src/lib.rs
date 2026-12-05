@@ -1,3 +1,4 @@
+pub mod app_menu;
 pub mod client;
 pub mod crash;
 pub mod geometry;
@@ -10,7 +11,7 @@ pub mod windows;
 use client::{EventSink, Shared, SharedState};
 use serde_json::Value;
 use std::collections::HashMap;
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 /// Stuurt events van de verbindingslogica naar alle vensters.
 struct TauriSink(AppHandle);
@@ -80,8 +81,16 @@ pub fn run() {
         .manage(placement::SavedGeometry::default())
         .manage(placement::Placing::default())
         .manage(window_menu::OnTop::default())
-        .on_menu_event(|app, event| window_menu::handle(app, event.id().as_ref()))
+        .on_menu_event(|app, event| {
+            window_menu::handle(app, event.id().as_ref());
+            app_menu::handle(app, event.id().as_ref());
+        })
         .setup(|app| {
+            // Alleen macOS heeft een menubalk los van de vensters; elders zou het
+            // menu in elke overlay verschijnen.
+            if cfg!(target_os = "macos") {
+                app.set_menu(app_menu::build(app.handle())?)?;
+            }
             placement::restore(app.handle());
             placement::catch_clicks(app.handle());
             window_menu::restore(app.handle());
@@ -112,6 +121,12 @@ pub fn run() {
             window_menu::on_top_state,
             window_menu::show_window_menu
         ])
-        .run(tauri::generate_context!())
-        .expect("fout bij het starten van de applicatie");
+        .build(tauri::generate_context!())
+        .expect("fout bij het starten van de applicatie")
+        // Ook bij stoppen buiten het menu om (Dock, uitloggen) de plekken bewaren.
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                placement::save_all_placing(app);
+            }
+        });
 }
