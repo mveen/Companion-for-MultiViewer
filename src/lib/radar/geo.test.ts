@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_SIZE, IMAGE_ZOOM_MAX, IMAGE_ZOOM_MIN, mapZoomFor, placeImage, radiusPx, RANGES_KM, ringsFor } from "./geo";
+import { IMAGE_ZOOM_MAX, IMAGE_ZOOM_MIN, mapZoomFor, placeImage, radiusPx, RANGES_KM, ringsFor } from "./geo";
 
 describe("radar geometry", () => {
   it("fits the range inside the window", () => {
@@ -22,14 +22,23 @@ describe("radar geometry", () => {
           const p = placeImage(zoom, w, h);
           expect(p.zoom).toBeGreaterThanOrEqual(IMAGE_ZOOM_MIN);
           expect(p.zoom).toBeLessThanOrEqual(IMAGE_ZOOM_MAX);
-          // One image pixel at tile zoom z covers 2^(mapZoom+1-z) screen pixels.
-          expect(p.size).toBeCloseTo(IMAGE_SIZE * 2 ** (zoom + 1 - p.zoom), 6);
+          // A centred image at zoom z is as wide as one map tile of zoom z:
+          // 360/2^z degrees of longitude (measured against the service's tiles).
+          const tileKmAtEquator = 40_075.016686 / 2 ** p.zoom;
+          expect(p.size).toBeCloseTo(radiusPx(0, tileKmAtEquator, zoom), 6);
           expect(p.size).toBeGreaterThanOrEqual(Math.max(w, h) - 1e-6);
           expect(p.left + p.size / 2).toBeCloseTo(w / 2, 6);
           expect(p.top + p.size / 2).toBeCloseTo(h / 2, 6);
         }
       }
     }
+  });
+
+  it("asks for an image that is never stretched more than about twice", () => {
+    const zoom = mapZoomFor(50.4, 50, 480, 380);
+    const p = placeImage(zoom, 480, 380);
+    expect(p.zoom).toBe(7);
+    expect(p.size).toBeLessThan(1030);
   });
 
   it("has three rings ending at the range", () => {
