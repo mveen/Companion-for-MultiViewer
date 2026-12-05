@@ -1,0 +1,73 @@
+// The list of radar images from LibreWXR (a RainViewer-compatible API).
+// Pure functions, covered by frames.test.ts.
+
+/** Fixed on purpose: the answer is never allowed to send us to another server. */
+export const RADAR_HOST = "https://api.librewxr.net";
+export const MANIFEST_URL = `${RADAR_HOST}/public/weather-maps.json`;
+
+export type Frame = { time: number; path: string; forecast: boolean };
+
+const PATH = /^\/v2\/[A-Za-z0-9_\-/]+$/;
+
+function readList(raw: unknown, forecast: boolean): Frame[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    const f = item as { time?: unknown; path?: unknown } | null;
+    if (!f || typeof f.time !== "number" || !Number.isFinite(f.time)) return [];
+    if (typeof f.path !== "string" || !PATH.test(f.path)) return [];
+    return [{ time: f.time, path: f.path, forecast }];
+  });
+}
+
+/** What is shown: from this long before the newest observation until this long after it. */
+export const BACK_SECONDS = 10 * 60;
+export const AHEAD_SECONDS = 60 * 60;
+
+/** Observed frames followed by forecast frames, oldest first. Empty when unusable. */
+export function parseManifest(raw: unknown): Frame[] {
+  const radar = (raw as { radar?: { past?: unknown; nowcast?: unknown } } | null)?.radar;
+  const past = readList(radar?.past, false).sort((a, b) => a.time - b.time);
+  if (past.length === 0) return [];
+  const latest = past[past.length - 1].time;
+  const ahead = readList(radar?.nowcast, true)
+    .filter((f) => f.time > latest && f.time <= latest + AHEAD_SECONDS)
+    .sort((a, b) => a.time - b.time);
+  return [...past.filter((f) => f.time >= latest - BACK_SECONDS), ...ahead];
+}
+
+/** Index of the newest observed frame, or -1. */
+export function latestObserved(frames: readonly Frame[]): number {
+  let found = -1;
+  frames.forEach((f, i) => {
+    if (!f.forecast) found = i;
+  });
+  return found;
+}
+
+/** Radar images arrive every 10 minutes, about 10 minutes late. */
+export const STALE_MINUTES = 30;
+
+export function ageMinutes(time: number, nowMs: number): number {
+  return Math.max(0, Math.round((nowMs / 1000 - time) / 60));
+}
+
+/** Minutes between a frame and the newest observed frame (negative: earlier). */
+export function offsetMinutes(frame: Frame, frames: readonly Frame[]): number {
+  const base = frames[latestObserved(frames)];
+  return base ? Math.round((frame.time - base.time) / 60) : 0;
+}
+
+export function imageUrl(frame: Frame, zoom: number, lat: number, lon: number): string {
+  // Colour scheme 0 = raw values (we colour them ourselves); 0_0 = no smoothing, no snow flag.
+  return `${RADAR_HOST}${frame.path}/512/${zoom}/${lat.toFixed(4)}/${lon.toFixed(4)}/0/0_0.png`;
+}
+
+/** One change per second; the newest observation and the end last twice as long. */
+export const STEP_MS = 1000;
+const PAUSE_MS = 2000;
+
+/** How long each frame stays on screen. The newest observation and the end linger. */
+export function holdMs(index: number, frames: readonly Frame[]): number {
+  if (index === latestObserved(frames) || index === frames.length - 1) return PAUSE_MS;
+  return STEP_MS;
+}

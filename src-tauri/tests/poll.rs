@@ -431,6 +431,37 @@ async fn sector_total_comes_from_the_circuit_data_and_is_fetched_once() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn session_circuit_is_shared_once_and_survives_losing_multiviewer() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(
+        10,
+        "2026-03-08T04:00:00",
+        vec![],
+    ))));
+    let url = start_server(mode.clone()).await;
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_circuits(
+        recorder.clone(),
+        shared.clone(),
+        url,
+        Duration::from_millis(20),
+        CrashConfig::default(),
+        "http://127.0.0.1:1/api/v1/circuits".to_string(),
+    ));
+
+    wait_until("baan van de sessie", || shared.lock().unwrap().circuit == Some(10)).await;
+    *mode.lock().unwrap() = Mode::Close;
+    wait_until("verbinding weg", || {
+        matches!(shared.lock().unwrap().connection, Some(ConnectionState::Disconnected { .. }))
+    })
+    .await;
+    assert_eq!(shared.lock().unwrap().circuit, Some(10));
+    assert_eq!(recorder.count("circuit"), 1);
+
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn unreachable_circuit_data_does_not_disturb_the_rest() {
     let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(
         55,

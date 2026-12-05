@@ -6,7 +6,8 @@
     "config",
     "racecontrol",
     "sectors",
-    "crash"
+    "crash",
+    "radar"
   ],
   "permissions": [
     "core:default",

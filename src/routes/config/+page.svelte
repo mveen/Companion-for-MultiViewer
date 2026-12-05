@@ -7,10 +7,12 @@
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
+  import { CIRCUITS } from "$lib/radar/circuits";
+  import { RANGES_KM } from "$lib/radar/geo";
   import { DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN } from "$lib/settings";
   import { settings } from "$lib/settings.svelte";
 
-  const WINDOWS = ["racecontrol", "sectors", "crash"] as const;
+  const WINDOWS = ["racecontrol", "sectors", "crash", "radar"] as const;
   type WindowLabel = (typeof WINDOWS)[number];
 
   let visible = $state<Record<string, boolean>>({});
@@ -108,6 +110,8 @@
     if (Number.isFinite(value)) settings.update({ raceControlDisplaySeconds: value });
   }
 
+  const circuitOptions = [...CIRCUITS].sort((a, b) => a.name.localeCompare(b.name));
+
   // Lets you see (and size) the race control window without waiting for a real message.
   function showTestMessage() {
     void emit("raceControl", {
@@ -185,6 +189,34 @@
         checked={settings.value.raceControlShowLap}
         onchange={(e) => settings.update({ raceControlShowLap: e.currentTarget.checked })}
       />
+    </label>
+
+    <label class="field">
+      <span>{i18n.t("config.radarCircuit")}</span>
+      <select
+        value={String(settings.value.radarCircuit)}
+        onchange={(e) => {
+          const v = e.currentTarget.value;
+          settings.update({ radarCircuit: v === "auto" ? "auto" : Number(v) });
+        }}
+      >
+        <option value="auto">{i18n.t("config.radarAuto")}</option>
+        {#each circuitOptions as c (c.key)}
+          <option value={String(c.key)}>{c.name}{c.kind === "estimate" ? ` (${i18n.t("radar.estimate").toLowerCase()})` : ""}</option>
+        {/each}
+      </select>
+    </label>
+
+    <label class="field">
+      <span>{i18n.t("config.radarRange")}</span>
+      <select
+        value={String(settings.value.radarRangeKm)}
+        onchange={(e) => settings.update({ radarRangeKm: RANGES_KM.find((r) => String(r) === e.currentTarget.value) })}
+      >
+        {#each RANGES_KM as r (r)}
+          <option value={String(r)}>{r} km</option>
+        {/each}
+      </select>
     </label>
 
     <label class="field">

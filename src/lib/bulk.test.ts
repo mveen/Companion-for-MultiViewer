@@ -3,15 +3,15 @@ import { bulkTargets, runBulk } from "./bulk";
 
 const none = { visible: {}, placing: [] };
 const all = {
-  visible: { racecontrol: true, sectors: true, crash: true },
-  placing: ["racecontrol", "sectors", "crash"],
+  visible: { racecontrol: true, sectors: true, crash: true, radar: true },
+  placing: ["racecontrol", "sectors", "crash", "radar"],
 };
 const mixed = { visible: { racecontrol: true, sectors: true }, placing: ["sectors"] };
 
 describe("bulkTargets", () => {
   it("opens only what is closed", () => {
-    expect(bulkTargets("open", none)).toEqual(["racecontrol", "sectors", "crash"]);
-    expect(bulkTargets("open", mixed)).toEqual(["crash"]);
+    expect(bulkTargets("open", none)).toEqual(["racecontrol", "sectors", "crash", "radar"]);
+    expect(bulkTargets("open", mixed)).toEqual(["crash", "radar"]);
     expect(bulkTargets("open", all)).toEqual([]);
   });
 
@@ -37,6 +37,7 @@ describe("runBulk", () => {
     await runBulk("open", mixed, invoke);
     expect(invoke.mock.calls).toEqual([
       ["set_overlay_visible", { label: "crash", visible: true }],
+      ["set_overlay_visible", { label: "radar", visible: true }],
     ]);
     invoke.mockClear();
     await runBulk("lock", mixed, invoke);
@@ -54,6 +55,6 @@ describe("runBulk", () => {
       if (args.label === "racecontrol") throw "window not found";
     });
     expect(await runBulk("open", none, invoke)).toEqual(["racecontrol: window not found"]);
-    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(invoke).toHaveBeenCalledTimes(4);
   });
 });

@@ -39,14 +39,21 @@ fn set_overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(
         if windows::is_placeable(&label) {
             // Een venster dat tussen meldingen onzichtbaar is, opent altijd in de
             // plaatsmodus: zichtbaar, met bediening, tot je het vastzet.
-            return placement::begin_placing(&app, &label);
+            placement::begin_placing(&app, &label)?;
+        } else {
+            window.show().map_err(|e| e.to_string())?;
         }
-        window.show().map_err(|e| e.to_string())
     } else {
         // Een venster dat dicht gaat, stopt ook met plaatsen (en bewaart zijn plek).
         placement::end_placing(&app, &label);
-        window.hide().map_err(|e| e.to_string())
+        window.hide().map_err(|e| e.to_string())?;
     }
+    // Vensters die alleen werk doen als ze open zijn (de radar) horen het hier.
+    let _ = app.emit(
+        "overlay-visibility",
+        serde_json::json!({ "label": label, "visible": visible }),
+    );
+    Ok(())
 }
 
 /// Welke overlay-vensters nu zichtbaar zijn.
