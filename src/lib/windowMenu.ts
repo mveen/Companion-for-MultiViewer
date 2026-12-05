@@ -11,8 +11,8 @@ export function keepsOwnMenu(target: unknown): boolean {
 
 type MenuEvent = { target: unknown; preventDefault(): void };
 type Host = {
-  addEventListener(type: "contextmenu", listener: (e: MenuEvent) => void, capture: boolean): void;
-  removeEventListener(type: "contextmenu", listener: (e: MenuEvent) => void, capture: boolean): void;
+  addEventListener(type: "contextmenu", listener: (e: MenuEvent) => void, options: { capture: boolean }): void;
+  removeEventListener(type: "contextmenu", listener: (e: MenuEvent) => void, options: { capture: boolean }): void;
 };
 
 /** Replaces the web view's own menu with `show`. Returns a function that undoes this. */
@@ -23,6 +23,6 @@ export function installWindowMenu(host: Host, show: () => Promise<unknown>): () 
     void show().catch((e) => console.error("could not show the window menu", e));
   };
   // Capture phase: the radar map handles this event itself and must not swallow it.
-  host.addEventListener("contextmenu", onMenu, true);
-  return () => host.removeEventListener("contextmenu", onMenu, true);
+  host.addEventListener("contextmenu", onMenu, { capture: true });
+  return () => host.removeEventListener("contextmenu", onMenu, { capture: true });
 }
