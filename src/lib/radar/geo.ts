@@ -48,6 +48,11 @@ export function placeImage(mapZoom: number, width: number, height: number): Imag
   const longest = Math.max(1, width, height);
   const wanted = Math.floor(mapZoom + Math.log2(IMAGE_SIZE / longest));
   const zoom = Math.min(IMAGE_ZOOM_MAX, Math.max(IMAGE_ZOOM_MIN, wanted));
+  return placeAt(mapZoom, zoom, width, height);
+}
+
+/** Where an image of a given zoom level belongs on the map. */
+export function placeAt(mapZoom: number, zoom: number, width: number, height: number): ImagePlacement {
   const size = MAP_TILE * 2 ** (mapZoom - zoom);
   return { zoom, size, left: (width - size) / 2, top: (height - size) / 2 };
 }

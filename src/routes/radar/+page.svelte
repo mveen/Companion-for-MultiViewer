@@ -10,19 +10,25 @@
   import { browserDeps, type RadarImage } from "$lib/radar/browser";
   import { chosenCircuit } from "$lib/radar/circuits";
   import { createFeed, frameKey, type FeedState } from "$lib/radar/feed";
-  import { ageMinutes, holdMs, latestObserved, offsetMinutes, STALE_MINUTES } from "$lib/radar/frames";
-  import { mapZoomFor, placeImage, radiusPx, ringsFor } from "$lib/radar/geo";
+  import { ageMinutes, holdMs, imageZoom, latestObserved, offsetMinutes, STALE_MINUTES } from "$lib/radar/frames";
+  import { mapZoomFor, placeAt, placeImage, radiusPx, ringsFor } from "$lib/radar/geo";
+  import { createOutlookFeed, type OutlookState } from "$lib/radar/outlookFeed";
+  import OutlookStrip from "$lib/radar/OutlookStrip.svelte";
   import { LEVELS } from "$lib/radar/palette";
   import { settings } from "$lib/settings.svelte";
   import "$lib/overlay.css";
 
   const place = createPlacing("radar");
   const MIN = { width: 280, height: 280 };
+  /** Below this window height the outlook shrinks to its summary, to keep the map. */
+  const COMPACT_BELOW = 430;
 
   let open = $state(false);
   let width = $state(0);
   let height = $state(0);
-  let radar = $state.raw<FeedState<RadarImage>>({ frames: [], images: new Map(), problem: null });
+  let radar = $state.raw<FeedState<RadarImage>>({ frames: [], zoom: null, images: new Map(), problem: null });
+  let outlook = $state.raw<OutlookState>({ outlook: null, fetchedAt: null, failed: false });
+  let windowHeight = $state(0);
   let index = $state(0);
   let now = $state(Date.now());
   let mapFailed = $state(false);
@@ -32,6 +38,13 @@
   let mapRequested = false;
 
   const feed = createFeed(browserDeps, (next) => (radar = next));
+  const forecast = createOutlookFeed(
+    { fetchJson: browserDeps.fetchJson, schedule: browserDeps.schedule, now: () => Date.now() },
+    (next) => {
+      now = Date.now();
+      outlook = next;
+    },
+  );
 
   const circuit = $derived(chosenCircuit(settings.value.radarCircuit, live.circuit));
   const range = $derived(settings.value.radarRangeKm);
@@ -55,10 +68,13 @@
   const label = $derived.by(() => {
     if (!frame) return "";
     const minutes = offsetMinutes(frame, radar.frames);
-    if (frame.forecast) return i18n.t("radar.forecast", { n: minutes, time: clock(frame.time) });
+    if (frame.forecast) return i18n.t(mixed ? "radar.estimateAhead" : "radar.forecast", { n: minutes, time: clock(frame.time) });
     if (minutes === 0) return i18n.t("radar.latest", { time: clock(frame.time) });
     return i18n.t("radar.past", { n: -minutes, time: clock(frame.time) });
   });
+
+  // True while the past on screen really is RainViewer's radar.
+  const mixed = $derived(radar.frames.some((f) => f.real));
 
   const message = $derived.by(() => {
     if (!circuit) return i18n.t(settings.value.radarCircuit === "auto" ? "radar.noSession" : "radar.unknownCircuit");
@@ -72,9 +88,14 @@
       feed.setTarget(null);
       return;
     }
-    const target = { lat: circuit.lat, lon: circuit.lon, zoom: placed.zoom };
+    const target = { lat: circuit.lat, lon: circuit.lon, zoom: placed.zoom, realPast: circuit.realPast };
     const timer = setTimeout(() => feed.setTarget(target), 250);
     return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    const target = open ? circuit : null;
+    untrack(() => forecast.setTarget(target));
   });
 
   // A change of circuit must never show the previous circuit's rain.
@@ -113,10 +134,11 @@
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     const context = canvas.getContext("2d");
-    if (!context || !image || !placed) return;
+    if (!context || !frame || !image || zoom === null || radar.zoom === null) return;
+    const at = placeAt(zoom, imageZoom(frame, radar.zoom), width, height);
     context.scale(ratio, ratio);
     context.imageSmoothingEnabled = true;
-    context.drawImage(image.canvas, placed.left, placed.top, placed.size, placed.size);
+    context.drawImage(image.canvas, at.left, at.top, at.size, at.size);
   });
 
   onMount(() => {
@@ -140,6 +162,7 @@
       unlisten?.();
       clearInterval(tick);
       feed.setTarget(null);
+      forecast.setTarget(null);
       basemap?.remove();
       stopPlacing();
       stopLive();
@@ -148,11 +171,13 @@
   });
 </script>
 
+<svelte:window bind:innerHeight={windowHeight} />
+
 <main class="panel" data-tauri-drag-region>
   <header>
     <span class="circuit">{circuit?.name ?? i18n.t("window.radar")}</span>
     {#if circuit}
-      <span class="badge {circuit.kind}">{i18n.t(`radar.${circuit.kind}`)}</span>
+      <span class="badge {circuit.kind}">{i18n.t(mixed ? "radar.mixed" : `radar.${circuit.kind}`)}</span>
     {/if}
   </header>
 
@@ -184,8 +209,14 @@
     {#if message}<div class="message">{message}</div>{/if}
   </div>
 
+  {#if circuit}
+    <OutlookStrip data={outlook} {circuit} {now} compact={windowHeight > 0 && windowHeight < COMPACT_BELOW} />
+  {/if}
+
   <footer>
-    {#if circuit?.kind === "estimate"}<div class="estimate-note">{i18n.t("radar.estimateNote")}</div>{/if}
+    {#if circuit?.kind === "estimate"}
+      <div class="estimate-note">{i18n.t(mixed ? "radar.mixedNote" : "radar.estimateNote")}</div>
+    {/if}
     <div class="timeline">
       {#each radar.frames as f (f.path)}
         <i
@@ -205,7 +236,8 @@
       <span class="live">{i18n.t("radar.liveNote")}</span>
     </div>
     <div class="credit">
-      LibreWXR{circuit ? ` · ${circuit.source}` : ""} · © OpenStreetMap · OpenFreeMap
+      {mixed ? "RainViewer · " : ""}LibreWXR{circuit ? ` · ${circuit.source}` : ""} · Open-Meteo (CC BY 4.0) · © OpenStreetMap ·
+      OpenFreeMap
     </div>
   </footer>
 
@@ -230,6 +262,7 @@
   /* Everything passes presses on to the panel: a click unlocks, holding drags. */
   .panel > header,
   .panel > .view,
+  .panel > :global(.outlook),
   .panel > footer {
     pointer-events: none;
   }

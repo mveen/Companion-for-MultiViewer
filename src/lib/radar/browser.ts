@@ -1,7 +1,9 @@
 // The browser side of the radar feed: network, decoding and recolouring.
 import type { FeedDeps } from "./feed";
 import { IMAGE_SIZE } from "./geo";
+import type { Frame } from "./frames";
 import { recolour } from "./palette";
+import { recolourRainViewer } from "./rainviewer";
 
 export type RadarImage = { canvas: HTMLCanvasElement; wet: number };
 
@@ -23,7 +25,7 @@ async function get(url: string, signal: AbortSignal): Promise<Response> {
   }
 }
 
-async function loadImage(url: string, signal: AbortSignal): Promise<RadarImage> {
+async function loadImage(url: string, signal: AbortSignal, frame: Frame): Promise<RadarImage> {
   const blob = await (await get(url, signal)).blob();
   const bitmap = await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
   try {
@@ -33,7 +35,7 @@ async function loadImage(url: string, signal: AbortSignal): Promise<RadarImage> 
     if (!context) throw new Error("no canvas");
     context.drawImage(bitmap, 0, 0, IMAGE_SIZE, IMAGE_SIZE);
     const data = context.getImageData(0, 0, IMAGE_SIZE, IMAGE_SIZE);
-    const wet = recolour(data.data);
+    const wet = (frame.real ? recolourRainViewer : recolour)(data.data);
     context.putImageData(data, 0, 0);
     return { canvas, wet };
   } finally {

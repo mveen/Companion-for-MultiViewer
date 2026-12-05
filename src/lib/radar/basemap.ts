@@ -25,11 +25,25 @@ export async function createBasemap(
     fadeDuration: 0,
   });
   map.on("error", onProblem);
+  // The map only draws when something changes. In testing, a finished map that
+  // had drawn stayed blank on screen until it drew once more, so draw it again
+  // shortly after it has settled.
+  let timers: ReturnType<typeof setTimeout>[] = [];
+  const clear = () => timers.forEach(clearTimeout);
+  const drawAgain = () => {
+    clear();
+    timers = [500, 2500].map((ms) => setTimeout(() => map.triggerRepaint(), ms));
+  };
+  map.once("idle", drawAgain);
   return {
     show(lat, lon, zoom) {
       map.resize();
       map.jumpTo({ center: [lon, lat], zoom });
+      map.once("idle", drawAgain);
     },
-    remove: () => map.remove(),
+    remove() {
+      clear();
+      map.remove();
+    },
   };
 }
