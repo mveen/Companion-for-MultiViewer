@@ -1,0 +1,143 @@
+//! "Altijd bovenop" per venster. Pure logica zonder Tauri, dus met `cargo test`
+//! te controleren. Overlay-vensters staan standaard bovenop, het configuratie-
+//! venster niet. Alleen wat de gebruiker zelf koos wordt bewaard.
+
+use crate::windows;
+use std::collections::BTreeMap;
+
+pub type Choices = BTreeMap<String, bool>;
+
+const PREFIX: &str = "window-menu";
+
+fn is_known(label: &str) -> bool {
+    label == windows::CONFIG || windows::is_overlay(label)
+}
+
+pub fn default_for(label: &str) -> bool {
+    windows::is_overlay(label)
+}
+
+/// Staat dit venster bovenop, gegeven de keuzes van de gebruiker?
+pub fn effective(choices: &Choices, label: &str) -> bool {
+    choices.get(label).copied().unwrap_or_else(|| default_for(label))
+}
+
+/// De toestand van alle vensters.
+pub fn all(choices: &Choices) -> Choices {
+    windows::OVERLAYS
+        .iter()
+        .chain([&windows::CONFIG])
+        .map(|label| ((*label).to_string(), effective(choices, label)))
+        .collect()
+}
+
+/// Leest het bewaarde bestand. Rommel geeft de standaard; onbekende vensters en
+/// waarden die geen ja/nee zijn worden overgeslagen.
+pub fn parse(text: &str) -> Choices {
+    let Ok(map) = serde_json::from_str::<BTreeMap<String, serde_json::Value>>(text) else {
+        return Choices::new();
+    };
+    map.into_iter()
+        .filter_map(|(label, value)| {
+            let on = value.as_bool()?;
+            is_known(&label).then_some((label, on))
+        })
+        .collect()
+}
+
+pub fn serialize(choices: &Choices) -> String {
+    serde_json::to_string_pretty(choices).unwrap_or_else(|_| "{}".to_string())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Action {
+    Reload,
+    ToggleOnTop,
+}
+
+impl Action {
+    fn name(self) -> &'static str {
+        match self {
+            Action::Reload => "reload",
+            Action::ToggleOnTop => "on-top",
+        }
+    }
+}
+
+/// De naam van een regel in het rechtsklikmenu: die vertelt later welk venster
+/// en welke actie bedoeld zijn.
+pub fn menu_id(action: Action, label: &str) -> String {
+    format!("{PREFIX}:{}:{label}", action.name())
+}
+
+pub fn parse_menu_id(id: &str) -> Option<(Action, &str)> {
+    let (prefix, rest) = id.split_once(':')?;
+    let (name, label) = rest.split_once(':')?;
+    let action = [Action::Reload, Action::ToggleOnTop]
+        .into_iter()
+        .find(|a| a.name() == name)?;
+    (prefix == PREFIX && is_known(label)).then_some((action, label))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlays_start_on_top_and_the_config_window_does_not() {
+        let none = Choices::new();
+        for label in windows::OVERLAYS {
+            assert!(effective(&none, label), "{label}");
+        }
+        assert!(!effective(&none, windows::CONFIG));
+    }
+
+    #[test]
+    fn the_defaults_match_tauri_conf() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let list = conf["app"]["windows"].as_array().unwrap();
+        assert_eq!(list.len(), windows::OVERLAYS.len() + 1);
+        for window in list {
+            let label = window["label"].as_str().unwrap();
+            let on = window["alwaysOnTop"].as_bool().unwrap_or(false);
+            assert_eq!(on, default_for(label), "{label}");
+        }
+    }
+
+    #[test]
+    fn a_choice_wins_over_the_default_and_only_for_that_window() {
+        let choices = parse(r#"{"sectors":false,"config":true}"#);
+        assert!(!effective(&choices, "sectors"));
+        assert!(effective(&choices, "config"));
+        assert!(effective(&choices, "crash"));
+        let state = all(&choices);
+        assert_eq!(state.len(), 5);
+        assert!(!state["sectors"]);
+    }
+
+    #[test]
+    fn choices_round_trip() {
+        let choices = parse(r#"{"radar":false,"racecontrol":true}"#);
+        assert_eq!(parse(&serialize(&choices)), choices);
+    }
+
+    #[test]
+    fn broken_files_never_fail() {
+        for text in ["", "kapot", "[]", "null", "5", r#"{"crash":"no"}"#, r#"{"other":false}"#] {
+            assert!(parse(text).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn menu_ids_round_trip_and_foreign_ids_are_ignored() {
+        for action in [Action::Reload, Action::ToggleOnTop] {
+            for label in ["config", "racecontrol", "sectors", "crash", "radar"] {
+                assert_eq!(parse_menu_id(&menu_id(action, label)), Some((action, label)));
+            }
+        }
+        for id in ["", "quit", "window-menu:reload", "window-menu:close:crash",
+                   "window-menu:reload:other", "other:reload:crash"] {
+            assert_eq!(parse_menu_id(id), None, "{id}");
+        }
+    }
+}

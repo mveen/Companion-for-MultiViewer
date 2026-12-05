@@ -2,7 +2,9 @@ pub mod client;
 pub mod crash;
 pub mod geometry;
 pub mod model;
+pub mod on_top;
 pub mod placement;
+pub mod window_menu;
 pub mod windows;
 
 use client::{EventSink, Shared, SharedState};
@@ -77,9 +79,12 @@ pub fn run() {
         .manage(SharedState::default())
         .manage(placement::SavedGeometry::default())
         .manage(placement::Placing::default())
+        .manage(window_menu::OnTop::default())
+        .on_menu_event(|app, event| window_menu::handle(app, event.id().as_ref()))
         .setup(|app| {
             placement::restore(app.handle());
             placement::catch_clicks(app.handle());
+            window_menu::restore(app.handle());
             placement::show_config(app.handle());
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();
@@ -103,7 +108,9 @@ pub fn run() {
             placement::window_bounds,
             placement::set_window_bounds,
             placement::set_placing,
-            placement::placing_state
+            placement::placing_state,
+            window_menu::on_top_state,
+            window_menu::show_window_menu
         ])
         .run(tauri::generate_context!())
         .expect("fout bij het starten van de applicatie");

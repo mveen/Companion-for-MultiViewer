@@ -17,6 +17,7 @@
 
   let visible = $state<Record<string, boolean>>({});
   let placing = $state<string[]>([]);
+  let onTop = $state<Record<string, boolean>>({});
   let error = $state("");
   let busy = $state(false);
 
@@ -24,6 +25,7 @@
     try {
       visible = await invoke<Record<string, boolean>>("overlay_visibility");
       placing = await invoke<string[]>("placing_state");
+      onTop = await invoke<Record<string, boolean>>("on_top_state");
     } catch (e) {
       error = String(e);
     }
@@ -82,6 +84,11 @@
     void refresh();
     let alive = true;
     let stopDone: (() => void) | undefined;
+    let stopOnTop: (() => void) | undefined;
+    void listen("on-top-changed", () => void refresh()).then((unlisten) => {
+      if (alive) stopOnTop = unlisten;
+      else unlisten();
+    });
     // A window that was locked or closed on its own changes the Open/Close buttons.
     void listen("placing-changed", () => void refresh()).then((unlisten) => {
       if (alive) stopDone = unlisten;
@@ -92,6 +99,7 @@
     return () => {
       alive = false;
       stopDone?.();
+      stopOnTop?.();
       stopLive();
       stopSettings();
     };
@@ -148,6 +156,7 @@
           <div>
             <div class="name">{i18n.t(`config.window.${label}`)}</div>
             <div class="hint">{i18n.t(`config.window.${label}.hint`)}</div>
+            {#if onTop[label] === false}<div class="not-on-top">{i18n.t("config.notOnTop")}</div>{/if}
           </div>
           <div class="buttons">
             {#if visible[label]}
@@ -313,6 +322,11 @@
   .hint {
     font-size: 12px;
     opacity: 0.65;
+  }
+  .not-on-top {
+    margin-top: 3px;
+    font-size: 12px;
+    color: #d9822b;
   }
   p.hint {
     margin: 10px 2px 0;
