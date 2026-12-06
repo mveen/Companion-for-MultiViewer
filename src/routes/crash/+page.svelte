@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { exampleCrashes, safeColor } from "$lib/crash";
+  import { exampleCrashes, safeColor, splitName } from "$lib/crash";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
+  import { readableColour } from "$lib/rcm";
   import { createPlacing } from "$lib/placing.svelte";
   import PlacementFrame from "$lib/PlacementFrame.svelte";
   import { settings } from "$lib/settings.svelte";
@@ -35,13 +36,15 @@
   );
 </script>
 
-<main class="crash" data-tauri-drag-region style="--rows: {rows.length + 1}">
+<main class="crash" data-tauri-drag-region style="--rows: {Math.max(rows.length, 1)}">
   {#if rows.length > 0}
     <div class="stack">
-      <div class="title">{i18n.t("crash.title")}</div>
       {#each rows as row (row.id)}
-        <div class="row" class:flash={row.id > 0} style="--team: {safeColor(row.color)}">
-          {row.name}
+        {@const name = splitName(row.name)}
+        <div class="row" class:flash={row.id > 0} style="--team: {readableColour(safeColor(row.color))}">
+          <span class="label">{i18n.t("crash.stopped")}</span>
+          {#if name.first}<span class="first">{name.first}</span>{/if}
+          <span class="last">{name.last}</span>
         </div>
       {/each}
     </div>
@@ -57,11 +60,11 @@
     box-sizing: border-box;
     height: 100vh;
     container-type: size;
-    padding: 6px;
-    border-radius: 10px;
+    padding: 4px;
     /* Looks transparent, but is just solid enough to catch a click anywhere. */
     background: rgba(0, 0, 0, 0.004);
-    color: #fff;
+    color: var(--text);
+    font-family: var(--font-ui);
     overflow: hidden;
   }
   .crash > * {
@@ -75,46 +78,71 @@
     z-index: 1;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 0.2em;
+    gap: 0.25em;
     max-width: 100%;
-    font-size: clamp(14px, min(7.5cqw, calc(100cqh / (var(--rows) * 1.75))), 64px);
+    font-size: clamp(12px, min(8.5cqw, calc(100cqh / (var(--rows) * 2.7))), 60px);
   }
-  .title {
-    padding: 0.12em 0.6em;
-    border-radius: 0.25em;
-    background: #d3202a;
-    font-size: 0.5em;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
+  /* One alert: dark panel, red stripe, the driver's name in team colour. */
   .row {
     box-sizing: border-box;
     max-width: 100%;
-    padding: 0.1em 0.5em 0.1em 0.4em;
-    border-left: 0.28em solid var(--team);
-    border-radius: 0.25em;
-    background: rgba(0, 0, 0, 0.85);
-    font-weight: 800;
-    line-height: 1.15;
+    padding: 0.2em 0.6em 0.25em 0.55em;
+    border-left: 0.28em solid var(--f1-red);
+    border-radius: var(--corner);
+    background: var(--panel);
+    line-height: 1.1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    box-shadow: 0 0 0 0.05em rgba(255, 255, 255, 0.3);
   }
-  /* A new alert flashes for 2.5 seconds and then stays on, steady. */
+  .row span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .label {
+    font-size: 0.42em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--alert-yellow);
+  }
+  .first {
+    font-size: 0.5em;
+    font-weight: 400;
+    color: var(--text);
+  }
+  .last {
+    font-family: var(--font-display);
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--team);
+  }
+  /* A new alert flashes red for 2.5 seconds, then settles into the dark panel. */
   .flash {
-    animation: blink 0.5s linear 5;
+    animation: alert 0.5s linear 5;
   }
-  @keyframes blink {
+  .flash .label,
+  .flash .first,
+  .flash .last {
+    animation: alert-text 0.5s linear 5;
+  }
+  @keyframes alert {
     0%,
     49.9% {
-      opacity: 1;
+      background: var(--f1-red);
+      box-shadow: inset 0 0 0 0.08em #fff;
     }
     50%,
     100% {
-      opacity: 0.1;
+      background: var(--panel);
+      box-shadow: none;
+    }
+  }
+  @keyframes alert-text {
+    0%,
+    49.9% {
+      color: #fff;
     }
   }
 </style>

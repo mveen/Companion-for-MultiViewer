@@ -43,3 +43,15 @@ export function normalizeCrashes(raw: unknown): Crash[] {
 export function exampleCrashes(label: string): Crash[] {
   return [{ id: -1, number: "", name: label, tla: "", color: "#808080" }];
 }
+
+/**
+ * "Max VERSTAPPEN" -> first name "Max", last name "VERSTAPPEN". The last name starts at the first
+ * word in capitals; a name without a first name (for example "RUS") is all last name.
+ */
+export function splitName(name: string): { first: string; last: string } {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const capitals = (word: string) => /[A-Z]/.test(word) && word === word.toUpperCase();
+  const at = words.findIndex(capitals);
+  if (at <= 0) return { first: "", last: words.join(" ") };
+  return { first: words.slice(0, at).join(" "), last: words.slice(at).join(" ") };
+}

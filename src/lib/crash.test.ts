@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exampleCrashes, normalizeCrashes, safeColor } from "./crash";
+import { exampleCrashes, normalizeCrashes, safeColor, splitName } from "./crash";
 
 describe("safeColor", () => {
   it("accepts #RRGGBB in either case", () => {
@@ -58,5 +58,22 @@ describe("exampleCrashes", () => {
     expect(rest).toEqual([]);
     expect(row.name).toBe("Example DRIVER");
     expect(row.id).toBeLessThan(0);
+  });
+});
+
+describe("splitName", () => {
+  it("separates first name and last name", () => {
+    expect(splitName("Max VERSTAPPEN")).toEqual({ first: "Max", last: "VERSTAPPEN" });
+    expect(splitName("Andrea Kimi ANTONELLI")).toEqual({ first: "Andrea Kimi", last: "ANTONELLI" });
+  });
+
+  it("keeps multi-word last names together", () => {
+    expect(splitName("Nyck DE VRIES")).toEqual({ first: "Nyck", last: "DE VRIES" });
+  });
+
+  it("treats a name without a first name as all last name", () => {
+    expect(splitName("RUS")).toEqual({ first: "", last: "RUS" });
+    expect(splitName("Example DRIVER")).toEqual({ first: "Example", last: "DRIVER" });
+    expect(splitName("  ")).toEqual({ first: "", last: "" });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageMinutes, holdMs, imageUrl, latestObserved, offsetMinutes, parseManifest } from "./frames";
+import { ageMinutes, formatOffset, holdMs, imageUrl, latestObserved, offsetMinutes, parseManifest } from "./frames";
 
 const manifest = {
   host: "https://evil.example",
@@ -54,5 +54,15 @@ describe("radar frames", () => {
     expect(holdMs(0, frames)).toBe(1000);
     expect(holdMs(1, frames)).toBeGreaterThan(holdMs(0, frames));
     expect(holdMs(2, frames)).toBeGreaterThan(holdMs(0, frames));
+  });
+});
+
+describe("formatOffset", () => {
+  it("labels the ends of the timeline", () => {
+    expect(formatOffset(-10)).toBe("\u221210 min");
+    expect(formatOffset(0)).toBe("now");
+    expect(formatOffset(25)).toBe("+25 min");
+    expect(formatOffset(60)).toBe("+1:00");
+    expect(formatOffset(75)).toBe("+1:15");
   });
 });

@@ -1,0 +1,42 @@
+/*
+  The look of all windows in one place: dark panels, F1 red as the one accent,
+  sharp corners and the colours of the FIA flags. Fonts are bundled with the app
+  (open source, SIL OFL): Unbounded for names, Lexend Exa for everything else.
+*/
+@import "@fontsource/unbounded/latin-700.css";
+@import "@fontsource/unbounded/latin-ext-700.css";
+@import "@fontsource/lexend-exa/latin-400.css";
+@import "@fontsource/lexend-exa/latin-500.css";
+@import "@fontsource/lexend-exa/latin-700.css";
+@import "@fontsource/lexend-exa/latin-ext-400.css";
+@import "@fontsource/lexend-exa/latin-ext-700.css";
+
+:root {
+  --font-display: "Unbounded", "Lexend Exa", -apple-system, "Helvetica Neue", sans-serif;
+  --font-ui: "Lexend Exa", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+
+  /* Panels */
+  --panel: #15151e;
+  --panel-raised: #1f1f2e;
+  --hairline: #34344a;
+  --text: #ffffff;
+  --text-muted: #9a9aae;
+  --text-soft: #c9d3e8;
+
+  /* Accents */
+  --f1-red: #e10600;
+  --message-blue: #1e3a70;
+  --alert-yellow: #e0f04a;
+
+  /* The flags, as the FIA shows them */
+  --flag-yellow: #ffd600;
+  --flag-red: #e10600;
+  --flag-green: #00a651;
+  --flag-blue: #1e73be;
+  --ink: #15151e;
+
+  /* Rain intensity on the radar window */
+  --rain-purple: #b138dd;
+
+  --corner: 2px;
+}
