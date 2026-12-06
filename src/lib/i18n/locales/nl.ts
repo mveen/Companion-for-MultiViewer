@@ -33,6 +33,7 @@ export const nl: Record<MessageKey, string> = {
   "raceControl.exampleSub": "Een paar seconden in beeld over de video",
   "window.sectors": "Sectoroverzicht",
   "crash.title": "Mogelijke crash",
+  "crash.stopped": "Stilstaand op de baan",
   "crash.example": "Voorbeeld COUREUR",
 
   "config.title": "Companion for MultiViewer",

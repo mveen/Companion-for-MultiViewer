@@ -34,6 +34,7 @@ export const en = {
   "raceControl.exampleSub": "Shown for a few seconds over the video",
   "window.sectors": "Sector overview",
   "crash.title": "Possible crash",
+  "crash.stopped": "Stopped on track",
   "crash.example": "Example DRIVER",
 
   "config.title": "Companion for MultiViewer",

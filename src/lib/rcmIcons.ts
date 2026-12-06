@@ -80,6 +80,14 @@ export const TONE_COLOUR: Record<IconTone, string> = {
   white: "#ffffff",
 };
 
+/** The square on the right of a message bar: FIA-style colour per tone, with its ink. */
+export const TILE_COLOUR: Record<IconTone, { background: string; ink: string }> = {
+  red: { background: "#e10600", ink: "#ffffff" },
+  orange: { background: "#ffd600", ink: "#15151e" },
+  green: { background: "#00a651", ink: "#15151e" },
+  white: { background: "#e8e8f0", ink: "#15151e" },
+};
+
 const DARK = "#111";
 const badge = (label: string, size: number) =>
   `<rect x="1" y="5" width="22" height="14" rx="3.5" fill="currentColor"/>` +

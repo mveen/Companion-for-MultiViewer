@@ -73,7 +73,8 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    padding: 6px 10px 0;
+    padding: 8px 10px 6px 12px;
+    background: var(--panel-raised);
   }
   .head {
     display: flex;
@@ -86,7 +87,9 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 13px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
   }
   .chart {
     display: flex;
@@ -95,11 +98,11 @@
     height: 60px;
   }
   strong.wet {
-    color: #7dd3fc;
+    color: var(--alert-yellow);
   }
   .head span {
     font-size: 11px;
-    color: #b7b9c2;
+    color: var(--text-muted);
   }
   .bars {
     flex: none;
@@ -112,8 +115,8 @@
     flex: 1;
     display: flex;
     align-items: flex-end;
-    border-bottom: 2px solid #50545f;
-    background: #17191e;
+    border-bottom: 2px solid var(--hairline);
+    background: var(--panel);
   }
   /* A clock hour ends after this quarter. */
   .bars i.mark:not(:last-child) {
@@ -125,7 +128,7 @@
   }
   .bars b {
     width: 100%;
-    border-radius: 2px 2px 0 0;
+    border-radius: 0;
   }
   .bars b.light {
     background: #7dd3fc;
@@ -159,9 +162,10 @@
   .axis {
     line-height: 13px;
     justify-content: space-between;
-    color: #8a8d97;
+    color: var(--text-muted);
   }
   .axis .what {
+    text-transform: uppercase;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -171,9 +175,10 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: 10px;
-    color: #b7b9c2;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
   .detail.warn {
-    color: #ffc46b;
+    color: var(--alert-yellow);
   }
 </style>

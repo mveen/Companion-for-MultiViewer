@@ -1,9 +1,11 @@
 /* Shared look of all overlay windows. */
+@import "./theme.css";
+
 html,
 body {
   margin: 0;
   background: transparent;
-  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  font-family: var(--font-ui);
   -webkit-user-select: none;
   user-select: none;
   overflow: hidden;

@@ -6,6 +6,7 @@
   import { live, type RaceControlMessage } from "$lib/live.svelte";
   import { readableColour, segments, splitMessage } from "$lib/rcm";
   import RcmIcon from "$lib/RcmIcon.svelte";
+  import { ICON_FOR, TILE_COLOUR } from "$lib/rcmIcons";
   import { createPlacing } from "$lib/placing.svelte";
   import PlacementFrame from "$lib/PlacementFrame.svelte";
   import { settings } from "$lib/settings.svelte";
@@ -53,6 +54,9 @@
         ? splitMessage(current.message)
         : [],
   );
+  const tile = $derived(
+    TILE_COLOUR[(place.placing || !current ? ICON_FOR.other : (ICON_FOR[current.kind] ?? ICON_FOR.other)).tone],
+  );
   const lap = $derived(
     settings.value.raceControlShowLap && current && current.lap !== null
       ? i18n.t("raceControl.lap", { lap: current.lap })
@@ -92,28 +96,31 @@
     if (!box) return;
     const observer = new ResizeObserver(refit);
     observer.observe(box);
+    // The fonts load the first time a message uses them: measure again when they have arrived.
     void document.fonts?.ready.then(refit);
-    return () => observer.disconnect();
+    document.fonts?.addEventListener("loadingdone", refit);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener("loadingdone", refit);
+    };
   });
 </script>
 
 <main class="rc" data-tauri-drag-region bind:this={box}>
-  <div class="content" class:visible={visible || place.placing}>
-    {#if place.placing}
-      <RcmIcon kind="other" />
-      <div class="text" bind:this={text}>
+  <div class="bar" class:visible={visible || place.placing}>
+    <span class="stripe"></span>
+    <div class="text" bind:this={text}>
+      {#if place.placing}
         {#each lines as line}
           <div class="line">{line}</div>
         {/each}
-      </div>
-    {:else if current}
-      <RcmIcon kind={current.kind} />
-      <div class="text" bind:this={text}>
+      {:else if current}
         {#each lines as line, i}
           <div class="line">
             {#if i === 0 && lap}<span class="lap">{lap}</span>{/if}
             {#each segments(line, current.drivers, current.kind === "penaltyServed") as part}
               <span
+                class:driver={!!part.colour}
                 class:red={part.tone === "red"}
                 class:orange={part.tone === "orange"}
                 class:green={part.tone === "green"}
@@ -122,8 +129,11 @@
             {/each}
           </div>
         {/each}
-      </div>
-    {/if}
+      {/if}
+    </div>
+    <span class="tile" style="background: {tile.background}">
+      <RcmIcon kind={place.placing || !current ? "other" : current.kind} colour={tile.ink} knockout={tile.background} />
+    </span>
   </div>
   {#if place.placing}
     <PlacementFrame name={i18n.t("window.racecontrol")} min={MIN} onfinish={place.finish} />
@@ -135,66 +145,87 @@
     position: relative;
     box-sizing: border-box;
     height: 100vh;
-    padding: 3px 8px;
-    border-radius: 8px;
-    /* Looks transparent, but is just solid enough to catch a click anywhere. */
+    /* Looks transparent while no message shows, but is solid enough to catch a click anywhere. */
     background: rgba(0, 0, 0, 0.004);
-    color: #fff;
+    color: var(--text);
+    font-family: var(--font-ui);
     font-size: 16px;
   }
   .rc > * {
     pointer-events: none;
   }
-  .content {
+  .bar {
+    box-sizing: border-box;
     height: 100%;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45em;
+    align-items: stretch;
+    background: var(--message-blue);
+    border-radius: var(--corner);
+    overflow: hidden;
     opacity: 0;
     transform: translateY(-0.3em);
     transition:
       opacity 0.35s ease,
       transform 0.35s ease;
   }
-  .content.visible {
+  .bar.visible {
     opacity: 1;
     transform: none;
   }
+  .stripe {
+    flex: none;
+    width: 0.3em;
+    background: var(--f1-red);
+  }
   .text {
-    /* Only as wide as the words, so icon and text are centred together. */
-    flex: 0 1 auto;
-    text-align: center;
+    flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
+    padding: 0 0.8em 0 0.7em;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    font-weight: 800;
+    text-align: left;
     line-height: 1.15;
-    letter-spacing: 0.01em;
-    word-spacing: 0.12em;
-    color: #fff;
-    /* A soft, subtle shadow, no outline around the letters. */
-    text-shadow:
-      0 0.04em 0.1em rgba(0, 0, 0, 0.7),
-      0 0 0.2em rgba(0, 0, 0, 0.35);
   }
   .line {
     white-space: nowrap;
+    text-transform: uppercase;
+  }
+  .line:first-child {
+    font-weight: 700;
+    color: var(--text);
+  }
+  .line:nth-child(2) {
+    font-size: 0.82em;
+    font-weight: 400;
+    color: var(--text-soft);
+  }
+  .tile {
+    flex: none;
+    height: 100%;
+    aspect-ratio: 1;
+    box-sizing: border-box;
+    padding: 0.35em;
+    display: flex;
   }
   .lap {
-    font-weight: 600;
-    opacity: 0.85;
+    font-weight: 400;
+    color: var(--text-soft);
     margin-right: 0.6em;
   }
+  .driver {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.92em;
+  }
   .red {
-    color: #ff4a4a;
+    color: #ff7b72;
   }
   .orange {
-    color: #ffa726;
+    color: #ffd600;
   }
   .green {
-    color: #4cd964;
+    color: #5be584;
   }
 </style>

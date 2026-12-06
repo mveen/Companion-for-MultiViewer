@@ -4,13 +4,13 @@
   import { live } from "$lib/live.svelte";
   import { createPlacing } from "$lib/placing.svelte";
   import PlacementFrame from "$lib/PlacementFrame.svelte";
-  import { buildRows, formatRemaining } from "$lib/sectors";
+  import { buildRows, columnsFor, formatRemaining } from "$lib/sectors";
   import { settings } from "$lib/settings.svelte";
   import { trackTone } from "$lib/tone";
   import "$lib/overlay.css";
 
   const place = createPlacing("sectors");
-  const MIN = { width: 150, height: 260 };
+  const MIN = { width: 160, height: 90 };
 
   onMount(() => {
     const stopPlacing = place.start();
@@ -33,164 +33,178 @@
     return i18n.t("status.connecting");
   });
   const time = $derived(connected ? formatRemaining(live.remaining) : "");
+  const cols = $derived(columnsFor(rows.length));
+  const slippery = $derived(connected && rows.some((row) => row.flag === "slippery"));
   const bannerTone = $derived(
     connected && live.snapshot ? trackTone(live.snapshot.track) : "neutral",
   );
 </script>
 
-<main class="panel" data-tauri-drag-region>
-  <div class="inner" style="--rows: {rows.length}; --chars: {Math.max(banner.length, 6)}">
-    <div class="banner tone-{bannerTone}" class:timed={time}>
-      <span class="status">{banner}</span>
-      {#if time}<span class="time">{time}</span>{/if}
-    </div>
-    {#if connected && rows.length === 0}
-      <p class="empty">{i18n.t("sectors.waiting")}</p>
+<main class="panel" data-tauri-drag-region style="--cols: {cols}">
+  <header>
+    <span class="chip tone-{bannerTone}">{banner}</span>
+    {#if slippery}
+      <span class="slip"><i></i><span class="slip-text">{i18n.t("sectors.slippery")}</span></span>
     {/if}
-    <ul>
+    {#if time}<span class="time">{time}</span>{/if}
+  </header>
+  {#if connected && rows.length === 0}
+    <p class="empty">{i18n.t("sectors.waiting")}</p>
+  {:else}
+    <ol>
       {#each rows as row (row.sector)}
-        <li>
-          <span class="name">{i18n.t("sectors.sector", { n: row.sector })}</span>
-          <span class="pill {connected ? row.flag : 'unknown'}">
-            {connected ? i18n.t(`sectors.${row.flag}`) : "–"}
-          </span>
+        <li class={connected ? row.flag : "clear"} title={i18n.t(`sectors.${row.flag}`)}>
+          <span class="num">{row.sector}</span>
         </li>
       {/each}
-    </ul>
-  </div>
+    </ol>
+  {/if}
   {#if place.placing}
     <PlacementFrame name={i18n.t("window.sectors")} min={MIN} onfinish={place.finish} />
   {/if}
 </main>
 
 <style>
-  /* Everything scales with the window: one row = --u tall. */
+  /* Everything scales with the window: the cells are as large as width and height allow. */
   .panel {
-    /* One green for both the banner and the "clear" pills. */
-    --clear-green: #2f9e44;
+    --pad: 6px;
+    --gap: 3px;
+    --head: clamp(24px, 8cqw, 40px);
+    --cell-w: calc((100cqw - 2 * var(--pad) - (var(--cols) - 1) * var(--gap)) / var(--cols));
+    --cell-h: calc((100cqh - var(--head) - 3 * var(--pad) - var(--gap)) / 2.4);
+    --cell: max(8px, min(var(--cell-w), var(--cell-h)));
     position: relative;
     box-sizing: border-box;
     height: 100vh;
     container-type: size;
-    border-radius: 14px;
-    background: rgba(10, 10, 12, 0.88);
-    color: #fff;
+    padding: 0 var(--pad) var(--pad);
+    background: var(--panel);
+    color: var(--text);
+    font-family: var(--font-ui);
     cursor: grab;
     overflow: hidden;
   }
   .panel > * {
     pointer-events: none;
   }
-  .inner {
-    --u: calc(100cqh / (var(--rows) + 3.5));
-    box-sizing: border-box;
-    height: 100%;
-    padding: calc(var(--u) * 0.3) calc(var(--u) * 0.35);
+  header {
+    height: var(--head);
+    margin: 0 calc(-1 * var(--pad)) var(--pad);
+    padding: 0 var(--pad);
     display: flex;
-    flex-direction: column;
-    gap: calc(var(--u) * 0.2);
-  }
-  .banner {
-    flex: none;
-    /* Always room for two lines, so the rows do not jump when the time appears. */
-    height: calc(var(--u) * 2.3);
-    display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    border-radius: calc(var(--u) * 0.6);
-    background: #3a3a42;
-    font-weight: 800;
+    gap: calc(var(--head) * 0.25);
+    background: var(--panel-raised);
+    border-left: 3px solid var(--f1-red);
+    font-size: calc(var(--head) * 0.4);
+    font-weight: 700;
     text-transform: uppercase;
     white-space: nowrap;
-    /* As large as the height allows, but never wider than the banner. */
-    font-size: min(calc(var(--u) * 0.72), calc(86cqw / (var(--chars) * 0.64)));
   }
-  .banner span {
-    line-height: 1.15;
+  .chip {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0.18em 0.6em;
+    border-radius: var(--corner);
+    background: var(--panel);
+    color: var(--text-muted);
+  }
+  .slip {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    font-size: 0.85em;
+  }
+  .slip i {
+    width: 1em;
+    height: 1em;
+    background: repeating-linear-gradient(90deg, var(--flag-yellow) 0 0.2em, var(--flag-red) 0.2em 0.4em);
+  }
+  /* In a narrow window only the striped flag square stays. */
+  @container (max-width: 240px) {
+    .slip-text {
+      display: none;
+    }
   }
   .time {
-    font-size: 1.25em;
+    flex: none;
+    margin-left: auto;
     font-variant-numeric: tabular-nums;
   }
   .empty {
-    margin: auto 0;
+    margin: calc(var(--head) * 0.5) 0 0;
     text-align: center;
-    color: #9a9aa4;
-    font-size: min(calc(var(--u) * 0.5), 6cqw);
+    color: var(--text-muted);
+    font-size: calc(var(--head) * 0.4);
   }
-  ul {
+  ol {
     list-style: none;
     margin: 0;
     padding: 0;
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), var(--cell));
+    grid-auto-rows: calc(var(--cell) * 1.2);
+    gap: var(--gap);
+    justify-content: start;
+    font-size: calc(var(--cell) * 0.42);
+    font-weight: 700;
   }
   li {
-    height: calc(var(--u) * 0.82);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: calc(var(--u) * 0.3);
-    font-size: min(calc(var(--u) * 0.45), 6.4cqw);
-  }
-  .name {
-    font-weight: 800;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-  .pill {
-    flex: none;
-    width: 52%;
-    height: 100%;
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: calc(var(--u) * 0.2);
-    font-weight: 800;
-    text-transform: uppercase;
-    white-space: nowrap;
-    overflow: hidden;
-    font-size: 0.92em;
+    background: var(--panel-raised);
+    color: var(--text-muted);
+    border-radius: var(--corner);
+    font-variant-numeric: tabular-nums;
   }
-  .pill.clear {
-    background: var(--clear-green);
+  li.yellow,
+  li.doubleYellow {
+    background: var(--flag-yellow);
+    color: var(--ink);
   }
-  .pill.yellow {
-    background: #f5c800;
-    color: #1a1a1a;
+  /* Two yellow flags: two thin dark lines under the number. */
+  li.doubleYellow {
+    padding-bottom: 0.5em;
   }
-  .pill.doubleYellow {
-    background: repeating-linear-gradient(135deg, #f5c800 0 0.5em, #e69a00 0.5em 1em);
-    color: #1a1a1a;
-    font-size: 0.8em;
+  li.doubleYellow::after {
+    content: "";
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    bottom: 14%;
+    height: 0.34em;
+    border-top: 0.12em solid var(--ink);
+    border-bottom: 0.12em solid var(--ink);
   }
-  /* Yellow/red stripes like the flag, with a calm dark middle so the word stays readable. */
-  .pill.slippery {
-    background:
-      linear-gradient(90deg, transparent 16%, #17171a 16% 84%, transparent 84%),
-      repeating-linear-gradient(90deg, #f5c800 0 0.34em, #d9361f 0.34em 0.68em);
+  /* The FIA flag for a slippery surface: yellow with red stripes. */
+  li.slippery {
+    background: repeating-linear-gradient(90deg, var(--flag-yellow) 0 18%, var(--flag-red) 18% 36%);
     color: #fff;
   }
-  .pill.unknown {
-    background: #3a3a42;
-    color: #9a9aa4;
+  li.slippery .num {
+    padding: 0.05em 0.2em;
+    background: var(--ink);
+    border-radius: var(--corner);
   }
 
-  .tone-green {
-    background: var(--clear-green);
+  .chip.tone-green {
+    background: var(--flag-green);
+    color: var(--ink);
   }
-  .tone-yellow {
-    background: #f5c800;
-    color: #1a1a1a;
+  .chip.tone-yellow {
+    background: var(--flag-yellow);
+    color: var(--ink);
   }
-  .tone-orange {
-    background: #e07b00;
+  .chip.tone-orange {
+    background: #ff9500;
+    color: var(--ink);
   }
-  .tone-red {
-    background: #c1281d;
+  .chip.tone-red {
+    background: var(--flag-red);
+    color: #fff;
   }
 </style>

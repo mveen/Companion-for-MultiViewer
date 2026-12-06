@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRows, formatRemaining, sectorTone } from "./sectors";
+import { buildRows, columnsFor, formatRemaining, sectorTone } from "./sectors";
 
 describe("buildRows", () => {
   it("makes one clear row per sector of the circuit", () => {
@@ -73,5 +73,19 @@ describe("slippery sectors", () => {
     const rows = buildRows({ highest: 2, total: 3, flagged: [{ sector: 2, flag: "slippery" }] });
     expect(rows.map((r) => r.flag)).toEqual(["clear", "slippery", "clear"]);
     expect(sectorTone("slippery")).toBe("yellow");
+  });
+});
+
+describe("columnsFor", () => {
+  it("keeps two rows for small and large circuits", () => {
+    expect(columnsFor(12)).toBe(6);
+    expect(columnsFor(19)).toBe(10);
+    expect(columnsFor(22)).toBe(11);
+    expect(columnsFor(25)).toBe(13);
+  });
+
+  it("never gives zero columns", () => {
+    expect(columnsFor(0)).toBe(1);
+    expect(columnsFor(1)).toBe(1);
   });
 });

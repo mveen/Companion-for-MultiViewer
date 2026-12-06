@@ -39,3 +39,8 @@ export function formatRemaining(seconds: number | null): string {
   const minutes = Math.floor(total / 60) % 60;
   return hours > 0 ? `${hours}:${two(minutes)}:${two(total % 60)}` : `${minutes}:${two(total % 60)}`;
 }
+
+/** The overview is always two rows tall; circuits have 12 to 25 sectors, so the columns follow. */
+export function columnsFor(count: number): number {
+  return Math.max(1, Math.ceil(count / 2));
+}

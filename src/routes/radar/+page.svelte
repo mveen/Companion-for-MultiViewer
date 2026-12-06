@@ -10,7 +10,7 @@
   import { browserDeps, type RadarImage } from "$lib/radar/browser";
   import { chosenCircuit } from "$lib/radar/circuits";
   import { createFeed, frameKey, type FeedState } from "$lib/radar/feed";
-  import { ageMinutes, holdMs, imageZoom, latestObserved, offsetMinutes, STALE_MINUTES } from "$lib/radar/frames";
+  import { ageMinutes, formatOffset, holdMs, imageZoom, latestObserved, offsetMinutes, STALE_MINUTES } from "$lib/radar/frames";
   import { mapZoomFor, placeAt, placeImage, radiusPx, ringsFor } from "$lib/radar/geo";
   import { createOutlookFeed, type OutlookState } from "$lib/radar/outlookFeed";
   import OutlookStrip from "$lib/radar/OutlookStrip.svelte";
@@ -65,6 +65,11 @@
 
   const clock = (time: number) =>
     new Date(time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const firstLabel = $derived(radar.frames.length > 0 ? formatOffset(offsetMinutes(radar.frames[0], radar.frames)) : "");
+  const lastLabel = $derived(
+    radar.frames.length > 0 ? formatOffset(offsetMinutes(radar.frames[radar.frames.length - 1], radar.frames)) : "",
+  );
+  const playing = $derived(frame ? radar.frames.indexOf(frame) : -1);
   const label = $derived.by(() => {
     if (!frame) return "";
     const minutes = offsetMinutes(frame, radar.frames);
@@ -218,14 +223,19 @@
       <div class="estimate-note">{i18n.t(mixed ? "radar.mixedNote" : "radar.estimateNote")}</div>
     {/if}
     <div class="timeline">
-      {#each radar.frames as f (f.path)}
+      {#each radar.frames as f, i (f.path)}
         <i
           class:ahead={f.forecast}
           class:now={f === newest}
           class:on={f === frame}
+          class:passed={i <= playing}
           class:ready={radar.images.has(frameKey(f, radar.frames))}
         ></i>
       {/each}
+    </div>
+    <div class="axis">
+      <span>{firstLabel}</span>
+      <span>{lastLabel}</span>
     </div>
     <div class="legend">
       <span>{i18n.t("radar.light")}</span>
@@ -253,9 +263,10 @@
     height: 100vh;
     display: flex;
     flex-direction: column;
-    border-radius: 14px;
-    background: #0d0e11;
-    color: #fff;
+    border-radius: 0;
+    background: var(--panel);
+    color: var(--text);
+    font-family: var(--font-ui);
     cursor: grab;
     overflow: hidden;
   }
@@ -271,37 +282,41 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 7px 10px;
+    padding: 8px 10px 8px 12px;
+    background: var(--panel-raised);
+    border-left: 3px solid var(--f1-red);
   }
   .circuit {
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-size: 14px;
-    font-weight: 800;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
     text-transform: uppercase;
   }
   .badge {
     flex: none;
-    padding: 2px 7px;
-    border-radius: 5px;
+    padding: 3px 8px;
+    border-radius: var(--corner);
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 700;
     text-transform: uppercase;
   }
   .badge.radar {
-    background: #2f9e44;
+    background: var(--flag-green);
+    color: var(--ink);
   }
   .badge.estimate {
-    background: #e07b00;
+    background: var(--message-blue);
   }
   .view {
     position: relative;
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    background: #14161a;
+    background: #10131c;
   }
   .map,
   canvas,
@@ -343,14 +358,15 @@
     top: 8px;
     left: 8px;
     padding: 4px 9px;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.82);
-    font-size: 13px;
-    font-weight: 800;
+    border-radius: var(--corner);
+    background: var(--f1-red);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
     font-variant-numeric: tabular-nums;
   }
   .time.ahead {
-    background: #6d3fd1;
+    background: var(--rain-purple);
   }
   .notes {
     position: absolute;
@@ -364,12 +380,12 @@
   }
   .note {
     padding: 3px 8px;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.82);
+    border-radius: var(--corner);
+    background: rgba(21, 21, 30, 0.9);
     font-size: 11px;
   }
   .note.warn {
-    color: #ffc46b;
+    color: var(--alert-yellow);
   }
   .message {
     position: absolute;
@@ -379,8 +395,8 @@
     width: max-content;
     max-width: 85%;
     padding: 8px 12px;
-    border-radius: 8px;
-    background: rgba(0, 0, 0, 0.85);
+    border-radius: var(--corner);
+    background: rgba(21, 21, 30, 0.92);
     font-size: 12px;
     text-align: center;
   }
@@ -395,39 +411,57 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: 11px;
-    color: #ffc46b;
+    color: var(--alert-yellow);
   }
+  /* One continuous bar from the oldest to the newest step; red is what has played. */
   .timeline {
     display: flex;
-    gap: 2px;
-    height: 7px;
+    align-items: center;
+    height: 12px;
   }
   .timeline i {
     flex: 1;
-    border-radius: 2px;
-    background: #24262c;
+    height: 4px;
+    background: #24243a;
   }
   .timeline i.ready {
-    background: #50545f;
+    background: var(--hairline);
   }
-  .timeline i.ready.ahead {
-    background: #4a357f;
+  .timeline i.ready.passed {
+    background: var(--f1-red);
   }
   .timeline i.now {
-    box-shadow: 3px 0 0 -1px #fff;
+    box-shadow: 2px 0 0 0 #fff;
   }
-  .timeline i.ready.on {
+  /* The frame on screen: a thin white marker at its right edge. */
+  .timeline i.on {
+    position: relative;
+  }
+  .timeline i.on::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    right: -1px;
+    bottom: -4px;
+    width: 3px;
     background: #fff;
   }
-  .timeline i.ready.ahead.on {
-    background: #a77bff;
+  .axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
   .legend {
     display: flex;
     align-items: center;
     gap: 3px;
     font-size: 10px;
-    color: #b7b9c2;
+    text-transform: uppercase;
+    color: var(--text-muted);
     white-space: nowrap;
     overflow: hidden;
   }
@@ -443,6 +477,6 @@
   .credit {
     line-height: 1.25;
     font-size: 9px;
-    color: #8a8d97;
+    color: var(--text-muted);
   }
 </style>
