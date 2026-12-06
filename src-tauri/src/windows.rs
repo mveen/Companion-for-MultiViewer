@@ -25,7 +25,7 @@ pub fn is_placeable(label: &str) -> bool {
 pub fn min_size(label: &str) -> (f64, f64) {
     match label {
         "racecontrol" => (200.0, 28.0),
-        "sectors" => (160.0, 90.0),
+        "sectors" => (160.0, 60.0),
         "radar" => (280.0, 280.0),
         _ => (200.0, 120.0),
     }

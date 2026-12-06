@@ -40,7 +40,32 @@ export function formatRemaining(seconds: number | null): string {
   return hours > 0 ? `${hours}:${two(minutes)}:${two(total % 60)}` : `${minutes}:${two(total % 60)}`;
 }
 
-/** The overview is always two rows tall; circuits have 12 to 25 sectors, so the columns follow. */
-export function columnsFor(count: number): number {
-  return Math.max(1, Math.ceil(count / 2));
+export const PAD = 6;
+export const GAP = 3;
+/** A cell is 1.2 times as high as it is wide. */
+export const CELL_RATIO = 1.2;
+
+/** Height of the header bar: follows the window, between 24 and 40 px, and never more than a third of the height. */
+export function headerHeight(width: number, height: number): number {
+  return Math.min(40, Math.max(24, Math.min(width * 0.08, height * 0.3)));
+}
+
+export type SectorLayout = { rows: 1 | 2; cols: number; cell: number; head: number };
+
+/**
+ * Circuits have 12 to 25 sectors. Shown on one or two rows, whichever gives the larger cells
+ * for the shape of the window: a long, low window gets one row, a squarer one gets two.
+ */
+export function layoutFor(count: number, width: number, height: number): SectorLayout {
+  const head = headerHeight(width, height);
+  const n = Math.max(1, count);
+  const fit = (rows: 1 | 2) => {
+    const cols = Math.ceil(n / rows);
+    const byWidth = (width - 2 * PAD - (cols - 1) * GAP) / cols;
+    const byHeight = (height - head - 2 * PAD - (rows - 1) * GAP) / (rows * CELL_RATIO);
+    return { rows, cols, cell: Math.max(8, Math.min(byWidth, byHeight)), head };
+  };
+  const one = fit(1);
+  const two = fit(2);
+  return one.cell > two.cell ? one : two;
 }

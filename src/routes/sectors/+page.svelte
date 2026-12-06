@@ -4,13 +4,13 @@
   import { live } from "$lib/live.svelte";
   import { createPlacing } from "$lib/placing.svelte";
   import PlacementFrame from "$lib/PlacementFrame.svelte";
-  import { buildRows, columnsFor, formatRemaining } from "$lib/sectors";
+  import { buildRows, formatRemaining, layoutFor } from "$lib/sectors";
   import { settings } from "$lib/settings.svelte";
   import { trackTone } from "$lib/tone";
   import "$lib/overlay.css";
 
   const place = createPlacing("sectors");
-  const MIN = { width: 160, height: 90 };
+  const MIN = { width: 160, height: 60 };
 
   onMount(() => {
     const stopPlacing = place.start();
@@ -33,14 +33,22 @@
     return i18n.t("status.connecting");
   });
   const time = $derived(connected ? formatRemaining(live.remaining) : "");
-  const cols = $derived(columnsFor(rows.length));
+  let width = $state(300);
+  let height = $state(130);
+  const layout = $derived(layoutFor(rows.length, width, height));
   const slippery = $derived(connected && rows.some((row) => row.flag === "slippery"));
   const bannerTone = $derived(
     connected && live.snapshot ? trackTone(live.snapshot.track) : "neutral",
   );
 </script>
 
-<main class="panel" data-tauri-drag-region style="--cols: {cols}">
+<main
+  class="panel"
+  data-tauri-drag-region
+  bind:clientWidth={width}
+  bind:clientHeight={height}
+  style="--cols: {layout.cols}; --cell: {layout.cell}px; --head: {layout.head}px"
+>
   <header>
     <span class="chip tone-{bannerTone}">{banner}</span>
     {#if slippery}
@@ -65,14 +73,10 @@
 </main>
 
 <style>
-  /* Everything scales with the window: the cells are as large as width and height allow. */
+  /* Everything scales with the window: layoutFor picks one or two rows and the cell size. */
   .panel {
     --pad: 6px;
     --gap: 3px;
-    --head: clamp(24px, 8cqw, 40px);
-    --cell-w: calc((100cqw - 2 * var(--pad) - (var(--cols) - 1) * var(--gap)) / var(--cols));
-    --cell-h: calc((100cqh - var(--head) - 3 * var(--pad) - var(--gap)) / 2.4);
-    --cell: max(8px, min(var(--cell-w), var(--cell-h)));
     position: relative;
     box-sizing: border-box;
     height: 100vh;

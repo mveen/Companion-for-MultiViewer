@@ -88,7 +88,7 @@
         "width": 300,
         "height": 130,
         "minWidth": 160,
-        "minHeight": 90,
+        "minHeight": 60,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,

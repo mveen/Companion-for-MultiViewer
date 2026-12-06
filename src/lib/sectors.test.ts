@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRows, columnsFor, formatRemaining, sectorTone } from "./sectors";
+import { buildRows, formatRemaining, layoutFor, sectorTone } from "./sectors";
 
 describe("buildRows", () => {
   it("makes one clear row per sector of the circuit", () => {
@@ -76,16 +76,25 @@ describe("slippery sectors", () => {
   });
 });
 
-describe("columnsFor", () => {
-  it("keeps two rows for small and large circuits", () => {
-    expect(columnsFor(12)).toBe(6);
-    expect(columnsFor(19)).toBe(10);
-    expect(columnsFor(22)).toBe(11);
-    expect(columnsFor(25)).toBe(13);
+describe("layoutFor", () => {
+  it("uses two rows in a window of normal shape", () => {
+    const l = layoutFor(22, 300, 130);
+    expect(l.rows).toBe(2);
+    expect(l.cols).toBe(11);
   });
-
-  it("never gives zero columns", () => {
-    expect(columnsFor(0)).toBe(1);
-    expect(columnsFor(1)).toBe(1);
+  it("uses one row in a long, low window", () => {
+    const l = layoutFor(22, 900, 70);
+    expect(l.rows).toBe(1);
+    expect(l.cols).toBe(22);
+  });
+  it("fits the cells inside the window", () => {
+    for (const [count, w, h] of [[12, 200, 100], [25, 300, 130], [22, 160, 60], [25, 1000, 62], [22, 270, 400]]) {
+      const l = layoutFor(count, w, h);
+      expect(l.cols * l.cell + (l.cols - 1) * 3 + 12).toBeLessThanOrEqual(w + 0.001);
+      expect(l.head + 12 + l.rows * l.cell * 1.2 + (l.rows - 1) * 3).toBeLessThanOrEqual(h + 0.001);
+    }
+  });
+  it("copes with no sectors", () => {
+    expect(layoutFor(0, 300, 130).cols).toBeGreaterThanOrEqual(1);
   });
 });
