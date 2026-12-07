@@ -6,7 +6,7 @@
 //! - Per meting (nieuwe `CarData`-regel) kijken we per auto naar toerental en
 //!   snelheid. "Afwijkend" is: toerental 0, of snelheid onder de drempel.
 //! - Pas na `samples_to_confirm` afwijkende metingen achter elkaar (standaard
-//!   4, ongeveer 1 seconde) is het een melding.
+//!   3, ongeveer 2 seconden) is het een melding.
 //! - Er wordt alleen gekeken als de sessie loopt (`Started`), de baan niet rood
 //!   is en de start-respijttijd voorbij is. De formatieronde en het opstellen op
 //!   de grid vallen daardoor buiten de detectie.
@@ -28,7 +28,7 @@ use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
 /// Aantal afwijkende metingen achter elkaar voordat het een melding wordt.
-pub const SAMPLES_TO_CONFIRM: u32 = 4;
+pub const SAMPLES_TO_CONFIRM: u32 = 3;
 /// Aantal normale metingen achter elkaar voordat een auto opnieuw kan worden gemeld.
 pub const SAMPLES_TO_RECOVER: u32 = 4;
 /// Hoe lang een melding zichtbaar blijft.
@@ -812,7 +812,7 @@ mod tests {
         // Terugspoelen of opstarten midden in de race: geen 10 s wachttijd.
         let mut rig = Rig::new("Started", "Race", "1");
         let cars = field_with_stopped(&["1"]);
-        assert!(rig.ticks(3, &cars).is_empty());
+        assert!(rig.ticks(2, &cars).is_empty());
         let alerts = rig.tick(&cars);
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].number, "1");
@@ -832,13 +832,13 @@ mod tests {
         let grid = field_with_stopped(&["1", "2", "3", "4", "5", "6", "7", "8"]);
         rig.ticks(8, &grid);
         let racing = field_with_stopped(&["1"]);
-        assert!(rig.ticks(3, &racing).is_empty());
+        assert!(rig.ticks(2, &racing).is_empty());
     }
 
     #[test]
-    fn needs_four_measurements_not_three() {
+    fn needs_three_measurements_not_two() {
         let mut rig = Rig::race();
-        assert!(rig.ticks(3, &stopped_one()).is_empty());
+        assert!(rig.ticks(2, &stopped_one()).is_empty());
         let alerts = rig.tick(&stopped_one());
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].number, "1");
@@ -850,9 +850,9 @@ mod tests {
     #[test]
     fn an_interrupted_streak_starts_over() {
         let mut rig = Rig::race();
-        rig.ticks(3, &stopped_one());
+        rig.ticks(2, &stopped_one());
         rig.tick(&[car("1", 120.0), car("44", 250.0)]);
-        assert!(rig.ticks(3, &stopped_one()).is_empty());
+        assert!(rig.ticks(2, &stopped_one()).is_empty());
         assert_eq!(rig.tick(&stopped_one()).len(), 1);
     }
 
@@ -974,7 +974,7 @@ mod tests {
     #[test]
     fn an_alert_stays_for_exactly_thirty_seconds_while_the_car_stands_still() {
         let mut rig = Rig::race();
-        rig.ticks(4, &stopped_one());
+        rig.ticks(3, &stopped_one());
         let shown_at = rig.now;
         // Net voor de 30 seconden: nog zichtbaar.
         let mut alerts = Vec::new();
