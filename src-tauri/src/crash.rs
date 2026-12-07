@@ -129,6 +129,9 @@ pub struct CrashDetector {
     /// Aangekondigde extra formatieronden die nog gereden moeten worden. Het wegrijden
     /// daarvoor lijkt op "lichten uit" maar is dat niet.
     extra_laps: u32,
+    /// Er is net teruggespoeld of de app is net begonnen: de eerstvolgende start-respijttijd
+    /// is dan niet nodig als het veld al rijdt (zie `field_is_moving`).
+    resumed: bool,
 }
 
 impl Default for CrashDetector {
@@ -258,6 +261,28 @@ pub fn speed_limit(session_type: &str, track_code: &str) -> f64 {
     }
 }
 
+/// Rijdt het veld rond (minstens 6 auto's buiten de pitstraat, de helft boven
+/// `MOVING_SPEED` en bijna niemand stil)? Dan is het geen start of grid.
+fn field_is_moving(state: &Value, cars: &Map<String, Value>) -> bool {
+    let lines = state.get("TimingData").and_then(|t| t.get("Lines"));
+    let (mut total, mut stopped, mut moving) = (0usize, 0usize, 0usize);
+    for driver in drivers(state) {
+        if flag(lines.and_then(|l| l.get(&driver.number)), "InPit") {
+            continue;
+        }
+        let Some(speed) = channel(cars, &driver.number, 2) else { continue };
+        total += 1;
+        if speed <= SPEED_LIMIT_SLOW {
+            stopped += 1;
+        }
+        if speed > MOVING_SPEED {
+            moving += 1;
+        }
+    }
+    let share = |count: usize| count as f64 / total.max(1) as f64;
+    total >= 6 && share(moving) >= 0.5 && share(stopped) <= 0.15
+}
+
 impl CrashDetector {
     pub fn new(config: CrashConfig) -> Self {
         Self {
@@ -275,6 +300,7 @@ impl CrashDetector {
             seen_messages: HashSet::new(),
             messages_baselined: false,
             extra_laps: 0,
+            resumed: true,
         }
     }
 
@@ -293,6 +319,7 @@ impl CrashDetector {
         self.seen_messages.clear();
         self.messages_baselined = false;
         self.extra_laps = 0;
+        self.resumed = true;
     }
 
     /// De meldingen die nu zichtbaar zijn, oudste eerst.
@@ -413,7 +440,17 @@ impl CrashDetector {
 
         let started = status == "Started";
         if started && !self.was_started {
-            self.grace_until_ms = now_ms.saturating_add(self.config.start_grace_ms);
+            // De respijttijd is voor de race-start, waarbij de auto's nog stilstaan of
+            // optrekken. Na terugspoelen (of opstarten) midden in een rijdend veld is ze
+            // niet nodig en kost ze alleen tijd: een crash wordt dan te laat gemeld.
+            let field_running = self.resumed
+                && latest.as_ref().is_some_and(|(cars, _)| field_is_moving(state, cars));
+            if !field_running {
+                self.grace_until_ms = now_ms.saturating_add(self.config.start_grace_ms);
+            }
+        }
+        if started && latest.is_some() {
+            self.resumed = false;
         }
         self.was_started = started;
 
@@ -761,6 +798,41 @@ mod tests {
 
     fn stopped_one() -> Vec<Car> {
         vec![car("1", 0.0), car("44", 250.0)]
+    }
+
+    fn field_with_stopped(stopped: &[&'static str]) -> Vec<Car> {
+        ["1", "2", "3", "4", "5", "6", "7", "8"]
+            .iter()
+            .map(|n| car(n, if stopped.contains(n) { 0.0 } else { 250.0 }))
+            .collect()
+    }
+
+    #[test]
+    fn joining_a_running_field_has_no_start_grace() {
+        // Terugspoelen of opstarten midden in de race: geen 10 s wachttijd.
+        let mut rig = Rig::new("Started", "Race", "1");
+        let cars = field_with_stopped(&["1"]);
+        assert!(rig.ticks(3, &cars).is_empty());
+        let alerts = rig.tick(&cars);
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].number, "1");
+    }
+
+    #[test]
+    fn a_standing_grid_at_the_start_still_gets_the_grace() {
+        let mut rig = Rig::new("Started", "Race", "1");
+        let grid = field_with_stopped(&["1", "2", "3", "4", "5", "6", "7", "8"]);
+        assert!(rig.ticks(20, &grid).is_empty());
+    }
+
+    #[test]
+    fn a_stopped_car_right_after_a_seek_into_the_start_is_not_reported_early() {
+        // Pas na het wegrijden van de grid (veld rijdt) begint de detectie zonder wachttijd.
+        let mut rig = Rig::new("Started", "Race", "1");
+        let grid = field_with_stopped(&["1", "2", "3", "4", "5", "6", "7", "8"]);
+        rig.ticks(8, &grid);
+        let racing = field_with_stopped(&["1"]);
+        assert!(rig.ticks(3, &racing).is_empty());
     }
 
     #[test]
