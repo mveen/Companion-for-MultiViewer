@@ -26,6 +26,13 @@
   /* Accents */
   --f1-red: #e10600;
   --message-blue: #1e3a70;
+  /* Race control bar, measured on F1 TV: background equal to the timing table rows (colour and
+     see-through level), red stripe and highlighted words. The tile colours live in rcmIcons.ts. */
+  --message-bg: rgba(27, 28, 39, 0.85);
+  --message-red: #ce2e1e;
+  --message-word-yellow: #f8d848;
+  --message-word-red: #ec8074;
+  --message-word-green: #80e08c;
   --alert-yellow: #e0f04a;
 
   /* The flags, as the FIA shows them */
