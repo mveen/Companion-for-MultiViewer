@@ -20,6 +20,12 @@ describe("bulkTargets", () => {
     expect(bulkTargets("lock", none)).toEqual([]);
   });
 
+  it("arranges only open windows that are not yet being placed", () => {
+    expect(bulkTargets("arrange", mixed)).toEqual(["racecontrol"]);
+    expect(bulkTargets("arrange", none)).toEqual([]);
+    expect(bulkTargets("arrange", all)).toEqual([]);
+  });
+
   it("closes only what is open", () => {
     expect(bulkTargets("close", mixed)).toEqual(["racecontrol", "sectors"]);
     expect(bulkTargets("close", none)).toEqual([]);
@@ -42,6 +48,9 @@ describe("runBulk", () => {
     invoke.mockClear();
     await runBulk("lock", mixed, invoke);
     expect(invoke.mock.calls).toEqual([["set_placing", { label: "sectors", placing: false }]]);
+    invoke.mockClear();
+    await runBulk("arrange", mixed, invoke);
+    expect(invoke.mock.calls).toEqual([["set_placing", { label: "racecontrol", placing: true }]]);
     invoke.mockClear();
     await runBulk("close", mixed, invoke);
     expect(invoke.mock.calls).toEqual([

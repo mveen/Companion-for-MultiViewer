@@ -7,6 +7,7 @@
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
   import { i18n } from "$lib/i18n/i18n.svelte";
   import { live } from "$lib/live.svelte";
+  import "$lib/theme.css";
   import { CIRCUITS } from "$lib/radar/circuits";
   import { RANGES_KM } from "$lib/radar/geo";
   import { CRASH_SECONDS_MAX, CRASH_SECONDS_MIN, DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN } from "$lib/settings";
@@ -54,12 +55,6 @@
     }
     await refresh();
   }
-
-  const BULK: { action: BulkAction; text: "config.openAll" | "config.lockAll" | "config.closeAll" }[] = [
-    { action: "open", text: "config.openAll" },
-    { action: "lock", text: "config.lockAll" },
-    { action: "close", text: "config.closeAll" },
-  ];
 
   async function all(action: BulkAction) {
     error = "";
@@ -120,15 +115,24 @@
     return { ok: false, text: i18n.t("status.connecting") };
   });
 
-  function onDisplaySeconds(event: Event) {
-    const value = (event.currentTarget as HTMLInputElement).valueAsNumber;
+  // Typing a number or pressing − / +: the settings store keeps it within its limits.
+  function setDisplaySeconds(value: number) {
     if (Number.isFinite(value)) settings.update({ raceControlDisplaySeconds: value });
   }
 
-  function onCrashSeconds(event: Event) {
-    const value = (event.currentTarget as HTMLInputElement).valueAsNumber;
+  function setCrashSeconds(value: number) {
     if (Number.isFinite(value)) settings.update({ crashDisplaySeconds: value });
   }
+
+  const ICONS: Record<WindowLabel, string> = {
+    racecontrol: "M5 21V4M5 4h12l-2 4 2 4H5",
+    sectors: "M3 5h18v14H3zM3 10h18M9 10v9",
+    crash: "M12 3l10 18H2zM12 10v5M12 18v.5",
+    radar: "M7 16a4 4 0 010-8 5 5 0 019.5 1A3.5 3.5 0 0116 16zM9 19l-1 2M13 19l-1 2M17 19l-1 2",
+  };
+
+  const anyPlacing = $derived(placing.length > 0);
+  const arrangeDisabled = $derived(busy || bulkTargets("arrange", { visible, placing }).length === 0);
 
   const circuitOptions = [...CIRCUITS].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -146,252 +150,540 @@
 </script>
 
 <main>
-  <h1>{i18n.t("config.title")}</h1>
-  <p class="status" class:ok={status.ok}><span class="dot"></span>{status.text}</p>
-
-  <section>
-    <h2>{i18n.t("config.windows")}</h2>
-    <div class="bulk">
-      {#each BULK as { action, text } (action)}
-        <button
-          class:on={action === "lock" && placing.length > 0}
-          disabled={busy || bulkTargets(action, { visible, placing }).length === 0}
-          onclick={() => all(action)}
-        >
-          {i18n.t(text)}
-        </button>
-      {/each}
+  <header>
+    <img class="logo" src="/app-icon.png" alt="" width="56" height="56" />
+    <div>
+      <h1>{i18n.t("config.title")}</h1>
+      <p class="status" class:ok={status.ok}><span class="dot"></span>{status.text}</p>
     </div>
-    <ul class="windows">
-      {#each WINDOWS as label (label)}
-        <li>
-          <div>
-            <div class="name">{i18n.t(`config.window.${label}`)}</div>
-            <div class="hint">{i18n.t(`config.window.${label}.hint`)}</div>
-            {#if onTop[label] === false}<div class="not-on-top">{i18n.t("config.notOnTop")}</div>{/if}
+  </header>
+
+  <section class="arrange" aria-labelledby="arrange-title">
+    <div>
+      <h2 id="arrange-title">{i18n.t("config.arrangeTitle")}</h2>
+      <p>{i18n.t("config.arrangeHint")}</p>
+    </div>
+    {#if anyPlacing}
+      <button class="primary" disabled={busy} onclick={() => all("lock")}>{i18n.t("config.arrangeDone")}</button>
+    {:else}
+      <button class="primary" disabled={arrangeDisabled} onclick={() => all("arrange")}>{i18n.t("config.arrange")}</button>
+    {/if}
+  </section>
+  <p class="note">{i18n.t("config.arrangeNote")}</p>
+
+  <div class="list-head">
+    <h2>{i18n.t("config.overlayWindows")}</h2>
+    <div class="links">
+      <button class="link" disabled={busy || bulkTargets("open", { visible, placing }).length === 0} onclick={() => all("open")}>
+        {i18n.t("config.showAll")}
+      </button>
+      <button class="link" disabled={busy || bulkTargets("close", { visible, placing }).length === 0} onclick={() => all("close")}>
+        {i18n.t("config.hideAll")}
+      </button>
+    </div>
+  </div>
+
+  {#snippet stepper(id: string, text: string, value: number, min: number, max: number, set: (n: number) => void)}
+    <div class="row">
+      <span id={id}>{text}</span>
+      <div class="stepper" role="group" aria-labelledby={id}>
+        <button type="button" aria-label={i18n.t("config.decrease")} disabled={value <= min} onclick={() => set(value - 1)}>−</button>
+        <input
+          type="number"
+          {min}
+          {max}
+          step="1"
+          {value}
+          aria-labelledby={id}
+          onchange={(e) => set(e.currentTarget.valueAsNumber)}
+        />
+        <button type="button" aria-label={i18n.t("config.increase")} disabled={value >= max} onclick={() => set(value + 1)}>+</button>
+      </div>
+    </div>
+  {/snippet}
+
+  <ul class="windows">
+    {#each WINDOWS as label (label)}
+      <li class="card" class:closed={!visible[label]}>
+        <div class="head">
+          <div class="tile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d={ICONS[label]} />
+            </svg>
           </div>
-          <div class="buttons">
-            {#if visible[label]}
-              <button class:on={placing.includes(label)} onclick={() => place(label)}>
-                {i18n.t("config.place")}
-              </button>
-            {/if}
-            <button class:on={visible[label]} onclick={() => toggle(label)}>
-              {visible[label] ? i18n.t("config.close") : i18n.t("config.open")}
+          <div class="text">
+            <h3 id="w-{label}">{i18n.t(`config.window.${label}`)}</h3>
+            <div class="hint">{i18n.t(`config.window.${label}.hint`)}</div>
+            {#if visible[label] && onTop[label] === false}<div class="not-on-top">{i18n.t("config.notOnTop")}</div>{/if}
+          </div>
+          <button class="move" class:on={placing.includes(label)} disabled={!visible[label]} onclick={() => place(label)}>
+            {i18n.t("config.move")}
+          </button>
+          <button
+            class="switch"
+            class:on={visible[label]}
+            role="switch"
+            aria-checked={visible[label] === true}
+            aria-labelledby="w-{label}"
+            onclick={() => toggle(label)}
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+
+        {#if label === "racecontrol"}
+          {@render stepper("s-display", i18n.t("config.displaySeconds"), settings.value.raceControlDisplaySeconds, DISPLAY_SECONDS_MIN, DISPLAY_SECONDS_MAX, setDisplaySeconds)}
+          <div class="row">
+            <span id="s-lap">{i18n.t("config.showLap")}</span>
+            <button
+              class="switch"
+              class:on={settings.value.raceControlShowLap}
+              role="switch"
+              aria-checked={settings.value.raceControlShowLap}
+              aria-labelledby="s-lap"
+              onclick={() => settings.update({ raceControlShowLap: !settings.value.raceControlShowLap })}
+            >
+              <span class="knob"></span>
             </button>
           </div>
-        </li>
-      {/each}
-    </ul>
-    <p class="hint">{i18n.t("config.windowsHint")}</p>
-    <button class="test" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
-    {#if error}<p class="error">{error}</p>{/if}
-  </section>
+        {:else if label === "crash"}
+          {@render stepper("s-crash", i18n.t("config.crashSeconds"), settings.value.crashDisplaySeconds, CRASH_SECONDS_MIN, CRASH_SECONDS_MAX, setCrashSeconds)}
+        {:else if label === "radar"}
+          <div class="row">
+            <span id="s-circuit">{i18n.t("config.radarCircuit")}</span>
+            <div class="select">
+              <select
+                aria-labelledby="s-circuit"
+                value={String(settings.value.radarCircuit)}
+                onchange={(e) => {
+                  const v = e.currentTarget.value;
+                  settings.update({ radarCircuit: v === "auto" ? "auto" : Number(v) });
+                }}
+              >
+                <option value="auto">{i18n.t("config.radarAuto")}</option>
+                {#each circuitOptions as c (c.key)}
+                  <option value={String(c.key)}>{c.name}{c.kind === "estimate" ? ` (${i18n.t("radar.estimate").toLowerCase()})` : ""}</option>
+                {/each}
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <span id="s-range">{i18n.t("config.radarRange")}</span>
+            <div class="select">
+              <select
+                aria-labelledby="s-range"
+                value={String(settings.value.radarRangeKm)}
+                onchange={(e) => settings.update({ radarRangeKm: RANGES_KM.find((r) => String(r) === e.currentTarget.value) })}
+              >
+                {#each RANGES_KM as r (r)}
+                  <option value={String(r)}>{r} km</option>
+                {/each}
+              </select>
+            </div>
+          </div>
+        {/if}
+      </li>
+    {/each}
+  </ul>
 
-  <section>
-    <h2>{i18n.t("config.settings")}</h2>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-    <label class="field">
-      <span>{i18n.t("config.displaySeconds")}</span>
-      <input
-        type="number"
-        min={DISPLAY_SECONDS_MIN}
-        max={DISPLAY_SECONDS_MAX}
-        step="1"
-        value={settings.value.raceControlDisplaySeconds}
-        onchange={onDisplaySeconds}
-      />
-    </label>
-
-    <label class="field">
-      <span>{i18n.t("config.crashSeconds")}</span>
-      <input
-        type="number"
-        min={CRASH_SECONDS_MIN}
-        max={CRASH_SECONDS_MAX}
-        step="1"
-        value={settings.value.crashDisplaySeconds}
-        onchange={onCrashSeconds}
-      />
-    </label>
-
-    <label class="field">
-      <span>{i18n.t("config.showLap")}</span>
-      <input
-        type="checkbox"
-        checked={settings.value.raceControlShowLap}
-        onchange={(e) => settings.update({ raceControlShowLap: e.currentTarget.checked })}
-      />
-    </label>
-
-    <label class="field">
-      <span>{i18n.t("config.radarCircuit")}</span>
-      <select
-        value={String(settings.value.radarCircuit)}
-        onchange={(e) => {
-          const v = e.currentTarget.value;
-          settings.update({ radarCircuit: v === "auto" ? "auto" : Number(v) });
-        }}
-      >
-        <option value="auto">{i18n.t("config.radarAuto")}</option>
-        {#each circuitOptions as c (c.key)}
-          <option value={String(c.key)}>{c.name}{c.kind === "estimate" ? ` (${i18n.t("radar.estimate").toLowerCase()})` : ""}</option>
-        {/each}
-      </select>
-    </label>
-
-    <label class="field">
-      <span>{i18n.t("config.radarRange")}</span>
-      <select
-        value={String(settings.value.radarRangeKm)}
-        onchange={(e) => settings.update({ radarRangeKm: RANGES_KM.find((r) => String(r) === e.currentTarget.value) })}
-      >
-        {#each RANGES_KM as r (r)}
-          <option value={String(r)}>{r} km</option>
-        {/each}
-      </select>
-    </label>
-
-    <label class="field">
-      <span>{i18n.t("config.language")}</span>
-      <select value={i18n.locale} onchange={(e) => settings.setLocale(e.currentTarget.value)}>
-        {#each SUPPORTED_LOCALES as locale (locale)}
-          <option value={locale}>{LOCALE_NAMES[locale]}</option>
-        {/each}
-      </select>
-    </label>
-  </section>
+  <footer>
+    <button class="ghost" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
+    <div class="lang">
+      <span id="s-lang">{i18n.t("config.language")}</span>
+      <div class="select">
+        <select aria-labelledby="s-lang" value={i18n.locale} onchange={(e) => settings.setLocale(e.currentTarget.value)}>
+          {#each SUPPORTED_LOCALES as locale (locale)}
+            <option value={locale}>{LOCALE_NAMES[locale]}</option>
+          {/each}
+        </select>
+      </div>
+    </div>
+  </footer>
 </main>
 
 <style>
   :global(html) {
-    color-scheme: light dark;
+    color-scheme: dark;
   }
   :global(body) {
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-    font-size: 14px;
-    background: Canvas;
-    color: CanvasText;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    line-height: 1.5;
+    background: var(--panel);
+    color: var(--text);
     -webkit-user-select: none;
     user-select: none;
   }
   main {
+    --edge: #4f7fd6;
+    --focus: #8fb0ee;
     padding: 22px 24px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .logo {
+    display: block;
+    flex: none;
+    margin: -6px;
   }
   h1 {
-    margin: 0 0 6px;
-    font-size: 20px;
-  }
-  h2 {
-    margin: 26px 0 10px;
-    font-size: 12px;
+    font-family: var(--font-display);
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    opacity: 0.6;
+    font-size: 16px;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
   }
   .status {
-    margin: 0;
+    margin-top: 4px;
     display: flex;
     align-items: center;
     gap: 8px;
-    opacity: 0.85;
+    font-size: 11px;
+    color: var(--text-muted);
   }
   .dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: #d9822b;
   }
   .ok .dot {
-    background: #2fb24c;
+    background: var(--flag-green);
   }
-  .bulk {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 10px;
+  .ok {
+    color: var(--text-soft);
   }
-  .bulk button {
-    flex: 1;
+
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
   }
   button:disabled {
-    opacity: 0.4;
     cursor: default;
   }
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .arrange {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px;
+    background: var(--panel-raised);
+    border: 1px solid var(--hairline);
+    border-radius: var(--corner);
+  }
+  .arrange h2 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+  .arrange p {
+    font-size: 11px;
+    color: var(--text-soft);
+  }
+  .primary {
+    flex: none;
+    height: 44px;
+    min-width: 112px;
+    padding: 0 22px;
+    border: 1px solid var(--edge);
+    border-radius: var(--corner);
+    background: var(--message-blue);
+    box-shadow: inset 6px 0 0 var(--f1-red);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .primary:disabled {
+    opacity: 0.4;
+  }
+  .note {
+    margin-top: -6px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: -4px;
+  }
+  .list-head h2 {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .links {
+    display: flex;
+    gap: 8px;
+  }
+  .link {
+    height: 32px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: var(--text-soft);
+    font-size: 11px;
+    font-weight: 500;
+    text-decoration: underline;
+  }
+  .link:disabled {
+    opacity: 0.4;
+    text-decoration: none;
+  }
+
   .windows {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
   }
-  .windows li {
+  .card {
+    background: var(--panel-raised);
+    border: 1px solid var(--hairline);
+    border-radius: var(--corner);
+    overflow: hidden;
+  }
+  .head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: color-mix(in srgb, CanvasText 6%, transparent);
+    gap: 14px;
+    padding: 14px 16px;
   }
-  .buttons {
+  .tile {
+    flex: none;
+    width: 36px;
+    height: 36px;
     display: flex;
-    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: var(--corner);
+    color: var(--text-soft);
   }
-  .name {
-    font-weight: 600;
+  .closed .tile {
+    color: #6e6e84;
+  }
+  .text {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1.3;
+    margin-bottom: 2px;
   }
   .hint {
-    font-size: 12px;
-    opacity: 0.65;
+    font-size: 11px;
+    color: var(--text-muted);
   }
   .not-on-top {
     margin-top: 3px;
-    font-size: 12px;
+    font-size: 11px;
     color: #d9822b;
   }
-  p.hint {
-    margin: 10px 2px 0;
+
+  .move {
+    flex: none;
+    height: 36px;
+    padding: 0 12px;
+    background: transparent;
+    border: 1px solid var(--hairline);
+    border-radius: var(--corner);
+    font-size: 11px;
+    font-weight: 500;
   }
-  button.test {
-    margin-top: 10px;
+  .move.on {
+    background: var(--message-blue);
+    border-color: var(--edge);
   }
-  .error {
-    color: #d33;
-    font-size: 12px;
+  .move:disabled {
+    color: #6e6e84;
   }
-  button {
-    font: inherit;
-    padding: 6px 14px;
-    border-radius: 8px;
-    border: 1px solid color-mix(in srgb, CanvasText 25%, transparent);
-    background: color-mix(in srgb, CanvasText 8%, transparent);
-    color: inherit;
-    cursor: pointer;
-    min-width: 84px;
-    white-space: nowrap;
+
+  .switch {
+    flex: none;
+    position: relative;
+    width: 48px;
+    height: 28px;
+    padding: 0;
+    background: var(--panel);
+    border: 1px solid #4a4a62;
+    border-radius: var(--corner);
   }
-  button.on {
-    background: #2b7de9;
-    border-color: #2b7de9;
-    color: #fff;
+  .switch .knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    background: var(--text-muted);
+    border-radius: 1px;
   }
-  .field {
+  .switch.on {
+    background: var(--message-blue);
+    border-color: var(--edge);
+  }
+  .switch.on .knob {
+    left: 24px;
+    background: #fff;
+  }
+
+  .row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 8px 2px;
+    min-height: 52px;
+    box-sizing: border-box;
+    padding: 6px 16px 6px 66px;
+    border-top: 1px solid var(--hairline);
+    font-size: 11px;
+    color: var(--text-soft);
   }
-  input[type="number"] {
-    width: 64px;
+  .row > span {
+    min-width: 0;
+  }
+  .stepper {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: 36px;
+    background: var(--panel);
+    border: 1px solid var(--hairline);
+    border-radius: var(--corner);
+  }
+  .stepper button {
+    width: 36px;
+    height: 34px;
+    border: 0;
+    background: transparent;
+    font-size: 16px;
+  }
+  .stepper button:disabled {
+    opacity: 0.35;
+  }
+  .stepper input {
+    width: 44px;
+    height: 34px;
+    box-sizing: border-box;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
     font: inherit;
-    padding: 4px 6px;
+    font-size: 12px;
+    text-align: center;
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+  .stepper input::-webkit-outer-spin-button,
+  .stepper input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  .select {
+    position: relative;
+    min-width: 0;
+    flex: 0 1 230px;
+  }
+  .lang .select {
+    flex: none;
+  }
+  .select::after {
+    content: "";
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -5px;
+    border-right: 1.6px solid var(--text-muted);
+    border-bottom: 1.6px solid var(--text-muted);
+    transform: rotate(45deg);
+    pointer-events: none;
   }
   select {
+    appearance: none;
+    height: 36px;
+    width: 100%;
+    min-width: 120px;
+    box-sizing: border-box;
+    padding: 0 32px 0 12px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--hairline);
+    border-radius: var(--corner);
     font: inherit;
-    padding: 4px 6px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .row select {
+    background: var(--panel);
+  }
+
+  .error {
+    color: #ff6b6b;
+    font-size: 11px;
+  }
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 4px;
+  }
+  .ghost {
+    height: 36px;
+    padding: 0 14px;
+    background: transparent;
+    border: 1px solid var(--hairline);
+    border-radius: var(--corner);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .lang {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .lang select {
+    background: var(--panel-raised);
   }
 </style>
