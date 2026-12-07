@@ -42,6 +42,7 @@ export const MESSAGE_KINDS = [
   "overtakeDisabled",
   "lappedCarsMayOvertake",
   "lappedCarsMayNotOvertake",
+  "marshalsOnTrack",
   "other",
 ] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
@@ -186,5 +187,6 @@ export const ICON_FOR: Record<MessageKind, { icon: IconId; tone: IconTone }> = {
   overtakeDisabled: { icon: "badgeOt", tone: "red" },
   lappedCarsMayOvertake: { icon: "overtake", tone: "green" },
   lappedCarsMayNotOvertake: { icon: "overtake", tone: "red" },
+  marshalsOnTrack: { icon: "incident", tone: "orange" },
   other: { icon: "info", tone: "white" },
 };

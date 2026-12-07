@@ -387,6 +387,7 @@ pub enum MessageKind {
     OvertakeDisabled,
     LappedCarsMayOvertake,
     LappedCarsMayNotOvertake,
+    MarshalsOnTrack,
     Other,
 }
 
@@ -417,6 +418,11 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
     // de categorie, zodat het niet als nieuwe straf verschijnt.
     if text.contains("PENALTY SERVED") {
         return Some(PenaltyServed);
+    }
+    // "MARSHALS ON TRACK AT TURN 15": aan de tekst herkend, ongeacht categorie en
+    // subcategorie (de feed geeft er geen vaste categorie voor).
+    if text.contains("MARSHALS ON TRACK") {
+        return Some(MarshalsOnTrack);
     }
     // Startberichten worden aan de tekst herkend, ongeacht categorie en vlag.
     // Berichten van de stewards over een coureur houden hun eigen soort.
@@ -1390,6 +1396,9 @@ mod tests {
             (json!({"Category": "Other", "SubCategory": "PitExit", "Flag": "CLOSED", "Message": "PIT EXIT CLOSED"}), PitExitClosed),
             (json!({"Category": "Other", "Message": "PIT EXIT OPEN"}), PitExitOpen),
             (json!({"Category": "Other", "Message": "PIT ENTRY CLOSED"}), PitEntryClosed),
+            (json!({"Category": "Other", "Message": "MARSHALS ON TRACK AT TURN 15"}), MarshalsOnTrack),
+            (json!({"Category": "Other", "SubCategory": "SomethingNew", "Message": "MARSHALS ON TRACK AT TURN 15"}), MarshalsOnTrack),
+            (json!({"Category": "Flag", "Flag": "", "Message": "MARSHALS ON TRACK AT TURN 15"}), MarshalsOnTrack),
         ] {
             assert_eq!(kind(item.clone()), Some(expected), "{item}");
         }
