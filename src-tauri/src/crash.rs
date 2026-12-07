@@ -31,8 +31,21 @@ use std::collections::{HashMap, HashSet};
 pub const SAMPLES_TO_CONFIRM: u32 = 3;
 /// Aantal normale metingen achter elkaar voordat een auto opnieuw kan worden gemeld.
 pub const SAMPLES_TO_RECOVER: u32 = 4;
-/// Hoe lang een melding zichtbaar blijft.
+/// Hoe lang een melding zichtbaar blijft (standaard).
 pub const DISPLAY_MS: u64 = 30_000;
+/// Grenzen voor de instelling in het configuratievenster, in seconden.
+pub const DISPLAY_SECONDS_MIN: u64 = 5;
+pub const DISPLAY_SECONDS_MAX: u64 = 120;
+
+/// Door de gebruiker ingestelde duur in milliseconden; 0 = niet ingesteld (dan geldt
+/// `CrashConfig::display_ms`). Geldt voor meldingen die daarna ontstaan.
+static DISPLAY_MS_SETTING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Stelt in hoe lang een nieuwe melding blijft staan. Waarden buiten de grenzen worden bijgesteld.
+pub fn set_display_seconds(seconds: u64) {
+    let seconds = seconds.clamp(DISPLAY_SECONDS_MIN, DISPLAY_SECONDS_MAX);
+    DISPLAY_MS_SETTING.store(seconds * 1000, std::sync::atomic::Ordering::Relaxed);
+}
 /// Wachttijd na het (her)starten van een sessie, zodat de start geen meldingen geeft.
 pub const START_GRACE_MS: u64 = 10_000;
 /// Snelheidsdrempel (km/u) in een race onder groene vlag.
@@ -284,6 +297,14 @@ fn field_is_moving(state: &Value, cars: &Map<String, Value>) -> bool {
 }
 
 impl CrashDetector {
+    /// De duur van een nieuwe melding: de instelling van de gebruiker, anders de standaardwaarde.
+    fn display_ms(&self) -> u64 {
+        match DISPLAY_MS_SETTING.load(std::sync::atomic::Ordering::Relaxed) {
+            0 => self.config.display_ms,
+            ms => ms,
+        }
+    }
+
     pub fn new(config: CrashConfig) -> Self {
         Self {
             config,
@@ -586,7 +607,7 @@ impl CrashDetector {
                     self.shown.retain(|s| s.alert.number != alert.number);
                     self.shown.push(Shown {
                         alert,
-                        until_ms: now_ms.saturating_add(self.config.display_ms),
+                        until_ms: now_ms.saturating_add(self.display_ms()),
                         moving: 0,
                     });
                 }

@@ -9,6 +9,8 @@ export type Settings = {
   raceControlDisplaySeconds: number;
   /** Show "Lap n" in front of the race control message. */
   raceControlShowLap: boolean;
+  /** How long a crash alert stays on screen while the car is still stopped, in seconds. */
+  crashDisplaySeconds: number;
   /** Which circuit the rain radar shows: the session's, or one picked by hand. */
   radarCircuit: CircuitChoice;
   /** Distance from the circuit to the edge of the radar window. */
@@ -18,9 +20,13 @@ export type Settings = {
 export const DISPLAY_SECONDS_MIN = 1;
 export const DISPLAY_SECONDS_MAX = 30;
 
+export const CRASH_SECONDS_MIN = 5;
+export const CRASH_SECONDS_MAX = 120;
+
 export const DEFAULT_SETTINGS: Settings = {
   raceControlDisplaySeconds: 4,
   raceControlShowLap: false,
+  crashDisplaySeconds: 30,
   radarCircuit: "auto",
   radarRangeKm: 50,
 };
@@ -44,6 +50,12 @@ export function normalizeSettings(raw: unknown): Settings {
       typeof input.raceControlShowLap === "boolean"
         ? input.raceControlShowLap
         : DEFAULT_SETTINGS.raceControlShowLap,
+    crashDisplaySeconds: clampInt(
+      input.crashDisplaySeconds,
+      CRASH_SECONDS_MIN,
+      CRASH_SECONDS_MAX,
+      DEFAULT_SETTINGS.crashDisplaySeconds,
+    ),
     radarCircuit:
       typeof input.radarCircuit === "number" && circuitByKey(input.radarCircuit)
         ? input.radarCircuit

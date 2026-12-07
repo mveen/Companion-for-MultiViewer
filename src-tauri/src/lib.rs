@@ -74,6 +74,12 @@ fn overlay_visibility(app: AppHandle) -> HashMap<String, bool> {
         .collect()
 }
 
+/// De duur van de crashmelding uit de instellingen; geldt voor nieuwe meldingen.
+#[tauri::command]
+fn set_crash_display_seconds(seconds: u64) {
+    crash::set_display_seconds(seconds);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -111,6 +117,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             current_state,
+            set_crash_display_seconds,
             set_overlay_visible,
             overlay_visibility,
             placement::overlay_placed,

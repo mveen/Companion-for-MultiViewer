@@ -1,6 +1,7 @@
 // The settings store. Every window has its own copy; changes made in the
 // configuration window reach the other windows through an event, and are
 // saved so they are still there at the next start.
+import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { i18n } from "./i18n/i18n.svelte";
 import { normalizeSettings, parseSettings, type Settings } from "./settings";
@@ -20,8 +21,14 @@ function read(): Settings {
 class SettingsStore {
   value = $state<Settings>(read());
 
+  /** The crash detection runs in the app itself, so it has to be told the saved duration. */
+  private syncCrashSeconds() {
+    void invoke("set_crash_display_seconds", { seconds: this.value.crashDisplaySeconds }).catch(() => {});
+  }
+
   /** Starts listening for changes from other windows. Returns a function that stops again. */
   start(): () => void {
+    this.syncCrashSeconds();
     let alive = true;
     let stop: Array<() => void> = [];
     (async () => {
@@ -48,6 +55,7 @@ class SettingsStore {
     } catch {
       /* storage unavailable: the change still applies until the app closes */
     }
+    this.syncCrashSeconds();
     void emit(SETTINGS_EVENT, this.value);
   }
 
