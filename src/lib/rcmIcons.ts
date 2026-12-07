@@ -83,9 +83,9 @@ export const TONE_COLOUR: Record<IconTone, string> = {
 
 /** The square on the right of a message bar: FIA-style colour per tone, with its ink. */
 export const TILE_COLOUR: Record<IconTone, { background: string; ink: string }> = {
-  red: { background: "#ce2e1e", ink: "#ffffff" },
-  orange: { background: "#f8d848", ink: "#15151e" },
-  green: { background: "#4aa25a", ink: "#15151e" },
+  red: { background: "#e10600", ink: "#ffffff" },
+  orange: { background: "#ffd600", ink: "#15151e" },
+  green: { background: "#00a651", ink: "#15151e" },
   white: { background: "#e8e8f0", ink: "#15151e" },
 };
 

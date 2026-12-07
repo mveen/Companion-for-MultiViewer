@@ -175,7 +175,7 @@
   .stripe {
     flex: none;
     width: 0.3em;
-    background: var(--message-red);
+    background: var(--f1-red);
   }
   .text {
     flex: 1 1 auto;
@@ -220,12 +220,12 @@
     font-size: 0.92em;
   }
   .red {
-    color: var(--message-word-red);
+    color: #ff7b72;
   }
   .orange {
-    color: var(--message-word-yellow);
+    color: #ffd600;
   }
   .green {
-    color: var(--message-word-green);
+    color: #5be584;
   }
 </style>
