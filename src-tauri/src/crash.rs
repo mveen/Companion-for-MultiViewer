@@ -103,6 +103,9 @@ pub struct CrashAlert {
 struct Shown {
     alert: CrashAlert,
     until_ms: u64,
+    /// Einde in meettijd (seconden), zodat de melding ook bij snel afspelen na de
+    /// ingestelde duur van de sessie verdwijnt, niet pas na die duur in echte tijd.
+    until_secs: Option<f64>,
     /// Metingen achter elkaar waarin de auto weer rijdt.
     moving: u32,
 }
@@ -118,6 +121,10 @@ struct DriverTrack {
     /// Bij het begin van de huidige reeks was de auto al uitgevallen of gestopt
     /// (officiële vlag), dus geen nieuws.
     excused: bool,
+    /// Na een sprong in de tijd: de auto is sindsdien rijdend gezien. Een auto die al
+    /// stilstond toen we weer begonnen te kijken is geen nieuws: zonder dit kwam de
+    /// melding na elke sprong terug voor een auto die al minuten stilstaat.
+    seen_moving: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -145,6 +152,9 @@ pub struct CrashDetector {
     /// Er is net teruggespoeld of de app is net begonnen: de eerstvolgende start-respijttijd
     /// is dan niet nodig als het veld al rijdt (zie `field_is_moving`).
     resumed: bool,
+    /// Auto's gelden als "al rijdend gezien" (normaal). Na een sprong in de tijd niet:
+    /// dan moet een auto eerst rijden voordat hij gemeld kan worden.
+    assume_moving: bool,
 }
 
 impl Default for CrashDetector {
@@ -322,6 +332,7 @@ impl CrashDetector {
             messages_baselined: false,
             extra_laps: 0,
             resumed: true,
+            assume_moving: true,
         }
     }
 
@@ -341,6 +352,7 @@ impl CrashDetector {
         self.messages_baselined = false;
         self.extra_laps = 0;
         self.resumed = true;
+        self.assume_moving = true;
     }
 
     /// De meldingen die nu zichtbaar zijn, oudste eerst.
@@ -438,8 +450,6 @@ impl CrashDetector {
     /// Verwerkt de toestand van MultiViewer (`f1LiveTimingState`) op tijdstip
     /// `now_ms` (milliseconden, oplopend) en geeft de zichtbare meldingen terug.
     pub fn update(&mut self, state: &Value, now_ms: u64) -> Vec<CrashAlert> {
-        self.shown.retain(|s| s.until_ms > now_ms);
-
         let status = text(state.get("SessionStatus").and_then(|s| s.get("Status")));
         let session_type = text(state.get("SessionInfo").and_then(|s| s.get("Type")));
         let track_code = code_of(state.get("TrackStatus").and_then(|s| s.get("Status")));
@@ -449,10 +459,15 @@ impl CrashDetector {
         let utc = latest.as_ref().and_then(|(_, utc)| utc.clone());
         let now_secs = utc.as_deref().and_then(utc_seconds);
 
+        self.shown.retain(|s| {
+            s.until_ms > now_ms && !matches!((s.until_secs, now_secs), (Some(end), Some(now)) if now >= end)
+        });
+
         // Terugspoelen of vooruitspoelen: alles opnieuw beginnen.
         if let (Some(previous), Some(now)) = (self.last_secs, now_secs) {
             if (now - previous).abs() > SEEK_JUMP_SECS {
                 self.reset();
+                self.assume_moving = false;
             }
         }
         if now_secs.is_some() {
@@ -563,11 +578,15 @@ impl CrashDetector {
         }
 
         let is_race_session = is_race;
+        let assume_moving = self.assume_moving;
         for driver in field {
             let timing = lines.and_then(|l| l.get(&driver.number));
             let in_pit = flag(timing, "InPit");
             let pit_out = flag(timing, "PitOut");
-            let track = self.tracks.entry(driver.number.clone()).or_default();
+            let track = self.tracks.entry(driver.number.clone()).or_insert_with(|| DriverTrack {
+                seen_moving: assume_moving,
+                ..DriverTrack::default()
+            });
 
             let Some(speed) = channel(cars, &driver.number, 2) else {
                 track.weird = 0;
@@ -592,7 +611,10 @@ impl CrashDetector {
                     track.excused = flag(timing, "Retired") || flag(timing, "Stopped");
                 }
                 track.weird = track.weird.saturating_add(1);
-                if track.weird >= self.config.samples_to_confirm && !track.latched && !track.excused
+                if track.weird >= self.config.samples_to_confirm
+                    && !track.latched
+                    && !track.excused
+                    && track.seen_moving
                 {
                     track.latched = true;
                     let alert = CrashAlert {
@@ -608,6 +630,7 @@ impl CrashDetector {
                     self.shown.push(Shown {
                         alert,
                         until_ms: now_ms.saturating_add(self.display_ms()),
+                        until_secs: now_secs.map(|n| n + self.display_ms() as f64 / 1000.0),
                         moving: 0,
                     });
                 }
@@ -616,6 +639,7 @@ impl CrashDetector {
                 track.ok = track.ok.saturating_add(1);
                 if track.ok >= self.config.samples_to_recover {
                     track.latched = false;
+                    track.seen_moving = true;
                 }
             }
         }
@@ -854,6 +878,54 @@ mod tests {
         rig.ticks(8, &grid);
         let racing = field_with_stopped(&["1"]);
         assert!(rig.ticks(2, &racing).is_empty());
+    }
+
+    /// Een meting die `secs` seconden verder in de meettijd ligt (sprong bij spoelen).
+    fn jump_forward(rig: &mut Rig, secs: u32) {
+        rig.n += secs * 4;
+    }
+
+    #[test]
+    fn a_car_that_already_stands_still_is_not_reported_again_after_a_seek() {
+        let mut rig = Rig::race();
+        rig.ticks(3, &stopped_one());
+        assert_eq!(rig.det.alerts().len(), 1);
+        // Doorspoelen: de auto staat nog steeds stil, al minuten.
+        jump_forward(&mut rig, 120);
+        assert!(rig.ticks(80, &stopped_one()).is_empty());
+        jump_forward(&mut rig, 120);
+        assert!(rig.ticks(80, &stopped_one()).is_empty());
+    }
+
+    #[test]
+    fn after_a_seek_a_car_that_drives_and_then_stops_is_reported() {
+        let mut rig = Rig::race();
+        jump_forward(&mut rig, 120);
+        rig.ticks(8, &field_with_stopped(&[]));
+        let stopped = field_with_stopped(&["1"]);
+        assert!(rig.ticks(2, &stopped).is_empty());
+        assert_eq!(rig.tick(&stopped).len(), 1);
+    }
+
+    #[test]
+    fn an_alert_goes_away_after_the_set_time_in_session_time_even_when_played_fast() {
+        let mut rig = Rig::race();
+        rig.ticks(3, &stopped_one());
+        assert_eq!(rig.det.alerts().len(), 1);
+        // Een uur snel afspelen: in echte tijd nog maar een paar seconden verder, in
+        // meettijd ruim voorbij de 30 seconden (maar zonder sprong groter dan 10 s).
+        let mut alerts = rig.det.alerts();
+        for _ in 0..30 {
+            rig.n += 4 * 8;
+            rig.now += STEP_MS;
+            let s = state_with_messages(rig.status, rig.kind, rig.track, &iso(rig.n),
+                                        &stopped_one(), &rig.messages);
+            alerts = rig.det.update(&s, rig.now);
+            if alerts.is_empty() {
+                break;
+            }
+        }
+        assert!(alerts.is_empty());
     }
 
     #[test]
