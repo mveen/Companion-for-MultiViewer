@@ -159,7 +159,7 @@
     height: 100%;
     display: flex;
     align-items: stretch;
-    background: var(--message-blue);
+    background: var(--message-bg);
     border-radius: var(--corner);
     overflow: hidden;
     opacity: 0;
@@ -175,7 +175,7 @@
   .stripe {
     flex: none;
     width: 0.3em;
-    background: var(--f1-red);
+    background: var(--message-red);
   }
   .text {
     flex: 1 1 auto;
@@ -220,12 +220,12 @@
     font-size: 0.92em;
   }
   .red {
-    color: #ff7b72;
+    color: var(--message-word-red);
   }
   .orange {
-    color: #ffd600;
+    color: var(--message-word-yellow);
   }
   .green {
-    color: #5be584;
+    color: var(--message-word-green);
   }
 </style>
