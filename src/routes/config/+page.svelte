@@ -9,7 +9,7 @@
   import { live } from "$lib/live.svelte";
   import { CIRCUITS } from "$lib/radar/circuits";
   import { RANGES_KM } from "$lib/radar/geo";
-  import { DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN } from "$lib/settings";
+  import { CRASH_SECONDS_MAX, CRASH_SECONDS_MIN, DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN } from "$lib/settings";
   import { settings } from "$lib/settings.svelte";
 
   const WINDOWS = ["racecontrol", "sectors", "crash", "radar"] as const;
@@ -125,6 +125,11 @@
     if (Number.isFinite(value)) settings.update({ raceControlDisplaySeconds: value });
   }
 
+  function onCrashSeconds(event: Event) {
+    const value = (event.currentTarget as HTMLInputElement).valueAsNumber;
+    if (Number.isFinite(value)) settings.update({ crashDisplaySeconds: value });
+  }
+
   const circuitOptions = [...CIRCUITS].sort((a, b) => a.name.localeCompare(b.name));
 
   // Lets you see (and size) the race control window without waiting for a real message.
@@ -195,6 +200,18 @@
         step="1"
         value={settings.value.raceControlDisplaySeconds}
         onchange={onDisplaySeconds}
+      />
+    </label>
+
+    <label class="field">
+      <span>{i18n.t("config.crashSeconds")}</span>
+      <input
+        type="number"
+        min={CRASH_SECONDS_MIN}
+        max={CRASH_SECONDS_MAX}
+        step="1"
+        value={settings.value.crashDisplaySeconds}
+        onchange={onCrashSeconds}
       />
     </label>
 

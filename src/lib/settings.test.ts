@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CRASH_SECONDS_MAX,
+  CRASH_SECONDS_MIN,
   DEFAULT_SETTINGS,
   DISPLAY_SECONDS_MAX,
   DISPLAY_SECONDS_MIN,
@@ -9,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, radarCircuit: 10, radarRangeKm: 150 as const };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -38,6 +40,14 @@ describe("normalizeSettings", () => {
     expect(normalizeSettings({ raceControlDisplaySeconds: NaN }).raceControlDisplaySeconds).toBe(4);
   });
 
+  it("limits and rounds the crash alert time, 30 seconds by default", () => {
+    expect(DEFAULT_SETTINGS.crashDisplaySeconds).toBe(30);
+    expect(normalizeSettings({ crashDisplaySeconds: 1 }).crashDisplaySeconds).toBe(CRASH_SECONDS_MIN);
+    expect(normalizeSettings({ crashDisplaySeconds: 9999 }).crashDisplaySeconds).toBe(CRASH_SECONDS_MAX);
+    expect(normalizeSettings({ crashDisplaySeconds: 20.4 }).crashDisplaySeconds).toBe(20);
+    expect(normalizeSettings({ crashDisplaySeconds: "x" }).crashDisplaySeconds).toBe(30);
+  });
+
   it("rejects unknown radar circuits and ranges", () => {
     for (const bad of [{ radarCircuit: 9999, radarRangeKm: 60 }, { radarCircuit: "10", radarRangeKm: "50" }]) {
       expect(normalizeSettings(bad)).toEqual(DEFAULT_SETTINGS);
@@ -52,7 +62,8 @@ describe("normalizeSettings", () => {
 describe("parseSettings", () => {
   it("reads saved text", () => {
     const text = JSON.stringify({ raceControlDisplaySeconds: 6, raceControlShowLap: true, radarCircuit: "auto", radarRangeKm: 25 });
-    expect(parseSettings(text)).toEqual({ raceControlDisplaySeconds: 6, raceControlShowLap: true, radarCircuit: "auto", radarRangeKm: 25 });
+    // Settings saved before the crash time existed get the 30 second default.
+    expect(parseSettings(text)).toEqual({ raceControlDisplaySeconds: 6, raceControlShowLap: true, crashDisplaySeconds: 30, radarCircuit: "auto", radarRangeKm: 25 });
   });
 
   it("never throws on empty or broken text", () => {
