@@ -226,6 +226,6 @@
     color: var(--flag-yellow);
   }
   .green {
-    color: #5be584;
+    color: var(--flag-green);
   }
 </style>
