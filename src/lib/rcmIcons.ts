@@ -77,7 +77,7 @@ export type IconTone = "red" | "orange" | "green" | "white";
 export const TONE_COLOUR: Record<IconTone, string> = {
   red: "#e5090a",
   orange: "#f0d62a",
-  green: "#30d158",
+  green: "#00a651",
   white: "#ffffff",
 };
 
