@@ -75,24 +75,25 @@ export type IconId =
 export type IconTone = "red" | "orange" | "green" | "white";
 
 export const TONE_COLOUR: Record<IconTone, string> = {
-  red: "#ff453a",
-  orange: "#ff9f0a",
+  red: "#e5090a",
+  orange: "#f0d62a",
   green: "#30d158",
   white: "#ffffff",
 };
 
-/** The square on the right of a message bar: FIA-style colour per tone, with its ink. */
+/** The square on the right of a message bar: F1 TV colour per tone, with its ink. */
 export const TILE_COLOUR: Record<IconTone, { background: string; ink: string }> = {
-  red: { background: "#e10600", ink: "#ffffff" },
-  orange: { background: "#ffd600", ink: "#15151e" },
-  green: { background: "#00a651", ink: "#15151e" },
-  white: { background: "#e8e8f0", ink: "#15151e" },
+  red: { background: "#e5090a", ink: "#ffffff" },
+  orange: { background: "#f0d62a", ink: "#1b1c27" },
+  green: { background: "#00a651", ink: "#1b1c27" },
+  white: { background: "#e8e8f0", ink: "#1b1c27" },
 };
 
-const DARK = "#111";
+// Cut-outs take the tile colour, so they stay visible when the shape itself is dark.
+const DARK = "var(--knockout, #111)";
 const badge = (label: string, size: number) =>
   `<rect x="1" y="5" width="22" height="14" rx="3.5" fill="currentColor"/>` +
-  `<text x="12" y="15.4" font-size="${size}" font-weight="800" text-anchor="middle" fill="${DARK}" font-family="-apple-system,Helvetica,Arial,sans-serif">${label}</text>`;
+  `<text x="12" y="15.4" font-size="${size}" font-weight="800" text-anchor="middle" style="fill:${DARK}" font-family="-apple-system,Helvetica,Arial,sans-serif">${label}</text>`;
 const stroke = `fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"`;
 const flagPole = `<path d="M4.5 3v19" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`;
 
@@ -103,23 +104,23 @@ export const ICON_SVG: Record<IconId, string> = {
   formationLap: `<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7" ${stroke} stroke-width="2.6"/><path d="M17.6 1.8v5h-5" ${stroke} stroke-width="2.6"/>`,
   incident:
     `<circle cx="12" cy="12" r="10.5" fill="currentColor"/>` +
-    `<rect x="10.8" y="5.5" width="2.4" height="8" rx="1.2" fill="${DARK}"/><circle cx="12" cy="17.6" r="1.5" fill="${DARK}"/>`,
+    `<rect x="10.8" y="5.5" width="2.4" height="8" rx="1.2" style="fill:${DARK}"/><circle cx="12" cy="17.6" r="1.5" style="fill:${DARK}"/>`,
   investigation:
     `<circle cx="10" cy="10" r="7.5" ${stroke} stroke-width="2.6"/><path d="M15.6 15.6L21.5 21.5" ${stroke} stroke-width="3"/>` +
     `<path d="M10 6.4v4.2" ${stroke} stroke-width="2.2"/><circle cx="10" cy="13.4" r="1.2" fill="currentColor"/>`,
   checkCircle: `<circle cx="12" cy="12" r="10" ${stroke}/><path d="M7.2 12.4l3.2 3.2 6.4-7" ${stroke}/>`,
   clockX:
     `<circle cx="14" cy="13.5" r="8.5" ${stroke}/><path d="M14 8.8v5l3.2 2" ${stroke}/>` +
-    `<circle cx="7" cy="7" r="6" fill="currentColor"/><path d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8" stroke="${DARK}" stroke-width="2" stroke-linecap="round"/>`,
+    `<circle cx="7" cy="7" r="6" fill="currentColor"/><path d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8" style="stroke:${DARK}" stroke-width="2" stroke-linecap="round"/>`,
   clockPlus:
     `<circle cx="11" cy="13" r="8.5" ${stroke}/><path d="M11 8.4v4.8l3.2 2" ${stroke}/>` +
-    `<circle cx="18" cy="6" r="5.5" fill="currentColor"/><path d="M18 3.2v5.6M15.2 6h5.6" stroke="${DARK}" stroke-width="2" stroke-linecap="round"/>`,
+    `<circle cx="18" cy="6" r="5.5" fill="currentColor"/><path d="M18 3.2v5.6M15.2 6h5.6" style="stroke:${DARK}" stroke-width="2" stroke-linecap="round"/>`,
   clockCheck:
     `<circle cx="11" cy="13" r="8.5" ${stroke}/><path d="M11 8.4v4.8l3.2 2" ${stroke}/>` +
-    `<circle cx="18" cy="6" r="5.5" fill="currentColor"/><path d="M15.4 6.2l1.9 1.9 3.3-3.8" fill="none" stroke="${DARK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<circle cx="18" cy="6" r="5.5" fill="currentColor"/><path d="M15.4 6.2l1.9 1.9 3.3-3.8" fill="none" style="stroke:${DARK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   stopGo:
     `<polygon points="8,1.5 16,1.5 22.5,8 22.5,16 16,22.5 8,22.5 1.5,16 1.5,8" fill="currentColor"/>` +
-    `<rect x="6.5" y="10.4" width="11" height="3.2" rx="1" fill="${DARK}"/>`,
+    `<rect x="6.5" y="10.4" width="11" height="3.2" rx="1" style="fill:${DARK}"/>`,
   driveThrough:
     `<rect x="2" y="4.5" width="20" height="15" rx="3.5" ${stroke}/><path d="M6 12h10.5M12.8 8l4 4-4 4" ${stroke}/>`,
   car:

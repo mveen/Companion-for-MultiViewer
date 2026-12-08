@@ -657,7 +657,7 @@
   }
 
   .error {
-    color: #ff6b6b;
+    color: var(--f1-red);
     font-size: 11px;
   }
   footer {

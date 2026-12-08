@@ -342,7 +342,7 @@
   }
   circle.spot {
     fill: #fff;
-    stroke: #e10600;
+    stroke: var(--f1-red);
     stroke-width: 3;
   }
   text {
@@ -381,7 +381,7 @@
   .note {
     padding: 3px 8px;
     border-radius: var(--corner);
-    background: rgba(21, 21, 30, 0.9);
+    background: rgba(27, 28, 39, 0.9);
     font-size: 11px;
   }
   .note.warn {
@@ -396,7 +396,7 @@
     max-width: 85%;
     padding: 8px 12px;
     border-radius: var(--corner);
-    background: rgba(21, 21, 30, 0.92);
+    background: rgba(27, 28, 39, 0.92);
     font-size: 12px;
     text-align: center;
   }

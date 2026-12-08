@@ -220,10 +220,10 @@
     font-size: 0.92em;
   }
   .red {
-    color: #ff7b72;
+    color: var(--f1-red);
   }
   .orange {
-    color: #ffd600;
+    color: var(--flag-yellow);
   }
   .green {
     color: #5be584;
