@@ -239,6 +239,34 @@ pub fn catch_clicks(app: &AppHandle) {
     }
 }
 
+/// Vensters met `"create": false` in `tauri.conf.json` worden pas gemaakt als je
+/// ze opent: dat scheelt geheugen en energie voor wie ze niet gebruikt.
+pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
+    if app.get_webview_window(label).is_some() {
+        return Ok(());
+    }
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == label)
+        .ok_or_else(|| format!("window not found: {label}"))?;
+    let window = tauri::WebviewWindowBuilder::from_config(app, config)
+        .and_then(|builder| builder.build())
+        .map_err(|e| e.to_string())?;
+    let saved = lock(&app.state::<SavedGeometry>()).get(label).copied();
+    match saved {
+        Some(rect) => apply(&window, rect)?,
+        None => move_to_active_monitor(app, &window),
+    }
+    if let Err(e) = window.set_ignore_cursor_events(false) {
+        eprintln!("[companion] window {label} cannot catch clicks: {e}");
+    }
+    crate::window_menu::apply_saved(app, label);
+    Ok(())
+}
+
 /// Start de plaatsmodus: het venster verschijnt direct, zichtbaar, en blijft zo tot je het vastzet.
 pub fn begin_placing(app: &AppHandle, label: &str) -> Result<(), String> {
     let window = app

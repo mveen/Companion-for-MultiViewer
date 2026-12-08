@@ -66,7 +66,7 @@ fn close_focused(app: &AppHandle) {
     };
     let label = window.label().to_string();
     let result = if windows::is_overlay(&label) {
-        crate::set_overlay_visible(app.clone(), label.clone(), false)
+        crate::overlay_visible(app.clone(), label.clone(), false)
     } else {
         window.close().map_err(|e| e.to_string())
     };

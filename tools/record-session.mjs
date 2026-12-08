@@ -11,7 +11,7 @@ import zlib from "node:zlib";
 const URL_ = process.env.COMPANION_MV_URL ?? "http://127.0.0.1:10101/api/graphql";
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const file = process.argv[2] ?? path.join(os.homedir(), "Downloads", `crash-opname-${stamp}.jsonl.gz`);
-const query = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo RaceControlMessages DriverList CarData TimingData } }";
+const query = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo RaceControlMessages DriverList CarData TimingData TimingAppData LapCount } }";
 
 const gz = zlib.createGzip();
 const out = fs.createWriteStream(file);

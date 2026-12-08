@@ -5,11 +5,14 @@ pub mod geometry;
 pub mod model;
 pub mod on_top;
 pub mod placement;
+pub mod sync;
+pub mod timing;
 pub mod window_menu;
 pub mod windows;
 
 use client::{EventSink, Shared, SharedState};
 use serde_json::Value;
+use sync::{SyncStatus, Syncer};
 use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
@@ -28,16 +31,57 @@ fn current_state(state: tauri::State<'_, SharedState>) -> Shared {
     state.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// Instellingen voor het automatisch gelijkzetten.
+#[tauri::command]
+fn set_sync_config(syncer: tauri::State<'_, Syncer>, enabled: bool, lead: String) {
+    syncer.configure(enabled, &lead);
+}
+
+#[tauri::command]
+fn sync_status(syncer: tauri::State<'_, Syncer>) -> SyncStatus {
+    syncer.status()
+}
+
+#[tauri::command]
+async fn sync_now(app: AppHandle, syncer: tauri::State<'_, Syncer>) -> Result<(), String> {
+    let result = syncer.sync_now().await;
+    let _ = app.emit("sync", syncer.status());
+    result
+}
+
+#[tauri::command]
+async fn jump_to(app: AppHandle, syncer: tauri::State<'_, Syncer>, at: i64, before: u32) -> Result<(), String> {
+    let result = syncer.jump(at, before).await;
+    let _ = app.emit("sync", syncer.status());
+    result
+}
+
+#[tauri::command]
+async fn jump_back(app: AppHandle, syncer: tauri::State<'_, Syncer>) -> Result<(), String> {
+    let result = syncer.back().await;
+    let _ = app.emit("sync", syncer.status());
+    result
+}
+
 /// Toont of verbergt een overlay-venster. Andere labels worden geweigerd, zodat
 /// het configuratievenster niet per ongeluk verdwijnt.
+/// Async, omdat een venster maken niet op de hoofddraad mag wachten.
 #[tauri::command]
-fn set_overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), String> {
+async fn set_overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), String> {
+    overlay_visible(app, label, visible)
+}
+
+fn overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), String> {
     if !windows::is_overlay(&label) {
         return Err(format!("unknown overlay window: {label}"));
     }
-    let window = app
-        .get_webview_window(&label)
-        .ok_or_else(|| format!("window not found: {label}"))?;
+    if visible {
+        placement::ensure_window(&app, &label)?;
+    }
+    // Een venster dat nog nooit is geopend, bestaat niet en is dus al dicht.
+    let Some(window) = app.get_webview_window(&label) else {
+        return if visible { Err(format!("window not found: {label}")) } else { Ok(()) };
+    };
     if visible {
         if windows::is_placeable(&label) {
             // Een venster dat tussen meldingen onzichtbaar is, opent altijd in de
@@ -84,6 +128,7 @@ fn set_crash_display_seconds(seconds: u64) {
 pub fn run() {
     tauri::Builder::default()
         .manage(SharedState::default())
+        .manage(Syncer::new(client::url(), sync::Timing::default()))
         .manage(placement::SavedGeometry::default())
         .manage(placement::Placing::default())
         .manage(window_menu::OnTop::default())
@@ -104,6 +149,15 @@ pub fn run() {
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();
             tauri::async_runtime::spawn(client::run(sink, shared));
+            let syncer = app.state::<Syncer>().inner().clone();
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                syncer
+                    .run(move |status| {
+                        let _ = handle.emit("sync", status);
+                    })
+                    .await
+            });
             Ok(())
         })
         // Het configuratievenster sluiten sluit de hele app af.
@@ -118,6 +172,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             current_state,
             set_crash_display_seconds,
+            set_sync_config,
+            sync_status,
+            sync_now,
+            jump_to,
+            jump_back,
             set_overlay_visible,
             overlay_visibility,
             placement::overlay_placed,

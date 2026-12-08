@@ -2,6 +2,8 @@
 // Gebruik:   node tools/mock-multiviewer.mjs                       (wisselt elke paar seconden van status)
 //            MODE=nosession node tools/mock-multiviewer.mjs        (MultiViewer draait, maar geen sessie)
 //            PORT=10102 node tools/mock-multiviewer.mjs
+//            MODE=race node tools/mock-multiviewer.mjs             (groene race met rondes, gaten en straffen)
+//            LIVE=1 ...                                            (spelers tonen live beeld)
 // De berichtvorm is overgenomen van een echte MultiViewer-replay.
 import http from "node:http";
 
@@ -84,13 +86,89 @@ function liveTimingState() {
   };
 }
 
+// --- A running race for the data windows (MODE=race) ---
+const LAP_MS = Number(process.env.LAP_MS ?? 4000);
+const grid = [
+  ["4", "NOR", "Lando", "Norris", "McLaren", "FF8000"],
+  ["81", "PIA", "Oscar", "Piastri", "McLaren", "FF8000"],
+  ["1", "VER", "Max", "Verstappen", "Red Bull Racing", "3671C6"],
+  ["16", "LEC", "Charles", "Leclerc", "Ferrari", "E8002D"],
+  ["44", "HAM", "Lewis", "Hamilton", "Ferrari", "E8002D"],
+  ["63", "RUS", "George", "Russell", "Mercedes", "27F4D2"],
+  ["12", "ANT", "Kimi", "Antonelli", "Mercedes", "27F4D2"],
+  ["43", "COL", "Franco", "Colapinto", "Alpine", "2293D1"],
+  ["5", "BOR", "Gabriel", "Bortoleto", "Audi", "52E252"],
+];
+// Gap to the car ahead at the first lap and the change per lap.
+const gaps = [[0, 0], [4.0, 0], [3.4, -0.4], [0.7, 0], [0.9, 0.0], [2.9, -0.35], [6.0, 0.1], [2.2, -0.1], [8.0, 0]];
+let raceStart = Date.now();
+let offsetMs = 0;
+const trackTime = () => Date.now() + offsetMs;
+function raceState() {
+  const elapsed = Math.max(0, trackTime() - raceStart);
+  const done = Math.floor(elapsed / LAP_MS);
+  const lap = 10 + done;
+  const Lines = {};
+  const Apps = {};
+  const DriverList = {};
+  grid.forEach(([n, Tla, FirstName, LastName, TeamName, TeamColour], i) => {
+    DriverList[n] = { Tla, FirstName, LastName, TeamName, TeamColour };
+    const [start, change] = gaps[i];
+    const gap = Math.max(0.2, start + change * Math.min(done, 8));
+    Lines[n] = { Position: String(i + 1), NumberOfLaps: lap, IntervalToPositionAhead: { Value: i ? `+${gap.toFixed(3)}` : `LAP ${lap}` } };
+    Apps[n] = { Stints: [{ Compound: ["MEDIUM", "HARD", "SOFT"][i % 3], TotalLaps: 5 + i + done }] };
+  });
+  const at = (s) => new Date(raceStart + s * 1000).toISOString().slice(0, 19);
+  const Messages = [
+    { Utc: at(-300), Lap: 5, Category: "Other", SubCategory: "CarStopped", Message: "CAR 27 (HUL) STOPPED AT TURN 4" },
+    { Utc: at(-280), Lap: 5, Category: "SafetyCar", Message: "VIRTUAL SAFETY CAR DEPLOYED" },
+    { Utc: at(-120), Lap: 8, Category: "Other", SubCategory: "IncidentUnderInvestigation", Message: "FIA STEWARDS: TURN 1 INCIDENT INVOLVING CARS 43 (COL) AND 5 (BOR) UNDER INVESTIGATION - CAUSING A COLLISION" },
+    { Utc: at(-60), Lap: 9, Category: "Other", SubCategory: "TimePenalty", Message: "FIA STEWARDS: 5 SECOND TIME PENALTY FOR CAR 43 (COL) - CAUSING A COLLISION" },
+    { Utc: at(-20), Lap: 10, Category: "Other", SubCategory: "LapTimeDeleted", Message: "CAR 1 (VER) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 9" },
+  ].filter((m) => Date.parse(m.Utc + "Z") <= trackTime());
+  return {
+    ExtrapolatedClock: { Utc: new Date(raceStart).toISOString(), Remaining: "01:30:00", Extrapolating: true },
+    TrackStatus: { Status: "1", Message: "AllClear" },
+    SessionStatus: { Status: "Started" },
+    SessionInfo: { Type: "Race", Name: "Race", StartDate: "2026-08-30T15:00:00", Meeting: { Circuit: { Key: CIRCUIT } } },
+    RaceControlMessages: { Messages },
+    LapCount: { CurrentLap: lap, TotalLaps: 72 },
+    DriverList,
+    TimingData: { Lines },
+    TimingAppData: { Lines: Apps },
+  };
+}
+const players = ["INTERNATIONAL", "F1 LIVE", "TRACKER", "VER"].map((title, i) => ({
+  id: String(i + 1),
+  state: { paused: false, live: process.env.LIVE === "1" },
+  streamData: { title },
+}));
+
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/api/graphql") {
-    req.on("data", () => {});
+    let text = "";
+    req.on("data", (chunk) => (text += chunk));
     req.on("end", () => {
       res.writeHead(200, { "Content-Type": "application/json" });
-      const clock = { paused: false, systemTime: String(startedAt), trackTime: String(startedAt) };
-      res.end(JSON.stringify({ data: { f1LiveTimingState: liveTimingState(), liveTimingClock: clock } }));
+      let body = {};
+      try {
+        body = JSON.parse(text);
+      } catch {
+        /* an empty request gets the state */
+      }
+      const query = body.query ?? "";
+      if (query.startsWith("mutation")) {
+        console.log(new Date().toISOString(), query.includes("playerSeekTo") ? "seek" : "sync", JSON.stringify(body.variables));
+        if (query.includes("playerSeekTo")) offsetMs += (body.variables.relative ?? 0) * 1000;
+        res.end(JSON.stringify({ data: {} }));
+        return;
+      }
+      const race = MODE === "race";
+      const clock = race
+        ? { paused: false, systemTime: String(Date.now()), trackTime: String(trackTime()) }
+        : { paused: false, systemTime: String(startedAt), trackTime: String(startedAt) };
+      const state = race ? raceState() : liveTimingState();
+      res.end(JSON.stringify({ data: { f1LiveTimingState: state, liveTimingClock: clock, players } }));
     });
     return;
   }
