@@ -1,8 +1,8 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { installWindowMenu } from "$lib/windowMenu";
+  import { i18n } from "../lib/i18n/i18n.svelte";
+  import { installWindowMenu } from "../lib/windowMenu";
 
   let { children } = $props();
 

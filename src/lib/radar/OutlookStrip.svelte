@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { i18n } from "$lib/i18n/i18n.svelte";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { Circuit } from "./circuits";
   import { barHeight, intensity, viewAt } from "./outlook";
   import type { OutlookState } from "./outlookFeed";

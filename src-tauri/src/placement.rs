@@ -35,10 +35,7 @@ fn config_file(app: &AppHandle) -> Option<PathBuf> {
 
 fn write_file(app: &AppHandle, saved: &BTreeMap<String, Rect>) {
     let Some(path) = config_file(app) else { return };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Err(e) = std::fs::write(&path, geometry::serialize_saved(saved)) {
+    if let Err(e) = crate::storage::write_atomic(&path, &geometry::serialize_saved(saved)) {
         eprintln!("[companion] could not save window positions: {e}");
     }
 }
@@ -96,14 +93,13 @@ fn current_rect(window: &WebviewWindow) -> Result<Rect, String> {
 /// ook misgaat: het wordt altijd getoond.
 pub fn show_config(app: &AppHandle) {
     let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
-    if let Some(monitor) = active_monitor(app) {
-        if let Ok(rect) = current_rect(&window) {
+    if let Some(monitor) = active_monitor(app)
+        && let Ok(rect) = current_rect(&window) {
             let target = geometry::centered_on(monitor, rect.w, rect.h);
             if let Err(e) = window.set_position(LogicalPosition::new(target.x, target.y)) {
                 eprintln!("[companion] could not move the configuration window: {e}");
             }
         }
-    }
     if let Err(e) = window.show() {
         eprintln!("[companion] could not show the configuration window: {e}");
     }
@@ -141,11 +137,10 @@ pub fn restore(app: &AppHandle) {
         let (min_w, min_h) = windows::min_size(label);
         let Some(usable) = geometry::clamp_rect(*rect, min_w, min_h) else { continue };
         *rect = usable;
-        if let Some(window) = app.get_webview_window(label) {
-            if let Err(e) = apply(&window, usable) {
+        if let Some(window) = app.get_webview_window(label)
+            && let Err(e) = apply(&window, usable) {
                 eprintln!("[companion] could not restore window {label}: {e}");
             }
-        }
     }
     *lock(&app.state::<SavedGeometry>()) = saved;
 }
@@ -231,11 +226,10 @@ fn announce(app: &AppHandle, window: &WebviewWindow, label: &str, placing: bool)
 /// laat macOS klikken op volledig doorzichtige plekken door.
 pub fn catch_clicks(app: &AppHandle) {
     for label in windows::PLACEABLE {
-        if let Some(window) = app.get_webview_window(label) {
-            if let Err(e) = window.set_ignore_cursor_events(false) {
+        if let Some(window) = app.get_webview_window(label)
+            && let Err(e) = window.set_ignore_cursor_events(false) {
                 eprintln!("[companion] window {label} cannot catch clicks: {e}");
             }
-        }
     }
 }
 
@@ -274,11 +268,10 @@ pub fn set_placing(
         .get_webview_window(&label)
         .ok_or_else(|| format!("window not found: {label}"))?;
     let was = placing_lock(&state).remove(&label);
-    if was {
-        if let Err(e) = save_current(&app, &label) {
+    if was
+        && let Err(e) = save_current(&app, &label) {
             eprintln!("[companion] could not save window position: {e}");
         }
-    }
     announce(&app, &window, &label, false);
     Ok(())
 }

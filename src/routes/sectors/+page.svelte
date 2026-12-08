@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { live } from "$lib/live.svelte";
-  import { createPlacing } from "$lib/placing.svelte";
-  import PlacementFrame from "$lib/PlacementFrame.svelte";
-  import { buildRows, formatRemaining, layoutFor } from "$lib/sectors";
-  import { settings } from "$lib/settings.svelte";
-  import { trackTone } from "$lib/tone";
-  import "$lib/overlay.css";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import { createPlacing } from "../../lib/placing.svelte";
+  import PlacementFrame from "../../lib/PlacementFrame.svelte";
+  import { buildRows, formatRemaining, layoutFor } from "../../lib/sectors";
+  import { settings } from "../../lib/settings.svelte";
+  import { trackTone } from "../../lib/tone";
+  import "../../lib/overlay.css";
 
   const place = createPlacing("sectors");
   const MIN = { width: 160, height: 60 };

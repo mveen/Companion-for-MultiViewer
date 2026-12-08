@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Overlay-vensters naast MultiViewer for F1"
 authors = []
 edition = "2024"
+rust-version = "1.88"
 license = "MIT"
 
 [lib]

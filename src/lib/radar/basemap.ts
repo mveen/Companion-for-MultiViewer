@@ -3,14 +3,21 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 
+import { createMapHealth } from "./mapHealth";
+
 const STYLE = "https://tiles.openfreemap.org/styles/dark";
 
-export type Basemap = { show(lat: number, lon: number, zoom: number): void; remove(): void };
+export type Basemap = {
+  show(lat: number, lon: number, zoom: number): void;
+  /** Load style and tiles again after something failed. */
+  retry(): void;
+  remove(): void;
+};
 
 export async function createBasemap(
   container: HTMLElement,
   view: { lat: number; lon: number; zoom: number },
-  onProblem: () => void,
+  onStatus: (failed: boolean) => void,
 ): Promise<Basemap> {
   const maplibre = await import("maplibre-gl");
   maplibre.setWorkerUrl(workerUrl);
@@ -24,7 +31,9 @@ export async function createBasemap(
     attributionControl: false,
     fadeDuration: 0,
   });
-  map.on("error", onProblem);
+  const health = createMapHealth(onStatus);
+  map.on("error", () => health.error());
+  map.on("idle", () => health.idle(map.isStyleLoaded() === true));
   // The map only draws when something changes. In testing, a finished map that
   // had drawn stayed blank on screen until it drew once more, so draw it again
   // shortly after it has settled.
@@ -39,6 +48,11 @@ export async function createBasemap(
     show(lat, lon, zoom) {
       map.resize();
       map.jumpTo({ center: [lon, lat], zoom });
+      map.once("idle", drawAgain);
+    },
+    retry() {
+      health.retry();
+      map.setStyle(STYLE, { diff: false });
       map.once("idle", drawAgain);
     },
     remove() {

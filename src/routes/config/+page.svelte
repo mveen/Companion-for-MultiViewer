@@ -3,15 +3,15 @@
   import { emit, listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
-  import { bulkTargets, runBulk, type BulkAction } from "$lib/bulk";
-  import { LOCALE_NAMES, SUPPORTED_LOCALES } from "$lib/i18n/core";
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { live } from "$lib/live.svelte";
-  import "$lib/theme.css";
-  import { CIRCUITS } from "$lib/radar/circuits";
-  import { RANGES_KM } from "$lib/radar/geo";
-  import { CRASH_SECONDS_MAX, CRASH_SECONDS_MIN, DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN } from "$lib/settings";
-  import { settings } from "$lib/settings.svelte";
+  import { bulkTargets, runBulk, type BulkAction } from "../../lib/bulk";
+  import { LOCALE_NAMES, SUPPORTED_LOCALES } from "../../lib/i18n/core";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import "../../lib/theme.css";
+  import { CIRCUITS } from "../../lib/radar/circuits";
+  import { RANGES_KM } from "../../lib/radar/geo";
+  import { CRASH_SECONDS_MAX, CRASH_SECONDS_MIN, DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN } from "../../lib/settings";
+  import { settings } from "../../lib/settings.svelte";
 
   const WINDOWS = ["racecontrol", "sectors", "crash", "radar"] as const;
   type WindowLabel = (typeof WINDOWS)[number];

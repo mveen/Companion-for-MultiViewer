@@ -87,6 +87,7 @@ is blocked the first time:
 npm install
 npm test                                         # frontend tests
 cargo test --manifest-path src-tauri/Cargo.toml  # core tests
+npm run verify                                   # everything, run before merging
 npm run tauri dev                                # run the app
 ```
 

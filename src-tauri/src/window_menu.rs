@@ -25,20 +25,16 @@ fn config_file(app: &AppHandle) -> Option<PathBuf> {
 
 fn write_file(app: &AppHandle, choices: &Choices) {
     let Some(path) = config_file(app) else { return };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Err(e) = std::fs::write(&path, on_top::serialize(choices)) {
+    if let Err(e) = crate::storage::write_atomic(&path, &on_top::serialize(choices)) {
         eprintln!("[companion] could not save always on top: {e}");
     }
 }
 
 fn apply(app: &AppHandle, label: &str, on: bool) {
-    if let Some(window) = app.get_webview_window(label) {
-        if let Err(e) = window.set_always_on_top(on) {
+    if let Some(window) = app.get_webview_window(label)
+        && let Err(e) = window.set_always_on_top(on) {
             eprintln!("[companion] could not set always on top for {label}: {e}");
         }
-    }
 }
 
 /// Bij het starten: zet de bewaarde keuzes weer op de vensters.
@@ -96,11 +92,10 @@ pub fn handle(app: &AppHandle, id: &str) {
     let Some((action, label)) = on_top::parse_menu_id(id) else { return };
     match action {
         Action::Reload => {
-            if let Some(window) = app.get_webview_window(label) {
-                if let Err(e) = window.reload() {
+            if let Some(window) = app.get_webview_window(label)
+                && let Err(e) = window.reload() {
                     eprintln!("[companion] could not reload {label}: {e}");
                 }
-            }
         }
         Action::ToggleOnTop => {
             let state = app.state::<OnTop>();
