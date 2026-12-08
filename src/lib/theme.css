@@ -1,6 +1,6 @@
 /*
   The look of all windows in one place: dark panels, F1 red as the one accent,
-  sharp corners and the colours of the FIA flags. Fonts are bundled with the app
+  sharp corners and flag colours as F1 TV shows them. Fonts are bundled with the app
   (open source, SIL OFL): Unbounded for names, Lexend Exa for everything else.
 */
 @import "@fontsource/unbounded/latin-700.css";
@@ -16,26 +16,26 @@
   --font-ui: "Lexend Exa", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
 
   /* Panels */
-  --panel: #15151e;
-  --panel-raised: #1f1f2e;
+  --panel: #1b1c27;
+  --panel-raised: #262734;
   --hairline: #34344a;
   --text: #ffffff;
   --text-muted: #9a9aae;
   --text-soft: #c9d3e8;
 
   /* Accents */
-  --f1-red: #e10600;
+  --f1-red: #e5090a;
   --message-blue: #1e3a70;
   /* Race control bar: background equal to the F1 TV timing table rows (colour and see-through level) */
   --message-bg: rgba(27, 28, 39, 0.85);
-  --alert-yellow: #e0f04a;
+  --alert-yellow: #f0d62a;
 
-  /* The flags, as the FIA shows them */
-  --flag-yellow: #ffd600;
-  --flag-red: #e10600;
+  /* Flags: red and yellow measured from F1 TV graphics, not the official FIA values */
+  --flag-yellow: #f0d62a;
+  --flag-red: #e5090a;
   --flag-green: #00a651;
   --flag-blue: #1e73be;
-  --ink: #15151e;
+  --ink: #1b1c27;
 
   /* Rain intensity on the radar window */
   --rain-purple: #b138dd;

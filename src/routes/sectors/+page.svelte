@@ -204,7 +204,7 @@
     color: var(--ink);
   }
   .chip.tone-orange {
-    background: #ff9500;
+    background: var(--flag-yellow);
     color: var(--ink);
   }
   .chip.tone-red {

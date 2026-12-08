@@ -30,3 +30,13 @@ describe("message icons", () => {
     expect([...rust].sort()).toEqual([...MESSAGE_KINDS].sort());
   });
 });
+
+describe("cut-outs in icons", () => {
+  it("follow the tile colour", () => {
+    for (const icon of ["incident", "stopGo", "clockX", "clockPlus", "clockCheck"] as const) {
+      expect(ICON_SVG[icon]).toContain("var(--knockout");
+    }
+    // var() is ignored in an SVG presentation attribute, so it has to be in a style.
+    for (const svg of Object.values(ICON_SVG)) expect(svg).not.toMatch(/(fill|stroke)="var\(/);
+  });
+});
