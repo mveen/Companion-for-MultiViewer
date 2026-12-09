@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { live } from "$lib/live.svelte";
-  import Panel from "$lib/Panel.svelte";
-  import { findBattles, seconds, type Battle, type Field } from "$lib/race";
-  import { readableColour } from "$lib/rcm";
-  import { settings } from "$lib/settings.svelte";
-  import Tyre from "$lib/Tyre.svelte";
-  import { waitingKey } from "$lib/windowData";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import Panel from "../../lib/Panel.svelte";
+  import { findBattles, seconds, type Battle, type Field } from "../../lib/race";
+  import { readableColour } from "../../lib/rcm";
+  import { settings } from "../../lib/settings.svelte";
+  import Tyre from "../../lib/Tyre.svelte";
+  import { waitingKey } from "../../lib/windowData";
 
   const MIN = { width: 420, height: 120 };
 

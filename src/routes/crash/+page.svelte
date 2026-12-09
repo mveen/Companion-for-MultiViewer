@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { exampleCrashes, safeColor, splitName } from "$lib/crash";
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { live } from "$lib/live.svelte";
-  import { readableColour } from "$lib/rcm";
-  import { createPlacing } from "$lib/placing.svelte";
-  import PlacementFrame from "$lib/PlacementFrame.svelte";
-  import { settings } from "$lib/settings.svelte";
-  import "$lib/overlay.css";
+  import { exampleCrashes, safeColor, splitName } from "../../lib/crash";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import { readableColour } from "../../lib/rcm";
+  import { createPlacing } from "../../lib/placing.svelte";
+  import PlacementFrame from "../../lib/PlacementFrame.svelte";
+  import { settings } from "../../lib/settings.svelte";
+  import "../../lib/overlay.css";
 
   // Placing mode (started from the configuration window): the window is clearly
   // visible, you drag it to move it and drag its edges to resize it, and Esc locks

@@ -426,11 +426,10 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
     }
     // Startberichten worden aan de tekst herkend, ongeacht categorie en vlag.
     // Berichten van de stewards over een coureur houden hun eigen soort.
-    if !effective.starts_with("Incident") && !effective.ends_with("Penalty") {
-        if let Some(kind) = start_kind(&text) {
+    if !effective.starts_with("Incident") && !effective.ends_with("Penalty")
+        && let Some(kind) = start_kind(&text) {
             return Some(kind);
         }
-    }
 
     let kind = match effective {
         "Flag" => match flag.as_str() {

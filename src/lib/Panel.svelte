@@ -3,11 +3,11 @@
   // content, and the placing frame. `interactive` windows keep their buttons
   // usable while locked; there only the title bar unlocks and moves.
   import { onMount, type Snippet } from "svelte";
-  import { live } from "$lib/live.svelte";
-  import { createPlacing } from "$lib/placing.svelte";
-  import PlacementFrame from "$lib/PlacementFrame.svelte";
-  import { settings } from "$lib/settings.svelte";
-  import "$lib/overlay.css";
+  import { live } from "./live.svelte";
+  import { createPlacing } from "./placing.svelte";
+  import PlacementFrame from "./PlacementFrame.svelte";
+  import { settings } from "./settings.svelte";
+  import "./overlay.css";
 
   let {
     label,

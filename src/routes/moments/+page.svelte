@@ -1,13 +1,13 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { live } from "$lib/live.svelte";
-  import Panel from "$lib/Panel.svelte";
-  import { filterMoments, MOMENT_FILTERS, type Moment, type MomentFilter } from "$lib/race";
-  import { segments, splitMessage } from "$lib/rcm";
-  import { readableColour } from "$lib/rcm";
-  import { settings } from "$lib/settings.svelte";
-  import { waitingKey } from "$lib/windowData";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import Panel from "../../lib/Panel.svelte";
+  import { filterMoments, MOMENT_FILTERS, type Moment, type MomentFilter } from "../../lib/race";
+  import { segments, splitMessage } from "../../lib/rcm";
+  import { readableColour } from "../../lib/rcm";
+  import { settings } from "../../lib/settings.svelte";
+  import { waitingKey } from "../../lib/windowData";
 
   const MIN = { width: 300, height: 220 };
   const FILTER_KEY = "companion.momentsFilter";

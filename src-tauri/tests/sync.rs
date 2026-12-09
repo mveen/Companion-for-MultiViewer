@@ -34,11 +34,10 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                     }
                     data.extend_from_slice(&buffer[..n]);
                     let text = String::from_utf8_lossy(&data);
-                    if let Some((_, body)) = text.split_once("\r\n\r\n") {
-                        if let Ok(value) = serde_json::from_str(body) {
+                    if let Some((_, body)) = text.split_once("\r\n\r\n")
+                        && let Ok(value) = serde_json::from_str(body) {
                             break value;
                         }
-                    }
                 };
                 let query = body["query"].as_str().unwrap_or("").to_string();
                 let answer = {

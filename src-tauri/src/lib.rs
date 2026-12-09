@@ -5,6 +5,7 @@ pub mod geometry;
 pub mod model;
 pub mod on_top;
 pub mod placement;
+pub mod storage;
 pub mod sync;
 pub mod timing;
 pub mod window_menu;
@@ -162,12 +163,11 @@ pub fn run() {
         })
         // Het configuratievenster sluiten sluit de hele app af.
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
-                if window.label() == windows::CONFIG {
+            if let WindowEvent::CloseRequested { .. } = event
+                && window.label() == windows::CONFIG {
                     placement::save_all_placing(window.app_handle());
                     window.app_handle().exit(0);
                 }
-            }
         })
         .invoke_handler(tauri::generate_handler![
             current_state,

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { edgeResize, type Edge } from "$lib/resize";
+  import { i18n } from "./i18n/i18n.svelte";
+  import { edgeResize, type Edge } from "./resize";
 
   // Drawn over the whole window while it is being placed: a clear frame, handles
   // on every edge and corner, and a bar with the hint and a button to lock it.

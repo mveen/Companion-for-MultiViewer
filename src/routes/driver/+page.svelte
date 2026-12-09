@@ -1,13 +1,13 @@
 <script lang="ts">
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { live } from "$lib/live.svelte";
-  import Panel from "$lib/Panel.svelte";
-  import { closingRate, openPenalties, seconds, type Penalty } from "$lib/race";
-  import { readableColour, splitMessage } from "$lib/rcm";
-  import { settings } from "$lib/settings.svelte";
-  import Tyre from "$lib/Tyre.svelte";
-  import { waitingKey } from "$lib/windowData";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import Panel from "../../lib/Panel.svelte";
+  import { closingRate, openPenalties, seconds, type Penalty } from "../../lib/race";
+  import { readableColour, splitMessage } from "../../lib/rcm";
+  import { settings } from "../../lib/settings.svelte";
+  import Tyre from "../../lib/Tyre.svelte";
+  import { waitingKey } from "../../lib/windowData";
 
   const MIN = { width: 260, height: 280 };
   const label = getCurrentWindow().label;

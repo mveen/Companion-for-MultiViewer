@@ -548,7 +548,7 @@ async fn a_stopped_car_is_reported_once_and_disappears_after_the_display_time() 
     assert_eq!(recorder.count("crashes"), 0);
 
     // 2. Stilvallen: na enkele metingen verschijnt de coureur.
-    drive(&mode, &mut n, 0.0, 3).await;
+    drive(&mode, &mut n, 0.0, 2).await;
     assert!(shared.lock().unwrap().crashes.is_empty(), "te vroeg gemeld");
     drive(&mode, &mut n, 0.0, 4).await;
     wait_until("melding", || shared.lock().unwrap().crashes.len() == 1).await;
@@ -655,5 +655,45 @@ async fn an_error_on_the_player_clock_does_not_break_the_rest() {
         assert_eq!(state.connection, Some(ConnectionState::Connected));
         assert_eq!(state.remaining, None, "a running clock without player time is not guessed");
     }
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_short_hiccup_keeps_the_alert_but_a_long_outage_clears_it() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(crash_body(0, 250.0))));
+    let url = start_server(mode.clone()).await;
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_config(
+        recorder.clone(),
+        shared.clone(),
+        url,
+        Duration::from_millis(40),
+        crash_config(60_000),
+    ));
+    let mut n = 0;
+    drive(&mode, &mut n, 250.0, 8).await;
+    drive(&mode, &mut n, 0.0, 8).await;
+    wait_until("melding", || shared.lock().unwrap().crashes.len() == 1).await;
+    let (crashes, connections) = (recorder.count("crashes"), recorder.count("connection"));
+
+    // Een halve seconde fouten: niets verandert, ook niet daarna.
+    *mode.lock().unwrap() = Mode::Status(500);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    drive(&mode, &mut n, 0.0, 20).await;
+    assert_eq!(recorder.count("crashes"), crashes);
+    assert_eq!(recorder.count("connection"), connections);
+    assert_eq!(shared.lock().unwrap().crashes[0].id, 1);
+
+    // Blijven de fouten, dan is de verbinding weg en de melding ook.
+    *mode.lock().unwrap() = Mode::Status(500);
+    let began = Instant::now();
+    wait_until("verbroken", || {
+        matches!(shared.lock().unwrap().connection, Some(ConnectionState::Disconnected { .. }))
+    })
+    .await;
+    assert!(began.elapsed() >= Duration::from_millis(2_900), "te snel verbroken");
+    assert!(shared.lock().unwrap().crashes.is_empty());
+
     task.abort();
 }

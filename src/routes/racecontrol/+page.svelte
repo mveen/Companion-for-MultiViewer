@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { DisplayQueue } from "$lib/displayQueue";
-  import { fitFontSize } from "$lib/fit";
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { live, type RaceControlMessage } from "$lib/live.svelte";
-  import { readableColour, segments, splitMessage } from "$lib/rcm";
-  import RcmIcon from "$lib/RcmIcon.svelte";
-  import { ICON_FOR, TILE_COLOUR } from "$lib/rcmIcons";
-  import { createPlacing } from "$lib/placing.svelte";
-  import PlacementFrame from "$lib/PlacementFrame.svelte";
-  import { settings } from "$lib/settings.svelte";
-  import "$lib/overlay.css";
+  import { DisplayQueue } from "../../lib/displayQueue";
+  import { fitFontSize } from "../../lib/fit";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live, type RaceControlMessage } from "../../lib/live.svelte";
+  import { readableColour, segments, splitMessage } from "../../lib/rcm";
+  import RcmIcon from "../../lib/RcmIcon.svelte";
+  import { ICON_FOR, TILE_COLOUR } from "../../lib/rcmIcons";
+  import { createPlacing } from "../../lib/placing.svelte";
+  import PlacementFrame from "../../lib/PlacementFrame.svelte";
+  import { settings } from "../../lib/settings.svelte";
+  import "../../lib/overlay.css";
 
   // A new message appears, stays for a few seconds and disappears again.
   // Several new messages are shown one after the other.

@@ -2,21 +2,21 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { onMount, untrack } from "svelte";
-  import { i18n } from "$lib/i18n/i18n.svelte";
-  import { live } from "$lib/live.svelte";
-  import { createPlacing } from "$lib/placing.svelte";
-  import PlacementFrame from "$lib/PlacementFrame.svelte";
-  import { createBasemap, type Basemap } from "$lib/radar/basemap";
-  import { browserDeps, type RadarImage } from "$lib/radar/browser";
-  import { chosenCircuit } from "$lib/radar/circuits";
-  import { createFeed, frameKey, type FeedState } from "$lib/radar/feed";
-  import { ageMinutes, formatOffset, holdMs, imageZoom, latestObserved, offsetMinutes, STALE_MINUTES } from "$lib/radar/frames";
-  import { mapZoomFor, placeAt, placeImage, radiusPx, ringsFor } from "$lib/radar/geo";
-  import { createOutlookFeed, type OutlookState } from "$lib/radar/outlookFeed";
-  import OutlookStrip from "$lib/radar/OutlookStrip.svelte";
-  import { LEVELS } from "$lib/radar/palette";
-  import { settings } from "$lib/settings.svelte";
-  import "$lib/overlay.css";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import { createPlacing } from "../../lib/placing.svelte";
+  import PlacementFrame from "../../lib/PlacementFrame.svelte";
+  import { createBasemap, type Basemap } from "../../lib/radar/basemap";
+  import { browserDeps, type RadarImage } from "../../lib/radar/browser";
+  import { chosenCircuit } from "../../lib/radar/circuits";
+  import { createFeed, frameKey, type FeedState } from "../../lib/radar/feed";
+  import { ageMinutes, formatOffset, holdMs, imageZoom, latestObserved, offsetMinutes, STALE_MINUTES } from "../../lib/radar/frames";
+  import { mapZoomFor, placeAt, placeImage, radiusPx, ringsFor } from "../../lib/radar/geo";
+  import { createOutlookFeed, type OutlookState } from "../../lib/radar/outlookFeed";
+  import OutlookStrip from "../../lib/radar/OutlookStrip.svelte";
+  import { LEVELS } from "../../lib/radar/palette";
+  import { settings } from "../../lib/settings.svelte";
+  import "../../lib/overlay.css";
 
   const place = createPlacing("radar");
   const MIN = { width: 280, height: 280 };
@@ -36,6 +36,9 @@
   let canvas = $state<HTMLCanvasElement>();
   let basemap: Basemap | null = null;
   let mapRequested = false;
+  /** Raised to try again after the map library itself did not load. */
+  let mapAttempt = $state(0);
+  const MAP_RETRY_MS = 60_000;
 
   const feed = createFeed(browserDeps, (next) => (radar = next));
   const forecast = createOutlookFeed(
@@ -111,18 +114,32 @@
 
   $effect(() => {
     if (!open || !circuit || zoom === null || !mapBox) return;
+    void mapAttempt;
     const view = { lat: circuit.lat, lon: circuit.lon, zoom };
     if (basemap) basemap.show(view.lat, view.lon, view.zoom);
     else if (!mapRequested) {
       mapRequested = true;
-      createBasemap(mapBox, view, () => (mapFailed = true))
+      createBasemap(mapBox, view, (failed) => (mapFailed = failed))
         .then((map) => {
           basemap = map;
           // The window may have changed while the map library was loading.
           if (circuit && zoom !== null) map.show(circuit.lat, circuit.lon, zoom);
         })
-        .catch(() => (mapFailed = true));
+        .catch(() => {
+          mapFailed = true;
+          mapRequested = false;
+        });
     }
+  });
+
+  // A failed map is tried again while the window is open.
+  $effect(() => {
+    if (!open || !mapFailed) return;
+    const timer = setInterval(() => {
+      if (basemap) basemap.retry();
+      else mapAttempt += 1;
+    }, MAP_RETRY_MS);
+    return () => clearInterval(timer);
   });
 
   // Animation: stands still while the window is closed.

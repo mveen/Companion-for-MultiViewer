@@ -464,12 +464,11 @@ impl CrashDetector {
         });
 
         // Terugspoelen of vooruitspoelen: alles opnieuw beginnen.
-        if let (Some(previous), Some(now)) = (self.last_secs, now_secs) {
-            if (now - previous).abs() > SEEK_JUMP_SECS {
+        if let (Some(previous), Some(now)) = (self.last_secs, now_secs)
+            && (now - previous).abs() > SEEK_JUMP_SECS {
                 self.reset();
                 self.assume_moving = false;
             }
-        }
         if now_secs.is_some() {
             self.last_secs = now_secs;
         }

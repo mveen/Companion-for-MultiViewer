@@ -17,9 +17,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const DEFAULT_URL: &str = "http://127.0.0.1:10101/api/graphql";
-/// Elke 250 ms: de crashdetectie telt metingen (4 achter elkaar is ongeveer 1 seconde).
+/// Elke 250 ms. De crashdetectie telt nieuwe `CarData`-metingen, niet deze verzoeken.
 pub const POLL_INTERVAL: Duration = Duration::from_millis(250);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+/// Zo lang moeten fouten aanhouden voordat een bestaande verbinding als verbroken geldt.
+/// Eén haperend antwoord mag de crashmeldingen en de herstartbewaker niet wissen.
+const OUTAGE_GRACE: Duration = Duration::from_secs(3);
 /// Baandata van MultiViewer zelf (zelfde bron als FastF1 gebruikt). Eén verzoek per baan.
 const DEFAULT_CIRCUIT_URL: &str = "https://api.multiviewer.app/api/v1/circuits";
 const CIRCUIT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -205,11 +208,10 @@ fn ensure_circuit(cache: &SharedCircuits, http: &reqwest::Client, base: &str, wa
         if c.known.contains_key(&wanted) || c.in_flight.is_some() {
             return;
         }
-        if let Some((last, at)) = c.last_attempt {
-            if last == wanted && at.elapsed() < CIRCUIT_RETRY {
+        if let Some((last, at)) = c.last_attempt
+            && last == wanted && at.elapsed() < CIRCUIT_RETRY {
                 return;
             }
-        }
         c.in_flight = Some(wanted);
         c.last_attempt = Some((wanted, Instant::now()));
     }
@@ -287,6 +289,7 @@ pub async fn run_with_circuits<S: EventSink>(
         .expect("http-client kon niet worden aangemaakt");
     let mut failures: u32 = 0;
     let mut tracker = MessageTracker::default();
+    let mut failing_since: Option<Instant> = None;
     let mut laps = LapTracker::default();
     let mut moments = MomentLog::default();
     let mut field_sent: Option<Instant> = None;
@@ -295,6 +298,7 @@ pub async fn run_with_circuits<S: EventSink>(
         let wait = match fetch(&http, &url).await {
             Ok(state) => {
                 failures = 0;
+                failing_since = None;
                 match parse_snapshot(&state) {
                     Some(snapshot) => {
                         let neutralised = matches!(
@@ -358,21 +362,31 @@ pub async fn run_with_circuits<S: EventSink>(
                 poll_interval
             }
             Err(reason) => {
-                set_remaining(&sink, &shared, None);
-                detector.reset();
-                set_crashes(&sink, &shared, Vec::new());
-                let wait = backoff(failures);
-                failures = failures.saturating_add(1);
-                if set_connection(
-                    &sink,
-                    &shared,
-                    ConnectionState::Disconnected {
-                        reason: reason.clone(),
-                    },
-                ) {
-                    eprintln!("[companion] cannot reach MultiViewer: {reason}");
+                let since = *failing_since.get_or_insert_with(Instant::now);
+                let had_connection = matches!(
+                    shared.lock().unwrap_or_else(|e| e.into_inner()).connection,
+                    Some(ConnectionState::Connected | ConnectionState::WaitingForSession)
+                );
+                if had_connection && since.elapsed() < OUTAGE_GRACE {
+                    // Even niets veranderen en snel opnieuw proberen.
+                    poll_interval
+                } else {
+                    set_remaining(&sink, &shared, None);
+                    detector.reset();
+                    set_crashes(&sink, &shared, Vec::new());
+                    let wait = backoff(failures);
+                    failures = failures.saturating_add(1);
+                    if set_connection(
+                        &sink,
+                        &shared,
+                        ConnectionState::Disconnected {
+                            reason: reason.clone(),
+                        },
+                    ) {
+                        eprintln!("[companion] cannot reach MultiViewer: {reason}");
+                    }
+                    wait
                 }
-                wait
             }
         };
         tokio::time::sleep(wait).await;
