@@ -27,6 +27,12 @@ const BEAT_BEFORE: i64 = 10_000;
 const BEAT_AFTER: i64 = 40_000;
 /// Schatting als alleen de hartslag bekend is: halverwege tussen twee hartslagen.
 const BEAT_MIDDLE: i64 = 7_500;
+/// Het beeld is "aangekomen" binnen zoveel seconden van het doel.
+const ARRIVED_S: f64 = 3.0;
+/// De live timing loopt mee als de klok zo dicht (ms) bij de beeldtijd ligt.
+const FOLLOW_MS: i64 = 5_000;
+/// Zo vaak proberen we gelijk te zetten na een sprong.
+const SYNC_TRIES: u32 = 3;
 /// Zo lang na een sprong leren we niets bij: MultiViewer moet eerst bijkomen.
 const QUIET_AFTER_SEEK: Duration = Duration::from_secs(10);
 
@@ -38,8 +44,14 @@ pub struct Timing {
     pub every: Duration,
     /// Wachttijd nadat er schermen bij kwamen, zodat de nieuwe speler geladen is.
     pub settle: Duration,
-    /// Wachttijd tussen springen en gelijkzetten.
+    /// Minimale wachttijd tussen springen en gelijkzetten.
     pub after_seek: Duration,
+    /// Zo lang wachten we hooguit tot het beeld na een sprong geladen is.
+    pub video_max: Duration,
+    /// Zo vaak kijken we of het beeld er al is.
+    pub poll: Duration,
+    /// Wachttijd na gelijkzetten voordat we controleren of de live timing meeging.
+    pub after_sync: Duration,
 }
 
 impl Default for Timing {
@@ -48,7 +60,10 @@ impl Default for Timing {
             check: Duration::from_secs(3),
             every: Duration::from_secs(60),
             settle: Duration::from_secs(8),
-            after_seek: Duration::from_millis(1500),
+            after_seek: Duration::from_millis(500),
+            video_max: Duration::from_secs(10),
+            poll: Duration::from_millis(300),
+            after_sync: Duration::from_millis(2000),
         }
     }
 }
@@ -324,8 +339,19 @@ impl Syncer {
         self.post(json!({ "query": BEAT_QUERY })).await.ok().as_ref().and_then(heartbeat)
     }
 
+    /// Is de verschuiving voor deze speler al bekend?
+    fn mapped(&self, lead: &Player) -> Option<Mapping> {
+        self.inner().mapping.clone().filter(|m| m.player == lead.id && m.title == lead.title)
+    }
+
     /// Leert de verschuiving tussen beeld en baan, als de klok te vertrouwen is.
+    ///
+    /// Eén keer per speler: bij een opname is de verschuiving vast. Later opnieuw leren
+    /// zou fout gaan als de live timing (nog) niet met het beeld meeloopt.
     fn learn(&self, lead: &Player, clock: &Value, beat: Option<i64>, now_ms: u64) {
+        if self.mapped(lead).is_some() {
+            return;
+        }
         let (Some(time), Some(track)) = (lead.time, track_now(clock, now_ms)) else { return };
         if lead.live || lead.paused || clock.get("paused").and_then(Value::as_bool) != Some(false) {
             return;
@@ -346,19 +372,8 @@ impl Syncer {
 
     /// Waar de leider nu is in baantijd (ms), zo betrouwbaar mogelijk.
     fn where_now(&self, lead: &Player, clock: &Value, beat: Option<i64>, now_ms: u64) -> Result<i64, String> {
-        let quiet = self.inner().last_seek.is_none_or(|t| t.elapsed() >= QUIET_AFTER_SEEK);
-        let mapping = self.inner().mapping.clone();
-        if let (Some(m), Some(time)) = (mapping, lead.time)
-            && m.player == lead.id
-            && m.title == lead.title
-        {
-            let mapped = (m.offset + time * 1000.0) as i64;
-            // Vlak na een sprong loopt de hartslag nog achter: dan niet controleren.
-            if !quiet || beat.is_none_or(|b| plausible(mapped, b)) {
-                return Ok(mapped);
-            }
-            eprintln!("[companion] the stored video offset no longer matches the timing data; relearning");
-            self.inner().mapping = None;
+        if let (Some(m), Some(time)) = (self.mapped(lead), lead.time) {
+            return Ok((m.offset + time * 1000.0) as i64);
         }
         let clock_now = track_now(clock, now_ms);
         let clock_ok = match (clock_now, beat) {
@@ -377,6 +392,59 @@ impl Syncer {
             Some(b) => Ok(b + BEAT_MIDDLE),
             None => clock_now.ok_or_else(|| "noClock".to_string()),
         }
+    }
+
+    /// Wacht tot de leider na een sprong op `expected` (s) staat en weer loopt.
+    async fn wait_for_video(&self, lead_id: &str, expected: Option<f64>) {
+        let Some(expected) = expected else {
+            tokio::time::sleep(self.timing.after_seek).await;
+            return;
+        };
+        let deadline = Instant::now() + self.timing.video_max;
+        let mut last: Option<f64> = None;
+        tokio::time::sleep(self.timing.after_seek).await;
+        while Instant::now() < deadline {
+            if let Ok(body) = self.post(json!({ "query": QUERY })).await
+                && let Some(p) = parse_players(&body).into_iter().find(|p| p.id == lead_id)
+                && let Some(t) = p.time
+            {
+                // Er, en loopt weer (of staat op pauze): het beeld is geladen.
+                let arrived = (t - expected).abs() <= ARRIVED_S;
+                let running = p.paused || last.is_some_and(|l| t > l);
+                if arrived && running {
+                    return;
+                }
+                last = Some(t);
+            }
+            tokio::time::sleep(self.timing.poll).await;
+        }
+        eprintln!("[companion] the video did not settle after the jump; syncing anyway");
+    }
+
+    /// Volgt de live timing de leider? `None` als dat niet te zien is.
+    async fn timing_follows(&self, lead: &Player) -> Option<bool> {
+        let (players, clock) = self.look().await.ok()?;
+        let now = players.iter().find(|p| p.id == lead.id)?;
+        let mapped = (self.mapped(now)?.offset + now.time? * 1000.0) as i64;
+        let clock = track_now(&clock, epoch_ms())?;
+        Some((clock - mapped).abs() <= FOLLOW_MS)
+    }
+
+    /// Zet de andere schermen gelijk na een sprong, en herhaalt dat tot de live
+    /// timing meeloopt (na een grote sprong mist de eerste keer soms).
+    async fn sync_after_seek(&self, lead: &Player) -> Result<(), String> {
+        let mut result = Ok(());
+        for attempt in 1..=SYNC_TRIES {
+            result = self.sync_to(&lead.id).await;
+            tokio::time::sleep(self.timing.after_sync).await;
+            match self.timing_follows(lead).await {
+                Some(false) if attempt < SYNC_TRIES => {
+                    eprintln!("[companion] live timing did not follow the jump (try {attempt}); syncing again");
+                }
+                _ => break,
+            }
+        }
+        result
     }
 
     async fn sync_to(&self, id: &str) -> Result<(), String> {
@@ -443,8 +511,8 @@ impl Syncer {
             inner.status.can_return = inner.return_to.is_some();
         }
         if players.len() > 1 {
-            tokio::time::sleep(self.timing.after_seek).await;
-            self.sync_to(&lead.id.clone()).await?;
+            self.wait_for_video(&lead.id, lead.time.map(|t| (t + seconds).max(0.0))).await;
+            self.sync_after_seek(&lead).await?;
         }
         Ok(())
     }
