@@ -25,8 +25,17 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 | Sector status (track status and session time left; flags and slippery surface per marshal sector) | working |
 | Crash detection (invisible until a car stops on track) | working |
 | Rain radar around the circuit (10 or 20 minutes back, 1 hour ahead, 3-hour rain outlook) | trial |
+| Moments: race control list; click a row to rewind all screens (replay only) | trial |
+| My driver (up to four): position, tyres, gaps, open penalties | trial |
+| Battle radar: fights now and fights coming, with adjustable rules | trial |
 
-Click a window to unlock it, then move or resize it; press Esc or Done to lock
+**Keep screens in sync** (on by default): every minute, and shortly after you open
+or close a screen, all MultiViewer players are synced to the screen titled
+**F1 LIVE** (changeable in the configuration window). Nothing happens while that
+screen is closed or paused.
+
+Click a window to unlock it, then move or resize it (in the Moments window, click
+its title bar); press Esc or Done to lock
 it. Open windows catch all clicks, also where they are invisible.
 
 **Cmd+W** closes the active window (closing the configuration window quits the

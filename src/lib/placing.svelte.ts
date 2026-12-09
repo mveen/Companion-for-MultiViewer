@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { isPlacing, placingFromEvent, unlocksOnPress } from "./placing";
+import { isPlacing, placingFromEvent, unlocksOnPress, usesWindow } from "./placing";
 
 declare global {
   interface Window {
@@ -40,7 +40,7 @@ export function createPlacing(label: string) {
       // A press anywhere on a locked window unlocks it. The window itself is a
       // drag region, so holding the button moves it right away.
       const onPress = (event: PointerEvent) => {
-        if (!unlocksOnPress(event.button, placing)) return;
+        if (!unlocksOnPress(event.button, placing) || usesWindow(event.target)) return;
         placing = true;
         void invoke("set_placing", { label, placing: true }).catch(ask);
       };

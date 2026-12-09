@@ -11,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 } };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -63,7 +63,7 @@ describe("parseSettings", () => {
   it("reads saved text", () => {
     const text = JSON.stringify({ raceControlDisplaySeconds: 6, raceControlShowLap: true, radarCircuit: "auto", radarRangeKm: 25 });
     // Settings saved before the crash time existed get the 30 second default.
-    expect(parseSettings(text)).toEqual({ raceControlDisplaySeconds: 6, raceControlShowLap: true, crashDisplaySeconds: 30, radarCircuit: "auto", radarRangeKm: 25 });
+    expect(parseSettings(text)).toEqual({ ...DEFAULT_SETTINGS, raceControlDisplaySeconds: 6, raceControlShowLap: true, radarRangeKm: 25 });
   });
 
   it("never throws on empty or broken text", () => {
@@ -74,5 +74,20 @@ describe("parseSettings", () => {
 
   it("returns a fresh object, not the shared default", () => {
     expect(parseSettings(null)).not.toBe(DEFAULT_SETTINGS);
+  });
+});
+
+describe("sync, drivers and battle rules", () => {
+  it("syncs with F1 LIVE by default", () => {
+    expect([DEFAULT_SETTINGS.syncEnabled, DEFAULT_SETTINGS.syncLead, DEFAULT_SETTINGS.jumpSeconds]).toEqual([true, "F1 LIVE", 15]);
+  });
+
+  it("keeps four driver slots and drops rubbish", () => {
+    expect(normalizeSettings({ drivers: ["44", 5, "abc", "16", "1"] }).drivers).toEqual(["44", "", "", "16"]);
+  });
+
+  it("limits and rounds the battle rules", () => {
+    const b = normalizeSettings({ battle: { nowGap: 1.2000000001, comingGap: 99, maxRows: 0, minClosing: "x", dropGap: 0.5 } }).battle;
+    expect(b).toEqual({ ...DEFAULT_SETTINGS.battle, nowGap: 1.2, dropGap: 1.2, comingGap: 8, maxRows: 1 });
   });
 });
