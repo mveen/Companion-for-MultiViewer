@@ -10,11 +10,23 @@
   import "../../lib/theme.css";
   import { CIRCUITS } from "../../lib/radar/circuits";
   import { RANGES_KM } from "../../lib/radar/geo";
-  import { CRASH_SECONDS_MAX, CRASH_SECONDS_MIN, DISPLAY_SECONDS_MAX, DISPLAY_SECONDS_MIN } from "../../lib/settings";
+  import {
+    BATTLE_LIMITS,
+    CRASH_SECONDS_MAX,
+    CRASH_SECONDS_MIN,
+    DEFAULT_SETTINGS,
+    DISPLAY_SECONDS_MAX,
+    DISPLAY_SECONDS_MIN,
+    JUMP_SECONDS_MAX,
+    JUMP_SECONDS_MIN,
+  } from "../../lib/settings";
+  import type { BattleRules } from "../../lib/race";
   import { settings } from "../../lib/settings.svelte";
 
-  const WINDOWS = ["racecontrol", "sectors", "crash", "radar"] as const;
-  type WindowLabel = (typeof WINDOWS)[number];
+  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles"] as const;
+  type CardLabel = (typeof WINDOWS)[number];
+  type WindowLabel = CardLabel | `driver${number}`;
+  const RULES = Object.keys(DEFAULT_SETTINGS.battle) as (keyof BattleRules)[];
 
   let visible = $state<Record<string, boolean>>({});
   let placing = $state<string[]>([]);
@@ -61,7 +73,7 @@
     busy = true;
     try {
       await refresh();
-      const errors = await runBulk(action, { visible, placing }, invoke);
+      const errors = await runBulk(action, { visible, placing }, invoke, emptySlots);
       if (errors.length > 0) error = errors.join("; ");
       // Each opened window takes the keyboard; give it back, so "Lock all" is one click.
       if (action === "open") await getCurrentWindow().setFocus();
@@ -124,12 +136,52 @@
     if (Number.isFinite(value)) settings.update({ crashDisplaySeconds: value });
   }
 
-  const ICONS: Record<WindowLabel, string> = {
+  const ICONS: Record<CardLabel | "driver", string> = {
     racecontrol: "M5 21V4M5 4h12l-2 4 2 4H5",
     sectors: "M3 5h18v14H3zM3 10h18M9 10v9",
     crash: "M12 3l10 18H2zM12 10v5M12 18v.5",
     radar: "M7 16a4 4 0 010-8 5 5 0 019.5 1A3.5 3.5 0 0116 16zM9 19l-1 2M13 19l-1 2M17 19l-1 2",
+    moments: "M12 7v5l3 2M3.5 12a8.5 8.5 0 102.5-6L3 9M3 4v5h5",
+    battles: "M4 8h11l-3-3M20 16H9l3 3",
+    driver: "M12 4a4 4 0 110 8 4 4 0 010-8zM4 20c1.5-4 5-5 8-5s6.5 1 8 5",
   };
+
+  // A driver window without a driver has nothing to show: "Show all" skips it.
+  const emptySlots = $derived(settings.value.drivers.flatMap((n, i) => (n ? [] : [`driver${i + 1}`])));
+  const cars = $derived([...(live.field?.cars ?? [])].sort((a, b) => Number(a.number) - Number(b.number)));
+  const driversShown = $derived(settings.value.drivers.some((_, i) => visible[`driver${i + 1}`]));
+
+  function setDriver(slot: number, number: string) {
+    settings.update({ drivers: settings.value.drivers.map((n, i) => (i === slot ? number : n)) });
+  }
+
+  function setRule(key: keyof BattleRules, value: number) {
+    if (Number.isFinite(value)) settings.update({ battle: { ...settings.value.battle, [key]: value } });
+  }
+
+  const syncText = $derived.by(() => {
+    const s = live.sync;
+    if (!settings.value.syncEnabled) return i18n.t("sync.off");
+    if (!s) return i18n.t("status.connecting");
+    const lead = s.lead;
+    if (s.state === "ready") return i18n.t("sync.ready", { n: s.followers, lead });
+    return i18n.t(`sync.${s.state}`, { lead });
+  });
+  const lastSync = $derived(
+    live.sync?.lastSync
+      ? i18n.t("sync.last", { time: new Date(live.sync.lastSync).toLocaleTimeString(i18n.locale) })
+      : "",
+  );
+  const leadOptions = $derived([...new Set([settings.value.syncLead, "F1 LIVE", ...(live.sync?.titles ?? [])])]);
+
+  async function syncNow() {
+    error = "";
+    try {
+      await invoke("sync_now");
+    } catch (e) {
+      if (String(e) !== "noLead") error = String(e);
+    }
+  }
 
   const anyPlacing = $derived(placing.length > 0);
   const arrangeDisabled = $derived(busy || bulkTargets("arrange", { visible, placing }).length === 0);
@@ -171,10 +223,45 @@
   </section>
   <p class="note">{i18n.t("config.arrangeNote")}</p>
 
+  <section class="card" aria-labelledby="sync-title">
+    <div class="head">
+      <div class="text">
+        <h3 id="sync-title">{i18n.t("sync.title")}</h3>
+        <div class="hint">{i18n.t("sync.hint")}</div>
+      </div>
+      <button
+        class="switch"
+        class:on={settings.value.syncEnabled}
+        role="switch"
+        aria-checked={settings.value.syncEnabled}
+        aria-labelledby="sync-title"
+        onclick={() => settings.update({ syncEnabled: !settings.value.syncEnabled })}
+      >
+        <span class="knob"></span>
+      </button>
+    </div>
+    <div class="row plain">
+      <span id="s-lead">{i18n.t("sync.lead")}</span>
+      <div class="select">
+        <select aria-labelledby="s-lead" value={settings.value.syncLead} onchange={(e) => settings.update({ syncLead: e.currentTarget.value })}>
+          {#each leadOptions as title (title)}
+            <option value={title}>{title}</option>
+          {/each}
+        </select>
+      </div>
+    </div>
+    <div class="row plain">
+      <span role="status" class:warn={settings.value.syncEnabled && (live.sync?.state === "noLead" || live.sync?.state === "failed")}>
+        {syncText}{#if lastSync}<br />{lastSync}{/if}
+      </span>
+      <button class="move" disabled={!live.sync || !["ready", "paused", "failed"].includes(live.sync.state)} onclick={syncNow}>{i18n.t("sync.now")}</button>
+    </div>
+  </section>
+
   <div class="list-head">
     <h2>{i18n.t("config.overlayWindows")}</h2>
     <div class="links">
-      <button class="link" disabled={busy || bulkTargets("open", { visible, placing }).length === 0} onclick={() => all("open")}>
+      <button class="link" disabled={busy || bulkTargets("open", { visible, placing }, emptySlots).length === 0} onclick={() => all("open")}>
         {i18n.t("config.showAll")}
       </button>
       <button class="link" disabled={busy || bulkTargets("close", { visible, placing }).length === 0} onclick={() => all("close")}>
@@ -183,21 +270,21 @@
     </div>
   </div>
 
-  {#snippet stepper(id: string, text: string, value: number, min: number, max: number, set: (n: number) => void)}
+  {#snippet stepper(id: string, text: string, value: number, min: number, max: number, set: (n: number) => void, step: number = 1)}
     <div class="row">
       <span id={id}>{text}</span>
       <div class="stepper" role="group" aria-labelledby={id}>
-        <button type="button" aria-label={i18n.t("config.decrease")} disabled={value <= min} onclick={() => set(value - 1)}>−</button>
+        <button type="button" aria-label={i18n.t("config.decrease")} disabled={value <= min} onclick={() => set(value - step)}>−</button>
         <input
           type="number"
           {min}
           {max}
-          step="1"
+          {step}
           {value}
           aria-labelledby={id}
           onchange={(e) => set(e.currentTarget.valueAsNumber)}
         />
-        <button type="button" aria-label={i18n.t("config.increase")} disabled={value >= max} onclick={() => set(value + 1)}>+</button>
+        <button type="button" aria-label={i18n.t("config.increase")} disabled={value >= max} onclick={() => set(value + step)}>+</button>
       </div>
     </div>
   {/snippet}
@@ -281,9 +368,66 @@
               </select>
             </div>
           </div>
+        {:else if label === "moments"}
+          {@render stepper("s-jump", i18n.t("config.jumpSeconds"), settings.value.jumpSeconds, JUMP_SECONDS_MIN, JUMP_SECONDS_MAX, (n) => Number.isFinite(n) && settings.update({ jumpSeconds: n }), 5)}
+        {:else if label === "battles"}
+          <details>
+            <summary>{i18n.t("config.rules")}</summary>
+            {#each RULES as key (key)}
+              {@const limit = BATTLE_LIMITS[key]}
+              {@render stepper(`s-${key}`, i18n.t(`rule.${key}`), settings.value.battle[key], limit.min, limit.max, (n) => setRule(key, n), limit.step)}
+            {/each}
+            <div class="row">
+              <span></span>
+              <button class="move" onclick={() => settings.update({ battle: { ...DEFAULT_SETTINGS.battle } })}>{i18n.t("config.reset")}</button>
+            </div>
+          </details>
         {/if}
       </li>
     {/each}
+
+    <li class="card" class:closed={!driversShown}>
+      <div class="head">
+        <div class="tile">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d={ICONS.driver} />
+          </svg>
+        </div>
+        <div class="text">
+          <h3>{i18n.t("config.window.driver")}</h3>
+          <div class="hint">{i18n.t("config.window.driver.hint")}</div>
+        </div>
+      </div>
+      {#each settings.value.drivers as number, slot (slot)}
+        {@const label = `driver${slot + 1}` as const}
+        <div class="row">
+          <span id="s-{label}" class="slot">{i18n.t("config.driverSlot", { n: slot + 1 })}</span>
+          <div class="select">
+            <select aria-labelledby="s-{label}" value={number} onchange={(e) => setDriver(slot, e.currentTarget.value)}>
+              <option value="">{i18n.t("config.noDriver")}</option>
+              {#if number && !cars.some((c) => c.number === number)}
+                <option value={number}>#{number}</option>
+              {/if}
+              {#each cars as c (c.number)}
+                <option value={c.number}>#{c.number} {c.name || c.tla}</option>
+              {/each}
+            </select>
+          </div>
+          <button class="move" class:on={placing.includes(label)} disabled={!visible[label]} onclick={() => place(label)}>{i18n.t("config.move")}</button>
+          <button
+            class="switch"
+            class:on={visible[label]}
+            role="switch"
+            aria-checked={visible[label] === true}
+            aria-label="{i18n.t('config.window.driver')} {slot + 1}"
+            disabled={!visible[label] && !number}
+            onclick={() => toggle(label)}
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+      {/each}
+    </li>
   </ul>
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -654,6 +798,30 @@
   }
   .row select {
     background: var(--panel);
+  }
+
+  .row > .slot {
+    flex: none;
+    white-space: nowrap;
+  }
+  .row.plain {
+    padding-left: 16px;
+  }
+  .warn {
+    color: #d9822b;
+  }
+  section.card .head {
+    justify-content: space-between;
+  }
+  summary {
+    padding: 12px 16px 12px 66px;
+    border-top: 1px solid var(--hairline);
+    font-size: 11px;
+    color: var(--text-soft);
+    cursor: pointer;
+  }
+  .switch:disabled {
+    opacity: 0.4;
   }
 
   .error {

@@ -26,9 +26,17 @@ class SettingsStore {
     void invoke("set_crash_display_seconds", { seconds: this.value.crashDisplaySeconds }).catch(() => {});
   }
 
+  private syncSyncConfig() {
+    const { syncEnabled: enabled, syncLead: lead } = this.value;
+    void invoke("set_sync_config", { enabled, lead }).catch(() => {});
+  }
+
   /** Starts listening for changes from other windows. Returns a function that stops again. */
   start(): () => void {
+    // A window that is created later must not keep the values it was built with.
+    this.value = read();
     this.syncCrashSeconds();
+    this.syncSyncConfig();
     let alive = true;
     let stop: Array<() => void> = [];
     (async () => {
@@ -56,6 +64,7 @@ class SettingsStore {
       /* storage unavailable: the change still applies until the app closes */
     }
     this.syncCrashSeconds();
+    this.syncSyncConfig();
     void emit(SETTINGS_EVENT, this.value);
   }
 

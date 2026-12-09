@@ -309,7 +309,7 @@ fn duration_ms(text: &str) -> Option<i64> {
     Some(i64::from(hours * 3600 + minutes * 60) * 1000 + (seconds * 1000.0).round() as i64)
 }
 
-fn as_millis(value: Option<&Value>) -> Option<f64> {
+pub(crate) fn as_millis(value: Option<&Value>) -> Option<f64> {
     match value? {
         Value::String(s) => s.trim().parse().ok(),
         Value::Number(n) => n.as_f64(),

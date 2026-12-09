@@ -1,0 +1,243 @@
+<script lang="ts">
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import Panel from "../../lib/Panel.svelte";
+  import { closingRate, openPenalties, seconds, type Penalty } from "../../lib/race";
+  import { readableColour, splitMessage } from "../../lib/rcm";
+  import { settings } from "../../lib/settings.svelte";
+  import Tyre from "../../lib/Tyre.svelte";
+  import { waitingKey } from "../../lib/windowData";
+
+  const MIN = { width: 260, height: 280 };
+  const label = getCurrentWindow().label;
+  const slot = Math.max(0, Number(label.replace("driver", "")) - 1);
+
+  const number = $derived(settings.value.drivers[slot] ?? "");
+  const connected = $derived(live.connection?.kind === "connected");
+  const field = $derived(connected ? live.field : null);
+  const index = $derived(field?.cars.findIndex((c) => c.number === number) ?? -1);
+  const car = $derived(index >= 0 ? field!.cars[index] : null);
+  const ahead = $derived(index > 0 ? field!.cars[index - 1] : null);
+  const behind = $derived(index >= 0 ? (field!.cars[index + 1] ?? null) : null);
+
+  const waiting = $derived.by(() => {
+    if (!number) return i18n.t("driver.choose");
+    const key = waitingKey(live.connection, !!field && field.cars.length > 0);
+    if (key) return i18n.t(key);
+    return car ? "" : i18n.t("driver.absent", { n: number });
+  });
+
+  const lapText = $derived(
+    field?.race && field.lap !== null && field.totalLaps !== null
+      ? i18n.t("driver.lap", { lap: field.lap, total: field.totalLaps })
+      : "",
+  );
+
+  function trend(rate: number | undefined, closing: "driver.closing" | "driver.threatClosing", losing: "driver.losing" | "driver.threatLosing") {
+    if (rate === undefined) return "";
+    if (Math.abs(rate) < 0.05) return i18n.t("driver.steady");
+    return i18n.t(rate > 0 ? closing : losing, { s: seconds(Math.abs(rate)) });
+  }
+
+  const skip = $derived(settings.value.battle.skipAfter);
+  const aheadRate = $derived(car && ahead ? closingRate(car, ahead.number, skip)?.rate : undefined);
+  const behindRate = $derived(car && behind ? closingRate(behind, car.number, skip)?.rate : undefined);
+  const threatened = $derived(!!behind && behind.gap !== null && behind.gap <= settings.value.battle.nowGap);
+  const hunting = $derived(!!car && car.gap !== null && car.gap <= settings.value.battle.nowGap);
+
+  function penaltyText(p: Penalty) {
+    if (p.kind === "seconds") return i18n.t("driver.penaltySeconds", { n: p.seconds });
+    return i18n.t(p.kind === "driveThrough" ? "driver.driveThrough" : "driver.stopGo");
+  }
+  const penalties = $derived(connected ? openPenalties(live.moments, number) : []);
+  const messages = $derived(
+    connected
+      ? live.moments
+          .filter((m) => m.drivers.some((d) => d.number === number))
+          .slice(-4)
+          .reverse()
+      : [],
+  );
+</script>
+
+<Panel {label} name={i18n.t("window.driver")} min={MIN} right={lapText} scale={[27, 38]}>
+  {#if waiting || !car || !field}
+    <p class="empty">{waiting}</p>
+  {:else}
+    <section class="who" style="--team: {car.colour ? readableColour(car.colour) : 'var(--text)'}">
+      <strong class="pos">P{car.position}</strong>
+      <div class="name">
+        <h2>{car.name || car.tla}</h2>
+        <p>{car.team} · {car.number}</p>
+      </div>
+      <div class="tyre">
+        <Tyre compound={car.compound} />
+        {#if car.tyreAge !== null}<small>{i18n.t("driver.tyreAge", { n: car.tyreAge })}</small>{/if}
+      </div>
+    </section>
+
+    {#if car.out}<p class="badge">{i18n.t("driver.out")}</p>
+    {:else if car.inPit}<p class="badge">{i18n.t("driver.inPit")}</p>{/if}
+    {#each penalties as penalty, i (i)}
+      <p class="badge penalty"><b>{penaltyText(penalty)}</b> {i18n.t("driver.notServed")}</p>
+    {/each}
+
+    {#if field.race}
+      <section class="gap">
+        <span class="side">{i18n.t("driver.ahead")}</span>
+        {#if ahead}
+          <span class="other">{ahead.tla}</span>
+          <strong>{car.gap === null ? "–" : `${car.gap.toFixed(1)} s`}</strong>
+          <small class:good={(aheadRate ?? 0) >= 0.05}>{trend(aheadRate, "driver.closing", "driver.losing")}</small>
+          {#if hunting}<small class="range">{i18n.t("driver.range")}</small>{/if}
+        {:else}
+          <span class="other wide">{i18n.t("driver.leader")}</span>
+        {/if}
+      </section>
+      <section class="gap">
+        <span class="side">{i18n.t("driver.behind")}</span>
+        {#if behind}
+          <span class="other">{behind.tla}</span>
+          <strong>{behind.gap === null ? "–" : `${behind.gap.toFixed(1)} s`}</strong>
+          <small class:bad={(behindRate ?? 0) >= 0.05}>{trend(behindRate, "driver.threatClosing", "driver.threatLosing")}</small>
+          {#if threatened}<small class="range">{i18n.t("driver.range")}</small>{/if}
+        {:else}
+          <span class="other wide">{i18n.t("driver.last")}</span>
+        {/if}
+      </section>
+    {/if}
+
+    <h3>{i18n.t("driver.messages")}</h3>
+    <ul>
+      {#each messages as m (m.id)}
+        <li>
+          {#if m.lap !== null}<span class="lap">{i18n.t("raceControl.lap", { lap: m.lap })}</span>{/if}
+          {m.detected ? i18n.t("moments.stopped", { name: m.text }) : splitMessage(m.text).join(" – ")}
+        </li>
+      {:else}
+        <li class="none">{i18n.t("driver.noMessages")}</li>
+      {/each}
+    </ul>
+  {/if}
+</Panel>
+
+<style>
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+    padding: 0.8em;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .pos {
+    font-family: var(--font-display);
+    font-size: 2em;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+  }
+  .name h2 {
+    font-family: var(--font-display);
+    font-size: 1.15em;
+    color: var(--team);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .name p {
+    color: var(--text-muted);
+    font-size: 0.85em;
+  }
+  .tyre {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2em;
+  }
+  .tyre small {
+    color: var(--text-muted);
+    font-size: 0.75em;
+  }
+  .badge {
+    margin: 0.5em 0.8em 0;
+    padding: 0.35em 0.6em;
+    border-radius: var(--corner);
+    background: var(--panel-raised);
+  }
+  .badge.penalty {
+    background: var(--flag-red);
+    color: #fff;
+  }
+  .gap {
+    display: grid;
+    grid-template-columns: 5.5em 1fr auto;
+    align-items: baseline;
+    gap: 0.1em 0.5em;
+    padding: 0.6em 0.8em;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .side {
+    color: var(--text-muted);
+    font-size: 0.8em;
+    text-transform: uppercase;
+  }
+  .other {
+    font-weight: 700;
+  }
+  .wide {
+    grid-column: span 2;
+  }
+  .gap strong {
+    font-size: 1.3em;
+    font-variant-numeric: tabular-nums;
+  }
+  .gap small {
+    grid-column: 2 / -1;
+    color: var(--text-soft);
+    font-size: 0.8em;
+  }
+  .gap small.good {
+    color: #4fd08a;
+  }
+  .gap small.bad {
+    color: #ff8a7a;
+  }
+  .gap small.range {
+    justify-self: start;
+    padding: 0 0.4em;
+    border-radius: var(--corner);
+    background: var(--alert-yellow);
+    color: var(--ink);
+    font-weight: 700;
+  }
+  h3 {
+    padding: 0.6em 0.9em 0.2em;
+    color: var(--text-muted);
+    font-size: 0.75em;
+    text-transform: uppercase;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0 0.8em 0.6em;
+    overflow: hidden;
+    font-size: 0.85em;
+  }
+  li {
+    padding: 0.25em 0;
+  }
+  .lap {
+    margin-right: 0.4em;
+    color: var(--text-muted);
+  }
+  .none {
+    color: var(--text-muted);
+  }
+</style>

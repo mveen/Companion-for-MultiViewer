@@ -14,9 +14,10 @@ export interface WindowState {
 export type Invoke = (command: string, args: Record<string, unknown>) => Promise<unknown>;
 
 /** The windows this action would change. Empty means there is nothing to do. */
-export function bulkTargets(action: BulkAction, state: WindowState): Placeable[] {
+export function bulkTargets(action: BulkAction, state: WindowState, skip: readonly string[] = []): Placeable[] {
   return PLACEABLE.filter((label) => {
-    if (action === "open") return !state.visible[label];
+    // "Show all" leaves out windows with nothing to show (a driver window without a driver).
+    if (action === "open") return !state.visible[label] && !skip.includes(label);
     if (action === "arrange") return state.visible[label] === true && !state.placing.includes(label);
     if (action === "lock") return state.placing.includes(label);
     return state.visible[label] === true;
@@ -27,9 +28,14 @@ export function bulkTargets(action: BulkAction, state: WindowState): Placeable[]
  * Runs the action. One window that fails does not stop the others; the returned
  * list holds the error messages (empty when everything worked).
  */
-export async function runBulk(action: BulkAction, state: WindowState, invoke: Invoke): Promise<string[]> {
+export async function runBulk(
+  action: BulkAction,
+  state: WindowState,
+  invoke: Invoke,
+  skip: readonly string[] = [],
+): Promise<string[]> {
   const errors: string[] = [];
-  for (const label of bulkTargets(action, state)) {
+  for (const label of bulkTargets(action, state, skip)) {
     try {
       if (action === "lock") await invoke("set_placing", { label, placing: false });
       else if (action === "arrange") await invoke("set_placing", { label, placing: true });

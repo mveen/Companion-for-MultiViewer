@@ -49,6 +49,12 @@ pub fn restore(app: &AppHandle) {
     *lock(&app.state::<OnTop>()) = choices;
 }
 
+/// Zet de bewaarde keuze op een venster dat net is gemaakt.
+pub fn apply_saved(app: &AppHandle, label: &str) {
+    let on = on_top::effective(&lock(&app.state::<OnTop>()), label);
+    apply(app, label, on);
+}
+
 /// Welke vensters staan bovenop?
 #[tauri::command]
 pub fn on_top_state(state: tauri::State<'_, OnTop>) -> Choices {

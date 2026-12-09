@@ -1,17 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { bulkTargets, runBulk } from "./bulk";
+import { PLACEABLE } from "./placing";
 
 const none = { visible: {}, placing: [] };
 const all = {
-  visible: { racecontrol: true, sectors: true, crash: true, radar: true },
-  placing: ["racecontrol", "sectors", "crash", "radar"],
+  visible: Object.fromEntries(PLACEABLE.map((label) => [label, true])),
+  placing: [...PLACEABLE],
 };
 const mixed = { visible: { racecontrol: true, sectors: true }, placing: ["sectors"] };
 
 describe("bulkTargets", () => {
   it("opens only what is closed", () => {
-    expect(bulkTargets("open", none)).toEqual(["racecontrol", "sectors", "crash", "radar"]);
-    expect(bulkTargets("open", mixed)).toEqual(["crash", "radar"]);
+    expect(bulkTargets("open", none)).toEqual(["racecontrol", "sectors", "crash", "radar", "moments", "battles", "driver1", "driver2", "driver3", "driver4"]);
+    expect(bulkTargets("open", mixed)).toEqual(["crash", "radar", "moments", "battles", "driver1", "driver2", "driver3", "driver4"]);
+    expect(bulkTargets("open", mixed, ["driver1", "driver2", "driver3", "driver4"])).toEqual(["crash", "radar", "moments", "battles"]);
     expect(bulkTargets("open", all)).toEqual([]);
   });
 
@@ -40,7 +42,7 @@ describe("bulkTargets", () => {
 describe("runBulk", () => {
   it("uses the same commands as the buttons per window", async () => {
     const invoke = vi.fn(async () => {});
-    await runBulk("open", mixed, invoke);
+    await runBulk("open", mixed, invoke, PLACEABLE.slice(4));
     expect(invoke.mock.calls).toEqual([
       ["set_overlay_visible", { label: "crash", visible: true }],
       ["set_overlay_visible", { label: "radar", visible: true }],
@@ -64,6 +66,6 @@ describe("runBulk", () => {
       if (args.label === "racecontrol") throw "window not found";
     });
     expect(await runBulk("open", none, invoke)).toEqual(["racecontrol: window not found"]);
-    expect(invoke).toHaveBeenCalledTimes(4);
+    expect(invoke).toHaveBeenCalledTimes(PLACEABLE.length);
   });
 });

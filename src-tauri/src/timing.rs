@@ -1,0 +1,460 @@
+//! Het veld (alle coureurs), de rondegeschiedenis en de momentenlijst.
+//! Zonder Tauri en netwerk, dus met `cargo test` te controleren.
+
+use crate::crash::{CrashAlert, utc_seconds};
+use crate::model::{DriverTag, MessageKind, RaceControlMessage, classify, drivers_in, messages};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashSet};
+
+/// Zoveel metingen na de finishlijn leggen we het gat vast (ongeveer 1 seconde).
+const SAMPLE_DELAY: u8 = 4;
+/// Zoveel ronden geschiedenis per coureur.
+const HISTORY: usize = 8;
+
+/// Het gat bij het ingaan van een ronde.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LapGap {
+    pub lap: u32,
+    pub gap: Option<f64>,
+    /// Startnummer van de auto direct ervoor.
+    pub ahead: String,
+    /// Safety Car, VSC, rode vlag of pitbezoek tijdens deze ronde.
+    pub disturbed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Car {
+    pub number: String,
+    pub tla: String,
+    pub name: String,
+    pub team: String,
+    pub colour: String,
+    pub position: u32,
+    /// Seconden tot de auto ervoor; `None` voor de leider of op een ronde.
+    pub gap: Option<f64>,
+    pub laps: u32,
+    pub in_pit: bool,
+    pub out: bool,
+    pub compound: String,
+    pub tyre_age: Option<u32>,
+    pub history: Vec<LapGap>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Field {
+    /// Race of sprint: alleen dan hebben gaten en gevechten betekenis.
+    pub race: bool,
+    pub lap: Option<u32>,
+    pub total_laps: Option<u32>,
+    /// Op positie gesorteerd.
+    pub cars: Vec<Car>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MomentTag {
+    Stop,
+    Flag,
+    SafetyCar,
+    Check,
+    Penalty,
+    Served,
+    Other,
+}
+
+/// Iets om naar terug te spoelen.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Moment {
+    pub id: String,
+    /// Baantijd in milliseconden sinds 1970.
+    pub at: i64,
+    pub lap: Option<u32>,
+    pub tag: MomentTag,
+    pub text: String,
+    /// Door de app zelf gezien (stilstaande auto), niet door de wedstrijdleiding gemeld.
+    pub detected: bool,
+    pub drivers: Vec<DriverTag>,
+}
+
+fn text(value: Option<&Value>) -> &str {
+    value.and_then(Value::as_str).unwrap_or("")
+}
+
+fn number(value: Option<&Value>) -> Option<u32> {
+    match value? {
+        Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+fn flag(value: Option<&Value>) -> bool {
+    match value {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => s == "true",
+        _ => false,
+    }
+}
+
+/// "+0.345" → 0.345. Ronden ("+1 LAP", "1L", "LAP 12") en leeg geven `None`.
+pub fn parse_gap(raw: &str) -> Option<f64> {
+    let v: f64 = raw.trim().strip_prefix('+')?.parse().ok()?;
+    (v.is_finite() && v >= 0.0).then_some(v)
+}
+
+/// De laatste stint: bandensoort en aantal ronden oud. Lijst of object met cijfers.
+fn tyres(line: Option<&Value>) -> (String, Option<u32>) {
+    let last = match line.and_then(|l| l.get("Stints")) {
+        Some(Value::Array(items)) => items.last(),
+        Some(Value::Object(map)) => map
+            .iter()
+            .filter_map(|(k, v)| k.parse::<u32>().ok().map(|i| (i, v)))
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, v)| v),
+        _ => None,
+    };
+    match last {
+        Some(s) => (text(s.get("Compound")).to_uppercase(), number(s.get("TotalLaps"))),
+        None => (String::new(), None),
+    }
+}
+
+/// Leest de coureurs op positie, zonder geschiedenis.
+pub fn parse_field(state: &Value) -> Field {
+    let lines = state.pointer("/TimingData/Lines").and_then(Value::as_object);
+    let drivers = state.get("DriverList");
+    let apps = state.pointer("/TimingAppData/Lines");
+    let mut cars: Vec<Car> = lines
+        .into_iter()
+        .flatten()
+        .filter_map(|(num, line)| {
+            let position = number(line.get("Position"))?;
+            let d = drivers.and_then(|l| l.get(num));
+            let get = |key: &str| text(d.and_then(|d| d.get(key))).to_string();
+            let colour = get("TeamColour");
+            let name = format!("{} {}", get("FirstName"), get("LastName")).trim().to_string();
+            let (compound, tyre_age) = tyres(apps.and_then(|a| a.get(num)));
+            Some(Car {
+                number: num.clone(),
+                tla: get("Tla"),
+                name,
+                team: get("TeamName"),
+                colour: if colour.len() == 6 && colour.chars().all(|c| c.is_ascii_hexdigit()) {
+                    format!("#{colour}")
+                } else {
+                    String::new()
+                },
+                position,
+                gap: parse_gap(text(line.pointer("/IntervalToPositionAhead/Value"))),
+                laps: number(line.get("NumberOfLaps")).unwrap_or(0),
+                in_pit: flag(line.get("InPit")) || flag(line.get("PitOut")),
+                out: flag(line.get("Retired")) || flag(line.get("Stopped")),
+                compound,
+                tyre_age,
+                history: Vec::new(),
+            })
+        })
+        .collect();
+    cars.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.number.cmp(&b.number)));
+    Field {
+        race: text(state.pointer("/SessionInfo/Type")).eq_ignore_ascii_case("race"),
+        lap: number(state.pointer("/LapCount/CurrentLap")),
+        total_laps: number(state.pointer("/LapCount/TotalLaps")),
+        cars,
+    }
+}
+
+#[derive(Default)]
+struct Progress {
+    laps: u32,
+    disturbed: bool,
+    pending: Option<(u32, bool, u8)>,
+    history: Vec<LapGap>,
+}
+
+/// Onthoudt per coureur het gat bij elke ronde. Bij terugspoelen verdwijnen de
+/// ronden die nog "moeten komen".
+#[derive(Default)]
+pub struct LapTracker {
+    cars: BTreeMap<String, Progress>,
+}
+
+impl LapTracker {
+    pub fn reset(&mut self) {
+        self.cars.clear();
+    }
+
+    /// `neutralised`: Safety Car, VSC of rode vlag is nu van kracht.
+    pub fn update(&mut self, field: &mut Field, neutralised: bool) {
+        for i in 0..field.cars.len() {
+            let ahead = if i > 0 { field.cars[i - 1].number.clone() } else { String::new() };
+            let car = &mut field.cars[i];
+            let first = !self.cars.contains_key(&car.number);
+            let p = self.cars.entry(car.number.clone()).or_default();
+            if first {
+                p.laps = car.laps;
+                // De lopende ronde hebben we niet helemaal gezien.
+                p.disturbed = true;
+            }
+            if car.laps < p.laps {
+                p.history.retain(|h| h.lap <= car.laps);
+                p.pending = None;
+                p.disturbed = true;
+                p.laps = car.laps;
+            }
+            p.disturbed |= neutralised || car.in_pit;
+            if car.laps > p.laps {
+                // Meer dan één ronde tegelijk: vooruitgespoeld, dus niet vergelijkbaar.
+                let jumped = car.laps > p.laps + 1;
+                p.pending = Some((car.laps, p.disturbed || jumped, SAMPLE_DELAY));
+                p.laps = car.laps;
+                p.disturbed = neutralised || car.in_pit;
+            }
+            if let Some((lap, disturbed, left)) = p.pending {
+                if left == 0 {
+                    p.history.retain(|h| h.lap < lap);
+                    p.history.push(LapGap { lap, gap: car.gap, ahead, disturbed });
+                    let excess = p.history.len().saturating_sub(HISTORY);
+                    p.history.drain(..excess);
+                    p.pending = None;
+                } else {
+                    p.pending = Some((lap, disturbed, left - 1));
+                }
+            }
+            car.history = p.history.clone();
+        }
+    }
+}
+
+fn tag_of(m: &RaceControlMessage) -> Option<MomentTag> {
+    use MessageKind::*;
+    let flag = m.flag.as_deref().unwrap_or("").to_uppercase();
+    let upper = m.message.to_uppercase();
+    if upper.contains("PENALTY SERVED") {
+        return Some(MomentTag::Served);
+    }
+    if m.category == "SafetyCar" {
+        return Some(MomentTag::SafetyCar);
+    }
+    if flag == "RED" || flag == "DOUBLE YELLOW" || flag == "CHEQUERED" {
+        return Some(MomentTag::Flag);
+    }
+    Some(match classify(m)? {
+        CarStopped | Spun | OffTrack => MomentTag::Stop,
+        FlagBlackOrange | FlagBlackWhite => MomentTag::Flag,
+        IncidentNoted | IncidentUnderInvestigation | IncidentNoFurtherInvestigation
+        | IncidentNoFurtherAction | IncidentInvestigationAfterSession => MomentTag::Check,
+        TimePenalty | StopGoPenalty | DriveThroughPenalty => MomentTag::Penalty,
+        SafetyCarPitLane | SafetyCarStartFinish => MomentTag::SafetyCar,
+        _ => MomentTag::Other,
+    })
+}
+
+/// Alle momenten van deze sessie. Blijft staan als je terugspoelt (MultiViewer
+/// laat latere berichten dan weg); een andere sessie begint met een lege lijst.
+#[derive(Default)]
+pub struct MomentLog {
+    session: String,
+    moments: Vec<Moment>,
+    ids: HashSet<String>,
+    crashes: HashSet<u64>,
+}
+
+impl MomentLog {
+    /// Geeft `true` als de lijst veranderde.
+    pub fn update(&mut self, state: &Value, crashes: &[CrashAlert], track_ms: Option<i64>) -> bool {
+        let info = state.get("SessionInfo");
+        let session = format!(
+            "{}|{}|{}",
+            number(info.and_then(|i| i.pointer("/Meeting/Circuit/Key"))).unwrap_or(0),
+            text(info.and_then(|i| i.get("StartDate"))),
+            text(info.and_then(|i| i.get("Name"))),
+        );
+        let mut changed = false;
+        if session != self.session {
+            changed = !self.moments.is_empty();
+            self.moments.clear();
+            self.ids.clear();
+            self.session = session;
+        }
+        let drivers = state.get("DriverList").filter(|v| !v.is_null());
+        for m in messages(state) {
+            let id = format!("{}|{}", m.utc, m.message);
+            if self.ids.contains(&id) {
+                continue;
+            }
+            let (Some(tag), Some(seconds)) = (tag_of(&m), utc_seconds(&m.utc)) else { continue };
+            self.ids.insert(id.clone());
+            self.moments.push(Moment {
+                id,
+                at: (seconds * 1000.0) as i64,
+                lap: m.lap,
+                tag,
+                drivers: drivers_in(&m.message, drivers),
+                text: m.message,
+                detected: false,
+            });
+            changed = true;
+        }
+        for c in crashes {
+            if !self.crashes.insert(c.id) {
+                continue;
+            }
+            let Some(at) = track_ms else { continue };
+            // Na terugspoelen ziet de detectie dezelfde auto opnieuw stilvallen.
+            let known = self.moments.iter().any(|m| {
+                m.detected && (m.at - at).abs() < 90_000 && m.drivers.iter().any(|d| d.number == c.number)
+            });
+            if known {
+                continue;
+            }
+            self.moments.push(Moment {
+                id: format!("stop|{at}|{}", c.number),
+                at,
+                lap: number(state.pointer("/LapCount/CurrentLap")),
+                tag: MomentTag::Stop,
+                text: c.name.clone(),
+                detected: true,
+                drivers: vec![DriverTag {
+                    number: c.number.clone(),
+                    tla: c.tla.clone(),
+                    colour: c.color.clone(),
+                }],
+            });
+            changed = true;
+        }
+        if changed {
+            self.moments.sort_by_key(|m| m.at);
+        }
+        changed
+    }
+
+    /// Oudste eerst.
+    pub fn moments(&self) -> &[Moment] {
+        &self.moments
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn state(laps: u32, gap: &str) -> Value {
+        json!({
+            "SessionInfo": { "Type": "Race", "Name": "Race", "StartDate": "2026-03-08T04:00:00" },
+            "LapCount": { "CurrentLap": laps, "TotalLaps": 58 },
+            "DriverList": {
+                "1": { "Tla": "VER", "FirstName": "Max", "LastName": "Verstappen", "TeamName": "Red Bull", "TeamColour": "3671C6" },
+                "4": { "Tla": "NOR", "TeamColour": "FF8000" }
+            },
+            "TimingData": { "Lines": {
+                "1": { "Position": "2", "NumberOfLaps": laps, "IntervalToPositionAhead": { "Value": gap } },
+                "4": { "Position": "1", "NumberOfLaps": laps, "IntervalToPositionAhead": { "Value": "LAP 9" } }
+            } },
+            "TimingAppData": { "Lines": {
+                "1": { "Stints": [ { "Compound": "SOFT", "TotalLaps": 20 }, { "Compound": "HARD", "TotalLaps": 3 } ] },
+                "4": { "Stints": { "0": { "Compound": "MEDIUM", "TotalLaps": "9" } } }
+            } }
+        })
+    }
+
+    fn run(t: &mut LapTracker, laps: u32, gap: &str, sc: bool) -> Field {
+        let mut field = Field::default();
+        for _ in 0..=SAMPLE_DELAY {
+            field = parse_field(&state(laps, gap));
+            t.update(&mut field, sc);
+        }
+        field
+    }
+
+    #[test]
+    fn gaps_are_read_and_lap_counts_are_not() {
+        assert_eq!(parse_gap("+0.345"), Some(0.345));
+        for raw in ["", "LAP 12", "+1 LAP", "1L", "-0.2"] {
+            assert_eq!(parse_gap(raw), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn the_field_is_sorted_with_tyres_and_names() {
+        let f = parse_field(&state(5, "+1.5"));
+        assert!(f.race);
+        assert_eq!((f.lap, f.total_laps), (Some(5), Some(58)));
+        assert_eq!(f.cars[0].number, "4");
+        assert_eq!(f.cars[0].compound, "MEDIUM");
+        assert_eq!(f.cars[0].tyre_age, Some(9));
+        assert_eq!(f.cars[1].name, "Max Verstappen");
+        assert_eq!(f.cars[1].compound, "HARD");
+        assert_eq!(f.cars[1].gap, Some(1.5));
+        assert_eq!(f.cars[1].colour, "#3671C6");
+    }
+
+    #[test]
+    fn a_gap_is_stored_per_lap_and_rewinding_drops_later_laps() {
+        let mut t = LapTracker::default();
+        run(&mut t, 5, "+2.0", false);
+        run(&mut t, 6, "+1.8", false);
+        run(&mut t, 7, "+1.5", false);
+        let f = run(&mut t, 8, "+1.2", false);
+        let h = &f.cars[1].history;
+        assert_eq!(h.iter().map(|h| h.lap).collect::<Vec<_>>(), [6, 7, 8]);
+        // De eerste ronde na het starten was niet volledig gezien.
+        assert_eq!(h.iter().map(|h| h.disturbed).collect::<Vec<_>>(), [true, false, false]);
+        assert_eq!(h[2].gap, Some(1.2));
+        assert_eq!(h[2].ahead, "4");
+        let back = run(&mut t, 6, "+1.8", false);
+        assert_eq!(back.cars[1].history.len(), 1);
+    }
+
+    #[test]
+    fn a_safety_car_marks_the_lap_as_disturbed() {
+        let mut t = LapTracker::default();
+        run(&mut t, 5, "+2.0", false);
+        run(&mut t, 6, "+2.0", false);
+        run(&mut t, 6, "+0.9", true);
+        let f = run(&mut t, 7, "+0.8", false);
+        assert!(f.cars[1].history.last().unwrap().disturbed);
+        let g = run(&mut t, 8, "+0.7", false);
+        assert!(!g.cars[1].history.last().unwrap().disturbed);
+    }
+
+    fn with_messages(messages: Value) -> Value {
+        let mut s = state(5, "+1.0");
+        s["RaceControlMessages"] = json!({ "Messages": messages });
+        s
+    }
+
+    #[test]
+    fn moments_survive_rewinding_and_a_new_session_clears_them() {
+        let red = json!({ "Utc": "2026-03-08T04:10:00", "Category": "Flag", "Flag": "RED", "Message": "RED FLAG" });
+        let pen = json!({ "Utc": "2026-03-08T04:05:00", "Category": "Other", "SubCategory": "TimePenalty", "Message": "5 SECOND TIME PENALTY FOR CAR 1 (VER)" });
+        let blue = json!({ "Utc": "2026-03-08T04:06:00", "Category": "Flag", "Flag": "BLUE", "Message": "BLUE FLAG" });
+        let mut log = MomentLog::default();
+        assert!(log.update(&with_messages(json!([red, pen, blue])), &[], None));
+        assert_eq!(log.moments().iter().map(|m| m.tag).collect::<Vec<_>>(), [MomentTag::Penalty, MomentTag::Flag]);
+        assert_eq!(log.moments()[0].drivers[0].tla, "VER");
+        assert!(!log.update(&with_messages(json!([pen])), &[], None));
+        assert_eq!(log.moments().len(), 2);
+        let mut other = with_messages(json!([]));
+        other["SessionInfo"]["Name"] = json!("Sprint");
+        assert!(log.update(&other, &[], None));
+        assert!(log.moments().is_empty());
+    }
+
+    #[test]
+    fn a_detected_stop_becomes_one_moment() {
+        let alert = |id| CrashAlert { id, number: "1".into(), name: "Max VERSTAPPEN".into(), tla: "VER".into(), color: "#3671C6".into() };
+        let mut log = MomentLog::default();
+        let s = with_messages(json!([]));
+        assert!(log.update(&s, &[alert(1)], Some(1_000_000)));
+        assert!(!log.update(&s, &[alert(1)], Some(1_000_250)));
+        assert!(!log.update(&s, &[alert(2)], Some(1_010_000)), "zelfde stop na terugspoelen");
+        assert_eq!(log.moments().len(), 1);
+    }
+}

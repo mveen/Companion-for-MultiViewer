@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { DriverTag } from "./rcm";
+import type { Field, Moment, SyncStatus } from "./race";
 import type { MessageKind } from "./rcmIcons";
 import { normalizeCrashes, type Crash } from "./crash";
 import type { SectorOverview } from "./sectors";
@@ -27,6 +28,8 @@ type Shared = {
   crashes: Crash[];
   remaining: number | null;
   circuit: number | null;
+  field: Field | null;
+  moments: Moment[];
 };
 
 class Live {
@@ -37,6 +40,9 @@ class Live {
   remaining = $state<number | null>(null);
   /** F1 key of the session's circuit; stays after the session ends. */
   circuit = $state<number | null>(null);
+  field = $state.raw<Field | null>(null);
+  moments = $state.raw<Moment[]>([]);
+  sync = $state.raw<SyncStatus | null>(null);
   #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
   /** Cars that seem to have crashed and are still on screen (oldest first). */
   crashes = $state<Crash[]>([]);
@@ -72,6 +78,15 @@ class Live {
         listen<number>("circuit", (e) => {
           this.circuit = e.payload;
         }),
+        listen<Field | null>("field", (e) => {
+          this.field = e.payload;
+        }),
+        listen<Moment[]>("moments", (e) => {
+          this.moments = e.payload;
+        }),
+        listen<SyncStatus>("sync", (e) => {
+          this.sync = e.payload;
+        }),
         listen<unknown>("crashes", (e) => {
           this.crashes = normalizeCrashes(e.payload);
         }),
@@ -92,6 +107,10 @@ class Live {
         this.remaining = current.remaining;
         this.crashes = normalizeCrashes(current.crashes);
       }
+      this.field ??= current.field;
+      if (this.moments.length === 0) this.moments = current.moments ?? [];
+      const sync = await invoke<SyncStatus>("sync_status");
+      this.sync ??= sync;
     })();
 
     return () => {

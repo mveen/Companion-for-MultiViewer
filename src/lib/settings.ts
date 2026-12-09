@@ -1,6 +1,7 @@
 // Settings the user can change in the configuration window.
 // Pure functions (no Svelte, no browser) so they are covered by settings.test.ts.
 
+import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
 
@@ -15,6 +16,31 @@ export type Settings = {
   radarCircuit: CircuitChoice;
   /** Distance from the circuit to the edge of the radar window. */
   radarRangeKm: RangeKm;
+  /** Keep all MultiViewer screens in step with the lead screen, every minute. */
+  syncEnabled: boolean;
+  /** Title of the screen the others follow. */
+  syncLead: string;
+  /** Jumping to a moment starts this many seconds before it. */
+  jumpSeconds: number;
+  /** Racing number per "my driver" window; empty = not chosen. */
+  drivers: string[];
+  battle: BattleRules;
+};
+
+export const DRIVER_SLOTS = 4;
+export const JUMP_SECONDS_MIN = 0;
+export const JUMP_SECONDS_MAX = 120;
+
+/** Limits and step per battle rule. */
+export const BATTLE_LIMITS: Record<keyof BattleRules, { min: number; max: number; step: number }> = {
+  nowGap: { min: 0.3, max: 2, step: 0.1 },
+  dropGap: { min: 0.3, max: 3, step: 0.1 },
+  comingGap: { min: 0.5, max: 8, step: 0.5 },
+  minClosing: { min: 0.1, max: 2, step: 0.1 },
+  maxLaps: { min: 1, max: 20, step: 1 },
+  skipStart: { min: 0, max: 10, step: 1 },
+  skipAfter: { min: 0, max: 5, step: 1 },
+  maxRows: { min: 1, max: 10, step: 1 },
 };
 
 export const DISPLAY_SECONDS_MIN = 1;
@@ -29,11 +55,40 @@ export const DEFAULT_SETTINGS: Settings = {
   crashDisplaySeconds: 30,
   radarCircuit: "auto",
   radarRangeKm: 50,
+  syncEnabled: true,
+  syncLead: "F1 LIVE",
+  jumpSeconds: 15,
+  drivers: ["", "", "", ""],
+  battle: {
+    nowGap: 1.0,
+    dropGap: 1.5,
+    comingGap: 3.0,
+    minClosing: 0.3,
+    maxLaps: 5,
+    skipStart: 2,
+    skipAfter: 2,
+    maxRows: 5,
+  },
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function battleRules(raw: unknown): BattleRules {
+  const input = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  const out = { ...DEFAULT_SETTINGS.battle };
+  for (const key of Object.keys(out) as (keyof BattleRules)[]) {
+    const value = input[key];
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    const { min, max, step } = BATTLE_LIMITS[key];
+    const decimals = step < 1 ? 1 : 0;
+    out[key] = Number(Math.min(max, Math.max(min, value)).toFixed(decimals));
+  }
+  // A running battle cannot disappear before it could have started.
+  out.dropGap = Math.max(out.dropGap, out.nowGap);
+  return out;
 }
 
 /** Turns anything (including garbage) into valid settings. Bad fields fall back to the default. */
@@ -61,6 +116,17 @@ export function normalizeSettings(raw: unknown): Settings {
         ? input.radarCircuit
         : DEFAULT_SETTINGS.radarCircuit,
     radarRangeKm: RANGES_KM.find((r) => r === input.radarRangeKm) ?? DEFAULT_SETTINGS.radarRangeKm,
+    syncEnabled: typeof input.syncEnabled === "boolean" ? input.syncEnabled : DEFAULT_SETTINGS.syncEnabled,
+    syncLead:
+      typeof input.syncLead === "string" && input.syncLead.trim()
+        ? input.syncLead.trim().slice(0, 60)
+        : DEFAULT_SETTINGS.syncLead,
+    jumpSeconds: clampInt(input.jumpSeconds, JUMP_SECONDS_MIN, JUMP_SECONDS_MAX, DEFAULT_SETTINGS.jumpSeconds),
+    drivers: Array.from({ length: DRIVER_SLOTS }, (_, i) => {
+      const number = Array.isArray(input.drivers) ? input.drivers[i] : "";
+      return typeof number === "string" && /^\d{1,3}$/.test(number) ? number : "";
+    }),
+    battle: battleRules(input.battle),
   };
 }
 

@@ -7,8 +7,9 @@
 use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::model::{
     backoff, circuit_ref, displayable_messages, marshal_sector_count, parse_snapshot,
-    sector_overview, session_remaining, CircuitRef, ConnectionState, MessageTracker, SectorOverview, Snapshot,
+    sector_overview, session_remaining, CircuitRef, ConnectionState, MessageTracker, SectorOverview, Snapshot, TrackState,
 };
+use crate::timing::{Field, LapTracker, Moment, MomentLog, parse_field};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -28,11 +29,11 @@ const CIRCUIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Na een mislukte poging pas na deze tijd opnieuw proberen.
 const CIRCUIT_RETRY: Duration = Duration::from_secs(30);
 const QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo \
-     RaceControlMessages DriverList CarData TimingData ExtrapolatedClock } \
+     RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock } \
      liveTimingClock { paused systemTime trackTime } }";
 /// Zonder de spelerklok: als die vraag fouten geeft, blijft de rest gewoon werken.
 const QUERY_WITHOUT_CLOCK: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo \
-     RaceControlMessages DriverList CarData TimingData ExtrapolatedClock } }";
+     RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock } }";
 
 /// Waar events naartoe gaan (in de app: de vensters).
 pub trait EventSink: Send + Sync + 'static {
@@ -52,6 +53,8 @@ pub struct Shared {
     /// F1-sleutel van de baan van de laatst geziene sessie (voor de regenradar).
     /// Blijft staan als de sessie stopt: het weer is er dan nog steeds.
     pub circuit: Option<u32>,
+    pub field: Option<Field>,
+    pub moments: Vec<Moment>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -140,6 +143,25 @@ fn set_remaining<S: EventSink>(sink: &S, shared: &SharedState, remaining: Option
     }
 }
 
+fn set_field<S: EventSink>(sink: &S, shared: &SharedState, field: Option<Field>) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.field != field {
+        sink.emit("field", to_json(&field));
+        state.field = field;
+    }
+}
+
+fn set_moments<S: EventSink>(sink: &S, shared: &SharedState, moments: &[Moment]) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.moments != moments {
+        sink.emit("moments", to_json(&moments));
+        state.moments = moments.to_vec();
+    }
+}
+
+/// Zo vaak gaat het veld hooguit naar de vensters (gaten veranderen voortdurend).
+const FIELD_EVERY: Duration = Duration::from_millis(500);
+
 fn set_circuit<S: EventSink>(sink: &S, shared: &SharedState, circuit: u32) {
     let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
     if state.circuit != Some(circuit) {
@@ -212,8 +234,12 @@ fn ensure_circuit(cache: &SharedCircuits, http: &reqwest::Client, base: &str, wa
 
 /// Start de verbinding met het adres uit `COMPANION_MV_URL`, of het standaardadres.
 pub async fn run<S: EventSink>(sink: S, shared: SharedState) {
-    let url = std::env::var("COMPANION_MV_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
-    run_with_url(sink, shared, url, POLL_INTERVAL).await
+    run_with_url(sink, shared, url(), POLL_INTERVAL).await
+}
+
+/// Adres van MultiViewer: `COMPANION_MV_URL` of het standaardadres.
+pub fn url() -> String {
+    std::env::var("COMPANION_MV_URL").unwrap_or_else(|_| DEFAULT_URL.to_string())
 }
 
 pub async fn run_with_url<S: EventSink>(
@@ -264,6 +290,9 @@ pub async fn run_with_circuits<S: EventSink>(
     let mut failures: u32 = 0;
     let mut tracker = MessageTracker::default();
     let mut failing_since: Option<Instant> = None;
+    let mut laps = LapTracker::default();
+    let mut moments = MomentLog::default();
+    let mut field_sent: Option<Instant> = None;
 
     loop {
         let wait = match fetch(&http, &url).await {
@@ -272,6 +301,13 @@ pub async fn run_with_circuits<S: EventSink>(
                 failing_since = None;
                 match parse_snapshot(&state) {
                     Some(snapshot) => {
+                        let neutralised = matches!(
+                            snapshot.track,
+                            TrackState::SafetyCar
+                                | TrackState::Red
+                                | TrackState::VirtualSafetyCar
+                                | TrackState::VirtualSafetyCarEnding
+                        );
                         set_connection(&sink, &shared, ConnectionState::Connected);
                         set_snapshot(&sink, &shared, Some(snapshot));
                         // Elk nieuw bericht gaat apart naar het race control-venster.
@@ -288,7 +324,20 @@ pub async fn run_with_circuits<S: EventSink>(
                         set_sectors(&sink, &shared, Some(overview));
                         set_remaining(&sink, &shared, session_remaining(&state, epoch_ms()));
                         let now_ms = started_at.elapsed().as_millis() as u64;
-                        set_crashes(&sink, &shared, detector.update(&state, now_ms));
+                        let crashes = detector.update(&state, now_ms);
+                        let mut field = parse_field(&state);
+                        laps.update(&mut field, neutralised);
+                        if field_sent.is_none_or(|at| at.elapsed() >= FIELD_EVERY) {
+                            set_field(&sink, &shared, Some(field));
+                            field_sent = Some(Instant::now());
+                        }
+                        let track = state
+                            .get("liveTimingClock")
+                            .and_then(|c| crate::sync::track_now(c, epoch_ms()));
+                        if moments.update(&state, &crashes, track) {
+                            set_moments(&sink, &shared, moments.moments());
+                        }
+                        set_crashes(&sink, &shared, crashes);
                     }
                     None => {
                         // Eén keer per wijziging loggen wat MultiViewer echt antwoordde.
@@ -305,6 +354,9 @@ pub async fn run_with_circuits<S: EventSink>(
                         set_remaining(&sink, &shared, None);
                         detector.reset();
                         set_crashes(&sink, &shared, Vec::new());
+                        // De momentenlijst blijft: bij dezelfde sessie is ze nog geldig.
+                        laps.reset();
+                        set_field(&sink, &shared, None);
                     }
                 }
                 poll_interval

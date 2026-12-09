@@ -111,7 +111,7 @@ mod tests {
         assert!(effective(&choices, "config"));
         assert!(effective(&choices, "crash"));
         let state = all(&choices);
-        assert_eq!(state.len(), 5);
+        assert_eq!(state.len(), windows::OVERLAYS.len() + 1);
         assert!(!state["sectors"]);
     }
 
