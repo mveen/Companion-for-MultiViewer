@@ -195,4 +195,8 @@ export const nl: Record<MessageKey, string> = {
   "rule.skipStart": "Geen voorspelling in eerste raceronden",
   "rule.skipAfter": "Geen voorspelling na SC of pitstop (ronden)",
   "rule.maxRows": "Aantal regels, hooguit",
+  "text.title": "Tekstgrootte",
+  "text.hint": "Voor vensters waarvan de tekst één maat houdt. Een kleiner venster toont dan minder en scrolt, in plaats van kleinere tekst.",
+  "text.size": "Vaste tekstgrootte (px)",
+  "text.follows": "Tekst groeit mee met het venster",
 };

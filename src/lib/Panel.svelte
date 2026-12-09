@@ -7,6 +7,7 @@
   import { createPlacing } from "./placing.svelte";
   import PlacementFrame from "./PlacementFrame.svelte";
   import { settings } from "./settings.svelte";
+  import { followsWindow } from "./textSize";
   import "./overlay.css";
 
   let {
@@ -32,6 +33,21 @@
   // svelte-ignore state_referenced_locally
   const place = createPlacing(label);
 
+  // Either the text grows and shrinks with the window, or it keeps the fixed size
+  // from the configuration window and the content scrolls when it does not fit.
+  const follows = $derived(followsWindow(settings.value.textFollowsWindow, label));
+  const fontSize = $derived(
+    follows ? `min(${100 / scale[0]}cqw, ${100 / scale[1]}cqh)` : `${settings.value.textSize}px`,
+  );
+  let content: HTMLElement | undefined = $state();
+
+  // Locked windows pass presses on to the window (a click unlocks it), so the
+  // content itself never gets the scroll wheel: scroll it from here.
+  function onwheel(event: WheelEvent) {
+    if (follows || interactive || !content) return;
+    content.scrollBy({ top: event.deltaY, left: 0 });
+  }
+
   onMount(() => {
     const stopPlacing = place.start();
     const stopLive = live.start();
@@ -44,13 +60,13 @@
   });
 </script>
 
-<main data-tauri-drag-region>
-  <div class="body" class:interactive style="font-size: min({100 / scale[0]}cqw, {100 / scale[1]}cqh)" data-tauri-drag-region>
+<main data-tauri-drag-region {onwheel}>
+  <div class="body" class:interactive class:fixed={!follows} style="font-size: {fontSize}" data-tauri-drag-region>
     <header data-tauri-drag-region>
       <h1>{name}</h1>
       <span>{right}</span>
     </header>
-    <div class="content">{@render children()}</div>
+    <div class="content" bind:this={content}>{@render children()}</div>
   </div>
   {#if place.placing}
     <PlacementFrame {name} {min} onfinish={place.finish} />
@@ -105,6 +121,23 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+  /* Fixed text size: what does not fit scrolls, with a thin bar so you can see there is more. */
+  .fixed .content {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--text-muted) transparent;
+  }
+  /* Parts keep their natural height (instead of being squeezed and cut off), so they scroll. */
+  .fixed:not(.interactive) .content > :global(*) {
+    flex-shrink: 0;
+  }
+  .fixed .content::-webkit-scrollbar {
+    width: 6px;
+  }
+  .fixed .content::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: var(--text-muted);
   }
   .content :global(.empty) {
     margin: auto;

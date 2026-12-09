@@ -4,6 +4,7 @@
 import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
+import { FOLLOWS_WINDOW_DEFAULT, normalizeFollows, normalizeTextSize, TEXT_SIZE_DEFAULT } from "./textSize";
 
 export type Settings = {
   /** How long a race control message stays on screen, in seconds. */
@@ -25,6 +26,10 @@ export type Settings = {
   /** Racing number per "my driver" window; empty = not chosen. */
   drivers: string[];
   battle: BattleRules;
+  /** Fixed text size in px, for windows whose text does not follow the window size. */
+  textSize: number;
+  /** Per kind of window (see textSize.ts): true = the text grows and shrinks with the window. */
+  textFollowsWindow: Record<string, boolean>;
 };
 
 export const DRIVER_SLOTS = 4;
@@ -69,6 +74,8 @@ export const DEFAULT_SETTINGS: Settings = {
     skipAfter: 2,
     maxRows: 5,
   },
+  textSize: TEXT_SIZE_DEFAULT,
+  textFollowsWindow: { ...FOLLOWS_WINDOW_DEFAULT },
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -127,6 +134,8 @@ export function normalizeSettings(raw: unknown): Settings {
       return typeof number === "string" && /^\d{1,3}$/.test(number) ? number : "";
     }),
     battle: battleRules(input.battle),
+    textSize: normalizeTextSize(input.textSize),
+    textFollowsWindow: normalizeFollows(input.textFollowsWindow),
   };
 }
 

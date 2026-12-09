@@ -196,6 +196,10 @@ export const en = {
   "rule.skipStart": "No prediction in first race laps",
   "rule.skipAfter": "No prediction after SC or pit stop (laps)",
   "rule.maxRows": "Rows shown, at most",
+  "text.title": "Text size",
+  "text.hint": "For windows whose text keeps one size. A smaller window then shows less and scrolls, instead of smaller text.",
+  "text.size": "Fixed text size (px)",
+  "text.follows": "Text grows with the window",
 } as const;
 
 export type MessageKey = keyof typeof en;

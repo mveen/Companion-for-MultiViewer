@@ -4,8 +4,9 @@
   import { live } from "../../lib/live.svelte";
   import { createPlacing } from "../../lib/placing.svelte";
   import PlacementFrame from "../../lib/PlacementFrame.svelte";
-  import { buildRows, formatRemaining, layoutFor } from "../../lib/sectors";
+  import { buildRows, fixedLayoutFor, formatRemaining, layoutFor } from "../../lib/sectors";
   import { settings } from "../../lib/settings.svelte";
+  import { followsWindow } from "../../lib/textSize";
   import { trackTone } from "../../lib/tone";
   import "../../lib/overlay.css";
 
@@ -35,7 +36,12 @@
   const time = $derived(connected ? formatRemaining(live.remaining) : "");
   let width = $state(300);
   let height = $state(130);
-  const layout = $derived(layoutFor(rows.length, width, height));
+  // Either the cells grow with the window, or the numbers keep the app's text size.
+  const layout = $derived(
+    followsWindow(settings.value.textFollowsWindow, "sectors")
+      ? layoutFor(rows.length, width, height)
+      : fixedLayoutFor(rows.length, width, settings.value.textSize),
+  );
   const slippery = $derived(connected && rows.some((row) => row.flag === "slippery"));
   const bannerTone = $derived(
     connected && live.snapshot ? trackTone(live.snapshot.track) : "neutral",
