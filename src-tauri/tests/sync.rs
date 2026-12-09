@@ -23,6 +23,14 @@ struct Mock {
     clock: Option<i64>,
     /// Hartslag in de gegevens.
     beat: bool,
+    /// Zoals echte MultiViewer: de klok volgt pas bij een sync, en alleen als het beeld geladen is.
+    clock_on_sync: bool,
+    /// Zoveel spelervragen na een sprong toont het beeld nog de oude tijd (laden).
+    load_queries: u32,
+    loading: u32,
+    old_time: Option<f64>,
+    /// Zoveel syncs worden genegeerd.
+    ignore_syncs: u32,
 }
 
 /// Baantijd (ms) die bij een beeldtijd hoort.
@@ -75,9 +83,18 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                             && let (Some(t), Some(by)) = (m.time, body["variables"]["relative"].as_f64())
                         {
                             let next = (t + by).max(0.0);
+                            m.old_time = Some(t);
+                            m.loading = m.load_queries;
                             m.time = Some(next);
-                            if !m.stale_clock {
+                            if !m.stale_clock && !m.clock_on_sync {
                                 m.clock = Some(track_of(next));
+                            }
+                        }
+                        if name == "sync" && m.clock_on_sync {
+                            if m.ignore_syncs > 0 {
+                                m.ignore_syncs -= 1;
+                            } else if m.loading == 0 && let Some(t) = m.time {
+                                m.clock = Some(track_of(t));
                             }
                         }
                         json!({ "data": {} })
@@ -87,7 +104,15 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                             (true, Some(t)) => json!({ "data": { "f1LiveTimingState": { "Heartbeat": { "Utc": utc(track_of(t) - 4_000) } } } }),
                             _ => json!({ "data": { "f1LiveTimingState": null } }),
                         }
-                    } else if let Some(t) = m.time {
+                    } else if let Some(real) = m.time {
+                        // Het beeld loopt (een beetje) door, behalve tijdens het laden.
+                        let t = if m.loading > 0 {
+                            m.loading -= 1;
+                            m.old_time.unwrap_or(real)
+                        } else {
+                            m.time = Some(real + 0.01);
+                            real + 0.01
+                        };
                         let players: Vec<Value> = m
                             .players
                             .iter()
@@ -122,6 +147,9 @@ fn fast() -> Timing {
         every: Duration::from_millis(150),
         settle: Duration::from_millis(60),
         after_seek: Duration::from_millis(10),
+        video_max: Duration::from_millis(300),
+        poll: Duration::from_millis(10),
+        after_sync: Duration::from_millis(10),
     }
 }
 
@@ -187,8 +215,9 @@ async fn jumping_seeks_the_lead_and_then_syncs_and_you_can_go_back() {
     assert!((by(0) + 115.0).abs() < 0.5, "{}", by(0));
     assert!((by(2) + 85.0).abs() < 0.5, "{}", by(2));
     // Terug naar waar je was vóór de eerste sprong.
-    assert!((by(4) - 200.0).abs() < 0.01, "{}", by(4));
-    assert_eq!(mock.lock().unwrap().time, Some(1_000.0));
+    assert!((by(4) - 200.0).abs() < 0.5, "{}", by(4));
+    let t = mock.lock().unwrap().time.unwrap();
+    assert!((t - 1_000.0).abs() < 0.5, "{t}");
     assert_eq!(syncer.back().await, Err("noReturn".to_string()));
 }
 
@@ -199,7 +228,8 @@ async fn going_back_returns_to_the_video_time_before_the_first_jump() {
     syncer.jump(track_of(3_000.0), 15).await.unwrap();
     syncer.jump(track_of(2_000.0), 15).await.unwrap();
     syncer.back().await.unwrap();
-    assert_eq!(mock.lock().unwrap().time, Some(4_000.0));
+    let t = mock.lock().unwrap().time.unwrap();
+    assert!((t - 4_000.0).abs() < 0.5, "{t}");
 }
 
 /// Wat de gebruiker zag: na de eerste sprong bleef de klok op de oude tijd hangen,
@@ -245,6 +275,32 @@ async fn a_wrong_clock_is_caught_by_the_heartbeat() {
     let t = mock.lock().unwrap().time.unwrap();
     // Alleen de hartslag is bekend: op ongeveer 10 s nauwkeurig.
     assert!((t - 2_100.0).abs() <= 10.0, "{t}");
+}
+
+/// Wat de gebruiker daarna zag: na een grote sprong liep de live timing niet mee,
+/// omdat de sync kwam terwijl het beeld nog laadde.
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_jump_the_sync_waits_for_the_video_and_is_repeated_until_timing_follows() {
+    let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)]).await;
+    {
+        let mut m = mock.lock().unwrap();
+        m.time = Some(5_000.0);
+        m.beat = true;
+        m.clock = Some(track_of(5_000.0));
+        m.clock_on_sync = true;
+        m.load_queries = 5;
+        m.ignore_syncs = 1;
+    }
+    for target in [3_000.0, 4_200.0, 1_500.0] {
+        syncer.jump(track_of(target) + 15_000, 15).await.unwrap();
+        let m = mock.lock().unwrap();
+        let t = m.time.unwrap();
+        assert!((t - target).abs() < 0.5, "{target}: beeld {t}");
+        let clock = m.clock.unwrap();
+        assert!((clock - track_of(t)).abs() < 1_000, "{target}: de live timing ging niet mee");
+    }
+    let syncs = syncs(&mock).len();
+    assert_eq!(syncs, 4, "één extra sync voor de genegeerde");
 }
 
 #[tokio::test(flavor = "multi_thread")]
