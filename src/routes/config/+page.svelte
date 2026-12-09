@@ -3,6 +3,7 @@
   import { emit, listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
+  import { buildInfo, builtAtLabel, sourceLabel, versionLabel } from "../../lib/buildInfo";
   import { bulkTargets, runBulk, type BulkAction } from "../../lib/bulk";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "../../lib/i18n/core";
   import { i18n } from "../../lib/i18n/i18n.svelte";
@@ -211,6 +212,9 @@
     });
   }
 
+  // Which build is running, so you can tell branches and PRs apart while testing.
+  const buildSource = $derived(sourceLabel(buildInfo, i18n.t("config.build.localChanges")));
+  const buildDate = $derived(builtAtLabel(buildInfo, i18n.locale));
 </script>
 
 <main>
@@ -218,6 +222,11 @@
     <img class="logo" src="/app-icon.png" alt="" width="56" height="56" />
     <div>
       <h1>{i18n.t("config.title")}</h1>
+      <p class="build">
+        <span>{versionLabel(buildInfo)}</span>
+        {#if buildDate}<span>{i18n.t("config.build.builtAt", { date: buildDate })}</span>{/if}
+      </p>
+      {#if buildSource}<p class="build">{buildSource}</p>{/if}
       <p class="status" class:ok={status.ok}><span class="dot"></span>{status.text}</p>
     </div>
   </header>
@@ -549,6 +558,19 @@
     font-size: 16px;
     line-height: 1.3;
     letter-spacing: -0.01em;
+  }
+  .build {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    /* Selectable, so you can copy it into a bug report. */
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: text;
+  }
+  .build span + span::before {
+    content: " · ";
   }
   .status {
     margin-top: 4px;
