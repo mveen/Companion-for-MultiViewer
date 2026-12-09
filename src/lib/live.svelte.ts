@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { DriverTag } from "./rcm";
 import type { Field, Moment, SyncStatus } from "./race";
+import type { Quali } from "./quali";
 import type { MessageKind } from "./rcmIcons";
 import { normalizeCrashes, type Crash } from "./crash";
 import type { PitBoard } from "./pits";
@@ -31,6 +32,7 @@ type Shared = {
   circuit: number | null;
   field: Field | null;
   moments: Moment[];
+  quali: Quali | null;
   pits: PitBoard | null;
 };
 
@@ -44,6 +46,8 @@ class Live {
   circuit = $state<number | null>(null);
   field = $state.raw<Field | null>(null);
   moments = $state.raw<Moment[]>([]);
+  /** Only during qualifying. */
+  quali = $state.raw<Quali | null>(null);
   pits = $state.raw<PitBoard | null>(null);
   sync = $state.raw<SyncStatus | null>(null);
   #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
@@ -84,6 +88,9 @@ class Live {
         listen<Field | null>("field", (e) => {
           this.field = e.payload;
         }),
+        listen<Quali | null>("quali", (e) => {
+          this.quali = e.payload;
+        }),
         listen<Moment[]>("moments", (e) => {
           this.moments = e.payload;
         }),
@@ -114,6 +121,7 @@ class Live {
         this.crashes = normalizeCrashes(current.crashes);
       }
       this.field ??= current.field;
+      this.quali ??= current.quali ?? null;
       if (this.moments.length === 0) this.moments = current.moments ?? [];
       this.pits ??= current.pits ?? null;
       const sync = await invoke<SyncStatus>("sync_status");
