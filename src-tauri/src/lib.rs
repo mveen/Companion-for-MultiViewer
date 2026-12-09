@@ -7,6 +7,7 @@ pub mod on_top;
 pub mod placement;
 pub mod storage;
 pub mod sync;
+pub mod pits;
 pub mod timing;
 pub mod window_menu;
 pub mod windows;

@@ -19,11 +19,14 @@
     DISPLAY_SECONDS_MIN,
     JUMP_SECONDS_MAX,
     JUMP_SECONDS_MIN,
+    PIT_LOSS_MAX,
+    PIT_LOSS_MIN,
+    PIT_LOSS_STEP,
   } from "../../lib/settings";
   import type { BattleRules } from "../../lib/race";
   import { settings } from "../../lib/settings.svelte";
 
-  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles"] as const;
+  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles", "pits"] as const;
   type CardLabel = (typeof WINDOWS)[number];
   type WindowLabel = CardLabel | `driver${number}`;
   const RULES = Object.keys(DEFAULT_SETTINGS.battle) as (keyof BattleRules)[];
@@ -143,6 +146,7 @@
     radar: "M7 16a4 4 0 010-8 5 5 0 019.5 1A3.5 3.5 0 0116 16zM9 19l-1 2M13 19l-1 2M17 19l-1 2",
     moments: "M12 7v5l3 2M3.5 12a8.5 8.5 0 102.5-6L3 9M3 4v5h5",
     battles: "M4 8h11l-3-3M20 16H9l3 3",
+    pits: "M12 9v4l2.5 1.5M10 2h4M12 2v3M12 21a8 8 0 100-16 8 8 0 000 16z",
     driver: "M12 4a4 4 0 110 8 4 4 0 010-8zM4 20c1.5-4 5-5 8-5s6.5 1 8 5",
   };
 
@@ -382,6 +386,22 @@
               <button class="move" onclick={() => settings.update({ battle: { ...DEFAULT_SETTINGS.battle } })}>{i18n.t("config.reset")}</button>
             </div>
           </details>
+        {:else if label === "pits"}
+          {@render stepper("s-pitloss", i18n.t("config.pitLoss"), settings.value.pitLoss, PIT_LOSS_MIN, PIT_LOSS_MAX, (n) => Number.isFinite(n) && settings.update({ pitLoss: n }), PIT_LOSS_STEP)}
+          <div class="row">
+            <span id="s-pitdriver">{i18n.t("config.pitDriver")}</span>
+            <div class="select">
+              <select aria-labelledby="s-pitdriver" value={settings.value.pitDriver} onchange={(e) => settings.update({ pitDriver: e.currentTarget.value })}>
+                <option value="">{i18n.t("config.pitDriverAuto")}</option>
+                {#if settings.value.pitDriver && !cars.some((c) => c.number === settings.value.pitDriver)}
+                  <option value={settings.value.pitDriver}>#{settings.value.pitDriver}</option>
+                {/if}
+                {#each cars as c (c.number)}
+                  <option value={c.number}>#{c.number} {c.name || c.tla}</option>
+                {/each}
+              </select>
+            </div>
+          </div>
         {/if}
       </li>
     {/each}

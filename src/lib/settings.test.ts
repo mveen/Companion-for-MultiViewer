@@ -11,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 } };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, pitLoss: 23.5, pitDriver: "16" };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -89,5 +89,16 @@ describe("sync, drivers and battle rules", () => {
   it("limits and rounds the battle rules", () => {
     const b = normalizeSettings({ battle: { nowGap: 1.2000000001, comingGap: 99, maxRows: 0, minClosing: "x", dropGap: 0.5 } }).battle;
     expect(b).toEqual({ ...DEFAULT_SETTINGS.battle, nowGap: 1.2, dropGap: 1.2, comingGap: 8, maxRows: 1 });
+  });
+});
+
+describe("pit stop settings", () => {
+  it("limits the pit loss to half seconds and keeps only racing numbers", () => {
+    expect(normalizeSettings({ pitLoss: 3 }).pitLoss).toBe(10);
+    expect(normalizeSettings({ pitLoss: 99 }).pitLoss).toBe(40);
+    expect(normalizeSettings({ pitLoss: 22.3 }).pitLoss).toBe(22.5);
+    expect(normalizeSettings({ pitLoss: "22" }).pitLoss).toBe(21);
+    expect(normalizeSettings({ pitDriver: "44" }).pitDriver).toBe("44");
+    expect(normalizeSettings({ pitDriver: "x" }).pitDriver).toBe("");
   });
 });
