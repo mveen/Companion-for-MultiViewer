@@ -35,6 +35,8 @@ struct Mock {
     old_time: Option<f64>,
     /// Zoveel syncs worden genegeerd.
     ignore_syncs: u32,
+    /// Begin van de live timing-gegevens (ms); `None` = niet meegeven.
+    timing_start: Option<i64>,
 }
 
 /// Baantijd (ms) die bij een beeldtijd hoort.
@@ -136,7 +138,8 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                             .collect();
                         let clock = m.clock.unwrap_or_else(|| track_of(t));
                         let sys = if m.clock.is_some() { m.clock_sys.unwrap_or_else(epoch_ms) } else { epoch_ms() };
-                        json!({ "data": { "players": players, "liveTimingClock": { "paused": false, "systemTime": sys.to_string(), "trackTime": clock.to_string() } } })
+                        let start = m.timing_start.map(|s| s.to_string());
+                        json!({ "data": { "players": players, "liveTimingClock": { "paused": false, "systemTime": sys.to_string(), "trackTime": clock.to_string(), "liveTimingStartTime": start } } })
                     } else {
                         // Baantijd staat stil op 1 000 000 ms.
                         json!({ "data": { "players": m.players, "liveTimingClock": { "paused": true, "systemTime": "0", "trackTime": "1000000" } } })
@@ -391,4 +394,76 @@ async fn every_jump_is_written_to_the_log_and_restarts_the_windows() {
         assert!(log.contains(part), "{part} ontbreekt in:\n{log}");
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Wat het logboek van de gebruiker liet zien: na het einde van de race heeft MultiViewer geen
+/// live timing meer en noemt de klok een tijd ver vóór het begin van de gegevens. Companion
+/// leert daar geen verschuiving van, en schrijft in het logboek waarom.
+#[tokio::test(flavor = "multi_thread")]
+async fn past_the_end_of_the_timing_data_no_wrong_offset_is_learned() {
+    let mock = Arc::new(Mutex::new(Mock {
+        players: vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)],
+        time: Some(12_000.0),
+        time_at: Some(Instant::now()),
+        clock: Some(RACE_START - 103_320_000),
+        clock_sys: Some(epoch_ms()),
+        stale_clock: true,
+        timing_start: Some(RACE_START - 3_600_000),
+        ..Mock::default()
+    }));
+    let url = server(mock.clone()).await;
+    let timing = Timing { every: Duration::from_secs(30), settle: Duration::from_millis(30), ..fast() };
+    let syncer = Syncer::new(url, timing);
+    let dir = std::env::temp_dir().join(format!("companion-end-{}", std::process::id()));
+    let path = dir.join("jumps.log");
+    let _ = std::fs::remove_file(&path);
+    syncer.set_log_path(path.clone());
+    let hint = syncer.track_hint();
+    let s = syncer.clone();
+    let task = tokio::spawn(async move { s.run(|_| {}).await });
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    task.abort();
+    assert_eq!(syncs(&mock).len(), 1, "de eerste sync na het opstarten");
+    assert_eq!(hint.now(), None, "geen verschuiving geleerd buiten de gegevens");
+    let log = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(log.contains("outside the live timing data"), "{log}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Zelf gespoeld terwijl het beeld nog laadt: Companion wacht tot het geladen is en synct
+/// opnieuw tot de live timing meegaat, in plaats van tot de volgende minuut te wachten.
+#[tokio::test(flavor = "multi_thread")]
+async fn after_scrubbing_the_live_timing_follows_within_seconds() {
+    let mock = Arc::new(Mutex::new(Mock {
+        players: vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)],
+        time: Some(3_000.0),
+        time_at: Some(Instant::now()),
+        clock_on_sync: true,
+        ..Mock::default()
+    }));
+    let url = server(mock.clone()).await;
+    let timing = Timing { every: Duration::from_secs(60), settle: Duration::from_millis(30), ..fast() };
+    let syncer = Syncer::new(url, timing);
+    let s = syncer.clone();
+    let task = tokio::spawn(async move { s.run(|_| {}).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(syncs(&mock).len(), 1, "de eerste sync na het opstarten");
+    {
+        let mut m = mock.lock().unwrap();
+        let now = m.current().unwrap();
+        m.old_time = Some(now);
+        m.time = Some(now - 900.0);
+        m.time_at = Some(Instant::now());
+        // Het beeld laadt nog even, en MultiViewer negeert de eerste sync.
+        m.loading = 4;
+        m.ignore_syncs = 1;
+    }
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    task.abort();
+    let m = mock.lock().unwrap();
+    let t = m.current().unwrap();
+    let clock = m.clock.expect("de live timing ging niet mee");
+    assert!((clock - track_of(t)).abs() < 1_000, "live timing {clock} hoort bij beeld {}", track_of(t));
+    drop(m);
+    assert_eq!(syncs(&mock).len(), 3, "opnieuw gesynct toen de eerste niet aankwam");
 }

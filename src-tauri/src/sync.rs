@@ -58,7 +58,7 @@ pub struct Timing {
 impl Default for Timing {
     fn default() -> Self {
         Timing {
-            check: Duration::from_secs(3),
+            check: Duration::from_secs(1),
             every: Duration::from_secs(60),
             settle: Duration::from_secs(8),
             after_seek: Duration::from_millis(500),
@@ -66,7 +66,7 @@ impl Default for Timing {
             poll: Duration::from_millis(300),
             after_sync: Duration::from_millis(2000),
             sample_gap: Duration::from_millis(1000),
-            after_manual: Duration::from_secs(2),
+            after_manual: Duration::from_secs(1),
         }
     }
 }
@@ -189,8 +189,6 @@ struct Inner {
     mapping: Option<Mapping>,
     /// Laatste sprong door Companion.
     last_seek: Option<Instant>,
-    /// Een afwijkende verschuiving uit de vorige sync; bij een tweede keer nemen we hem over.
-    pending: Option<f64>,
 }
 
 /// Gedeeld tussen de achtergrondtaak en de opdrachten uit de vensters.
@@ -264,7 +262,6 @@ impl Syncer {
                 return_to: None,
                 mapping: None,
                 last_seek: None,
-                pending: None,
             })),
             hint: Arc::default(),
             jumps: Arc::default(),
@@ -429,23 +426,36 @@ impl Syncer {
         {
             let mut inner = self.inner();
             inner.mapping = Some(Mapping { player: lead.id.clone(), title: lead.title.clone(), offset });
-            inner.pending = None;
         }
         self.update_hint(std::slice::from_ref(lead));
     }
 
+    /// Eerste gebeurtenis in de live timing (ms), als MultiViewer die geeft.
+    async fn timing_start(&self) -> Option<i64> {
+        let body = self.post(json!({ "query": "{ liveTimingClock { liveTimingStartTime } }" })).await.ok()?;
+        crate::model::as_millis(body.pointer("/data/liveTimingClock/liveTimingStartTime")).map(|v| v as i64)
+    }
+
     /// Vlak na een sync volgt de live timing de leider: meet dan de verschuiving.
     ///
-    /// Is er al een verschuiving en wijkt de nieuwe meer dan `FOLLOW_MS` af, dan nemen we
-    /// hem pas over als de volgende sync hetzelfde meet (een gemiste sync is dan uitgesloten).
-    /// Geeft terug of de live timing de oude verschuiving volgt (`None`: niet te meten).
-    ///
-    /// `adopt`: alleen bij de gewone sync (elke minuut). Herhaalde syncs na een sprong
-    /// meten vlak na elkaar hetzelfde en tellen dus niet als bevestiging.
-    async fn learn_after_sync(&self, lead: &Player, adopt: bool) -> Option<bool> {
+    /// Eén keer per speler: bij een opname ligt de verschuiving vast. Een latere meting die
+    /// afwijkt nemen we niet over: in MultiViewer springt de klok na het einde van de
+    /// live-timinggegevens naar een heel andere tijd (gezien: 28 u 42 eerder).
+    /// Daarom leren we ook niet als de klok vóór het begin van de gegevens staat.
+    /// Geeft terug of de live timing de verschuiving volgt (`None`: niet te meten).
+    async fn learn_after_sync(&self, lead: &Player) -> Option<bool> {
         tokio::time::sleep(self.timing.after_sync).await;
         let (offset, t, c) = self.measure_offset(&lead.id).await?;
+        let outside = self.timing_start().await.is_some_and(|start| c < start);
         let Some(old) = self.mapped(lead) else {
+            if outside {
+                self.note(format!(
+                    "    video {} = live timing {}: outside the live timing data, not learned",
+                    video_clock(t),
+                    utc_clock(c)
+                ));
+                return None;
+            }
             self.set_mapping(lead, offset);
             self.note(format!("    video {} = live timing {}: offset learned", video_clock(t), utc_clock(c)));
             return Some(true);
@@ -453,28 +463,19 @@ impl Syncer {
         let diff = offset - old.offset;
         let follows = diff.abs() <= FOLLOW_MS as f64;
         self.note(format!(
-            "    video {} = {}, live timing {} -> {} ({:+.1} s)",
+            "    video {} = {}, live timing {} -> {} ({:+.1} s){}",
             video_clock(t),
             utc_clock((old.offset + t * 1000.0) as i64),
             utc_clock(c),
             if follows { "timing follows" } else { "timing does NOT follow" },
-            diff / 1000.0
+            diff / 1000.0,
+            if outside { "; live timing has no data here" } else { "" }
         ));
         if follows {
+            // Kleine correcties (afronding) wel overnemen.
             self.set_mapping(lead, offset);
-            return Some(true);
         }
-        if !adopt {
-            return Some(false);
-        }
-        let pending = self.inner().pending;
-        if pending.is_some_and(|p| (p - offset).abs() <= FOLLOW_MS as f64) {
-            self.note("    same offset twice in a row: taking it over");
-            self.set_mapping(lead, offset);
-        } else {
-            self.inner().pending = Some(offset);
-        }
-        Some(false)
+        Some(follows)
     }
 
     /// Waar de leider nu is in baantijd (ms).
@@ -485,7 +486,7 @@ impl Syncer {
             // Nog niets geleerd: eerst gelijkzetten, dan meten.
             self.note("  no offset yet: syncing first to learn it");
             if self.sync_to(&lead.id).await.is_ok() {
-                self.learn_after_sync(lead, false).await;
+                self.learn_after_sync(lead).await;
             }
         }
         if let (Some(m), Some(time)) = (self.mapped(lead), lead.time) {
@@ -547,7 +548,7 @@ impl Syncer {
         for attempt in 1..=SYNC_TRIES {
             result = self.sync_to(&lead.id).await;
             self.note(format!("  sync {attempt}: {}", if result.is_ok() { "sent" } else { "FAILED" }));
-            match self.learn_after_sync(lead, false).await {
+            match self.learn_after_sync(lead).await {
                 Some(false) if attempt < SYNC_TRIES => {}
                 _ => break,
             }
@@ -574,6 +575,12 @@ impl Syncer {
 
     /// Zet nu alle schermen gelijk met de leider.
     pub async fn sync_now(&self) -> Result<(), String> {
+        self.sync_inner(false).await
+    }
+
+    /// `after_scrub`: zelf gespoeld. Dan eerst wachten tot het beeld geladen is, en opnieuw
+    /// syncen zolang de live timing niet meegaat (anders bleef die tot de volgende minuut achter).
+    async fn sync_inner(&self, after_scrub: bool) -> Result<(), String> {
         let _busy = self.busy.lock().await;
         let (players, clock) = self.look().await?;
         let lead = self.lead_of(&players).ok_or("noLead")?;
@@ -587,6 +594,19 @@ impl Syncer {
             _ => "offset not learned yet".to_string(),
         };
         let lead = lead.clone();
+        if after_scrub && !lead.live {
+            self.note(format!(
+                "--- {} sync of {} screens to \"{}\" after scrubbing to {}: {drift}",
+                chrono_like_now(),
+                players.len(),
+                lead.title,
+                opt(lead.time, video_clock)
+            ));
+            self.wait_for_video(&lead.id, lead.time).await;
+            let result = self.sync_after_seek(&lead).await;
+            self.flush_trace();
+            return result;
+        }
         let result = self.sync_to(&lead.id).await;
         self.note(format!(
             "--- {} sync of {} screens to \"{}\" at {}: {drift}; {}",
@@ -597,7 +617,7 @@ impl Syncer {
             if result.is_ok() { "sent" } else { "FAILED" }
         ));
         if result.is_ok() && !lead.live {
-            self.learn_after_sync(&lead, true).await;
+            self.learn_after_sync(&lead).await;
         }
         self.flush_trace();
         result
@@ -768,7 +788,7 @@ impl Syncer {
                 }
                 let state = self.status().state;
                 if enabled && matches!(state, SyncState::Ready | SyncState::Failed) && Instant::now() >= due {
-                    match self.sync_now().await {
+                    match self.sync_inner(manual).await {
                         Ok(()) if manual => {
                             // Ook de Companion-vensters beginnen opnieuw.
                             self.jumps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
