@@ -37,6 +37,8 @@ export const nl: Record<MessageKey, string> = {
   "crash.example": "Voorbeeld COUREUR",
 
   "config.title": "Companion for MultiViewer",
+  "config.build.localChanges": "lokale wijzigingen",
+  "config.build.builtAt": "Gebouwd {date}",
   "config.status.connected": "Verbonden met MultiViewer",
   "config.notOnTop": "Altijd bovenop staat uit: andere vensters kunnen eroverheen",
   "config.window.racecontrol": "Race control-bericht",

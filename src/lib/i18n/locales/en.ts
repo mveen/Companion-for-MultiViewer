@@ -38,6 +38,8 @@ export const en = {
   "crash.example": "Example DRIVER",
 
   "config.title": "Companion for MultiViewer",
+  "config.build.localChanges": "local changes",
+  "config.build.builtAt": "Built {date}",
   "config.status.connected": "Connected to MultiViewer",
   "config.notOnTop": "Always on top is off: other windows can cover it",
   "config.window.racecontrol": "Race control message",
