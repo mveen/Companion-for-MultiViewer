@@ -11,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, pitLoss: 23.5, pitDriver: "16", textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false } };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false } };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -89,6 +89,15 @@ describe("sync, drivers and battle rules", () => {
   it("limits and rounds the battle rules", () => {
     const b = normalizeSettings({ battle: { nowGap: 1.2000000001, comingGap: 99, maxRows: 0, minClosing: "x", dropGap: 0.5 } }).battle;
     expect(b).toEqual({ ...DEFAULT_SETTINGS.battle, nowGap: 1.2, dropGap: 1.2, comingGap: 8, maxRows: 1 });
+  });
+});
+
+describe("knockout board rows", () => {
+  it("are kept within their limits", () => {
+    expect(normalizeSettings({ qualiRows: 0 }).qualiRows).toBe(1);
+    expect(normalizeSettings({ qualiRows: 99 }).qualiRows).toBe(11);
+    expect(normalizeSettings({ qualiRows: 5.6 }).qualiRows).toBe(6);
+    expect(normalizeSettings({ qualiRows: "3" }).qualiRows).toBe(4);
   });
 });
 

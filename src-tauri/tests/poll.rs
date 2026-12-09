@@ -19,6 +19,8 @@ enum Mode {
     Body(Value),
     /// GraphQL-fout zodra naar de spelerklok wordt gevraagd; anders dit lichaam.
     NoClock(Value),
+    /// GraphQL-fout zodra naar `TimingStats` wordt gevraagd; anders dit lichaam.
+    NoStats(Value),
     /// HTTP-foutcode.
     Status(u16),
     /// Verbinding meteen verbreken (MultiViewer niet bereikbaar).
@@ -60,9 +62,12 @@ async fn start_server(mode: SharedMode) -> String {
                     }
                 }
                 let asked_clock = String::from_utf8_lossy(&buf).contains("liveTimingClock");
+                let asked_stats = String::from_utf8_lossy(&buf).contains("TimingStats");
                 let (status, body) = match mode {
                     Mode::NoClock(_) if asked_clock => (200, json!({"errors": [{"message": "no clock"}], "data": null}).to_string()),
                     Mode::NoClock(v) => (200, v.to_string()),
+                    Mode::NoStats(_) if asked_stats => (200, json!({"errors": [{"message": "unknown field"}], "data": null}).to_string()),
+                    Mode::NoStats(v) => (200, v.to_string()),
                     Mode::Body(v) => (200, v.to_string()),
                     Mode::Status(code) => (code, String::from("{}")),
                     Mode::Close => unreachable!(),
@@ -695,5 +700,28 @@ async fn a_short_hiccup_keeps_the_alert_but_a_long_outage_clears_it() {
     assert!(began.elapsed() >= Duration::from_millis(2_900), "te snel verbroken");
     assert!(shared.lock().unwrap().crashes.is_empty());
 
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn qualifying_is_shared_and_works_without_timing_stats() {
+    let body = json!({"data": {"f1LiveTimingState": {
+        "TrackStatus": {"Status": "1", "Message": "AllClear"},
+        "SessionStatus": {"Status": "Started"},
+        "SessionInfo": {"Type": "Qualifying", "Name": "Qualifying"},
+        "DriverList": {"44": {"Tla": "HAM", "LastName": "Hamilton"}},
+        "TimingData": {"SessionPart": 2, "NoEntries": [22, 16, 10], "Lines": {
+            "44": {"Position": "1", "NumberOfLaps": 4, "BestLapTimes": [{"Value": "1:28.0"}, {"Value": "1:27.5"}]}
+        }}
+    }}});
+    let url = start_server(Arc::new(Mutex::new(Mode::NoStats(body)))).await;
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(recorder.clone(), shared.clone(), url, Duration::from_millis(20)));
+    wait_until("quali event", || recorder.last("quali").is_some_and(|q| !q.is_null())).await;
+    let q = recorder.last("quali").unwrap();
+    assert_eq!(q["through"], json!(10));
+    assert_eq!(q["cars"][0]["best"], json!(87.5));
+    assert_eq!(shared.lock().unwrap().connection, Some(ConnectionState::Connected));
     task.abort();
 }

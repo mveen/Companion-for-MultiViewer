@@ -5,6 +5,7 @@ pub mod geometry;
 pub mod model;
 pub mod on_top;
 pub mod placement;
+pub mod quali;
 pub mod storage;
 pub mod sync;
 pub mod pits;
