@@ -104,7 +104,16 @@ const grid = [
 const gaps = [[0, 0], [4.0, 0], [3.4, -0.4], [0.7, 0], [0.9, 0.0], [2.9, -0.35], [6.0, 0.1], [2.2, -0.1], [8.0, 0]];
 let raceStart = Date.now();
 let offsetMs = 0;
-const trackTime = () => Date.now() + offsetMs;
+/// SLOW_SYNC=1 bootst echte MultiViewer na: na een sprong laadt het beeld 2 s, en de
+/// live timing (klok en gegevens) volgt pas bij een sync nadat het beeld geladen is.
+const SLOW_SYNC = process.env.SLOW_SYNC === "1";
+let timingOffsetMs = 0;
+let loadingUntil = 0;
+let frozenVideo = 0;
+/// Baantijd van de live timing (klok en gegevens).
+const trackTime = () => Date.now() + (SLOW_SYNC ? timingOffsetMs : offsetMs);
+/// Baantijd die het beeld van de spelers toont.
+const videoTrackTime = () => (Date.now() < loadingUntil ? frozenVideo : Date.now() + offsetMs);
 /// De videostream begint zoveel eerder dan de race (zoals een echte replay).
 const STREAM_LEAD_MS = 10 * 60 * 1000;
 /// STALE_CLOCK=1: de klok van de live timing loopt niet mee met spoelen (om Companion daartegen te testen).
@@ -277,7 +286,7 @@ function qualiState() {
 const players = () =>
   ["INTERNATIONAL", "F1 LIVE", "TRACKER", "VER"].map((title, i) => ({
     id: String(i + 1),
-    state: { paused: false, live: process.env.LIVE === "1", currentTime: (trackTime() - raceStart + STREAM_LEAD_MS) / 1000 },
+    state: { paused: false, live: process.env.LIVE === "1", currentTime: (videoTrackTime() - raceStart + STREAM_LEAD_MS) / 1000 },
     streamData: { title },
   }));
 
@@ -298,9 +307,15 @@ const server = http.createServer((req, res) => {
         console.log(new Date().toISOString(), query.includes("playerSeekTo") ? "seek" : "sync", JSON.stringify(body.variables));
         if (query.includes("playerSeekTo")) {
           const { relative, absolute } = body.variables ?? {};
+          if (SLOW_SYNC) {
+            frozenVideo = videoTrackTime();
+            loadingUntil = Date.now() + 2000;
+          }
           if (typeof absolute === "number") offsetMs = raceStart - STREAM_LEAD_MS + absolute * 1000 - Date.now();
           else offsetMs += (relative ?? 0) * 1000;
           offsetMs = Math.max(offsetMs, raceStart - STREAM_LEAD_MS - Date.now());
+        } else if (SLOW_SYNC && Date.now() >= loadingUntil) {
+          timingOffsetMs = offsetMs;
         }
         res.end(JSON.stringify({ data: {} }));
         return;
