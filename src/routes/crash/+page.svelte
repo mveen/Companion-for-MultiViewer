@@ -7,6 +7,7 @@
   import { createPlacing } from "../../lib/placing.svelte";
   import PlacementFrame from "../../lib/PlacementFrame.svelte";
   import { settings } from "../../lib/settings.svelte";
+  import { followsWindow } from "../../lib/textSize";
   import "../../lib/overlay.css";
 
   // Placing mode (started from the configuration window): the window is clearly
@@ -34,11 +35,15 @@
         ? exampleCrashes(i18n.t("crash.example"))
         : [],
   );
+  // Fixed text size: the driver's name is twice the app's text size.
+  const fixedSize = $derived(
+    followsWindow(settings.value.textFollowsWindow, "crash") ? null : settings.value.textSize * 2,
+  );
 </script>
 
 <main class="crash" data-tauri-drag-region style="--rows: {Math.max(rows.length, 1)}">
   {#if rows.length > 0}
-    <div class="stack">
+    <div class="stack" style={fixedSize ? `font-size: ${fixedSize}px` : undefined}>
       {#each rows as row (row.id)}
         {@const name = splitName(row.name)}
         <div class="row" class:flash={row.id > 0} style="--team: {readableColour(safeColor(row.color))}">

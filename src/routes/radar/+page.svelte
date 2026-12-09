@@ -16,6 +16,7 @@
   import OutlookStrip from "../../lib/radar/OutlookStrip.svelte";
   import { LEVELS } from "../../lib/radar/palette";
   import { settings } from "../../lib/settings.svelte";
+  import { followsWindow, TEXT_SIZE_DEFAULT } from "../../lib/textSize";
   import "../../lib/overlay.css";
 
   const place = createPlacing("radar");
@@ -29,6 +30,14 @@
   let radar = $state.raw<FeedState<RadarImage>>({ frames: [], zoom: null, images: new Map(), problem: null });
   let outlook = $state.raw<OutlookState>({ outlook: null, fetchedAt: null, failed: false });
   let windowHeight = $state(0);
+  let windowWidth = $state(0);
+  // The map always fills the window. The text around it either keeps the fixed
+  // size (14 px = as designed) or grows with the window (480 × 600 = as designed).
+  const textZoom = $derived(
+    followsWindow(settings.value.textFollowsWindow, "radar")
+      ? Math.min(3, Math.max(0.6, Math.min(windowWidth / 480, windowHeight / 600) || 1))
+      : settings.value.textSize / TEXT_SIZE_DEFAULT,
+  );
   let index = $state(0);
   let now = $state(Date.now());
   let mapFailed = $state(false);
@@ -193,9 +202,9 @@
   });
 </script>
 
-<svelte:window bind:innerHeight={windowHeight} />
+<svelte:window bind:innerHeight={windowHeight} bind:innerWidth={windowWidth} />
 
-<main class="panel" data-tauri-drag-region>
+<main class="panel" data-tauri-drag-region style="--text-zoom: {textZoom}">
   <header>
     <span class="circuit">{circuit?.name ?? i18n.t("window.radar")}</span>
     {#if circuit}
@@ -232,7 +241,7 @@
   </div>
 
   {#if circuit}
-    <OutlookStrip data={outlook} {circuit} {now} compact={windowHeight > 0 && windowHeight < COMPACT_BELOW} />
+    <OutlookStrip data={outlook} {circuit} {now} compact={windowHeight > 0 && windowHeight / textZoom < COMPACT_BELOW} />
   {/if}
 
   <footer>
@@ -293,6 +302,15 @@
   .panel > :global(.outlook),
   .panel > footer {
     pointer-events: none;
+  }
+  /* The text parts scale together (see textZoom); the map does not. */
+  header,
+  footer,
+  .time,
+  .notes,
+  .message,
+  .panel > :global(.outlook) {
+    zoom: var(--text-zoom, 1);
   }
   header {
     display: flex;

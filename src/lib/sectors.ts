@@ -69,3 +69,16 @@ export function layoutFor(count: number, width: number, height: number): SectorL
   const two = fit(2);
   return one.cell > two.cell ? one : two;
 }
+
+/**
+ * Fixed text size: the numbers stay at `textSize` px whatever the window size. The cells
+ * fill the width of the window row by row; what does not fit in the height is cut off.
+ */
+export function fixedLayoutFor(count: number, width: number, textSize: number): SectorLayout {
+  const cell = Math.round(textSize / 0.42);
+  const head = Math.round(textSize / 0.4);
+  const n = Math.max(1, count);
+  const room = Math.max(1, Math.floor((width - 2 * PAD + GAP) / (cell + GAP)));
+  const cols = Math.min(n, room);
+  return { rows: Math.ceil(n / cols) === 1 ? 1 : 2, cols, cell, head };
+}

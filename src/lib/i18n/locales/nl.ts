@@ -277,4 +277,8 @@ export const nl: Record<MessageKey, string> = {
   "config.pitLoss": "Tijdverlies tot het gemeten is (s)",
   "config.pitDriver": "“Als hij nu stopt” voor",
   "config.pitDriverAuto": "Mijn coureur, venster 1",
+  "text.title": "Tekstgrootte",
+  "text.hint": "Voor vensters waarvan de tekst één maat houdt. Een kleiner venster toont dan minder en scrolt, in plaats van kleinere tekst.",
+  "text.size": "Vaste tekstgrootte (px)",
+  "text.follows": "Tekst groeit mee met het venster",
 };

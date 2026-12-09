@@ -4,6 +4,7 @@
 import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
+import { FOLLOWS_WINDOW_DEFAULT, normalizeFollows, normalizeTextSize, TEXT_SIZE_DEFAULT } from "./textSize";
 
 export type Settings = {
   /** How long a race control message stays on screen, in seconds. */
@@ -31,6 +32,10 @@ export type Settings = {
   pitLoss: number;
   /** Racing number for "if he pits now"; empty = the first "my driver". */
   pitDriver: string;
+  /** Fixed text size in px, for windows whose text does not follow the window size. */
+  textSize: number;
+  /** Per kind of window (see textSize.ts): true = the text grows and shrinks with the window. */
+  textFollowsWindow: Record<string, boolean>;
 };
 
 export const DRIVER_SLOTS = 4;
@@ -84,6 +89,8 @@ export const DEFAULT_SETTINGS: Settings = {
   qualiRows: 4,
   pitLoss: 21,
   pitDriver: "",
+  textSize: TEXT_SIZE_DEFAULT,
+  textFollowsWindow: { ...FOLLOWS_WINDOW_DEFAULT },
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -148,6 +155,8 @@ export function normalizeSettings(raw: unknown): Settings {
         ? Math.round(Math.min(PIT_LOSS_MAX, Math.max(PIT_LOSS_MIN, input.pitLoss)) / PIT_LOSS_STEP) * PIT_LOSS_STEP
         : DEFAULT_SETTINGS.pitLoss,
     pitDriver: typeof input.pitDriver === "string" && /^\d{1,3}$/.test(input.pitDriver) ? input.pitDriver : "",
+    textSize: normalizeTextSize(input.textSize),
+    textFollowsWindow: normalizeFollows(input.textFollowsWindow),
   };
 }
 

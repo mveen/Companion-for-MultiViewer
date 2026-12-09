@@ -27,6 +27,7 @@
   } from "../../lib/settings";
   import type { BattleRules } from "../../lib/race";
   import { settings } from "../../lib/settings.svelte";
+  import { followsWindow, TEXT_SIZE_MAX, TEXT_SIZE_MIN } from "../../lib/textSize";
 
   const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali", "pits"] as const;
   type CardLabel = (typeof WINDOWS)[number];
@@ -162,6 +163,10 @@
     settings.update({ drivers: settings.value.drivers.map((n, i) => (i === slot ? number : n)) });
   }
 
+  function setFollows(kind: string, value: boolean) {
+    settings.update({ textFollowsWindow: { ...settings.value.textFollowsWindow, [kind]: value } });
+  }
+
   function setRule(key: keyof BattleRules, value: number) {
     if (Number.isFinite(value)) settings.update({ battle: { ...settings.value.battle, [key]: value } });
   }
@@ -265,6 +270,16 @@
     </div>
   </section>
 
+  <section class="card" aria-labelledby="text-title">
+    <div class="head">
+      <div class="text">
+        <h3 id="text-title">{i18n.t("text.title")}</h3>
+        <div class="hint">{i18n.t("text.hint")}</div>
+      </div>
+    </div>
+    {@render stepper("s-text-size", i18n.t("text.size"), settings.value.textSize, TEXT_SIZE_MIN, TEXT_SIZE_MAX, (n) => Number.isFinite(n) && settings.update({ textSize: n }), 1, true)}
+  </section>
+
   <div class="list-head">
     <h2>{i18n.t("config.overlayWindows")}</h2>
     <div class="links">
@@ -277,8 +292,8 @@
     </div>
   </div>
 
-  {#snippet stepper(id: string, text: string, value: number, min: number, max: number, set: (n: number) => void, step: number = 1)}
-    <div class="row">
+  {#snippet stepper(id: string, text: string, value: number, min: number, max: number, set: (n: number) => void, step: number = 1, plain: boolean = false)}
+    <div class="row" class:plain>
       <span id={id}>{text}</span>
       <div class="stepper" role="group" aria-labelledby={id}>
         <button type="button" aria-label={i18n.t("config.decrease")} disabled={value <= min} onclick={() => set(value - step)}>−</button>
@@ -293,6 +308,22 @@
         />
         <button type="button" aria-label={i18n.t("config.increase")} disabled={value >= max} onclick={() => set(value + step)}>+</button>
       </div>
+    </div>
+  {/snippet}
+
+  {#snippet followsRow(kind: string)}
+    <div class="row">
+      <span id="f-{kind}">{i18n.t("text.follows")}</span>
+      <button
+        class="switch"
+        class:on={followsWindow(settings.value.textFollowsWindow, kind)}
+        role="switch"
+        aria-checked={followsWindow(settings.value.textFollowsWindow, kind)}
+        aria-labelledby="f-{kind}"
+        onclick={() => setFollows(kind, !followsWindow(settings.value.textFollowsWindow, kind))}
+      >
+        <span class="knob"></span>
+      </button>
     </div>
   {/snippet}
 
@@ -325,6 +356,7 @@
           </button>
         </div>
 
+        {@render followsRow(label)}
         {#if label === "racecontrol"}
           {@render stepper("s-display", i18n.t("config.displaySeconds"), settings.value.raceControlDisplaySeconds, DISPLAY_SECONDS_MIN, DISPLAY_SECONDS_MAX, setDisplaySeconds)}
           <div class="row">
@@ -423,6 +455,7 @@
           <div class="hint">{i18n.t("config.window.driver.hint")}</div>
         </div>
       </div>
+      {@render followsRow("driver")}
       {#each settings.value.drivers as number, slot (slot)}
         {@const label = `driver${slot + 1}` as const}
         <div class="row">

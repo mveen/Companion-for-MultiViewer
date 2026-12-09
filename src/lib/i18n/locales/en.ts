@@ -278,6 +278,10 @@ export const en = {
   "config.pitLoss": "Pit loss until measured (s)",
   "config.pitDriver": "“If he pits now” for",
   "config.pitDriverAuto": "My driver, window 1",
+  "text.title": "Text size",
+  "text.hint": "For windows whose text keeps one size. A smaller window then shows less and scrolls, instead of smaller text.",
+  "text.size": "Fixed text size (px)",
+  "text.follows": "Text grows with the window",
 } as const;
 
 export type MessageKey = keyof typeof en;

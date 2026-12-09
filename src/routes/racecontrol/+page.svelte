@@ -10,6 +10,7 @@
   import { createPlacing } from "../../lib/placing.svelte";
   import PlacementFrame from "../../lib/PlacementFrame.svelte";
   import { settings } from "../../lib/settings.svelte";
+  import { followsWindow } from "../../lib/textSize";
   import "../../lib/overlay.css";
 
   // A new message appears, stays for a few seconds and disappears again.
@@ -70,8 +71,15 @@
   let box: HTMLElement | undefined = $state();
   let text: HTMLElement | undefined = $state();
 
+  const follows = $derived(followsWindow(settings.value.textFollowsWindow, "racecontrol"));
+
   function refit() {
     if (!box || !text) return;
+    // Fixed text size: the message keeps the app's text size; a line that is too long ends in "…".
+    if (!follows) {
+      box.style.fontSize = `${settings.value.textSize}px`;
+      return;
+    }
     const room = box.clientHeight - 6;
     const size = fitFontSize({
       min: 9,
@@ -89,6 +97,8 @@
     void place.placing;
     void lap;
     void i18n.locale;
+    void follows;
+    void settings.value.textSize;
     refit();
   });
 
@@ -106,7 +116,7 @@
   });
 </script>
 
-<main class="rc" data-tauri-drag-region bind:this={box}>
+<main class="rc" class:fixed={!follows} data-tauri-drag-region bind:this={box}>
   <div class="bar" class:visible={visible || place.placing}>
     <span class="stripe"></span>
     <div class="text" bind:this={text}>
@@ -191,6 +201,10 @@
   .line {
     white-space: nowrap;
     text-transform: uppercase;
+  }
+  .fixed .line {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .line:first-child {
     font-weight: 700;
