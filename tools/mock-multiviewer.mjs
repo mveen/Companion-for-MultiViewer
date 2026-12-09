@@ -187,7 +187,8 @@ function raceState() {
   return {
     ExtrapolatedClock: { Utc: new Date(raceStart).toISOString(), Remaining: "01:30:00", Extrapolating: true },
     // Zoals bij F1: de hartslag komt elke ~15 s, dus hij loopt wat achter.
-    Heartbeat: { Utc: new Date(Math.floor(trackTime() / 15000) * 15000).toISOString() },
+    // Zoals in echte MultiViewer gezien: de hartslag staat 15 uur naast de klok.
+    Heartbeat: { Utc: new Date(Math.floor(trackTime() / 15000) * 15000 - 15 * 3600 * 1000).toISOString() },
     TrackStatus: { Status: "1", Message: "AllClear" },
     SessionStatus: { Status: "Started" },
     SessionInfo: { Type: "Race", Name: "Race", StartDate: "2026-08-30T15:00:00", Meeting: { Circuit: { Key: CIRCUIT } } },

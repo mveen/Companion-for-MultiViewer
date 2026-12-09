@@ -5,9 +5,10 @@
 //! - Terugspoelen: de leidende speler springt, daarna volgen de andere.
 //!
 //! Waar je in de race bent, leiden we af uit de beeldtijd van de leidende speler plus
-//! een vaste verschuiving tussen beeld en baantijd. Die verschuiving leren we uit de
-//! klok van de live timing, maar alleen als die klopt met de hartslag in de gegevens:
-//! na een grote sprong kan die klok op de oude tijd blijven hangen.
+//! een vaste verschuiving tussen beeld en baantijd. Die verschuiving meten we vlak na
+//! een sync: dan volgt de live timing van MultiViewer de leider. Daarbuiten kan de live
+//! timing achterlopen (bijvoorbeeld als je zelf in het beeld spoelt). De `Heartbeat`
+//! uit de gegevens gebruiken we niet: die staat in MultiViewer uren naast de klok.
 
 use crate::model::as_millis;
 use serde::Serialize;
@@ -19,21 +20,17 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub const DEFAULT_LEAD: &str = "F1 LIVE";
 const QUERY: &str = "{ players { id state { paused live currentTime interpolatedCurrentTime } streamData { title } } \
      liveTimingClock { paused systemTime trackTime } }";
-/// Apart gevraagd: zonder sessie mag de rest niet mislukken.
-const BEAT_QUERY: &str = "{ f1LiveTimingState { Heartbeat } }";
-/// De klok klopt als hij zoveel vóór of na de laatste hartslag ligt (ms).
-/// De hartslag komt ongeveer elke 5 tot 15 s, dus hij loopt achter op de echte tijd.
-const BEAT_BEFORE: i64 = 10_000;
-const BEAT_AFTER: i64 = 40_000;
-/// Schatting als alleen de hartslag bekend is: halverwege tussen twee hartslagen.
-const BEAT_MIDDLE: i64 = 7_500;
+/// Twee metingen van de verschuiving zijn "gelijk" binnen zoveel ms.
+const STABLE_MS: f64 = 500.0;
+/// Zelf gespoeld: het beeld sprong meer dan zoveel seconden.
+const MANUAL_JUMP_S: f64 = 5.0;
 /// Het beeld is "aangekomen" binnen zoveel seconden van het doel.
 const ARRIVED_S: f64 = 3.0;
 /// De live timing loopt mee als de klok zo dicht (ms) bij de beeldtijd ligt.
 const FOLLOW_MS: i64 = 5_000;
 /// Zo vaak proberen we gelijk te zetten na een sprong.
 const SYNC_TRIES: u32 = 3;
-/// Zo lang na een sprong leren we niets bij: MultiViewer moet eerst bijkomen.
+/// Zo lang na een sprong door Companion kijken we niet of je zelf spoelde.
 const QUIET_AFTER_SEEK: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy)]
@@ -52,18 +49,24 @@ pub struct Timing {
     pub poll: Duration,
     /// Wachttijd na gelijkzetten voordat we controleren of de live timing meeging.
     pub after_sync: Duration,
+    /// Tijd tussen de twee metingen van de verschuiving.
+    pub sample_gap: Duration,
+    /// Na zelf spoelen zo lang wachten (beeld laden) en dan syncen.
+    pub after_manual: Duration,
 }
 
 impl Default for Timing {
     fn default() -> Self {
         Timing {
-            check: Duration::from_secs(3),
+            check: Duration::from_secs(1),
             every: Duration::from_secs(60),
             settle: Duration::from_secs(8),
             after_seek: Duration::from_millis(500),
             video_max: Duration::from_secs(10),
             poll: Duration::from_millis(300),
             after_sync: Duration::from_millis(2000),
+            sample_gap: Duration::from_millis(1000),
+            after_manual: Duration::from_secs(1),
         }
     }
 }
@@ -177,17 +180,6 @@ fn video_clock(s: f64) -> String {
 
 fn opt<T>(v: Option<T>, f: impl Fn(T) -> String) -> String {
     v.map_or_else(|| "?".to_string(), f)
-}
-
-/// Klopt de klok met de hartslag uit de gegevens?
-pub fn plausible(track_ms: i64, beat_ms: i64) -> bool {
-    (-BEAT_BEFORE..=BEAT_AFTER).contains(&(track_ms - beat_ms))
-}
-
-/// Hartslag (ms sinds 1970) uit `{ f1LiveTimingState { Heartbeat } }`.
-fn heartbeat(body: &Value) -> Option<i64> {
-    let utc = body.pointer("/data/f1LiveTimingState/Heartbeat/Utc")?.as_str()?;
-    Some((crate::crash::utc_seconds(utc)? * 1000.0) as i64)
 }
 
 struct Inner {
@@ -402,77 +394,113 @@ impl Syncer {
             .or_else(|| players.first())
     }
 
-    async fn beat(&self) -> Option<i64> {
-        self.post(json!({ "query": BEAT_QUERY })).await.ok().as_ref().and_then(heartbeat)
-    }
-
     /// Is de verschuiving voor deze speler al bekend?
     fn mapped(&self, lead: &Player) -> Option<Mapping> {
         self.inner().mapping.clone().filter(|m| m.player == lead.id && m.title == lead.title)
     }
 
-    /// Leert de verschuiving tussen beeld en baan, als de klok te vertrouwen is.
-    ///
-    /// Eén keer per speler: bij een opname is de verschuiving vast. Later opnieuw leren
-    /// zou fout gaan als de live timing (nog) niet met het beeld meeloopt.
-    fn learn(&self, lead: &Player, clock: &Value, beat: Option<i64>, now_ms: u64) {
-        if self.mapped(lead).is_some() {
-            return;
+    /// Meet twee keer `live timing - beeld` (ms). Alleen als beide metingen gelijk zijn.
+    async fn measure_offset(&self, lead_id: &str) -> Option<(f64, f64, i64)> {
+        let mut samples: Vec<(f64, f64, i64)> = Vec::new();
+        for i in 0..2 {
+            if i > 0 {
+                tokio::time::sleep(self.timing.sample_gap).await;
+            }
+            let (players, clock) = self.look().await.ok()?;
+            let p = players.iter().find(|p| p.id == lead_id)?;
+            let (Some(t), Some(c)) = (p.time, track_now(&clock, epoch_ms())) else { return None };
+            samples.push((c as f64 - t * 1000.0, t, c));
         }
-        let (Some(time), Some(track)) = (lead.time, track_now(clock, now_ms)) else { return };
-        if lead.live || lead.paused || clock.get("paused").and_then(Value::as_bool) != Some(false) {
-            return;
+        let stable = (samples[0].0 - samples[1].0).abs() <= STABLE_MS;
+        if !stable {
+            self.note(format!(
+                "    offset not stable: {:+.1} s then {:+.1} s",
+                samples[0].0 / 1000.0,
+                samples[1].0 / 1000.0
+            ));
         }
-        let mut inner = self.inner();
-        let trusted = match beat {
-            Some(b) => plausible(track, b),
-            // Zonder hartslag alleen zolang Companion nog niet heeft gesprongen.
-            None => inner.last_seek.is_none(),
-        };
-        if !trusted || inner.last_seek.is_some_and(|t| t.elapsed() < QUIET_AFTER_SEEK) {
-            return;
+        stable.then_some(samples[1])
+    }
+
+    fn set_mapping(&self, lead: &Player, offset: f64) {
+        {
+            let mut inner = self.inner();
+            inner.mapping = Some(Mapping { player: lead.id.clone(), title: lead.title.clone(), offset });
         }
-        inner.mapping = Some(Mapping { player: lead.id.clone(), title: lead.title.clone(), offset: track as f64 - time * 1000.0 });
-        drop(inner);
         self.update_hint(std::slice::from_ref(lead));
     }
 
-    /// Waar de leider nu is in baantijd (ms), zo betrouwbaar mogelijk.
-    fn where_now(&self, lead: &Player, clock: &Value, beat: Option<i64>, now_ms: u64) -> Result<i64, String> {
-        let clock_now = track_now(clock, now_ms);
-        self.note(format!(
-            "  sources: live timing clock {}, heartbeat {}",
-            opt(clock_now, utc_clock),
-            opt(beat, utc_clock)
-        ));
-        if let (Some(m), Some(time)) = (self.mapped(lead), lead.time) {
-            let t = (m.offset + time * 1000.0) as i64;
-            self.note(format!("  now: {} (video time + learned offset)", utc_clock(t)));
-            return Ok(t);
-        }
-        let clock_ok = match (clock_now, beat) {
-            (Some(t), Some(b)) => plausible(t, b),
-            (Some(_), None) => self.inner().last_seek.is_none(),
-            (None, _) => false,
+    /// Eerste gebeurtenis in de live timing (ms), als MultiViewer die geeft.
+    async fn timing_start(&self) -> Option<i64> {
+        let body = self.post(json!({ "query": "{ liveTimingClock { liveTimingStartTime } }" })).await.ok()?;
+        crate::model::as_millis(body.pointer("/data/liveTimingClock/liveTimingStartTime")).map(|v| v as i64)
+    }
+
+    /// Vlak na een sync volgt de live timing de leider: meet dan de verschuiving.
+    ///
+    /// Eén keer per speler: bij een opname ligt de verschuiving vast. Een latere meting die
+    /// afwijkt nemen we niet over: in MultiViewer springt de klok na het einde van de
+    /// live-timinggegevens naar een heel andere tijd (gezien: 28 u 42 eerder).
+    /// Daarom leren we ook niet als de klok vóór het begin van de gegevens staat.
+    /// Geeft terug of de live timing de verschuiving volgt (`None`: niet te meten).
+    async fn learn_after_sync(&self, lead: &Player) -> Option<bool> {
+        tokio::time::sleep(self.timing.after_sync).await;
+        let (offset, t, c) = self.measure_offset(&lead.id).await?;
+        let outside = self.timing_start().await.is_some_and(|start| c < start);
+        let Some(old) = self.mapped(lead) else {
+            if outside {
+                self.note(format!(
+                    "    video {} = live timing {}: outside the live timing data, not learned",
+                    video_clock(t),
+                    utc_clock(c)
+                ));
+                return None;
+            }
+            self.set_mapping(lead, offset);
+            self.note(format!("    video {} = live timing {}: offset learned", video_clock(t), utc_clock(c)));
+            return Some(true);
         };
-        if let (true, Some(t)) = (clock_ok, clock_now) {
-            if let Some(time) = lead.time {
-                self.inner().mapping =
-                    Some(Mapping { player: lead.id.clone(), title: lead.title.clone(), offset: t as f64 - time * 1000.0 });
+        let diff = offset - old.offset;
+        let follows = diff.abs() <= FOLLOW_MS as f64;
+        self.note(format!(
+            "    video {} = {}, live timing {} -> {} ({:+.1} s){}",
+            video_clock(t),
+            utc_clock((old.offset + t * 1000.0) as i64),
+            utc_clock(c),
+            if follows { "timing follows" } else { "timing does NOT follow" },
+            diff / 1000.0,
+            if outside { "; live timing has no data here" } else { "" }
+        ));
+        if follows {
+            // Kleine correcties (afronding) wel overnemen.
+            self.set_mapping(lead, offset);
+        }
+        Some(follows)
+    }
+
+    /// Waar de leider nu is in baantijd (ms).
+    async fn where_now(&self, lead: &Player, clock: &Value) -> Result<i64, String> {
+        let clock_now = track_now(clock, epoch_ms());
+        self.note(format!("  live timing clock {}", opt(clock_now, utc_clock)));
+        if self.mapped(lead).is_none() && lead.time.is_some() {
+            // Nog niets geleerd: eerst gelijkzetten, dan meten.
+            self.note("  no offset yet: syncing first to learn it");
+            if self.sync_to(&lead.id).await.is_ok() {
+                self.learn_after_sync(lead).await;
             }
-            self.note(format!("  now: {} (live timing clock; offset learned now)", utc_clock(t)));
+        }
+        if let (Some(m), Some(time)) = (self.mapped(lead), lead.time) {
+            // Het beeld liep door tijdens het leren: lees de beeldtijd opnieuw.
+            let time = match self.look().await {
+                Ok((players, _)) => players.iter().find(|p| p.id == lead.id).and_then(|p| p.time).unwrap_or(time),
+                Err(_) => time,
+            };
+            let t = (m.offset + time * 1000.0) as i64;
+            self.note(format!("  now: video {} = {} (learned offset)", video_clock(time), utc_clock(t)));
             return Ok(t);
         }
-        match beat {
-            Some(b) => {
-                self.note(format!("  now: {} (estimate from heartbeat; clock not trusted)", utc_clock(b + BEAT_MIDDLE)));
-                Ok(b + BEAT_MIDDLE)
-            }
-            None => {
-                self.note("  now: live timing clock, unchecked (no heartbeat)");
-                clock_now.ok_or_else(|| "noClock".to_string())
-            }
-        }
+        self.note("  now: live timing clock, unchecked (offset could not be learned)");
+        clock_now.ok_or_else(|| "noClock".to_string())
     }
 
     /// Wacht tot de leider na een sprong op `expected` (s) staat en weer loopt.
@@ -513,24 +541,6 @@ impl Syncer {
         ));
     }
 
-    /// Volgt de live timing de leider? `None` als dat niet te zien is.
-    async fn timing_follows(&self, lead: &Player) -> Option<bool> {
-        let (players, clock) = self.look().await.ok()?;
-        let now = players.iter().find(|p| p.id == lead.id)?;
-        let mapped = (self.mapped(now)?.offset + now.time? * 1000.0) as i64;
-        let clock = track_now(&clock, epoch_ms())?;
-        let follows = (clock - mapped).abs() <= FOLLOW_MS;
-        self.note(format!(
-            "    video {} = {}, live timing clock {} -> {} ({:+.1} s)",
-            opt(now.time, video_clock),
-            utc_clock(mapped),
-            utc_clock(clock),
-            if follows { "timing follows" } else { "timing does NOT follow" },
-            (clock - mapped) as f64 / 1000.0
-        ));
-        Some(follows)
-    }
-
     /// Zet de andere schermen gelijk na een sprong, en herhaalt dat tot de live
     /// timing meeloopt (na een grote sprong mist de eerste keer soms).
     async fn sync_after_seek(&self, lead: &Player) -> Result<(), String> {
@@ -538,8 +548,7 @@ impl Syncer {
         for attempt in 1..=SYNC_TRIES {
             result = self.sync_to(&lead.id).await;
             self.note(format!("  sync {attempt}: {}", if result.is_ok() { "sent" } else { "FAILED" }));
-            tokio::time::sleep(self.timing.after_sync).await;
-            match self.timing_follows(lead).await {
+            match self.learn_after_sync(lead).await {
                 Some(false) if attempt < SYNC_TRIES => {}
                 _ => break,
             }
@@ -566,6 +575,12 @@ impl Syncer {
 
     /// Zet nu alle schermen gelijk met de leider.
     pub async fn sync_now(&self) -> Result<(), String> {
+        self.sync_inner(false).await
+    }
+
+    /// `after_scrub`: zelf gespoeld. Dan eerst wachten tot het beeld geladen is, en opnieuw
+    /// syncen zolang de live timing niet meegaat (anders bleef die tot de volgende minuut achter).
+    async fn sync_inner(&self, after_scrub: bool) -> Result<(), String> {
         let _busy = self.busy.lock().await;
         let (players, clock) = self.look().await?;
         let lead = self.lead_of(&players).ok_or("noLead")?;
@@ -575,10 +590,24 @@ impl Syncer {
         // Eén regel in het logboek: hoe ver liep de live timing uit de pas?
         let mapped = self.mapped(lead).and_then(|m| Some((m.offset + lead.time? * 1000.0) as i64));
         let drift = match (mapped, track_now(&clock, epoch_ms())) {
-            (Some(m), Some(c)) => format!("live timing {:+.1} s from the video", (c - m) as f64 / 1000.0),
-            _ => "live timing offset unknown".to_string(),
+            (Some(m), Some(c)) => format!("live timing was {:+.1} s from the video", (c - m) as f64 / 1000.0),
+            _ => "offset not learned yet".to_string(),
         };
-        let result = self.sync_to(&lead.id.clone()).await;
+        let lead = lead.clone();
+        if after_scrub && !lead.live {
+            self.note(format!(
+                "--- {} sync of {} screens to \"{}\" after scrubbing to {}: {drift}",
+                chrono_like_now(),
+                players.len(),
+                lead.title,
+                opt(lead.time, video_clock)
+            ));
+            self.wait_for_video(&lead.id, lead.time).await;
+            let result = self.sync_after_seek(&lead).await;
+            self.flush_trace();
+            return result;
+        }
+        let result = self.sync_to(&lead.id).await;
         self.note(format!(
             "--- {} sync of {} screens to \"{}\" at {}: {drift}; {}",
             chrono_like_now(),
@@ -587,6 +616,9 @@ impl Syncer {
             opt(lead.time, video_clock),
             if result.is_ok() { "sent" } else { "FAILED" }
         ));
+        if result.is_ok() && !lead.live {
+            self.learn_after_sync(&lead).await;
+        }
         self.flush_trace();
         result
     }
@@ -630,8 +662,7 @@ impl Syncer {
         }
         let seconds = match target_ms {
             Some(target) => {
-                let beat = self.beat().await;
-                let now = self.where_now(&lead, &clock, beat, epoch_ms())?;
+                let now = self.where_now(&lead, &clock).await?;
                 (target - now) as f64 / 1000.0
             }
             None => {
@@ -680,9 +711,8 @@ impl Syncer {
         let Ok((players, _)) = self.look().await else { return };
         let Some(now) = players.iter().find(|p| p.id == lead.id) else { return };
         let mapped = self.mapped(now).and_then(|m| Some((m.offset + now.time? * 1000.0) as i64));
-        let data = self.post(json!({ "query": "{ f1LiveTimingState { LapCount Heartbeat } }" })).await.ok();
+        let data = self.post(json!({ "query": "{ f1LiveTimingState { LapCount } }" })).await.ok();
         let lap = data.as_ref().and_then(|d| d.pointer("/data/f1LiveTimingState/LapCount/CurrentLap")).and_then(Value::as_u64);
-        let beat = data.as_ref().and_then(heartbeat);
         // Sinds de sprong speelt het beeld door (behalve tijdens het laden).
         let played = if now.paused { 0.0 } else { seek_at.elapsed().as_secs_f64() };
         let off = match (mapped, target_ms) {
@@ -690,11 +720,10 @@ impl Syncer {
             _ => String::new(),
         };
         self.note(format!(
-            "  result: video {} = {}{off}; live timing data lap {}, heartbeat {}",
+            "  result: video {} = {}{off}; live timing data lap {}",
             opt(now.time, video_clock),
             opt(mapped, utc_clock),
-            opt(lap, |l| l.to_string()),
-            opt(beat, utc_clock)
+            opt(lap, |l| l.to_string())
         ));
     }
 
@@ -718,19 +747,38 @@ impl Syncer {
         let mut sent: Option<SyncStatus> = None;
         let mut known: BTreeSet<String> = BTreeSet::new();
         let mut due = Instant::now() + self.timing.settle;
+        let mut last_seen: Option<(String, f64, Instant)> = None;
+        let mut manual = false;
         loop {
             let enabled = self.status().enabled;
             let looked = {
                 let _busy = self.busy.lock().await;
                 self.look().await
             };
-            if let Ok((players, clock)) = &looked
+            // Zelf gespoeld in MultiViewer? Dan zo snel mogelijk alles gelijkzetten.
+            if let Ok((players, _)) = &looked
                 && let Some(lead) = self.seek_lead(players)
-                && lead.time.is_some()
-                && !lead.live
+                && let (Some(t), false) = (lead.time, lead.live)
             {
-                let beat = self.beat().await;
-                self.learn(lead, clock, beat, epoch_ms());
+                if let Some((id, before, at)) = &last_seen
+                    && *id == lead.id
+                {
+                    let expected = if lead.paused { *before } else { before + at.elapsed().as_secs_f64() };
+                    let quiet = self.inner().last_seek.is_none_or(|s| s.elapsed() >= QUIET_AFTER_SEEK);
+                    if quiet && (t - expected).abs() > MANUAL_JUMP_S {
+                        self.note(format!(
+                            "--- {} video moved by hand from {} to {}: syncing in {:.0} s",
+                            chrono_like_now(),
+                            video_clock(expected),
+                            video_clock(t),
+                            self.timing.after_manual.as_secs_f64()
+                        ));
+                        self.flush_trace();
+                        due = Instant::now() + self.timing.after_manual;
+                        manual = true;
+                    }
+                }
+                last_seen = Some((lead.id.clone(), t, Instant::now()));
             }
             if let Ok((players, _)) = looked {
                 let ids: BTreeSet<String> = players.iter().map(|p| p.id.clone()).collect();
@@ -740,9 +788,16 @@ impl Syncer {
                 }
                 let state = self.status().state;
                 if enabled && matches!(state, SyncState::Ready | SyncState::Failed) && Instant::now() >= due {
-                    if let Err(e) = self.sync_now().await {
-                        eprintln!("[companion] could not sync the players: {e}");
+                    match self.sync_inner(manual).await {
+                        Ok(()) if manual => {
+                            // Ook de Companion-vensters beginnen opnieuw.
+                            self.jumps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        }
+                        Ok(()) => {}
+                        Err(e) => eprintln!("[companion] could not sync the players: {e}"),
                     }
+                    manual = false;
+                    last_seen = None;
                     due = Instant::now() + self.timing.every;
                 }
             } else {
