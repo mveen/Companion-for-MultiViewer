@@ -151,8 +151,8 @@ pub fn run() {
             placement::show_config(app.handle());
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();
-            tauri::async_runtime::spawn(client::run(sink, shared));
             let syncer = app.state::<Syncer>().inner().clone();
+            tauri::async_runtime::spawn(client::run(sink, shared, syncer.track_hint()));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 syncer

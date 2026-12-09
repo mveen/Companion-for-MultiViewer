@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, HashSet};
 const SAMPLE_DELAY: u8 = 4;
 /// Zoveel ronden geschiedenis per coureur.
 const HISTORY: usize = 8;
+/// Speling voor een gedetecteerde stop t.o.v. de getoonde baantijd.
+const VISIBLE_SLACK_MS: i64 = 5_000;
 
 /// Het gat bij het ingaan van een ronde.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -255,8 +257,9 @@ fn tag_of(m: &RaceControlMessage) -> Option<MomentTag> {
     })
 }
 
-/// Alle momenten van deze sessie. Blijft staan als je terugspoelt (MultiViewer
-/// laat latere berichten dan weg); een andere sessie begint met een lege lijst.
+/// Alle momenten van deze sessie. Het logboek onthoudt ook wat na terugspoelen weer
+/// "in de toekomst" ligt; `visible` geeft alleen wat er op het getoonde moment al was.
+/// Een andere sessie begint met een lege lijst.
 #[derive(Default)]
 pub struct MomentLog {
     session: String,
@@ -337,6 +340,30 @@ impl MomentLog {
     /// Oudste eerst.
     pub fn moments(&self) -> &[Moment] {
         &self.moments
+    }
+
+    /// De momenten tot het moment dat MultiViewer nu toont, oudste eerst.
+    ///
+    /// Na terugspoelen laat MultiViewer latere berichten weg uit de live timing; die
+    /// laten we dan ook weg. Een zelf gedetecteerde stop telt als hij niet in een latere
+    /// ronde viel en (als de klok bekend is) niet na de getoonde baantijd.
+    pub fn visible(&self, state: &Value, track_ms: Option<i64>) -> Vec<Moment> {
+        let shown: HashSet<String> = messages(state).into_iter().map(|m| format!("{}|{}", m.utc, m.message)).collect();
+        let lap = number(state.pointer("/LapCount/CurrentLap"));
+        self.moments
+            .iter()
+            .filter(|m| {
+                if !m.detected {
+                    return shown.contains(&m.id);
+                }
+                let lap_ok = match (m.lap, lap) {
+                    (Some(at), Some(now)) => at <= now,
+                    _ => true,
+                };
+                lap_ok && track_ms.is_none_or(|now| m.at <= now + VISIBLE_SLACK_MS)
+            })
+            .cloned()
+            .collect()
     }
 }
 
@@ -445,6 +472,34 @@ mod tests {
         other["SessionInfo"]["Name"] = json!("Sprint");
         assert!(log.update(&other, &[], None));
         assert!(log.moments().is_empty());
+    }
+
+    #[test]
+    fn after_rewinding_only_the_moments_until_then_are_visible() {
+        let early = json!({ "Utc": "2026-03-08T04:05:00", "Lap": 3, "Category": "Flag", "Flag": "DOUBLE YELLOW", "Message": "DOUBLE YELLOW IN TRACK SECTOR 4" });
+        let late = json!({ "Utc": "2026-03-08T04:30:00", "Lap": 20, "Category": "SafetyCar", "Mode": "SAFETY CAR", "Status": "DEPLOYED", "Message": "SAFETY CAR DEPLOYED" });
+        let alert = CrashAlert { id: 1, number: "1".into(), name: "Max VERSTAPPEN".into(), tla: "VER".into(), color: "#3671C6".into() };
+        let mut log = MomentLog::default();
+        let mut ahead = with_messages(json!([early, late]));
+        ahead["LapCount"] = json!({ "CurrentLap": 20, "TotalLaps": 52 });
+        let crash_at = 1_772_944_000_000; // 2026-03-08T04:26:40Z
+        log.update(&ahead, &[alert], Some(crash_at));
+        assert_eq!(log.visible(&ahead, Some(crash_at)).len(), log.moments().len());
+        let all = log.moments().len();
+        assert!(all >= 2, "vooraf: {:?}", log.moments());
+
+        // Terug naar ronde 3: MultiViewer toont het late bericht niet meer.
+        let mut back = with_messages(json!([early]));
+        back["LapCount"] = json!({ "CurrentLap": 3, "TotalLaps": 52 });
+        let early_ms = 1_772_942_700_000; // 2026-03-08T04:05:00Z
+        assert!(!log.update(&back, &[], Some(early_ms + 10_000)));
+        let seen = log.visible(&back, Some(early_ms + 10_000));
+        assert!(seen.iter().all(|m| m.at <= early_ms + 10_000), "{seen:?}");
+        assert!(seen.iter().all(|m| !m.detected));
+
+        // Weer vooruit: alles is er weer, zonder dubbele regels.
+        assert!(!log.update(&ahead, &[], Some(crash_at)));
+        assert_eq!(log.visible(&ahead, Some(crash_at)).len(), all);
     }
 
     #[test]
