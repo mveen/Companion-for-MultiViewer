@@ -11,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false } };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -109,5 +109,19 @@ describe("pit stop settings", () => {
     expect(normalizeSettings({ pitLoss: "22" }).pitLoss).toBe(21);
     expect(normalizeSettings({ pitDriver: "44" }).pitDriver).toBe("44");
     expect(normalizeSettings({ pitDriver: "x" }).pitDriver).toBe("");
+  });
+});
+
+describe("appearance of the configuration window", () => {
+  it("follows macOS by default", () => {
+    expect(DEFAULT_SETTINGS.appearance).toBe("auto");
+    expect(normalizeSettings({}).appearance).toBe("auto");
+  });
+
+  it("keeps dark and light, and drops anything else", () => {
+    expect(normalizeSettings({ appearance: "dark" }).appearance).toBe("dark");
+    expect(normalizeSettings({ appearance: "light" }).appearance).toBe("light");
+    expect(normalizeSettings({ appearance: "blue" }).appearance).toBe("auto");
+    expect(normalizeSettings({ appearance: 1 }).appearance).toBe("auto");
   });
 });
