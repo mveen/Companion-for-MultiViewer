@@ -310,3 +310,34 @@ async fn live_video_cannot_be_rewound() {
     assert!(mock.lock().unwrap().mutations.is_empty());
     assert!(syncer.status().live);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_jump_is_written_to_the_log_and_restarts_the_windows() {
+    let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)]).await;
+    {
+        let mut m = mock.lock().unwrap();
+        m.time = Some(5_000.0);
+        m.clock = Some(track_of(5_000.0));
+        m.beat = true;
+        m.clock_on_sync = true;
+        m.load_queries = 3;
+    }
+    let dir = std::env::temp_dir().join(format!("companion-log-{}", std::process::id()));
+    let path = dir.join("jumps.log");
+    let _ = std::fs::remove_file(&path);
+    syncer.set_log_path(path.clone());
+    let hint = syncer.track_hint();
+    let label = companion_for_multiviewer_lib::sync::JumpLabel {
+        text: "SAFETY CAR DEPLOYED".into(),
+        lap: Some(48),
+        tag: Some("safetyCar".into()),
+    };
+    syncer.jump_with(track_of(3_000.0) + 15_000, 15, Some(label)).await.unwrap();
+    syncer.back().await.unwrap();
+    assert_eq!(hint.jumps(), 2);
+    let log = std::fs::read_to_string(&path).unwrap();
+    for part in ["jump to \"SAFETY CAR DEPLOYED\" (lap 48", "leader \"F1 LIVE\"", "seek -2000.0 s", "video loaded", "sync 1: sent", "timing follows", "result: video", "back to where I was"] {
+        assert!(log.contains(part), "{part} ontbreekt in:\n{log}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

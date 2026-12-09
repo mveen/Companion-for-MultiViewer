@@ -134,9 +134,14 @@ struct Hint {
 /// De baantijd van de leidende speler, gelezen uit zijn beeldtijd. Betrouwbaarder dan
 /// `liveTimingClock`, die na een sprong op de oude tijd kan blijven hangen.
 #[derive(Clone, Default)]
-pub struct TrackHint(Arc<Mutex<Option<Hint>>>);
+pub struct TrackHint(Arc<Mutex<Option<Hint>>>, Arc<std::sync::atomic::AtomicU64>);
 
 impl TrackHint {
+    /// Telt de sprongen door Companion. Verandert hij, dan moeten de vensters opnieuw beginnen.
+    pub fn jumps(&self) -> u64 {
+        self.1.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     /// Baantijd nu (ms sinds 1970), of `None` als die niet (recent) bekend is.
     pub fn now(&self) -> Option<i64> {
         let hint = (*self.0.lock().unwrap_or_else(|e| e.into_inner()))?;
@@ -147,6 +152,31 @@ impl TrackHint {
         let extra = if hint.paused { 0.0 } else { elapsed.as_secs_f64() * 1000.0 };
         Some((hint.track + extra) as i64)
     }
+}
+
+/// Wat er bij een sprong hoort, voor het logboek.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JumpLabel {
+    pub text: String,
+    pub lap: Option<u32>,
+    pub tag: Option<String>,
+}
+
+/// Baantijd (ms sinds 1970) als `HH:MM:SS UTC`.
+fn utc_clock(ms: i64) -> String {
+    let s = ms.div_euclid(1000);
+    format!("{:02}:{:02}:{:02} UTC", s.div_euclid(3600).rem_euclid(24), s.div_euclid(60).rem_euclid(60), s.rem_euclid(60))
+}
+
+/// Beeldtijd (s) als `H:MM:SS.s`.
+fn video_clock(s: f64) -> String {
+    let tenths = (s.max(0.0) * 10.0).round() as i64;
+    format!("{}:{:02}:{:04.1}", tenths / 36_000, (tenths / 600) % 60, (tenths % 600) as f64 / 10.0)
+}
+
+fn opt<T>(v: Option<T>, f: impl Fn(T) -> String) -> String {
+    v.map_or_else(|| "?".to_string(), f)
 }
 
 /// Klopt de klok met de hartslag uit de gegevens?
@@ -177,6 +207,10 @@ pub struct Syncer {
     timing: Timing,
     inner: Arc<Mutex<Inner>>,
     hint: Arc<Mutex<Option<Hint>>>,
+    jumps: Arc<std::sync::atomic::AtomicU64>,
+    /// Logboek van de sprongen (regels van de lopende sprong, en het bestand).
+    trace: Arc<Mutex<Vec<String>>>,
+    log_path: Arc<Mutex<Option<std::path::PathBuf>>>,
     /// Er loopt maar één actie tegelijk op de spelers.
     busy: Arc<tokio::sync::Mutex<()>>,
 }
@@ -238,7 +272,40 @@ impl Syncer {
                 last_seek: None,
             })),
             hint: Arc::default(),
+            jumps: Arc::default(),
+            trace: Arc::default(),
+            log_path: Arc::default(),
             busy: Arc::default(),
+        }
+    }
+
+    /// Schrijf het sprong-logboek naar dit bestand.
+    pub fn set_log_path(&self, path: std::path::PathBuf) {
+        *self.log_path.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+    }
+
+    fn note(&self, line: impl Into<String>) {
+        self.trace.lock().unwrap_or_else(|e| e.into_inner()).push(line.into());
+    }
+
+    /// Schrijft de regels van deze sprong weg (en naar de console).
+    fn flush_trace(&self) {
+        let lines = std::mem::take(&mut *self.trace.lock().unwrap_or_else(|e| e.into_inner()));
+        if lines.is_empty() {
+            return;
+        }
+        let text = lines.join("\n") + "\n\n";
+        eprint!("{text}");
+        let Some(path) = self.log_path.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+        // Niet eindeloos groeien: boven 1 MB begint het opnieuw.
+        let too_big = std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_000_000);
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let file = std::fs::OpenOptions::new().create(true).append(!too_big).write(true).truncate(too_big).open(&path);
+        if let Ok(mut f) = file {
+            use std::io::Write;
+            let _ = f.write_all(text.as_bytes());
         }
     }
 
@@ -320,7 +387,7 @@ impl Syncer {
 
     /// Baantijd volgens de leidende speler, voor de rest van de app.
     pub fn track_hint(&self) -> TrackHint {
-        TrackHint(self.hint.clone())
+        TrackHint(self.hint.clone(), self.jumps.clone())
     }
 
     fn lead_of<'a>(&self, players: &'a [Player]) -> Option<&'a Player> {
@@ -372,10 +439,17 @@ impl Syncer {
 
     /// Waar de leider nu is in baantijd (ms), zo betrouwbaar mogelijk.
     fn where_now(&self, lead: &Player, clock: &Value, beat: Option<i64>, now_ms: u64) -> Result<i64, String> {
-        if let (Some(m), Some(time)) = (self.mapped(lead), lead.time) {
-            return Ok((m.offset + time * 1000.0) as i64);
-        }
         let clock_now = track_now(clock, now_ms);
+        self.note(format!(
+            "  sources: live timing clock {}, heartbeat {}",
+            opt(clock_now, utc_clock),
+            opt(beat, utc_clock)
+        ));
+        if let (Some(m), Some(time)) = (self.mapped(lead), lead.time) {
+            let t = (m.offset + time * 1000.0) as i64;
+            self.note(format!("  now: {} (video time + learned offset)", utc_clock(t)));
+            return Ok(t);
+        }
         let clock_ok = match (clock_now, beat) {
             (Some(t), Some(b)) => plausible(t, b),
             (Some(_), None) => self.inner().last_seek.is_none(),
@@ -386,11 +460,18 @@ impl Syncer {
                 self.inner().mapping =
                     Some(Mapping { player: lead.id.clone(), title: lead.title.clone(), offset: t as f64 - time * 1000.0 });
             }
+            self.note(format!("  now: {} (live timing clock; offset learned now)", utc_clock(t)));
             return Ok(t);
         }
         match beat {
-            Some(b) => Ok(b + BEAT_MIDDLE),
-            None => clock_now.ok_or_else(|| "noClock".to_string()),
+            Some(b) => {
+                self.note(format!("  now: {} (estimate from heartbeat; clock not trusted)", utc_clock(b + BEAT_MIDDLE)));
+                Ok(b + BEAT_MIDDLE)
+            }
+            None => {
+                self.note("  now: live timing clock, unchecked (no heartbeat)");
+                clock_now.ok_or_else(|| "noClock".to_string())
+            }
         }
     }
 
@@ -412,13 +493,24 @@ impl Syncer {
                 let arrived = (t - expected).abs() <= ARRIVED_S;
                 let running = p.paused || last.is_some_and(|l| t > l);
                 if arrived && running {
+                    self.note(format!(
+                        "  video loaded after {:.1} s at {} (expected {})",
+                        (Instant::now() + self.timing.video_max - deadline).as_secs_f64(),
+                        video_clock(t),
+                        video_clock(expected)
+                    ));
                     return;
                 }
                 last = Some(t);
             }
             tokio::time::sleep(self.timing.poll).await;
         }
-        eprintln!("[companion] the video did not settle after the jump; syncing anyway");
+        self.note(format!(
+            "  video NOT loaded after {:.0} s (last seen {}, expected {}); syncing anyway",
+            self.timing.video_max.as_secs_f64(),
+            opt(last, video_clock),
+            video_clock(expected)
+        ));
     }
 
     /// Volgt de live timing de leider? `None` als dat niet te zien is.
@@ -427,7 +519,16 @@ impl Syncer {
         let now = players.iter().find(|p| p.id == lead.id)?;
         let mapped = (self.mapped(now)?.offset + now.time? * 1000.0) as i64;
         let clock = track_now(&clock, epoch_ms())?;
-        Some((clock - mapped).abs() <= FOLLOW_MS)
+        let follows = (clock - mapped).abs() <= FOLLOW_MS;
+        self.note(format!(
+            "    video {} = {}, live timing clock {} -> {} ({:+.1} s)",
+            opt(now.time, video_clock),
+            utc_clock(mapped),
+            utc_clock(clock),
+            if follows { "timing follows" } else { "timing does NOT follow" },
+            (clock - mapped) as f64 / 1000.0
+        ));
+        Some(follows)
     }
 
     /// Zet de andere schermen gelijk na een sprong, en herhaalt dat tot de live
@@ -436,11 +537,10 @@ impl Syncer {
         let mut result = Ok(());
         for attempt in 1..=SYNC_TRIES {
             result = self.sync_to(&lead.id).await;
+            self.note(format!("  sync {attempt}: {}", if result.is_ok() { "sent" } else { "FAILED" }));
             tokio::time::sleep(self.timing.after_sync).await;
             match self.timing_follows(lead).await {
-                Some(false) if attempt < SYNC_TRIES => {
-                    eprintln!("[companion] live timing did not follow the jump (try {attempt}); syncing again");
-                }
+                Some(false) if attempt < SYNC_TRIES => {}
                 _ => break,
             }
         }
@@ -467,18 +567,64 @@ impl Syncer {
     /// Zet nu alle schermen gelijk met de leider.
     pub async fn sync_now(&self) -> Result<(), String> {
         let _busy = self.busy.lock().await;
-        let (players, _) = self.look().await?;
+        let (players, clock) = self.look().await?;
         let lead = self.lead_of(&players).ok_or("noLead")?;
         if players.len() < 2 {
             return Ok(());
         }
-        self.sync_to(&lead.id.clone()).await
+        // Eén regel in het logboek: hoe ver liep de live timing uit de pas?
+        let mapped = self.mapped(lead).and_then(|m| Some((m.offset + lead.time? * 1000.0) as i64));
+        let drift = match (mapped, track_now(&clock, epoch_ms())) {
+            (Some(m), Some(c)) => format!("live timing {:+.1} s from the video", (c - m) as f64 / 1000.0),
+            _ => "live timing offset unknown".to_string(),
+        };
+        let result = self.sync_to(&lead.id.clone()).await;
+        self.note(format!(
+            "--- {} sync of {} screens to \"{}\" at {}: {drift}; {}",
+            chrono_like_now(),
+            players.len(),
+            lead.title,
+            opt(lead.time, video_clock),
+            if result.is_ok() { "sent" } else { "FAILED" }
+        ));
+        self.flush_trace();
+        result
     }
 
-    async fn seek(&self, target_ms: Option<i64>, from_return: bool) -> Result<(), String> {
+    async fn seek(&self, target_ms: Option<i64>, from_return: bool, label: Option<JumpLabel>) -> Result<(), String> {
         let _busy = self.busy.lock().await;
+        let started = Instant::now();
+        self.trace.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        let result = self.seek_inner(target_ms, from_return, label).await;
+        if let Err(e) = &result {
+            self.note(format!("  ERROR: {e}"));
+        }
+        self.note(format!("  done in {:.1} s", started.elapsed().as_secs_f64()));
+        self.flush_trace();
+        result
+    }
+
+    async fn seek_inner(&self, target_ms: Option<i64>, from_return: bool, label: Option<JumpLabel>) -> Result<(), String> {
+        let stamp = chrono_like_now();
+        match (&label, target_ms) {
+            (Some(l), Some(t)) => self.note(format!(
+                "=== {stamp} jump to \"{}\" (lap {}, {}) target {}",
+                l.text,
+                opt(l.lap, |v| v.to_string()),
+                l.tag.clone().unwrap_or_default(),
+                utc_clock(t)
+            )),
+            (None, Some(t)) => self.note(format!("=== {stamp} jump, target {}", utc_clock(t))),
+            (_, None) => self.note(format!("=== {stamp} back to where I was")),
+        }
         let (players, clock) = self.look().await?;
         let lead = self.seek_lead(&players).ok_or("noPlayers")?.clone();
+        self.note(format!(
+            "  screens: {}; leader \"{}\" at {}",
+            players.iter().map(|p| format!("\"{}\"", p.title)).collect::<Vec<_>>().join(", "),
+            lead.title,
+            opt(lead.time, video_clock)
+        ));
         if lead.live {
             return Err("live".to_string());
         }
@@ -498,7 +644,14 @@ impl Syncer {
             }
         };
         let query = "mutation Seek($id: ID!, $relative: Float) { playerSeekTo(id: $id, relative: $relative) }";
-        self.post(json!({ "query": query, "variables": { "id": lead.id, "relative": seconds } })).await?;
+        let answer = self.post(json!({ "query": query, "variables": { "id": lead.id, "relative": seconds } })).await?;
+        let seek_at = Instant::now();
+        self.note(format!(
+            "  seek {:+.1} s -> expected video {}; MultiViewer answered {}",
+            seconds,
+            opt(lead.time.map(|t| (t + seconds).max(0.0)), video_clock),
+            opt(answer.pointer("/data/playerSeekTo").and_then(Value::as_f64), video_clock)
+        ));
         {
             let mut inner = self.inner();
             inner.last_seek = Some(Instant::now());
@@ -513,18 +666,51 @@ impl Syncer {
         if players.len() > 1 {
             self.wait_for_video(&lead.id, lead.time.map(|t| (t + seconds).max(0.0))).await;
             self.sync_after_seek(&lead).await?;
+        } else {
+            tokio::time::sleep(self.timing.after_seek).await;
         }
+        // De Companion-vensters beginnen opnieuw vanaf het nieuwe moment.
+        self.jumps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.report_landing(&lead, target_ms, seek_at).await;
         Ok(())
+    }
+
+    /// Waar kwam de sprong uit, en wat tonen de gegevens nu?
+    async fn report_landing(&self, lead: &Player, target_ms: Option<i64>, seek_at: Instant) {
+        let Ok((players, _)) = self.look().await else { return };
+        let Some(now) = players.iter().find(|p| p.id == lead.id) else { return };
+        let mapped = self.mapped(now).and_then(|m| Some((m.offset + now.time? * 1000.0) as i64));
+        let data = self.post(json!({ "query": "{ f1LiveTimingState { LapCount Heartbeat } }" })).await.ok();
+        let lap = data.as_ref().and_then(|d| d.pointer("/data/f1LiveTimingState/LapCount/CurrentLap")).and_then(Value::as_u64);
+        let beat = data.as_ref().and_then(heartbeat);
+        // Sinds de sprong speelt het beeld door (behalve tijdens het laden).
+        let played = if now.paused { 0.0 } else { seek_at.elapsed().as_secs_f64() };
+        let off = match (mapped, target_ms) {
+            (Some(m), Some(t)) => format!(" = {:+.1} s from target, {played:.1} s after the jump", (m - t) as f64 / 1000.0),
+            _ => String::new(),
+        };
+        self.note(format!(
+            "  result: video {} = {}{off}; live timing data lap {}, heartbeat {}",
+            opt(now.time, video_clock),
+            opt(mapped, utc_clock),
+            opt(lap, |l| l.to_string()),
+            opt(beat, utc_clock)
+        ));
     }
 
     /// Springt alle schermen naar `at_ms` (baantijd), `before` seconden eerder.
     pub async fn jump(&self, at_ms: i64, before: u32) -> Result<(), String> {
-        self.seek(Some(at_ms - i64::from(before.min(600)) * 1000), false).await
+        self.jump_with(at_ms, before, None).await
+    }
+
+    /// Zoals `jump`, met de melding erbij voor het logboek.
+    pub async fn jump_with(&self, at_ms: i64, before: u32, label: Option<JumpLabel>) -> Result<(), String> {
+        self.seek(Some(at_ms - i64::from(before.min(600)) * 1000), false, label).await
     }
 
     /// Terug naar waar je was vóór de eerste sprong.
     pub async fn back(&self) -> Result<(), String> {
-        self.seek(None, true).await
+        self.seek(None, true, None).await
     }
 
     /// De achtergrondtaak. `changed` krijgt elke nieuwe status.
@@ -569,5 +755,34 @@ impl Syncer {
             }
             tokio::time::sleep(self.timing.check).await;
         }
+    }
+}
+
+/// Lokale tijd zonder extra pakket: UTC-tijd van deze computer, voor het logboek.
+fn chrono_like_now() -> String {
+    let ms = epoch_ms() as i64;
+    let days = ms.div_euclid(86_400_000);
+    // Burgerlijke datum uit dagen sinds 1970 (Howard Hinnant).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02} {}", utc_clock(ms).replace(" UTC", " UTC (computer)"))
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+
+    #[test]
+    fn times_are_readable() {
+        assert_eq!(utc_clock(1_783_263_600_000 + 3_723_000), "16:02:03 UTC");
+        assert_eq!(video_clock(3723.45), "1:02:03.5");
+        assert_eq!(video_clock(59.96), "0:01:00.0");
     }
 }
