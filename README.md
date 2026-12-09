@@ -28,6 +28,8 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 | Moments: race control list; click a row to rewind all screens (replay only) | trial |
 | My driver (up to four): position, tyres, gaps, open penalties | trial |
 | Battle radar: fights now and fights coming, with adjustable rules | trial |
+| Knockout board: in qualifying, who is out, by how much, and who on a flying lap can still change that | trial |
+| Pit stops: every stop (pit lane time, tyres, positions) and who wins the undercut | trial |
 
 **Keep screens in sync** (on by default): every minute, and shortly after you open
 or close a screen, all MultiViewer players are synced to the screen titled
@@ -46,6 +48,21 @@ top by default, the configuration window is not; your choice is remembered.
 
 The configuration window opens on the screen where your mouse pointer is. So does
 a window you have never placed; placed windows return to where you left them.
+
+## Pit stops
+
+**Stops** lists every stop of the race, newest first: the lap, the time from pit
+entry to pit exit, the tyres before and after, and the position before the stop and
+after the out lap. A time with **~** is measured by Companion itself (to within
+about a quarter of a second); without it, the time comes from F1. Stationary time
+only appears when F1 sends it.
+
+**Undercut** follows a car that pits within 5 s behind the car ahead: the gap per
+lap, and whether the undercut worked once the other car has pitted and finished its
+out lap. On the right, **If he pits now** shows where a chosen driver would rejoin.
+The pit loss it uses is measured in the race itself (from the gap to the leader
+before and after clean stops) as soon as there are two; until then it uses the
+value from the configuration window. Stops under Safety Car or VSC do not count.
 
 ## Rain radar
 

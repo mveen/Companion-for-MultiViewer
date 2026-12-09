@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { defaultDuel, pitLoss, rejoin, stopNotes, type Duel, type PitBoard, type PitStop } from "./pits";
+import type { Car, Field } from "./race";
+
+function stop(id: string, pitLane: number | null, extra: Partial<PitStop> = {}): PitStop {
+  return {
+    id,
+    number: id,
+    tla: `T${id}`,
+    name: `DRIVER${id}`,
+    colour: "",
+    lap: 20,
+    at: null,
+    pitLane,
+    official: false,
+    stationary: null,
+    compoundBefore: "MEDIUM",
+    ageBefore: 19,
+    compoundAfter: "HARD",
+    newAfter: true,
+    positionBefore: 3,
+    positionAfter: 5,
+    neutralised: false,
+    stage: "done",
+    loss: null,
+    ...extra,
+  };
+}
+
+function duel(id: string, status: Duel["status"]): Duel {
+  const d = { number: "16", tla: "LEC", name: "LECLERC", colour: "", lap: null, compound: "" };
+  return { id, attacker: { ...d, number: id, tla: "HAM" }, defender: d, gapBefore: -1.6, laps: [], status, gain: null };
+}
+
+function car(number: string, extra: Partial<Car> = {}): Car {
+  return {
+    number,
+    tla: `T${number}`,
+    name: "",
+    team: "",
+    colour: "",
+    position: 1,
+    gap: null,
+    laps: 30,
+    inPit: false,
+    out: false,
+    compound: "MEDIUM",
+    tyreAge: 10,
+    history: [],
+    ...extra,
+  };
+}
+
+const board = (gaps: [string, number | null][], loss: number | null = null): PitBoard => ({
+  stops: [],
+  duels: [],
+  loss: { seconds: loss, stops: loss === null ? 0 : 3 },
+  leaderGaps: gaps.map(([number, gap]) => ({ number, gap })),
+});
+
+const field = (cars: Car[]): Field => ({ race: true, lap: 30, totalLaps: 58, cars });
+
+describe("stopNotes", () => {
+  it("marks the fastest, a slow stop, a stop in progress and one under Safety Car", () => {
+    const stops = [stop("1", 21.0), stop("2", 20.4), stop("3", 24.1), stop("4", 21.2), stop("5", null, { stage: "inLane" }), stop("6", 15.0, { neutralised: true })];
+    const notes = stopNotes(stops, []);
+    expect(notes.get("2")).toEqual({ kind: "fastest" });
+    expect(notes.get("3")).toEqual({ kind: "slow", seconds: 3 });
+    expect(notes.get("1")).toEqual({ kind: "none" });
+    expect(notes.get("5")).toEqual({ kind: "inLane" });
+    expect(notes.get("6")).toEqual({ kind: "neutralised" });
+  });
+
+  it("does not call a single stop the fastest", () => {
+    expect(stopNotes([stop("1", 21.0)], []).get("1")).toEqual({ kind: "none" });
+  });
+
+  it("shows a decided undercut, not a running one", () => {
+    const stops = [stop("44", 21.0), stop("1", 22.0)];
+    expect(stopNotes(stops, [duel("44", "worked")]).get("44")).toEqual({ kind: "undercut", worked: true, other: "LEC" });
+    expect(stopNotes(stops, [duel("44", "waiting")]).get("44")).toEqual({ kind: "fastest" });
+  });
+});
+
+describe("pitLoss", () => {
+  it("uses the measured loss when there is one, else the setting", () => {
+    expect(pitLoss(board([], 22.4), 21)).toEqual({ seconds: 22.4, measured: true });
+    expect(pitLoss(board([]), 21)).toEqual({ seconds: 21, measured: false });
+    expect(pitLoss(null, 19.5)).toEqual({ seconds: 19.5, measured: false });
+  });
+});
+
+describe("rejoin", () => {
+  const cars = [car("1"), car("16"), car("44"), car("81"), car("63"), car("23")];
+  const gaps: [string, number | null][] = [["1", 0], ["16", 5], ["44", 7], ["81", 26], ["63", 29.5], ["23", null]];
+
+  it("puts him between the cars around his gap plus the pit loss", () => {
+    const r = rejoin(field(cars), board(gaps), "16", 21);
+    expect(r?.position).toBe(3);
+    expect(r?.ahead).toMatchObject({ number: "44", margin: 19 });
+    expect(r?.behind).toMatchObject({ number: "81", margin: 0 });
+  });
+
+  it("knows a lapped car is behind and the last car has nobody behind", () => {
+    const r = rejoin(field(cars), board(gaps), "63", 21);
+    expect(r?.position).toBe(5);
+    expect(r?.ahead?.number).toBe("81");
+    expect(r?.behind).toBeNull();
+  });
+
+  it("leaves out retired cars and gives nothing for a car in the pits or without a gap", () => {
+    const withOut = cars.map((c) => (c.number === "44" ? { ...c, out: true } : c));
+    expect(rejoin(field(withOut), board(gaps), "16", 21)?.ahead?.number).toBe("1");
+    const inPit = cars.map((c) => (c.number === "16" ? { ...c, inPit: true } : c));
+    expect(rejoin(field(inPit), board(gaps), "16", 21)).toBeNull();
+    expect(rejoin(field(cars), board(gaps), "23", 21)).toBeNull();
+    expect(rejoin(field(cars), board(gaps), "", 21)).toBeNull();
+    expect(rejoin(null, board(gaps), "16", 21)).toBeNull();
+  });
+});
+
+describe("defaultDuel", () => {
+  it("prefers a running duel, else the newest", () => {
+    expect(defaultDuel([duel("1", "waiting"), duel("2", "worked")])).toBe(0);
+    expect(defaultDuel([duel("1", "failed"), duel("2", "worked")])).toBe(1);
+    expect(defaultDuel([])).toBe(-1);
+  });
+});
