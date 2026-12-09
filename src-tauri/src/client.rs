@@ -9,6 +9,7 @@ use crate::model::{
     backoff, circuit_ref, displayable_messages, marshal_sector_count, parse_snapshot,
     sector_overview, session_remaining, CircuitRef, ConnectionState, MessageTracker, SectorOverview, Snapshot, TrackState,
 };
+use crate::pits::{PitBoard, PitLog};
 use crate::timing::{Field, LapTracker, Moment, MomentLog, parse_field};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -35,6 +36,62 @@ const QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo
 const QUERY_WITHOUT_CLOCK: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo \
      RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock } }";
 
+/// Pitstoptijden van F1 zelf. Niet elke versie van MultiViewer kent deze
+/// onderdelen; een onbekend onderdeel geeft een fout, dus vragen we ze apart.
+const PIT_TOPICS: [&str; 2] = ["PitLaneTimeCollection", "PitStopSeries"];
+const PIT_TOPICS_EVERY: Duration = Duration::from_secs(2);
+/// Na een fout pas na deze tijd opnieuw vragen.
+const PIT_TOPICS_RETRY: Duration = Duration::from_secs(60);
+
+/// Haalt de losse pitstoponderdelen op, hoogstens elke twee seconden.
+#[derive(Default)]
+struct PitTopics {
+    values: HashMap<&'static str, Value>,
+    blocked: HashMap<&'static str, Instant>,
+    last: Option<Instant>,
+}
+
+impl PitTopics {
+    async fn refresh(&mut self, http: &reqwest::Client, url: &str) {
+        if self.last.is_some_and(|at| at.elapsed() < PIT_TOPICS_EVERY) {
+            return;
+        }
+        self.last = Some(Instant::now());
+        for topic in PIT_TOPICS {
+            if self.blocked.get(topic).is_some_and(|at| at.elapsed() < PIT_TOPICS_RETRY) {
+                continue;
+            }
+            let query = format!("{{ f1LiveTimingState {{ {topic} }} }}");
+            match request(http, url, &query).await {
+                Ok(body) if body.get("errors").is_none() => {
+                    self.blocked.remove(topic);
+                    match body.pointer(&format!("/data/f1LiveTimingState/{topic}")) {
+                        Some(v) if !v.is_null() => {
+                            self.values.insert(topic, v.clone());
+                        }
+                        _ => {
+                            self.values.remove(topic);
+                        }
+                    }
+                }
+                _ => {
+                    self.blocked.insert(topic, Instant::now());
+                    self.values.remove(topic);
+                }
+            }
+        }
+    }
+
+    /// Voegt de laatst bekende waarden toe aan de toestand.
+    fn merge_into(&self, state: &mut Value) {
+        if let Some(object) = state.as_object_mut() {
+            for (topic, value) in &self.values {
+                object.insert((*topic).to_string(), value.clone());
+            }
+        }
+    }
+}
+
 /// Waar events naartoe gaan (in de app: de vensters).
 pub trait EventSink: Send + Sync + 'static {
     fn emit(&self, event: &str, payload: Value);
@@ -55,6 +112,7 @@ pub struct Shared {
     pub circuit: Option<u32>,
     pub field: Option<Field>,
     pub moments: Vec<Moment>,
+    pub pits: Option<PitBoard>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -160,6 +218,14 @@ fn set_moments<S: EventSink>(sink: &S, shared: &SharedState, moments: &[Moment])
 }
 
 /// Zo vaak gaat het veld hooguit naar de vensters (gaten veranderen voortdurend).
+fn set_pits<S: EventSink>(sink: &S, shared: &SharedState, pits: PitBoard) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.pits.as_ref() != Some(&pits) {
+        sink.emit("pits", to_json(&pits));
+        state.pits = Some(pits);
+    }
+}
+
 const FIELD_EVERY: Duration = Duration::from_millis(500);
 
 fn set_circuit<S: EventSink>(sink: &S, shared: &SharedState, circuit: u32) {
@@ -293,10 +359,13 @@ pub async fn run_with_circuits<S: EventSink>(
     let mut laps = LapTracker::default();
     let mut moments = MomentLog::default();
     let mut field_sent: Option<Instant> = None;
+    let mut pit_log = PitLog::default();
+    let mut pit_topics = PitTopics::default();
+    let mut pits_sent: Option<Instant> = None;
 
     loop {
         let wait = match fetch(&http, &url).await {
-            Ok(state) => {
+            Ok(mut state) => {
                 failures = 0;
                 failing_since = None;
                 match parse_snapshot(&state) {
@@ -336,6 +405,13 @@ pub async fn run_with_circuits<S: EventSink>(
                             .and_then(|c| crate::sync::track_now(c, epoch_ms()));
                         if moments.update(&state, &crashes, track) {
                             set_moments(&sink, &shared, moments.moments());
+                        }
+                        pit_topics.refresh(&http, &url).await;
+                        pit_topics.merge_into(&mut state);
+                        let board = pit_log.update(&state, track, neutralised);
+                        if pits_sent.is_none_or(|at| at.elapsed() >= FIELD_EVERY) {
+                            set_pits(&sink, &shared, board);
+                            pits_sent = Some(Instant::now());
                         }
                         set_crashes(&sink, &shared, crashes);
                     }

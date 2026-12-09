@@ -25,6 +25,10 @@ export type Settings = {
   /** Racing number per "my driver" window; empty = not chosen. */
   drivers: string[];
   battle: BattleRules;
+  /** Time lost by a pit stop, in seconds, until the race has measured its own. */
+  pitLoss: number;
+  /** Racing number for "if he pits now"; empty = the first "my driver". */
+  pitDriver: string;
 };
 
 export const DRIVER_SLOTS = 4;
@@ -42,6 +46,10 @@ export const BATTLE_LIMITS: Record<keyof BattleRules, { min: number; max: number
   skipAfter: { min: 0, max: 5, step: 1 },
   maxRows: { min: 1, max: 10, step: 1 },
 };
+
+export const PIT_LOSS_MIN = 10;
+export const PIT_LOSS_MAX = 40;
+export const PIT_LOSS_STEP = 0.5;
 
 export const DISPLAY_SECONDS_MIN = 1;
 export const DISPLAY_SECONDS_MAX = 30;
@@ -69,6 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
     skipAfter: 2,
     maxRows: 5,
   },
+  pitLoss: 21,
+  pitDriver: "",
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -127,6 +137,11 @@ export function normalizeSettings(raw: unknown): Settings {
       return typeof number === "string" && /^\d{1,3}$/.test(number) ? number : "";
     }),
     battle: battleRules(input.battle),
+    pitLoss:
+      typeof input.pitLoss === "number" && Number.isFinite(input.pitLoss)
+        ? Math.round(Math.min(PIT_LOSS_MAX, Math.max(PIT_LOSS_MIN, input.pitLoss)) / PIT_LOSS_STEP) * PIT_LOSS_STEP
+        : DEFAULT_SETTINGS.pitLoss,
+    pitDriver: typeof input.pitDriver === "string" && /^\d{1,3}$/.test(input.pitDriver) ? input.pitDriver : "",
   };
 }
 

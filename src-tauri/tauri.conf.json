@@ -136,6 +136,25 @@
         "resizable": true
       },
       {
+        "label": "pits",
+        "title": "Pit stops",
+        "url": "/pits",
+        "create": false,
+        "x": 520,
+        "y": 540,
+        "width": 640,
+        "height": 320,
+        "minWidth": 360,
+        "minHeight": 200,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
         "label": "driver1",
         "title": "My driver 1",
         "url": "/driver",

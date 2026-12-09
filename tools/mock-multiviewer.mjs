@@ -104,19 +104,62 @@ const gaps = [[0, 0], [4.0, 0], [3.4, -0.4], [0.7, 0], [0.9, 0.0], [2.9, -0.35],
 let raceStart = Date.now();
 let offsetMs = 0;
 const trackTime = () => Date.now() + offsetMs;
+// Pit stops (MODE=race): seconds after the start, seconds in the pit lane, seconds lost.
+// HAM stops first, LEC answers two laps later: an undercut. Only LEC's time comes
+// "from F1" (PitLaneTimeCollection); the others the app measures itself.
+const PIT_PLAN = {
+  "44": { at: 6, lane: 7, loss: 20.0, compound: "HARD" },
+  "16": { at: 14, lane: 7.3, loss: 21.5, compound: "HARD", official: true },
+  "63": { at: 26, lane: 9.5, loss: 23.0, compound: "MEDIUM" },
+};
+/** Fresh tyres: this much faster per lap, for at most 3 laps. */
+const FRESH_GAIN = 0.8;
 function raceState() {
   const elapsed = Math.max(0, trackTime() - raceStart);
+  const t = elapsed / 1000;
   const done = Math.floor(elapsed / LAP_MS);
   const lap = 10 + done;
+  const lapS = LAP_MS / 1000;
   const Lines = {};
   const Apps = {};
   const DriverList = {};
-  grid.forEach(([n, Tla, FirstName, LastName, TeamName, TeamColour], i) => {
+  const PitTimes = {};
+  let behind = 0;
+  const cars = grid.map(([n, Tla, FirstName, LastName, TeamName, TeamColour], i) => {
     DriverList[n] = { Tla, FirstName, LastName, TeamName, TeamColour };
     const [start, change] = gaps[i];
-    const gap = Math.max(0.2, start + change * Math.min(done, 8));
-    Lines[n] = { Position: String(i + 1), NumberOfLaps: lap, IntervalToPositionAhead: { Value: i ? `+${gap.toFixed(3)}` : `LAP ${lap}` } };
-    Apps[n] = { Stints: [{ Compound: ["MEDIUM", "HARD", "SOFT"][i % 3], TotalLaps: 5 + i + done }] };
+    behind += i ? Math.max(0.2, start + change * Math.min(done, 8)) : 0;
+    let gtl = behind;
+    let inPit = false;
+    const base = { Compound: ["MEDIUM", "HARD", "SOFT"][i % 3], TotalLaps: 5 + i + done };
+    let stints = [base];
+    const plan = PIT_PLAN[n];
+    if (plan && t >= plan.at) {
+      const out = plan.at + plan.lane;
+      if (t < out) {
+        inPit = true;
+        gtl += plan.loss * ((t - plan.at) / plan.lane);
+      } else {
+        const fresh = Math.min(3, (t - out) / lapS);
+        gtl += plan.loss - FRESH_GAIN * fresh;
+        const lapsOnNew = Math.floor((t - out) / lapS);
+        stints = [{ ...base, TotalLaps: 5 + i + Math.floor(plan.at / lapS) }, { Compound: plan.compound, New: "true", TotalLaps: lapsOnNew }];
+        if (plan.official) PitTimes[n] = { RacingNumber: n, Duration: (plan.lane + 0.04).toFixed(3), Lap: String(10 + Math.floor(plan.at / lapS) + 1) };
+      }
+    }
+    return { n, gtl, inPit, stints };
+  });
+  cars.sort((a, b) => a.gtl - b.gtl);
+  cars.forEach((c, i) => {
+    const gap = i ? c.gtl - cars[i - 1].gtl : 0;
+    Lines[c.n] = {
+      Position: String(i + 1),
+      NumberOfLaps: lap,
+      InPit: c.inPit,
+      GapToLeader: i ? `+${(c.gtl - cars[0].gtl).toFixed(3)}` : `LAP ${lap}`,
+      IntervalToPositionAhead: { Value: i ? `+${gap.toFixed(3)}` : `LAP ${lap}` },
+    };
+    Apps[c.n] = { Stints: c.stints };
   });
   const at = (s) => new Date(raceStart + s * 1000).toISOString().slice(0, 19);
   const Messages = [
@@ -136,6 +179,7 @@ function raceState() {
     DriverList,
     TimingData: { Lines },
     TimingAppData: { Lines: Apps },
+    PitLaneTimeCollection: { PitTimes },
   };
 }
 const players = ["INTERNATIONAL", "F1 LIVE", "TRACKER", "VER"].map((title, i) => ({
@@ -161,6 +205,11 @@ const server = http.createServer((req, res) => {
         console.log(new Date().toISOString(), query.includes("playerSeekTo") ? "seek" : "sync", JSON.stringify(body.variables));
         if (query.includes("playerSeekTo")) offsetMs += (body.variables.relative ?? 0) * 1000;
         res.end(JSON.stringify({ data: {} }));
+        return;
+      }
+      // Like an older MultiViewer that does not know this part.
+      if (query.includes("PitStopSeries")) {
+        res.end(JSON.stringify({ errors: [{ message: 'Cannot query field "PitStopSeries" on type "LiveTimingState".' }] }));
         return;
       }
       const race = MODE === "race";

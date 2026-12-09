@@ -6,6 +6,7 @@ import type { DriverTag } from "./rcm";
 import type { Field, Moment, SyncStatus } from "./race";
 import type { MessageKind } from "./rcmIcons";
 import { normalizeCrashes, type Crash } from "./crash";
+import type { PitBoard } from "./pits";
 import type { SectorOverview } from "./sectors";
 import type { TrackState } from "./tone";
 
@@ -30,6 +31,7 @@ type Shared = {
   circuit: number | null;
   field: Field | null;
   moments: Moment[];
+  pits: PitBoard | null;
 };
 
 class Live {
@@ -42,6 +44,7 @@ class Live {
   circuit = $state<number | null>(null);
   field = $state.raw<Field | null>(null);
   moments = $state.raw<Moment[]>([]);
+  pits = $state.raw<PitBoard | null>(null);
   sync = $state.raw<SyncStatus | null>(null);
   #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
   /** Cars that seem to have crashed and are still on screen (oldest first). */
@@ -84,6 +87,9 @@ class Live {
         listen<Moment[]>("moments", (e) => {
           this.moments = e.payload;
         }),
+        listen<PitBoard>("pits", (e) => {
+          this.pits = e.payload;
+        }),
         listen<SyncStatus>("sync", (e) => {
           this.sync = e.payload;
         }),
@@ -109,6 +115,7 @@ class Live {
       }
       this.field ??= current.field;
       if (this.moments.length === 0) this.moments = current.moments ?? [];
+      this.pits ??= current.pits ?? null;
       const sync = await invoke<SyncStatus>("sync_status");
       this.sync ??= sync;
     })();
