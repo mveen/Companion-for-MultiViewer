@@ -36,7 +36,12 @@ export type Settings = {
   textSize: number;
   /** Per kind of window (see textSize.ts): true = the text grows and shrinks with the window. */
   textFollowsWindow: Record<string, boolean>;
+  /** Look of the configuration window: follow macOS, or always dark or light. The overlays keep their F1 TV look. */
+  appearance: Appearance;
 };
+
+export const APPEARANCES = ["auto", "dark", "light"] as const;
+export type Appearance = (typeof APPEARANCES)[number];
 
 export const DRIVER_SLOTS = 4;
 export const JUMP_SECONDS_MIN = 0;
@@ -91,6 +96,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pitDriver: "",
   textSize: TEXT_SIZE_DEFAULT,
   textFollowsWindow: { ...FOLLOWS_WINDOW_DEFAULT },
+  appearance: "auto",
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -157,6 +163,7 @@ export function normalizeSettings(raw: unknown): Settings {
     pitDriver: typeof input.pitDriver === "string" && /^\d{1,3}$/.test(input.pitDriver) ? input.pitDriver : "",
     textSize: normalizeTextSize(input.textSize),
     textFollowsWindow: normalizeFollows(input.textFollowsWindow),
+    appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,
   };
 }
 
