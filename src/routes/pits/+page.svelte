@@ -1,0 +1,496 @@
+<script lang="ts">
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import Panel from "../../lib/Panel.svelte";
+  import { defaultDuel, DUEL_MAX_GAP, pitLoss, rejoin, stopNotes, type Duel, type PitStop, type StopNote } from "../../lib/pits";
+  import { seconds } from "../../lib/race";
+  import { readableColour } from "../../lib/rcm";
+  import { settings } from "../../lib/settings.svelte";
+  import Tyre from "../../lib/Tyre.svelte";
+  import { waitingKey } from "../../lib/windowData";
+
+  const MIN = { width: 360, height: 200 };
+  const TAB_KEY = "companion.pitsTab";
+  const TABS = ["stops", "undercut"] as const;
+  type Tab = (typeof TABS)[number];
+
+  function savedTab(): Tab {
+    try {
+      return TABS.find((t) => t === localStorage.getItem(TAB_KEY)) ?? "stops";
+    } catch {
+      return "stops";
+    }
+  }
+
+  let tab = $state<Tab>(savedTab());
+  function choose(next: Tab) {
+    tab = next;
+    try {
+      localStorage.setItem(TAB_KEY, next);
+    } catch {
+      /* the choice just does not survive a restart */
+    }
+  }
+
+  const connected = $derived(live.connection?.kind === "connected");
+  const field = $derived(connected ? live.field : null);
+  const board = $derived(live.pits);
+  const neutral = $derived(
+    ["safetyCar", "red", "virtualSafetyCar", "virtualSafetyCarEnding"].includes(live.snapshot?.track ?? ""),
+  );
+
+  // ---- Stops (10A) ----
+  const stops = $derived([...(board?.stops ?? [])].reverse());
+  const notes = $derived(stopNotes(board?.stops ?? [], board?.duels ?? []));
+
+  const waiting = $derived.by(() => {
+    if (stops.length > 0) return "";
+    const key = waitingKey(live.connection, !!field && field.cars.length > 0);
+    return key ? i18n.t(key) : "";
+  });
+
+  function noteText(note: StopNote | undefined): string {
+    switch (note?.kind) {
+      case "inLane":
+        return i18n.t("pits.inLane");
+      case "neutralised":
+        return i18n.t("pits.neutralised");
+      case "fastest":
+        return i18n.t("pits.fastest");
+      case "slow":
+        return i18n.t("pits.slow", { s: seconds(note.seconds) });
+      case "undercut":
+        return i18n.t(note.worked ? "pits.undercutWorked" : "pits.undercutFailed", { tla: note.other });
+      default:
+        return "";
+    }
+  }
+
+  const tone = (note: StopNote | undefined) =>
+    note?.kind === "fastest" || (note?.kind === "undercut" && note.worked)
+      ? "good"
+      : note?.kind === "slow" || (note?.kind === "undercut" && !note.worked)
+        ? "bad"
+        : "";
+
+  const lane = (s: PitStop) => (s.pitLane === null ? "–" : `${s.official ? "" : "~"}${seconds(s.pitLane)} s`);
+  const position = (p: number | null) => (p === null ? "–" : `P${p}`);
+
+  // ---- Undercut (10B) ----
+  const duels = $derived(board?.duels ?? []);
+  let picked = $state<string | null>(null);
+  const index = $derived.by(() => {
+    const i = picked === null ? -1 : duels.findIndex((d) => d.id === picked);
+    return i >= 0 ? i : defaultDuel(duels);
+  });
+  const duel = $derived<Duel | null>(index >= 0 ? duels[index] : null);
+  function step(by: number) {
+    const next = duels[index + by];
+    if (next) picked = next.id;
+  }
+
+  const name = (d: { tla: string; number: string }) => d.tla || `#${d.number}`;
+  const biggest = $derived(Math.max(2, ...(duel?.laps ?? []).map((l) => Math.abs(l.gap))));
+
+  /** The lap before the stops, the stop laps and the last laps: never more than six rows. */
+  function shownLaps(d: Duel) {
+    const keep = new Set([(d.attacker.lap ?? 0) - 1, d.attacker.lap, d.defender.lap]);
+    const recent = d.laps.slice(-3).map((l) => l.lap);
+    return d.laps.filter((l) => keep.has(l.lap) || recent.includes(l.lap));
+  }
+
+  function lapNote(d: Duel, lap: number) {
+    if (lap === (d.attacker.lap ?? 0) - 1) return i18n.t("pits.before");
+    if (lap === d.attacker.lap) return i18n.t("pits.inPits", { tla: name(d.attacker) });
+    if (lap === d.defender.lap) return i18n.t("pits.inPits", { tla: name(d.defender) });
+    return "";
+  }
+
+  function statusText(d: Duel) {
+    if (d.status === "waiting") return i18n.t("pits.status.waiting", { tla: name(d.defender) });
+    if (d.status === "stayedOut") return i18n.t("pits.status.stayedOut", { tla: name(d.defender) });
+    return i18n.t(d.status === "worked" ? "pits.status.worked" : "pits.status.failed");
+  }
+
+  const pitDriver = $derived(settings.value.pitDriver || settings.value.drivers.find(Boolean) || "");
+  const loss = $derived(pitLoss(board, settings.value.pitLoss));
+  const me = $derived(field?.cars.find((c) => c.number === pitDriver) ?? null);
+  const projection = $derived(rejoin(field, board, pitDriver, loss.seconds));
+  const projectionNote = $derived.by(() => {
+    if (!pitDriver) return i18n.t("pits.chooseDriver");
+    const key = waitingKey(live.connection, !!field && field.cars.length > 0);
+    if (key) return i18n.t(key);
+    if (!field?.race) return i18n.t("panel.raceOnly");
+    if (!me) return i18n.t("driver.absent", { n: pitDriver });
+    if (me.inPit) return i18n.t("pits.inPitNow");
+    if (me.out) return i18n.t("driver.out");
+    return projection ? "" : i18n.t("pits.noGap");
+  });
+
+  const lossText = $derived(
+    loss.measured
+      ? i18n.t("pits.lossMeasured", { s: seconds(loss.seconds), n: board?.loss.stops ?? 0 })
+      : i18n.t("pits.lossSetting", { s: seconds(loss.seconds) }),
+  );
+
+  const lapText = $derived(
+    field?.race && field.lap !== null && field.totalLaps !== null
+      ? i18n.t("driver.lap", { lap: field.lap, total: field.totalLaps })
+      : "",
+  );
+
+  const colour = (c: string) => (c ? readableColour(c) : "inherit");
+</script>
+
+<Panel label="pits" name={i18n.t("window.pits")} min={MIN} right={lapText} scale={[46, 20]} interactive>
+  <nav data-no-unlock>
+    {#each TABS as t (t)}
+      <button class:on={tab === t} aria-pressed={tab === t} onclick={() => choose(t)}>{i18n.t(`pits.tab.${t}`)}</button>
+    {/each}
+  </nav>
+
+  {#if tab === "stops"}
+    {#if stops.length === 0}
+      <p class="empty">{waiting || i18n.t("pits.none")}</p>
+    {:else}
+      <div class="scroll" data-no-unlock>
+        <table>
+          <thead>
+            <tr>
+              <th>{i18n.t("pits.lap")}</th>
+              <th>{i18n.t("pits.driver")}</th>
+              <th>{i18n.t("pits.lane")}</th>
+              <th>{i18n.t("pits.tyres")}</th>
+              <th>{i18n.t("pits.position")}</th>
+              <th class="wide">{i18n.t("pits.result")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each stops as s, i (s.id)}
+              {@const note = notes.get(s.id)}
+              <tr class:newest={i === 0}>
+                <td class="muted">{s.lap}</td>
+                <td><b class="name" style="color: {colour(s.colour)}">{s.name || s.tla || s.number}</b></td>
+                <td class="lane {note?.kind === 'fastest' ? 'good' : note?.kind === 'slow' ? 'bad' : ''}">
+                  {lane(s)}
+                  {#if s.stationary !== null}<small>{i18n.t("pits.stationary", { s: seconds(s.stationary) })}</small>{/if}
+                </td>
+                <td class="tyres">
+                  <Tyre compound={s.compoundBefore} />
+                  <span class="muted">→</span>
+                  {#if s.compoundAfter}<Tyre compound={s.compoundAfter} />{:else}<span class="muted">…</span>{/if}
+                </td>
+                <td class="pos">
+                  {position(s.positionBefore)} → {#if s.stage === "done"}{position(s.positionAfter)}{:else}<span class="muted">{i18n.t("pits.outLap")}</span>{/if}
+                </td>
+                <td class="wide {tone(note)}">{noteText(note)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+    <footer>{i18n.t("pits.note")}</footer>
+  {:else}
+    <div class="undercut">
+      <section class="duel">
+        {#if !duel}
+          <p class="empty">{i18n.t("pits.noDuels", { s: seconds(DUEL_MAX_GAP) })}</p>
+        {:else}
+          <div class="duelHead" data-no-unlock>
+            <button aria-label={i18n.t("pits.previous")} disabled={index <= 0} onclick={() => step(-1)}>‹</button>
+            <span>{i18n.t("pits.vs", { a: name(duel.attacker), b: name(duel.defender) })}</span>
+            <button aria-label={i18n.t("pits.next")} disabled={index >= duels.length - 1} onclick={() => step(1)}>›</button>
+          </div>
+          <div class="pair">
+            {#each [duel.attacker, duel.defender] as d, i (d.number)}
+              <div class:right={i === 1}>
+                <b class="name" style="color: {colour(d.colour)}">{d.name || name(d)}</b>
+                <small>
+                  {d.lap === null ? i18n.t("pits.notPitted") : i18n.t("pits.pitted", { lap: d.lap })}
+                  {#if d.compound}· <Tyre compound={d.compound} />{/if}
+                </small>
+              </div>
+            {/each}
+          </div>
+          <div class="laps">
+            <small class="muted">{i18n.t("pits.gapTitle", { tla: name(duel.attacker) })}</small>
+            {#each shownLaps(duel) as l (l.lap)}
+              <div class="lapRow">
+                <span class="muted">L{l.lap}</span>
+                <span class="bar" class:ahead={l.gap > 0} style="width: {Math.max(0.3, (Math.abs(l.gap) / biggest) * 7)}em"></span>
+                <b>{l.gap > 0 ? "+" : l.gap < 0 ? "−" : ""}{seconds(Math.abs(l.gap))} s</b>
+                <span class="muted">{lapNote(duel, l.lap)}</span>
+              </div>
+            {/each}
+          </div>
+          <div class="verdict">
+            <span class="badge {duel.status}">{statusText(duel)}</span>
+            {#if duel.gain !== null}
+              <span>{i18n.t(duel.gain >= 0 ? "pits.gained" : "pits.lost", { tla: name(duel.attacker), s: seconds(Math.abs(duel.gain)) })}</span>
+            {/if}
+          </div>
+        {/if}
+      </section>
+
+      <section class="now">
+        <h2>{i18n.t("pits.ifNow")}</h2>
+        {#if projectionNote}
+          <p class="empty">{projectionNote}</p>
+        {:else if projection && me}
+          <b class="name big" style="color: {colour(me.colour)}">{me.tla || me.number}</b>
+          <div class="rejoin"><span class="muted">{i18n.t("pits.rejoins")}</span> <b>P{projection.position}</b></div>
+          <div>
+            {#if projection.ahead}
+              <b style="color: {colour(projection.ahead.colour)}">{projection.ahead.tla}</b>
+              {i18n.t("pits.carAhead", { s: seconds(projection.ahead.margin) })}
+            {:else}
+              <span class="muted">{i18n.t("pits.nobodyAhead")}</span>
+            {/if}
+          </div>
+          <div>
+            {#if projection.behind}
+              <b style="color: {colour(projection.behind.colour)}">{projection.behind.tla}</b>
+              {i18n.t("pits.carBehind", { s: seconds(projection.behind.margin) })}
+            {:else}
+              <span class="muted">{i18n.t("pits.nobodyBehind")}</span>
+            {/if}
+          </div>
+          {#if neutral}<small class="warn">{i18n.t("pits.neutralNow")}</small>{/if}
+        {/if}
+        <small class="muted">{lossText}</small>
+      </section>
+    </div>
+  {/if}
+</Panel>
+
+<style>
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+  button:focus-visible {
+    outline: 2px solid #8fb0ee;
+    outline-offset: -2px;
+  }
+  nav {
+    flex: none;
+    display: flex;
+    gap: 0.4em;
+    padding: 0.5em 0.8em;
+    cursor: default;
+  }
+  nav button,
+  .duelHead button {
+    padding: 0.3em 0.7em;
+    border: 1px solid var(--hairline);
+    border-radius: var(--corner);
+    background: transparent;
+    font-size: 0.85em;
+  }
+  .duelHead button {
+    padding: 0.1em 0.6em;
+    font-size: 1.2em;
+    line-height: 1;
+  }
+  nav button.on {
+    border-color: #4f7fd6;
+    background: var(--message-blue);
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    cursor: default;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    position: sticky;
+    top: 0;
+    padding: 0.4em 0.5em 0.2em;
+    background: var(--panel);
+    color: var(--text-muted);
+    font-size: 0.75em;
+    font-weight: 500;
+    text-align: left;
+    text-transform: uppercase;
+  }
+  td {
+    padding: 0.4em 0.5em;
+    border-top: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: 0.9em;
+  }
+  tr.newest td {
+    background: var(--panel-raised);
+  }
+  tr.newest td:first-child {
+    box-shadow: inset 3px 0 0 var(--alert-yellow);
+  }
+  .wide {
+    width: 40%;
+    white-space: normal;
+  }
+  .name {
+    font-family: var(--font-display);
+    font-weight: 700;
+  }
+  .lane {
+    font-weight: 700;
+  }
+  .lane small {
+    display: block;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  .tyres {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+  .pos {
+    font-weight: 700;
+  }
+  .muted {
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+  .good {
+    color: #5be584;
+  }
+  .bad {
+    color: #ff8a7a;
+  }
+  .warn {
+    color: var(--alert-yellow);
+  }
+  footer {
+    flex: none;
+    margin-top: auto;
+    padding: 0.4em 0.9em;
+    color: var(--text-muted);
+    font-size: 0.75em;
+  }
+  .undercut {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 0.8em;
+    padding: 0 0.8em 0.6em;
+    overflow-y: auto;
+    cursor: default;
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4em;
+    padding: 0.6em 0.8em;
+    background: var(--panel-raised);
+  }
+  .duel {
+    flex: 3 1 18em;
+  }
+  .now {
+    flex: 2 1 12em;
+  }
+  h2,
+  .duelHead {
+    margin: 0;
+    font-size: 0.85em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .duelHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6em;
+  }
+  .pair {
+    display: flex;
+    justify-content: space-between;
+    gap: 1em;
+  }
+  .pair div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15em;
+  }
+  .pair .right {
+    align-items: flex-end;
+  }
+  .pair small {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+    color: var(--text-muted);
+  }
+  .laps {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25em;
+    padding-top: 0.4em;
+    border-top: 1px solid var(--hairline);
+  }
+  .lapRow {
+    display: grid;
+    grid-template-columns: 2.6em 7.3em 4.2em 1fr;
+    align-items: center;
+    gap: 0.5em;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar {
+    height: 0.9em;
+    border-radius: var(--corner);
+    background: var(--flag-red);
+  }
+  .bar.ahead {
+    background: var(--flag-green);
+  }
+  .verdict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6em;
+    padding-top: 0.4em;
+    border-top: 1px solid var(--hairline);
+  }
+  .badge {
+    padding: 0.25em 0.6em;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: var(--hairline);
+  }
+  .badge.worked {
+    background: #5be584;
+    color: var(--ink);
+  }
+  .badge.failed {
+    background: var(--flag-red);
+  }
+  .big {
+    font-size: 1.4em;
+  }
+  .rejoin b {
+    font-size: 2em;
+  }
+  .now .empty {
+    margin: 0.5em 0;
+    text-align: left;
+  }
+</style>
