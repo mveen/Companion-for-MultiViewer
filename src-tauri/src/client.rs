@@ -9,6 +9,7 @@ use crate::model::{
     backoff, circuit_ref, displayable_messages, marshal_sector_count, parse_snapshot,
     sector_overview, session_remaining, CircuitRef, ConnectionState, MessageTracker, SectorOverview, Snapshot, TrackState,
 };
+use crate::sync::TrackHint;
 use crate::timing::{Field, LapTracker, Moment, MomentLog, parse_field};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -233,8 +234,9 @@ fn ensure_circuit(cache: &SharedCircuits, http: &reqwest::Client, base: &str, wa
 }
 
 /// Start de verbinding met het adres uit `COMPANION_MV_URL`, of het standaardadres.
-pub async fn run<S: EventSink>(sink: S, shared: SharedState) {
-    run_with_url(sink, shared, url(), POLL_INTERVAL).await
+/// `hint` geeft de baantijd volgens de leidende speler (zie `sync::TrackHint`).
+pub async fn run<S: EventSink>(sink: S, shared: SharedState, hint: TrackHint) {
+    run_inner(sink, shared, url(), POLL_INTERVAL, CrashConfig::default(), circuit_base_url(), Some(hint)).await
 }
 
 /// Adres van MultiViewer: `COMPANION_MV_URL` of het standaardadres.
@@ -275,6 +277,18 @@ pub async fn run_with_circuits<S: EventSink>(
     poll_interval: Duration,
     crash_config: CrashConfig,
     circuit_url: String,
+) {
+    run_inner(sink, shared, url, poll_interval, crash_config, circuit_url, None).await
+}
+
+async fn run_inner<S: EventSink>(
+    sink: S,
+    shared: SharedState,
+    url: String,
+    poll_interval: Duration,
+    crash_config: CrashConfig,
+    circuit_url: String,
+    hint: Option<TrackHint>,
 ) {
     let circuits: SharedCircuits = Arc::default();
     let circuit_http = reqwest::Client::builder()
@@ -331,12 +345,13 @@ pub async fn run_with_circuits<S: EventSink>(
                             set_field(&sink, &shared, Some(field));
                             field_sent = Some(Instant::now());
                         }
-                        let track = state
-                            .get("liveTimingClock")
-                            .and_then(|c| crate::sync::track_now(c, epoch_ms()));
-                        if moments.update(&state, &crashes, track) {
-                            set_moments(&sink, &shared, moments.moments());
-                        }
+                        // Liefst de beeldtijd van de leider: de klok kan na een sprong blijven hangen.
+                        let track = hint.as_ref().and_then(TrackHint::now).or_else(|| {
+                            state.get("liveTimingClock").and_then(|c| crate::sync::track_now(c, epoch_ms()))
+                        });
+                        moments.update(&state, &crashes, track);
+                        // Alleen tot het getoonde moment, zodat terugspoelen klopt.
+                        set_moments(&sink, &shared, &moments.visible(&state, track));
                         set_crashes(&sink, &shared, crashes);
                     }
                     None => {

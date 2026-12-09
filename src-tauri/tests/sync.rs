@@ -7,10 +7,36 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
+/// 2026-07-05T15:00:00Z: de race begint 600 s na het begin van de stream.
+const RACE_START: i64 = 1_783_263_600_000;
+const STREAM_LEAD: f64 = 600.0;
+
 #[derive(Default)]
 struct Mock {
     players: Vec<Value>,
     mutations: Vec<(String, Value)>,
+    /// Beeldtijd (s) van alle spelers; `None` = oude mock zonder beeldtijd.
+    time: Option<f64>,
+    /// De klok van de live timing loopt niet mee met spoelen.
+    stale_clock: bool,
+    /// Baantijd die de klok noemt (bij `stale_clock` blijft die hangen).
+    clock: Option<i64>,
+    /// Hartslag in de gegevens.
+    beat: bool,
+}
+
+/// Baantijd (ms) die bij een beeldtijd hoort.
+fn track_of(time: f64) -> i64 {
+    RACE_START + ((time - STREAM_LEAD) * 1000.0) as i64
+}
+
+fn utc(ms: i64) -> String {
+    let s = (ms - RACE_START) / 1000;
+    format!("2026-07-05T{:02}:{:02}:{:02}", 15 + s / 3600, (s / 60) % 60, s % 60)
+}
+
+fn epoch_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
 }
 
 fn player(id: &str, title: &str, live: bool, paused: bool) -> Value {
@@ -45,7 +71,34 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                     if query.starts_with("mutation") {
                         let name = if query.contains("playerSeekTo") { "seek" } else { "sync" };
                         m.mutations.push((name.to_string(), body["variables"].clone()));
+                        if name == "seek"
+                            && let (Some(t), Some(by)) = (m.time, body["variables"]["relative"].as_f64())
+                        {
+                            let next = (t + by).max(0.0);
+                            m.time = Some(next);
+                            if !m.stale_clock {
+                                m.clock = Some(track_of(next));
+                            }
+                        }
                         json!({ "data": {} })
+                    } else if query.contains("Heartbeat") {
+                        match (m.beat, m.time) {
+                            // De hartslag loopt een paar seconden achter op het beeld.
+                            (true, Some(t)) => json!({ "data": { "f1LiveTimingState": { "Heartbeat": { "Utc": utc(track_of(t) - 4_000) } } } }),
+                            _ => json!({ "data": { "f1LiveTimingState": null } }),
+                        }
+                    } else if let Some(t) = m.time {
+                        let players: Vec<Value> = m
+                            .players
+                            .iter()
+                            .map(|p| {
+                                let mut p = p.clone();
+                                p["state"]["currentTime"] = json!(t);
+                                p
+                            })
+                            .collect();
+                        let clock = m.clock.unwrap_or_else(|| track_of(t));
+                        json!({ "data": { "players": players, "liveTimingClock": { "paused": false, "systemTime": epoch_ms().to_string(), "trackTime": clock.to_string() } } })
                     } else {
                         // Baantijd staat stil op 1 000 000 ms.
                         json!({ "data": { "players": m.players, "liveTimingClock": { "paused": true, "systemTime": "0", "trackTime": "1000000" } } })
@@ -120,18 +173,78 @@ async fn it_does_nothing_without_the_lead_when_off_paused_or_alone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn jumping_seeks_the_lead_and_then_syncs_and_you_can_go_back() {
     let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)]).await;
-    syncer.jump(900_000, 15).await.unwrap();
+    mock.lock().unwrap().time = Some(1_000.0);
+    let now = track_of(1_000.0);
+    syncer.jump(now - 100_000, 15).await.unwrap();
     assert!(syncer.status().can_return);
-    syncer.jump(800_000, 0).await.unwrap();
+    syncer.jump(now - 200_000, 0).await.unwrap();
     syncer.back().await.unwrap();
     assert!(!syncer.status().can_return);
     let done = mock.lock().unwrap().mutations.clone();
     assert_eq!(done.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["seek", "sync", "seek", "sync", "seek", "sync"]);
-    assert_eq!(done[0].1, json!({ "id": "2", "relative": -115.0 }));
-    assert_eq!(done[2].1["relative"], json!(-200.0));
+    assert_eq!(done[0].1["id"], json!("2"));
+    let by = |i: usize| done[i].1["relative"].as_f64().unwrap();
+    assert!((by(0) + 115.0).abs() < 0.5, "{}", by(0));
+    assert!((by(2) + 85.0).abs() < 0.5, "{}", by(2));
     // Terug naar waar je was vóór de eerste sprong.
-    assert_eq!(done[4].1["relative"], json!(0.0));
+    assert!((by(4) - 200.0).abs() < 0.01, "{}", by(4));
+    assert_eq!(mock.lock().unwrap().time, Some(1_000.0));
     assert_eq!(syncer.back().await, Err("noReturn".to_string()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn going_back_returns_to_the_video_time_before_the_first_jump() {
+    let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)]).await;
+    mock.lock().unwrap().time = Some(4_000.0);
+    syncer.jump(track_of(3_000.0), 15).await.unwrap();
+    syncer.jump(track_of(2_000.0), 15).await.unwrap();
+    syncer.back().await.unwrap();
+    assert_eq!(mock.lock().unwrap().time, Some(4_000.0));
+}
+
+/// Wat de gebruiker zag: na de eerste sprong bleef de klok op de oude tijd hangen,
+/// waardoor de tweede sprong veel te ver terug ging.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stuck_clock_after_a_jump_does_not_throw_later_jumps_off() {
+    for beat in [true, false] {
+        let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)]).await;
+        {
+            let mut m = mock.lock().unwrap();
+            m.time = Some(5_000.0);
+            m.stale_clock = true;
+            m.clock = Some(track_of(5_000.0));
+            m.beat = beat;
+        }
+        // Eerste sprong: de klok klopt nog.
+        syncer.jump(track_of(4_000.0) + 15_000, 15).await.unwrap();
+        let near = |want: f64| (mock.lock().unwrap().time.unwrap() - want).abs() < 0.5;
+        assert!(near(4_000.0), "heartbeat {beat}: {:?}", mock.lock().unwrap().time);
+        // De klok staat nog op 5 000 s, het beeld op 4 000 s.
+        syncer.jump(track_of(3_000.0) + 15_000, 15).await.unwrap();
+        assert!(near(3_000.0), "heartbeat {beat}: {:?}", mock.lock().unwrap().time);
+        syncer.jump(track_of(3_100.0) + 15_000, 15).await.unwrap();
+        assert!(near(3_100.0), "heartbeat {beat}: {:?}", mock.lock().unwrap().time);
+        // De rest van de app (momenten, crashes) krijgt dezelfde, juiste baantijd.
+        run_for(&syncer, 100).await;
+        let hint = syncer.track_hint().now().expect("baantijd bekend");
+        assert!((hint - track_of(3_100.0)).abs() < 1_000, "heartbeat {beat}: {hint}");
+    }
+}
+
+/// Spoelt de gebruiker zelf in MultiViewer en hangt de klok dan, dan merkt de hartslag dat.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wrong_clock_is_caught_by_the_heartbeat() {
+    let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)]).await;
+    {
+        let mut m = mock.lock().unwrap();
+        m.time = Some(2_000.0);
+        m.clock = Some(track_of(5_000.0));
+        m.beat = true;
+    }
+    syncer.jump(track_of(2_100.0), 0).await.unwrap();
+    let t = mock.lock().unwrap().time.unwrap();
+    // Alleen de hartslag is bekend: op ongeveer 10 s nauwkeurig.
+    assert!((t - 2_100.0).abs() <= 10.0, "{t}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

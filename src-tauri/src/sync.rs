@@ -3,6 +3,11 @@
 //! - Elke minuut (en kort nadat er schermen bij komen of weggaan) worden alle
 //!   spelers gelijkgezet op de leidende speler, normaal "F1 LIVE".
 //! - Terugspoelen: de leidende speler springt, daarna volgen de andere.
+//!
+//! Waar je in de race bent, leiden we af uit de beeldtijd van de leidende speler plus
+//! een vaste verschuiving tussen beeld en baantijd. Die verschuiving leren we uit de
+//! klok van de live timing, maar alleen als die klopt met de hartslag in de gegevens:
+//! na een grote sprong kan die klok op de oude tijd blijven hangen.
 
 use crate::model::as_millis;
 use serde::Serialize;
@@ -12,8 +17,18 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const DEFAULT_LEAD: &str = "F1 LIVE";
-const QUERY: &str = "{ players { id state { paused live } streamData { title } } \
+const QUERY: &str = "{ players { id state { paused live currentTime interpolatedCurrentTime } streamData { title } } \
      liveTimingClock { paused systemTime trackTime } }";
+/// Apart gevraagd: zonder sessie mag de rest niet mislukken.
+const BEAT_QUERY: &str = "{ f1LiveTimingState { Heartbeat } }";
+/// De klok klopt als hij zoveel vóór of na de laatste hartslag ligt (ms).
+/// De hartslag komt ongeveer elke 5 tot 15 s, dus hij loopt achter op de echte tijd.
+const BEAT_BEFORE: i64 = 10_000;
+const BEAT_AFTER: i64 = 40_000;
+/// Schatting als alleen de hartslag bekend is: halverwege tussen twee hartslagen.
+const BEAT_MIDDLE: i64 = 7_500;
+/// Zo lang na een sprong leren we niets bij: MultiViewer moet eerst bijkomen.
+const QUIET_AFTER_SEEK: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy)]
 pub struct Timing {
@@ -81,12 +96,62 @@ struct Player {
     title: String,
     paused: bool,
     live: bool,
+    /// Beeldtijd in seconden.
+    time: Option<f64>,
+}
+
+/// Verschuiving tussen beeldtijd en baantijd voor één speler.
+#[derive(Debug, Clone, PartialEq)]
+struct Mapping {
+    player: String,
+    title: String,
+    /// baantijd (ms) = offset + beeldtijd (s) * 1000
+    offset: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Hint {
+    track: f64,
+    at: Instant,
+    paused: bool,
+}
+
+/// De baantijd van de leidende speler, gelezen uit zijn beeldtijd. Betrouwbaarder dan
+/// `liveTimingClock`, die na een sprong op de oude tijd kan blijven hangen.
+#[derive(Clone, Default)]
+pub struct TrackHint(Arc<Mutex<Option<Hint>>>);
+
+impl TrackHint {
+    /// Baantijd nu (ms sinds 1970), of `None` als die niet (recent) bekend is.
+    pub fn now(&self) -> Option<i64> {
+        let hint = (*self.0.lock().unwrap_or_else(|e| e.into_inner()))?;
+        let elapsed = hint.at.elapsed();
+        if elapsed > Duration::from_secs(10) {
+            return None;
+        }
+        let extra = if hint.paused { 0.0 } else { elapsed.as_secs_f64() * 1000.0 };
+        Some((hint.track + extra) as i64)
+    }
+}
+
+/// Klopt de klok met de hartslag uit de gegevens?
+pub fn plausible(track_ms: i64, beat_ms: i64) -> bool {
+    (-BEAT_BEFORE..=BEAT_AFTER).contains(&(track_ms - beat_ms))
+}
+
+/// Hartslag (ms sinds 1970) uit `{ f1LiveTimingState { Heartbeat } }`.
+fn heartbeat(body: &Value) -> Option<i64> {
+    let utc = body.pointer("/data/f1LiveTimingState/Heartbeat/Utc")?.as_str()?;
+    Some((crate::crash::utc_seconds(utc)? * 1000.0) as i64)
 }
 
 struct Inner {
     status: SyncStatus,
-    /// Baantijd (ms) waar je was vóór de eerste sprong.
-    return_to: Option<i64>,
+    /// Beeldtijd (s) van de leidende speler vóór de eerste sprong.
+    return_to: Option<(String, f64)>,
+    mapping: Option<Mapping>,
+    /// Laatste sprong door Companion.
+    last_seek: Option<Instant>,
 }
 
 /// Gedeeld tussen de achtergrondtaak en de opdrachten uit de vensters.
@@ -96,6 +161,7 @@ pub struct Syncer {
     http: reqwest::Client,
     timing: Timing,
     inner: Arc<Mutex<Inner>>,
+    hint: Arc<Mutex<Option<Hint>>>,
     /// Er loopt maar één actie tegelijk op de spelers.
     busy: Arc<tokio::sync::Mutex<()>>,
 }
@@ -123,6 +189,10 @@ fn parse_players(body: &Value) -> Vec<Player> {
                 title: p.pointer("/streamData/title").and_then(Value::as_str).unwrap_or("").to_string(),
                 paused: p.pointer("/state/paused").and_then(Value::as_bool).unwrap_or(false),
                 live: p.pointer("/state/live").and_then(Value::as_bool).unwrap_or(false),
+                time: p
+                    .pointer("/state/interpolatedCurrentTime")
+                    .and_then(Value::as_f64)
+                    .or_else(|| p.pointer("/state/currentTime").and_then(Value::as_f64)),
             })
         })
         .collect()
@@ -149,7 +219,10 @@ impl Syncer {
             inner: Arc::new(Mutex::new(Inner {
                 status: SyncStatus { enabled: true, lead: DEFAULT_LEAD.to_string(), ..SyncStatus::default() },
                 return_to: None,
+                mapping: None,
+                last_seek: None,
             })),
+            hint: Arc::default(),
             busy: Arc::default(),
         }
     }
@@ -215,12 +288,95 @@ impl Syncer {
             inner.return_to = None;
             inner.status.can_return = false;
         }
+        drop(inner);
+        self.update_hint(&players);
         Ok((players, clock))
+    }
+
+    /// Werkt de baantijd bij die de andere onderdelen (momenten, crashes) gebruiken.
+    fn update_hint(&self, players: &[Player]) {
+        let mapping = self.inner().mapping.clone();
+        let hint = self.seek_lead(players).and_then(|lead| {
+            let m = mapping.filter(|m| m.player == lead.id && m.title == lead.title)?;
+            Some(Hint { track: m.offset + lead.time? * 1000.0, at: Instant::now(), paused: lead.paused })
+        });
+        *self.hint.lock().unwrap_or_else(|e| e.into_inner()) = hint;
+    }
+
+    /// Baantijd volgens de leidende speler, voor de rest van de app.
+    pub fn track_hint(&self) -> TrackHint {
+        TrackHint(self.hint.clone())
     }
 
     fn lead_of<'a>(&self, players: &'a [Player]) -> Option<&'a Player> {
         let wanted = normalise(&self.inner().status.lead);
         players.iter().find(|p| normalise(&p.title) == wanted)
+    }
+
+    /// De speler die springt: de gekozen leider, anders de internationale feed of het eerste scherm.
+    fn seek_lead<'a>(&self, players: &'a [Player]) -> Option<&'a Player> {
+        self.lead_of(players)
+            .or_else(|| players.iter().find(|p| normalise(&p.title) == "INTERNATIONAL"))
+            .or_else(|| players.first())
+    }
+
+    async fn beat(&self) -> Option<i64> {
+        self.post(json!({ "query": BEAT_QUERY })).await.ok().as_ref().and_then(heartbeat)
+    }
+
+    /// Leert de verschuiving tussen beeld en baan, als de klok te vertrouwen is.
+    fn learn(&self, lead: &Player, clock: &Value, beat: Option<i64>, now_ms: u64) {
+        let (Some(time), Some(track)) = (lead.time, track_now(clock, now_ms)) else { return };
+        if lead.live || lead.paused || clock.get("paused").and_then(Value::as_bool) != Some(false) {
+            return;
+        }
+        let mut inner = self.inner();
+        let trusted = match beat {
+            Some(b) => plausible(track, b),
+            // Zonder hartslag alleen zolang Companion nog niet heeft gesprongen.
+            None => inner.last_seek.is_none(),
+        };
+        if !trusted || inner.last_seek.is_some_and(|t| t.elapsed() < QUIET_AFTER_SEEK) {
+            return;
+        }
+        inner.mapping = Some(Mapping { player: lead.id.clone(), title: lead.title.clone(), offset: track as f64 - time * 1000.0 });
+        drop(inner);
+        self.update_hint(std::slice::from_ref(lead));
+    }
+
+    /// Waar de leider nu is in baantijd (ms), zo betrouwbaar mogelijk.
+    fn where_now(&self, lead: &Player, clock: &Value, beat: Option<i64>, now_ms: u64) -> Result<i64, String> {
+        let quiet = self.inner().last_seek.is_none_or(|t| t.elapsed() >= QUIET_AFTER_SEEK);
+        let mapping = self.inner().mapping.clone();
+        if let (Some(m), Some(time)) = (mapping, lead.time)
+            && m.player == lead.id
+            && m.title == lead.title
+        {
+            let mapped = (m.offset + time * 1000.0) as i64;
+            // Vlak na een sprong loopt de hartslag nog achter: dan niet controleren.
+            if !quiet || beat.is_none_or(|b| plausible(mapped, b)) {
+                return Ok(mapped);
+            }
+            eprintln!("[companion] the stored video offset no longer matches the timing data; relearning");
+            self.inner().mapping = None;
+        }
+        let clock_now = track_now(clock, now_ms);
+        let clock_ok = match (clock_now, beat) {
+            (Some(t), Some(b)) => plausible(t, b),
+            (Some(_), None) => self.inner().last_seek.is_none(),
+            (None, _) => false,
+        };
+        if let (true, Some(t)) = (clock_ok, clock_now) {
+            if let Some(time) = lead.time {
+                self.inner().mapping =
+                    Some(Mapping { player: lead.id.clone(), title: lead.title.clone(), offset: t as f64 - time * 1000.0 });
+            }
+            return Ok(t);
+        }
+        match beat {
+            Some(b) => Ok(b + BEAT_MIDDLE),
+            None => clock_now.ok_or_else(|| "noClock".to_string()),
+        }
     }
 
     async fn sync_to(&self, id: &str) -> Result<(), String> {
@@ -254,29 +410,35 @@ impl Syncer {
     async fn seek(&self, target_ms: Option<i64>, from_return: bool) -> Result<(), String> {
         let _busy = self.busy.lock().await;
         let (players, clock) = self.look().await?;
-        // Zonder de gekozen leider doen de internationale feed of het eerste scherm dienst.
-        let lead = self
-            .lead_of(&players)
-            .or_else(|| players.iter().find(|p| normalise(&p.title) == "INTERNATIONAL"))
-            .or_else(|| players.first())
-            .ok_or("noPlayers")?;
+        let lead = self.seek_lead(&players).ok_or("noPlayers")?.clone();
         if lead.live {
             return Err("live".to_string());
         }
-        let now = track_now(&clock, epoch_ms()).ok_or("noClock")?;
-        let target = match target_ms {
-            Some(t) => t,
-            None => self.inner().return_to.ok_or("noReturn")?,
+        let seconds = match target_ms {
+            Some(target) => {
+                let beat = self.beat().await;
+                let now = self.where_now(&lead, &clock, beat, epoch_ms())?;
+                (target - now) as f64 / 1000.0
+            }
+            None => {
+                let (player, time) = self.inner().return_to.clone().ok_or("noReturn")?;
+                let now = lead.time.ok_or("noClock")?;
+                if player != lead.id {
+                    return Err("noReturn".to_string());
+                }
+                time - now
+            }
         };
-        let seconds = (target - now) as f64 / 1000.0;
         let query = "mutation Seek($id: ID!, $relative: Float) { playerSeekTo(id: $id, relative: $relative) }";
         self.post(json!({ "query": query, "variables": { "id": lead.id, "relative": seconds } })).await?;
         {
             let mut inner = self.inner();
+            inner.last_seek = Some(Instant::now());
+            *self.hint.lock().unwrap_or_else(|e| e.into_inner()) = None;
             if from_return {
                 inner.return_to = None;
             } else if inner.return_to.is_none() {
-                inner.return_to = Some(now);
+                inner.return_to = lead.time.map(|t| (lead.id.clone(), t));
             }
             inner.status.can_return = inner.return_to.is_some();
         }
@@ -308,6 +470,14 @@ impl Syncer {
                 let _busy = self.busy.lock().await;
                 self.look().await
             };
+            if let Ok((players, clock)) = &looked
+                && let Some(lead) = self.seek_lead(players)
+                && lead.time.is_some()
+                && !lead.live
+            {
+                let beat = self.beat().await;
+                self.learn(lead, clock, beat, epoch_ms());
+            }
             if let Ok((players, _)) = looked {
                 let ids: BTreeSet<String> = players.iter().map(|p| p.id.clone()).collect();
                 if ids != known {
