@@ -1,0 +1,153 @@
+// Pure logic for the qualifying knockout board. The core sends who is in this
+// part, their best time and what each car is doing; every rule lives here.
+
+export type QualiPhase = "pit" | "outLap" | "lap" | "stopped" | "unknown";
+export type QualiCar = {
+  number: string;
+  tla: string;
+  name: string;
+  colour: string;
+  position: number;
+  /** Best lap in this part, in seconds. */
+  best: number | null;
+  knockedOut: boolean;
+  phase: QualiPhase;
+  /** This lap follows an out lap: most likely a push lap. */
+  afterOutLap: boolean;
+  /** Sector 1 and 2 of the lap in progress, once done. */
+  sectors: [number | null, number | null];
+  /** Best time per sector in this session. */
+  bestSectors: [number | null, number | null, number | null];
+};
+export type Quali = { part: number | null; through: number | null; cars: QualiCar[] };
+
+/**
+ * A lap counts as a push lap while each finished sector is at most this much
+ * slower than the driver's best for that sector. Cool-down laps are far slower.
+ */
+export const PUSH_SLACK = 1.02;
+
+export type Now =
+  | { kind: "pit"; noTime: boolean }
+  | { kind: "outLap" }
+  | { kind: "stopped" }
+  /** `done`: sectors finished; `delta`: estimate minus the reference time (negative = faster). */
+  | { kind: "flying"; done: number; delta: number | null }
+  | { kind: "slow" }
+  | { kind: "none" };
+
+export type Row = {
+  car: QualiCar;
+  /** Reference minus best: positive = that much inside, negative = that much short. Q3: best minus pole. */
+  margin: number | null;
+  now: Now;
+  /** Below the cut-off now, but the estimate gets through (Q3: provisional pole). */
+  threat: boolean;
+  /** This many cars were left out just above this one. */
+  skipped: number;
+};
+
+export type Board = {
+  part: number | null;
+  through: number | null;
+  /** The time to beat: the car on the line, or pole in Q3. */
+  reference: number | null;
+  rows: Row[];
+  /** The cut-off line goes after this many rows; null = no line on screen. */
+  lineAfter: number | null;
+};
+
+/** What the car is doing, with an estimate for a push lap against `reference`. */
+export function nowFor(car: QualiCar, reference: number | null): Now {
+  switch (car.phase) {
+    case "pit":
+      return { kind: "pit", noTime: car.best === null };
+    case "outLap":
+      return { kind: "outLap" };
+    case "stopped":
+      return { kind: "stopped" };
+    case "unknown":
+      return { kind: "none" };
+  }
+  const done: number[] = [];
+  for (const s of car.sectors) {
+    if (s === null) break;
+    done.push(s);
+  }
+  if (done.length === 0) return car.afterOutLap ? { kind: "flying", done: 0, delta: null } : { kind: "none" };
+  const pushing = done.every((s, i) => {
+    const best = car.bestSectors[i];
+    return best === null || s <= best * PUSH_SLACK;
+  });
+  if (!pushing) return { kind: "slow" };
+  const rest = car.bestSectors.slice(done.length);
+  if (reference === null || rest.some((s) => s === null)) return { kind: "flying", done: done.length, delta: null };
+  const estimate = [...done, ...(rest as number[])].reduce((sum, s) => sum + s, 0);
+  return { kind: "flying", done: done.length, delta: estimate - reference };
+}
+
+/**
+ * The rows around the cut-off: `around` above and below the line, plus every car
+ * further down that is on a push lap (it may still jump over the line).
+ * In Q3 (no knockout) all cars, against pole.
+ */
+export function buildBoard(quali: Quali, around: number): Board {
+  const cars = quali.cars;
+  const through = quali.through !== null && quali.through < cars.length ? quali.through : null;
+  if (through === null) {
+    const pole = cars[0]?.best ?? null;
+    const rows = cars.map((car, i) => {
+      const now = nowFor(car, pole);
+      return {
+        car,
+        margin: pole !== null && car.best !== null ? car.best - pole : null,
+        now,
+        threat: i > 0 && now.kind === "flying" && now.delta !== null && now.delta < 0,
+        skipped: 0,
+      };
+    });
+    return { part: quali.part, through: quali.through, reference: pole, rows, lineAfter: null };
+  }
+  const reference = cars[through - 1].best;
+  const from = Math.max(0, through - around);
+  const to = Math.min(cars.length, through + around);
+  const rows: Row[] = [];
+  let lineAfter: number | null = null;
+  cars.forEach((car, i) => {
+    const now = nowFor(car, reference);
+    const inWindow = i >= from && i < to;
+    if (!inWindow && !(i >= to && now.kind === "flying")) return;
+    if (i === through) lineAfter = rows.length;
+    const previous = rows.at(-1);
+    rows.push({
+      car,
+      margin: reference !== null && car.best !== null ? reference - car.best : null,
+      now,
+      threat: i >= through && now.kind === "flying" && now.delta !== null && now.delta < 0,
+      skipped: previous === undefined ? 0 : i - cars.indexOf(previous.car) - 1,
+    });
+  });
+  return { part: quali.part, through: quali.through, reference, rows, lineAfter };
+}
+
+/** 87.702 → "1:27.702". */
+export function lapTime(seconds: number): string {
+  const total = Math.round(seconds * 1000);
+  const minutes = Math.floor(total / 60000);
+  const rest = ((total % 60000) / 1000).toFixed(3).padStart(6, "0");
+  return minutes > 0 ? `${minutes}:${rest}` : ((total % 60000) / 1000).toFixed(3);
+}
+
+/** 0.212 → "+0.212", −0.038 → "−0.038" (a real minus sign). */
+export function signed(seconds: number, decimals = 3): string {
+  const rounded = Number(seconds.toFixed(decimals));
+  const text = Math.abs(rounded).toFixed(decimals);
+  return rounded < 0 ? `−${text}` : `+${text}`;
+}
+
+/** How safe a margin is: comfortable, close (on the line or just inside) or out. */
+export function marginTone(margin: number | null, close = 0.15): "safe" | "close" | "out" | "none" {
+  if (margin === null) return "none";
+  if (margin < -0.0005) return "out";
+  return margin <= close ? "close" : "safe";
+}

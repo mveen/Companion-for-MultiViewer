@@ -25,6 +25,8 @@ export type Settings = {
   /** Racing number per "my driver" window; empty = not chosen. */
   drivers: string[];
   battle: BattleRules;
+  /** Knockout board: rows shown above and below the cut-off line. */
+  qualiRows: number;
 };
 
 export const DRIVER_SLOTS = 4;
@@ -42,6 +44,9 @@ export const BATTLE_LIMITS: Record<keyof BattleRules, { min: number; max: number
   skipAfter: { min: 0, max: 5, step: 1 },
   maxRows: { min: 1, max: 10, step: 1 },
 };
+
+export const QUALI_ROWS_MIN = 1;
+export const QUALI_ROWS_MAX = 11;
 
 export const DISPLAY_SECONDS_MIN = 1;
 export const DISPLAY_SECONDS_MAX = 30;
@@ -69,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
     skipAfter: 2,
     maxRows: 5,
   },
+  qualiRows: 4,
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -127,6 +133,7 @@ export function normalizeSettings(raw: unknown): Settings {
       return typeof number === "string" && /^\d{1,3}$/.test(number) ? number : "";
     }),
     battle: battleRules(input.battle),
+    qualiRows: clampInt(input.qualiRows, QUALI_ROWS_MIN, QUALI_ROWS_MAX, DEFAULT_SETTINGS.qualiRows),
   };
 }
 

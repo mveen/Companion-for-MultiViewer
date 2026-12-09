@@ -1,0 +1,202 @@
+<script lang="ts">
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import Panel from "../../lib/Panel.svelte";
+  import { buildBoard, lapTime, marginTone, signed, type Now, type Row } from "../../lib/quali";
+  import { readableColour } from "../../lib/rcm";
+  import { formatRemaining } from "../../lib/sectors";
+  import { settings } from "../../lib/settings.svelte";
+  import { waitingKey } from "../../lib/windowData";
+
+  const MIN = { width: 420, height: 160 };
+
+  const connected = $derived(live.connection?.kind === "connected");
+  const quali = $derived(connected ? live.quali : null);
+  const board = $derived(quali && quali.part !== null ? buildBoard(quali, settings.value.qualiRows) : null);
+  // No line on screen (Q3, or fewer cars than places): everyone against pole.
+  const pole = $derived(board !== null && board.lineAfter === null);
+
+  const message = $derived.by(() => {
+    const key = waitingKey(live.connection, live.field !== null);
+    if (key) return i18n.t(key);
+    if (!quali) return i18n.t("quali.only");
+    if (!board) return i18n.t("quali.noPart");
+    return board.rows.length === 0 ? i18n.t("quali.noCars") : "";
+  });
+
+  const title = $derived(
+    board?.part === 3 ? i18n.t("quali.titlePole") : board?.part ? i18n.t("quali.title", { part: board.part }) : i18n.t("window.quali"),
+  );
+  const right = $derived.by(() => {
+    const parts: string[] = [];
+    const time = connected ? formatRemaining(live.remaining) : "";
+    if (time) parts.push(i18n.t("quali.left", { time }));
+    if (board?.through && board.lineAfter !== null) parts.push(i18n.t("quali.through", { n: board.through }));
+    return parts.join(" · ");
+  });
+
+  function nowText(now: Now): string {
+    switch (now.kind) {
+      case "pit":
+        return i18n.t(now.noTime ? "quali.inPitNoTime" : "quali.inPit");
+      case "outLap":
+        return i18n.t("quali.outLap");
+      case "stopped":
+        return i18n.t("quali.stopped");
+      case "slow":
+        return i18n.t("quali.slow");
+      case "flying":
+        return now.done > 0 && now.delta !== null
+          ? i18n.t("quali.flyingDelta", { n: now.done, delta: signed(now.delta, 2) })
+          : i18n.t("quali.flying");
+      default:
+        return "";
+    }
+  }
+
+  const tone = (row: Row) => (pole ? "none" : marginTone(row.margin));
+</script>
+
+<Panel label="quali" name={title} min={MIN} {right} scale={[46, 24]}>
+  {#if message || !board}
+    <p class="empty">{message}</p>
+  {:else}
+    <table>
+      <thead>
+        <tr>
+          <th class="pos">{i18n.t("quali.pos")}</th>
+          <th class="driver">{i18n.t("quali.driver")}</th>
+          <th>{i18n.t("quali.best")}</th>
+          <th>{i18n.t(pole ? "quali.gap" : "quali.margin")}</th>
+          <th class="now">{i18n.t("quali.now")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each board.rows as row, i (row.car.number)}
+          {#if row.skipped > 0}
+            <tr class="skip"><td colspan="5">⋯ {i18n.t("quali.more", { n: row.skipped })}</td></tr>
+          {/if}
+          {#if board.lineAfter === i}
+            <tr class="line">
+              <td colspan="5">
+                <span>{board.reference !== null ? i18n.t("quali.cutoff", { time: lapTime(board.reference) }) : i18n.t("quali.cutoffNoTime")}</span>
+              </td>
+            </tr>
+          {/if}
+          <tr class:below={board.lineAfter !== null && i >= board.lineAfter}>
+            <td class="pos">P{row.car.position}</td>
+            <td class="driver">
+              <b style="color: {row.car.colour ? readableColour(row.car.colour) : 'inherit'}">{row.car.name}</b>
+            </td>
+            <td class:muted={row.car.best === null}>{row.car.best === null ? i18n.t("quali.noTime") : lapTime(row.car.best)}</td>
+            <td class="margin {tone(row)}">
+              {#if row.margin === null}–{:else if pole}{row.margin === 0 ? "" : signed(row.margin)}{:else}{signed(row.margin)}{/if}
+            </td>
+            <td class="now">
+              {#if nowText(row.now)}
+                <span class="state {row.now.kind}" class:threat={row.threat}>{nowText(row.now)}</span>
+              {/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <footer>{i18n.t(pole ? "quali.notePole" : "quali.note")}</footer>
+  {/if}
+</Panel>
+
+<style>
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    padding: 0.5em 0.5em 0.2em;
+    color: var(--text-muted);
+    font-size: 0.75em;
+    font-weight: 500;
+    text-align: left;
+    text-transform: uppercase;
+  }
+  td {
+    padding: 0.4em 0.5em;
+    border-top: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: 0.9em;
+  }
+  .pos {
+    width: 3em;
+    color: var(--text-muted);
+  }
+  .driver b {
+    font-family: var(--font-display);
+    font-weight: 700;
+  }
+  .muted {
+    color: var(--text-muted);
+  }
+  .margin {
+    font-weight: 700;
+  }
+  .margin.safe {
+    color: #5be584;
+  }
+  .margin.close {
+    color: var(--alert-yellow);
+  }
+  /* F1 red, a touch lighter so it stays readable on the dark panel. */
+  .margin.out {
+    color: #ff3b3b;
+  }
+  .now {
+    width: 40%;
+  }
+  .state {
+    font-size: 0.85em;
+    font-weight: 700;
+    color: var(--text-soft);
+  }
+  .state.pit,
+  .state.stopped,
+  .state.slow {
+    color: var(--text-muted);
+  }
+  .state.flying {
+    color: var(--text);
+  }
+  .state.threat {
+    padding: 0.2em 0.5em;
+    border-radius: var(--corner);
+    background: var(--alert-yellow);
+    color: var(--ink);
+  }
+  .line td {
+    padding: 0.15em 0;
+    border-top: none;
+    text-align: center;
+    background: linear-gradient(var(--f1-red), var(--f1-red)) center / 100% 2px no-repeat;
+  }
+  .line span {
+    padding: 0.2em 0.7em;
+    background: var(--f1-red);
+    color: #fff;
+    font-size: 0.8em;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .skip td {
+    padding: 0.15em 0.9em;
+    color: var(--text-muted);
+    font-size: 0.75em;
+  }
+  footer {
+    margin-top: auto;
+    padding: 0.4em 0.9em;
+    color: var(--text-muted);
+    font-size: 0.75em;
+  }
+</style>

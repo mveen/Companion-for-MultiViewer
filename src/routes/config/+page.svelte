@@ -19,11 +19,13 @@
     DISPLAY_SECONDS_MIN,
     JUMP_SECONDS_MAX,
     JUMP_SECONDS_MIN,
+    QUALI_ROWS_MAX,
+    QUALI_ROWS_MIN,
   } from "../../lib/settings";
   import type { BattleRules } from "../../lib/race";
   import { settings } from "../../lib/settings.svelte";
 
-  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles"] as const;
+  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali"] as const;
   type CardLabel = (typeof WINDOWS)[number];
   type WindowLabel = CardLabel | `driver${number}`;
   const RULES = Object.keys(DEFAULT_SETTINGS.battle) as (keyof BattleRules)[];
@@ -143,6 +145,7 @@
     radar: "M7 16a4 4 0 010-8 5 5 0 019.5 1A3.5 3.5 0 0116 16zM9 19l-1 2M13 19l-1 2M17 19l-1 2",
     moments: "M12 7v5l3 2M3.5 12a8.5 8.5 0 102.5-6L3 9M3 4v5h5",
     battles: "M4 8h11l-3-3M20 16H9l3 3",
+    quali: "M4 6h16M4 10h16M3 14h18M4 18h16",
     driver: "M12 4a4 4 0 110 8 4 4 0 010-8zM4 20c1.5-4 5-5 8-5s6.5 1 8 5",
   };
 
@@ -370,6 +373,8 @@
           </div>
         {:else if label === "moments"}
           {@render stepper("s-jump", i18n.t("config.jumpSeconds"), settings.value.jumpSeconds, JUMP_SECONDS_MIN, JUMP_SECONDS_MAX, (n) => Number.isFinite(n) && settings.update({ jumpSeconds: n }), 5)}
+        {:else if label === "quali"}
+          {@render stepper("s-quali", i18n.t("config.qualiRows"), settings.value.qualiRows, QUALI_ROWS_MIN, QUALI_ROWS_MAX, (n) => Number.isFinite(n) && settings.update({ qualiRows: n }))}
         {:else if label === "battles"}
           <details>
             <summary>{i18n.t("config.rules")}</summary>

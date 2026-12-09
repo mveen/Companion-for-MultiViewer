@@ -28,6 +28,7 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 | Moments: race control list; click a row to rewind all screens (replay only) | trial |
 | My driver (up to four): position, tyres, gaps, open penalties | trial |
 | Battle radar: fights now and fights coming, with adjustable rules | trial |
+| Knockout board: in qualifying, who is out, by how much, and who on a flying lap can still change that | trial |
 
 **Keep screens in sync** (on by default): every minute, and shortly after you open
 or close a screen, all MultiViewer players are synced to the screen titled

@@ -136,6 +136,25 @@
         "resizable": true
       },
       {
+        "label": "quali",
+        "title": "Knockout",
+        "url": "/quali",
+        "create": false,
+        "x": 520,
+        "y": 540,
+        "width": 600,
+        "height": 380,
+        "minWidth": 420,
+        "minHeight": 160,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
         "label": "driver1",
         "title": "My driver 1",
         "url": "/driver",

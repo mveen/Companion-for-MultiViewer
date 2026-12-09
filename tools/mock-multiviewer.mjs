@@ -3,6 +3,7 @@
 //            MODE=nosession node tools/mock-multiviewer.mjs        (MultiViewer draait, maar geen sessie)
 //            PORT=10102 node tools/mock-multiviewer.mjs
 //            MODE=race node tools/mock-multiviewer.mjs             (groene race met rondes, gaten en straffen)
+//            MODE=quali node tools/mock-multiviewer.mjs            (Q2: runs van pits, opwarmronde, snelle ronde, uitloopronde)
 //            LIVE=1 ...                                            (spelers tonen live beeld)
 // De berichtvorm is overgenomen van een echte MultiViewer-replay.
 import http from "node:http";
@@ -138,6 +139,90 @@ function raceState() {
     TimingAppData: { Lines: Apps },
   };
 }
+
+// --- Qualifying Q2 for the knockout board (MODE=quali) ---
+const Q_LAP_MS = Number(process.env.LAP_MS ?? 6000);
+const qualiGrid = [
+  ["4", "NOR", "Norris", "FF8000"], ["81", "PIA", "Piastri", "FF8000"], ["1", "VER", "Verstappen", "3671C6"],
+  ["16", "LEC", "Leclerc", "E8002D"], ["44", "HAM", "Hamilton", "E8002D"], ["63", "RUS", "Russell", "27F4D2"],
+  ["12", "ANT", "Antonelli", "27F4D2"], ["14", "ALO", "Alonso", "229971"], ["10", "GAS", "Gasly", "0093CC"],
+  ["23", "ALB", "Albon", "1868DB"], ["6", "HAD", "Hadjar", "6692FF"], ["55", "SAI", "Sainz", "1868DB"],
+  ["31", "OCO", "Ocon", "B6BABD"], ["43", "COL", "Colapinto", "2293D1"], ["5", "BOR", "Bortoleto", "52E252"],
+  ["87", "BEA", "Bearman", "B6BABD"],
+];
+const knockedOut = [["27", "HUL", "Hulkenberg", "52E252"], ["18", "STR", "Stroll", "229971"]];
+const qualiStart = Date.now();
+// Sector times of a push lap for car i on run k: close together, so the line moves.
+const pushSectors = (i, k) => {
+  const base = 87.2 + i * 0.07 + 0.25 * Math.sin(i * 1.7 + k * 2.3);
+  return [base * 0.32, base * 0.35, base * 0.33];
+};
+const fmt = (s) => {
+  const m = Math.floor(s / 60);
+  const rest = (s - m * 60).toFixed(3).padStart(6, "0");
+  return m ? `${m}:${rest}` : (s - m * 60).toFixed(3);
+};
+function qualiState() {
+  const now = Date.now();
+  const Lines = {};
+  const DriverList = {};
+  const timed = [];
+  qualiGrid.forEach(([n, Tla, LastName, TeamColour], i) => {
+    DriverList[n] = { Tla, LastName, TeamColour };
+    // Each car: pit lap, out lap, push lap, cool-down lap; cars start at different moments.
+    const t = Math.max(0, now - qualiStart + i * Q_LAP_MS * 0.37);
+    const lapIndex = Math.floor(t / Q_LAP_MS);
+    const into = (t % Q_LAP_MS) / Q_LAP_MS;
+    const step = lapIndex % 4;
+    const run = Math.floor(lapIndex / 4);
+    const pushes = run + (step >= 3 ? 1 : 0); // completed push laps
+    let best = null;
+    for (let k = 0; k < pushes; k++) {
+      const lap = pushSectors(i, k).reduce((a, b) => a + b, 0);
+      best = best === null ? lap : Math.min(best, lap);
+    }
+    const sectors = ["", "", ""];
+    const slow = (k) => pushSectors(i, k).map((v) => v * 1.25);
+    if (step === 2) {
+      const s = pushSectors(i, run);
+      if (into > 1 / 3) sectors[0] = s[0].toFixed(3);
+      if (into > 2 / 3) sectors[1] = s[1].toFixed(3);
+    } else if (step === 3) {
+      sectors[2] = pushSectors(i, run)[2].toFixed(3);
+      if (into > 1 / 3) sectors[0] = slow(run)[0].toFixed(3);
+      if (into > 2 / 3) sectors[1] = slow(run)[1].toFixed(3);
+    }
+    Lines[n] = {
+      NumberOfLaps: lapIndex - run, // no lap counted for the pit stop
+      InPit: step === 0,
+      PitOut: step === 1 && into < 0.15,
+      BestLapTimes: [{ Value: fmt(87.5 + i * 0.12) }, { Value: best === null ? "" : fmt(best) }, { Value: "" }],
+      Sectors: sectors.map((Value) => ({ Value })),
+    };
+    timed.push([n, best]);
+  });
+  timed.sort((a, b) => (a[1] ?? 1e9) - (b[1] ?? 1e9));
+  timed.forEach(([n], i) => (Lines[n].Position = String(i + 1)));
+  knockedOut.forEach(([n, Tla, LastName, TeamColour], i) => {
+    DriverList[n] = { Tla, LastName, TeamColour };
+    Lines[n] = { Position: String(17 + i), KnockedOut: true, NumberOfLaps: 8, BestLapTimes: [{ Value: "1:29.400" }] };
+  });
+  const BestSectors = {};
+  qualiGrid.forEach(([n], i) => {
+    const s = pushSectors(i, 0).map((v) => v * 1.004);
+    BestSectors[n] = { BestSectors: s.map((v) => ({ Value: v.toFixed(3) })) };
+  });
+  return {
+    ExtrapolatedClock: { Utc: new Date(qualiStart).toISOString(), Remaining: "00:15:00", Extrapolating: true },
+    TrackStatus: { Status: "1", Message: "AllClear" },
+    SessionStatus: { Status: "Started" },
+    SessionInfo: { Type: "Qualifying", Name: "Qualifying", StartDate: "2026-08-29T14:00:00", Meeting: { Circuit: { Key: CIRCUIT } } },
+    RaceControlMessages: { Messages: [] },
+    DriverList,
+    TimingData: { SessionPart: 2, NoEntries: [22, 16, 10], Lines },
+    TimingStats: { Lines: BestSectors },
+  };
+}
 const players = ["INTERNATIONAL", "F1 LIVE", "TRACKER", "VER"].map((title, i) => ({
   id: String(i + 1),
   state: { paused: false, live: process.env.LIVE === "1" },
@@ -164,10 +249,13 @@ const server = http.createServer((req, res) => {
         return;
       }
       const race = MODE === "race";
-      const clock = race
+      const qualifying = MODE === "quali";
+      const clock = qualifying
+        ? { paused: false, systemTime: String(Date.now()), trackTime: String(Date.now()) }
+        : race
         ? { paused: false, systemTime: String(Date.now()), trackTime: String(trackTime()) }
         : { paused: false, systemTime: String(startedAt), trackTime: String(startedAt) };
-      const state = race ? raceState() : liveTimingState();
+      const state = qualifying ? qualiState() : race ? raceState() : liveTimingState();
       res.end(JSON.stringify({ data: { f1LiveTimingState: state, liveTimingClock: clock, players } }));
     });
     return;

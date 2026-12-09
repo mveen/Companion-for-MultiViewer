@@ -9,6 +9,7 @@ use crate::model::{
     backoff, circuit_ref, displayable_messages, marshal_sector_count, parse_snapshot,
     sector_overview, session_remaining, CircuitRef, ConnectionState, MessageTracker, SectorOverview, Snapshot, TrackState,
 };
+use crate::quali::{Quali, QualiTracker};
 use crate::timing::{Field, LapTracker, Moment, MomentLog, parse_field};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -28,12 +29,20 @@ const DEFAULT_CIRCUIT_URL: &str = "https://api.multiviewer.app/api/v1/circuits";
 const CIRCUIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Na een mislukte poging pas na deze tijd opnieuw proberen.
 const CIRCUIT_RETRY: Duration = Duration::from_secs(30);
-const QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo \
-     RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock } \
-     liveTimingClock { paused systemTime trackTime } }";
-/// Zonder de spelerklok: als die vraag fouten geeft, blijft de rest gewoon werken.
-const QUERY_WITHOUT_CLOCK: &str = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo \
-     RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock } }";
+/// Wat we van MultiViewer vragen. `TimingStats` (beste sectortijden, voor het
+/// kwalificatie-afvalbord) en de spelerklok zijn extra: geeft een vraag fouten,
+/// dan proberen we de volgende, zodat de rest gewoon blijft werken.
+const TOPICS: &str = "TrackStatus SessionStatus SessionInfo \
+     RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock";
+const CLOCK: &str = " liveTimingClock { paused systemTime trackTime }";
+
+fn queries() -> [String; 3] {
+    [
+        format!("{{ f1LiveTimingState {{ {TOPICS} TimingStats }}{CLOCK} }}"),
+        format!("{{ f1LiveTimingState {{ {TOPICS} }}{CLOCK} }}"),
+        format!("{{ f1LiveTimingState {{ {TOPICS} }} }}"),
+    ]
+}
 
 /// Waar events naartoe gaan (in de app: de vensters).
 pub trait EventSink: Send + Sync + 'static {
@@ -55,6 +64,8 @@ pub struct Shared {
     pub circuit: Option<u32>,
     pub field: Option<Field>,
     pub moments: Vec<Moment>,
+    /// Alleen tijdens de kwalificatie.
+    pub quali: Option<Quali>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -64,12 +75,22 @@ fn to_json<T: Serialize>(value: &T) -> Value {
 }
 
 /// Haalt `f1LiveTimingState` op, met `liveTimingClock` erin gevoegd.
-async fn fetch(http: &reqwest::Client, url: &str) -> Result<Value, String> {
-    let mut body = request(http, url, QUERY).await?;
-    if body.get("errors").is_some() {
-        body = request(http, url, QUERY_WITHOUT_CLOCK).await?;
+/// `working`: de eerste vraag die MultiViewer zonder fouten beantwoordde; daar
+/// beginnen we de volgende keer.
+async fn fetch(http: &reqwest::Client, url: &str, working: &mut usize) -> Result<Value, String> {
+    let queries = queries();
+    let start = (*working).min(queries.len() - 1);
+    let mut body = Value::Null;
+    for (i, query) in queries.iter().enumerate().skip(start) {
+        body = request(http, url, query).await?;
+        if body.get("errors").is_none() {
+            *working = i;
+            break;
+        }
     }
     if let Some(errors) = body.get("errors") {
+        // Volgende keer weer alles proberen: misschien was het een tijdelijke fout.
+        *working = 0;
         return Err(format!("GraphQL: {errors}"));
     }
     let mut state = body
@@ -156,6 +177,14 @@ fn set_moments<S: EventSink>(sink: &S, shared: &SharedState, moments: &[Moment])
     if state.moments != moments {
         sink.emit("moments", to_json(&moments));
         state.moments = moments.to_vec();
+    }
+}
+
+fn set_quali<S: EventSink>(sink: &S, shared: &SharedState, quali: Option<Quali>) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.quali != quali {
+        sink.emit("quali", to_json(&quali));
+        state.quali = quali;
     }
 }
 
@@ -293,9 +322,11 @@ pub async fn run_with_circuits<S: EventSink>(
     let mut laps = LapTracker::default();
     let mut moments = MomentLog::default();
     let mut field_sent: Option<Instant> = None;
+    let mut quali = QualiTracker::default();
+    let mut working_query = 0;
 
     loop {
-        let wait = match fetch(&http, &url).await {
+        let wait = match fetch(&http, &url, &mut working_query).await {
             Ok(state) => {
                 failures = 0;
                 failing_since = None;
@@ -327,8 +358,11 @@ pub async fn run_with_circuits<S: EventSink>(
                         let crashes = detector.update(&state, now_ms);
                         let mut field = parse_field(&state);
                         laps.update(&mut field, neutralised);
+                        // Elke meting, want de afvalbord-tracker moet elke sectortijd zien.
+                        let qualifying = quali.update(&state);
                         if field_sent.is_none_or(|at| at.elapsed() >= FIELD_EVERY) {
                             set_field(&sink, &shared, Some(field));
+                            set_quali(&sink, &shared, qualifying);
                             field_sent = Some(Instant::now());
                         }
                         let track = state
@@ -357,6 +391,8 @@ pub async fn run_with_circuits<S: EventSink>(
                         // De momentenlijst blijft: bij dezelfde sessie is ze nog geldig.
                         laps.reset();
                         set_field(&sink, &shared, None);
+                        quali.reset();
+                        set_quali(&sink, &shared, None);
                     }
                 }
                 poll_interval
