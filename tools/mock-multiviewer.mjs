@@ -104,6 +104,11 @@ const gaps = [[0, 0], [4.0, 0], [3.4, -0.4], [0.7, 0], [0.9, 0.0], [2.9, -0.35],
 let raceStart = Date.now();
 let offsetMs = 0;
 const trackTime = () => Date.now() + offsetMs;
+/// De videostream begint zoveel eerder dan de race (zoals een echte replay).
+const STREAM_LEAD_MS = 10 * 60 * 1000;
+/// STALE_CLOCK=1: de klok van de live timing loopt niet mee met spoelen (om Companion daartegen te testen).
+const STALE_CLOCK = process.env.STALE_CLOCK === "1";
+let staleOffsetMs = 0;
 function raceState() {
   const elapsed = Math.max(0, trackTime() - raceStart);
   const done = Math.floor(elapsed / LAP_MS);
@@ -138,11 +143,12 @@ function raceState() {
     TimingAppData: { Lines: Apps },
   };
 }
-const players = ["INTERNATIONAL", "F1 LIVE", "TRACKER", "VER"].map((title, i) => ({
-  id: String(i + 1),
-  state: { paused: false, live: process.env.LIVE === "1" },
-  streamData: { title },
-}));
+const players = () =>
+  ["INTERNATIONAL", "F1 LIVE", "TRACKER", "VER"].map((title, i) => ({
+    id: String(i + 1),
+    state: { paused: false, live: process.env.LIVE === "1", currentTime: (trackTime() - raceStart + STREAM_LEAD_MS) / 1000 },
+    streamData: { title },
+  }));
 
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/api/graphql") {
@@ -159,16 +165,21 @@ const server = http.createServer((req, res) => {
       const query = body.query ?? "";
       if (query.startsWith("mutation")) {
         console.log(new Date().toISOString(), query.includes("playerSeekTo") ? "seek" : "sync", JSON.stringify(body.variables));
-        if (query.includes("playerSeekTo")) offsetMs += (body.variables.relative ?? 0) * 1000;
+        if (query.includes("playerSeekTo")) {
+          const { relative, absolute } = body.variables ?? {};
+          if (typeof absolute === "number") offsetMs = raceStart - STREAM_LEAD_MS + absolute * 1000 - Date.now();
+          else offsetMs += (relative ?? 0) * 1000;
+          offsetMs = Math.max(offsetMs, raceStart - STREAM_LEAD_MS - Date.now());
+        }
         res.end(JSON.stringify({ data: {} }));
         return;
       }
       const race = MODE === "race";
       const clock = race
-        ? { paused: false, systemTime: String(Date.now()), trackTime: String(trackTime()) }
+        ? { paused: false, systemTime: String(Date.now()), trackTime: String(STALE_CLOCK ? Date.now() + staleOffsetMs : trackTime()) }
         : { paused: false, systemTime: String(startedAt), trackTime: String(startedAt) };
       const state = race ? raceState() : liveTimingState();
-      res.end(JSON.stringify({ data: { f1LiveTimingState: state, liveTimingClock: clock, players } }));
+      res.end(JSON.stringify({ data: { f1LiveTimingState: state, liveTimingClock: clock, players: players() } }));
     });
     return;
   }
