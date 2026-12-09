@@ -53,8 +53,14 @@ async fn sync_now(app: AppHandle, syncer: tauri::State<'_, Syncer>) -> Result<()
 }
 
 #[tauri::command]
-async fn jump_to(app: AppHandle, syncer: tauri::State<'_, Syncer>, at: i64, before: u32) -> Result<(), String> {
-    let result = syncer.jump(at, before).await;
+async fn jump_to(
+    app: AppHandle,
+    syncer: tauri::State<'_, Syncer>,
+    at: i64,
+    before: u32,
+    label: Option<sync::JumpLabel>,
+) -> Result<(), String> {
+    let result = syncer.jump_with(at, before, label).await;
     let _ = app.emit("sync", syncer.status());
     result
 }
@@ -152,6 +158,10 @@ pub fn run() {
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();
             let syncer = app.state::<Syncer>().inner().clone();
+            // Logboek van de sprongen: ~/Library/Logs/<app>/jumps.log op macOS.
+            if let Ok(dir) = app.path().app_log_dir() {
+                syncer.set_log_path(dir.join("jumps.log"));
+            }
             tauri::async_runtime::spawn(client::run(sink, shared, syncer.track_hint()));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

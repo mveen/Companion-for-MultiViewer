@@ -407,6 +407,8 @@ async fn run_inner<S: EventSink>(
     let mut pit_log = PitLog::default();
     let mut pit_topics = PitTopics::default();
     let mut pits_sent: Option<Instant> = None;
+    // Na een sprong door Companion beginnen alle vensters opnieuw.
+    let mut jumps_seen = hint.as_ref().map_or(0, TrackHint::jumps);
 
     loop {
         let wait = match fetch(&http, &url, &mut working_query).await {
@@ -424,6 +426,19 @@ async fn run_inner<S: EventSink>(
                         );
                         set_connection(&sink, &shared, ConnectionState::Connected);
                         set_snapshot(&sink, &shared, Some(snapshot));
+                        let jumps = hint.as_ref().map_or(0, TrackHint::jumps);
+                        if jumps != jumps_seen {
+                            jumps_seen = jumps;
+                            // Het race control-bericht laat oude berichten niet opnieuw zien.
+                            tracker.reset();
+                            detector.reset();
+                            laps.reset();
+                            quali.reset();
+                            pit_log.reset();
+                            set_crashes(&sink, &shared, Vec::new());
+                            field_sent = None;
+                            pits_sent = None;
+                        }
                         // Elk nieuw bericht gaat apart naar het race control-venster.
                         for message in tracker.update(&displayable_messages(&state)) {
                             sink.emit("raceControl", to_json(&message));
