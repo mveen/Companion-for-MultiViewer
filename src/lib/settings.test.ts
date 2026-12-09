@@ -11,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6 };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16" };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -98,5 +98,16 @@ describe("knockout board rows", () => {
     expect(normalizeSettings({ qualiRows: 99 }).qualiRows).toBe(11);
     expect(normalizeSettings({ qualiRows: 5.6 }).qualiRows).toBe(6);
     expect(normalizeSettings({ qualiRows: "3" }).qualiRows).toBe(4);
+  });
+});
+
+describe("pit stop settings", () => {
+  it("limits the pit loss to half seconds and keeps only racing numbers", () => {
+    expect(normalizeSettings({ pitLoss: 3 }).pitLoss).toBe(10);
+    expect(normalizeSettings({ pitLoss: 99 }).pitLoss).toBe(40);
+    expect(normalizeSettings({ pitLoss: 22.3 }).pitLoss).toBe(22.5);
+    expect(normalizeSettings({ pitLoss: "22" }).pitLoss).toBe(21);
+    expect(normalizeSettings({ pitDriver: "44" }).pitDriver).toBe("44");
+    expect(normalizeSettings({ pitDriver: "x" }).pitDriver).toBe("");
   });
 });
