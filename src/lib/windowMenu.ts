@@ -26,3 +26,56 @@ export function installWindowMenu(host: Host, show: () => Promise<unknown>): () 
   host.addEventListener("contextmenu", onMenu, { capture: true });
   return () => host.removeEventListener("contextmenu", onMenu, { capture: true });
 }
+
+// "Switch driver" in the right-click menu of a "my driver" window, grouped by
+// team like MultiViewer's "Switch Stream".
+export type DriverMenu = {
+  title: string;
+  /** Racing number of the driver shown now; "" = none. */
+  current: string;
+  groups: Array<{ team: string; cars: Array<{ number: string; text: string }> }>;
+};
+
+type MenuCar = { number: string; tla: string; name: string; team: string };
+
+/** Teams alphabetically, drivers per team by abbreviation. Null without cars. */
+export function buildDriverMenu(cars: readonly MenuCar[], current: string, title: string): DriverMenu | null {
+  const teams = new Map<string, MenuCar[]>();
+  for (const car of cars) {
+    if (!/^\d{1,3}$/.test(car.number)) continue;
+    const team = car.team.trim() || "–";
+    teams.set(team, [...(teams.get(team) ?? []), car]);
+  }
+  if (teams.size === 0) return null;
+  const groups = [...teams.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([team, list]) => ({
+      team,
+      cars: [...list]
+        .sort((a, b) => (a.tla || a.number).localeCompare(b.tla || b.number))
+        .map((c) => ({
+          number: c.number,
+          text: c.tla && c.name ? `${c.tla}: ${c.name}` : c.name || c.tla || `#${c.number}`,
+        })),
+    }));
+  return { title, current, groups };
+}
+
+let driverMenuSource: (() => DriverMenu | null) | null = null;
+
+/** A page that offers "Switch driver" registers where its menu comes from. */
+export function setDriverMenu(source: (() => DriverMenu | null) | null) {
+  driverMenuSource = source;
+}
+
+export function currentDriverMenu(): DriverMenu | null {
+  return driverMenuSource?.() ?? null;
+}
+
+/** Racing number for a "my driver" window from the core's "driver-picked" event; null if not for this window. */
+export function pickedDriver(payload: unknown, label: string): string | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const p = payload as { label?: unknown; number?: unknown };
+  if (p.label !== label || typeof p.number !== "string" || !/^\d{1,3}$/.test(p.number)) return null;
+  return p.number;
+}
