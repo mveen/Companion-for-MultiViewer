@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBoard, lapTime, marginTone, nowFor, signed, type Quali, type QualiCar } from "./quali";
+import { buildBoard, lapNow, lapTime, marginTone, nowFor, runningTime, signed, type Quali, type QualiCar } from "./quali";
 
 function car(n: number, best: number | null, extra: Partial<QualiCar> = {}): QualiCar {
   return {
@@ -181,5 +181,22 @@ describe("formatting", () => {
     expect(marginTone(0.1)).toBe("close");
     expect(marginTone(0)).toBe("close");
     expect(marginTone(-0.04)).toBe("out");
+  });
+});
+
+describe("running lap time", () => {
+  it("shows tenths, with minutes once past a minute", () => {
+    expect(runningTime(0)).toBe("0.0");
+    expect(runningTime(49.23)).toBe("49.2");
+    expect(runningTime(59.99)).toBe("59.9");
+    expect(runningTime(62.31)).toBe("1:02.3");
+    expect(runningTime(-1)).toBe("0.0");
+  });
+
+  it("runs on from what the core sent, unless paused", () => {
+    expect(lapNow(49_000, 1_000, 1_300, false)).toBe(49_300);
+    expect(lapNow(49_000, 1_000, 1_300, true)).toBe(49_000);
+    expect(lapNow(null, 1_000, 1_300, false)).toBeNull();
+    expect(lapNow(undefined, 1_000, 1_300, false)).toBeNull();
   });
 });

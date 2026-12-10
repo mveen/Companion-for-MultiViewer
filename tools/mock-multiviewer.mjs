@@ -257,6 +257,8 @@ function qualiState() {
       NumberOfLaps: lapIndex - run, // no lap counted for the pit stop
       InPit: step === 0,
       PitOut: step === 1 && into < 0.15,
+      // The pushed lap of this run once it is done, else that of the run before.
+      LastLapTime: { Value: step === 3 ? fmt(pushSectors(i, run).reduce((a, b) => a + b, 0)) : run > 0 ? fmt(pushSectors(i, run - 1).reduce((a, b) => a + b, 0)) : "" },
       BestLapTimes: [{ Value: fmt(87.5 + i * 0.12) }, { Value: best === null ? "" : fmt(best) }, { Value: "" }],
       Sectors: sectors.map((Value) => ({ Value })),
     };
