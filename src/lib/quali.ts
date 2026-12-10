@@ -31,8 +31,8 @@ export type Now =
   | { kind: "pit"; noTime: boolean }
   | { kind: "outLap" }
   | { kind: "stopped" }
-  /** `done`: sectors finished; `delta`: estimate minus the reference time (negative = faster). */
-  | { kind: "flying"; done: number; delta: number | null }
+  /** `done`: sectors finished; `estimate`: expected lap time (sectors so far plus the driver's best remaining ones). */
+  | { kind: "flying"; done: number; estimate: number | null }
   | { kind: "slow" }
   | { kind: "none" };
 
@@ -41,6 +41,8 @@ export type Row = {
   /** Reference minus best: positive = that much inside, negative = that much short. Q3: best minus pole. */
   margin: number | null;
   now: Now;
+  /** On a flying lap with an estimate: the position that lap would give. */
+  place: number | null;
   /** Below the cut-off now, but the estimate gets through (Q3: provisional pole). */
   threat: boolean;
   /** This many cars were left out just above this one. */
@@ -57,12 +59,12 @@ export type Board = {
   rows: Row[];
   /** The cut-off line goes after this many rows; null = no line on screen. */
   lineAfter: number | null;
-  /** The board starts at this position: it stays empty until that car has a time. */
+  /** The board starts at this position: it stays empty until that many cars have a time (or stopped). */
   firstShown: number;
 };
 
-/** What the car is doing, with an estimate for a push lap against `reference`. */
-export function nowFor(car: QualiCar, reference: number | null): Now {
+/** What the car is doing, with an expected lap time on a push lap. */
+export function nowFor(car: QualiCar): Now {
   switch (car.phase) {
     case "pit":
       return { kind: "pit", noTime: car.best === null };
@@ -78,59 +80,71 @@ export function nowFor(car: QualiCar, reference: number | null): Now {
     if (s === null) break;
     done.push(s);
   }
-  if (done.length === 0) return car.afterOutLap ? { kind: "flying", done: 0, delta: null } : { kind: "none" };
+  if (done.length === 0) return car.afterOutLap ? { kind: "flying", done: 0, estimate: null } : { kind: "none" };
   const pushing = done.every((s, i) => {
     const best = car.bestSectors[i];
     return best === null || s <= best * PUSH_SLACK;
   });
   if (!pushing) return { kind: "slow" };
   const rest = car.bestSectors.slice(done.length);
-  if (reference === null || rest.some((s) => s === null)) return { kind: "flying", done: done.length, delta: null };
+  if (rest.some((s) => s === null)) return { kind: "flying", done: done.length, estimate: null };
   const estimate = [...done, ...(rest as number[])].reduce((sum, s) => sum + s, 0);
-  return { kind: "flying", done: done.length, delta: estimate - reference };
+  return { kind: "flying", done: done.length, estimate };
+}
+
+/** The position `estimate` would give `car` among the other times; null without an estimate. */
+function placeFor(now: Now, car: QualiCar, timed: readonly QualiCar[]): number | null {
+  if (now.kind !== "flying" || now.estimate === null) return null;
+  const estimate = car.best === null ? now.estimate : Math.min(now.estimate, car.best);
+  return 1 + timed.filter((c) => c !== car && (c.best as number) <= estimate).length;
 }
 
 /**
- * The rows around the cut-off: `around` above and below the line, plus every car
- * further down that is on a push lap (it may still jump over the line).
- * Only cars with a time in this part are listed: at the start of a part the board
- * fills up as times come in, and the line appears once a car sits on it.
- * In Q3 (no knockout) all cars with a time, against pole.
+ * The rows around the cut-off: `around` above and below the line, plus a car
+ * further down whose flying lap would get it through.
+ * Listed: cars with a time in this part, then cars that stopped without one (they
+ * are out). At the start of a part the board fills up as times come in, and the
+ * line appears once a car sits on it. In Q3 (no knockout) everyone against pole.
  */
 export function buildBoard(quali: Quali, around: number): Board {
-  const cars = quali.cars.filter((car) => car.best !== null);
+  const timed = quali.cars.filter((car) => car.best !== null);
+  const cars = [...timed, ...quali.cars.filter((car) => car.best === null && car.phase === "stopped")];
   const knockout = quali.through !== null && quali.through < quali.cars.length;
   if (!knockout) {
-    const pole = cars[0]?.best ?? null;
+    const pole = timed[0]?.best ?? null;
     const rows = cars.map((car, i) => {
-      const now = nowFor(car, pole);
+      const now = nowFor(car);
+      const place = placeFor(now, car, timed);
       return {
         car,
         margin: pole !== null && car.best !== null ? car.best - pole : null,
         now,
-        threat: i > 0 && now.kind === "flying" && now.delta !== null && now.delta < 0,
+        place,
+        threat: i > 0 && place === 1,
         skipped: 0,
       };
     });
     return { part: quali.part, through: quali.through, knockout: false, reference: pole, rows, lineAfter: null, firstShown: 1 };
   }
   const through = quali.through as number;
-  const reference = cars[through - 1]?.best ?? null;
+  const reference = timed[through - 1]?.best ?? null;
   const from = Math.max(0, through - around);
   const to = Math.min(cars.length, through + around);
   const rows: Row[] = [];
   let lineAfter: number | null = null;
   cars.forEach((car, i) => {
-    const now = nowFor(car, reference);
-    const inWindow = i >= from && i < to;
-    if (!inWindow && !(i >= to && now.kind === "flying")) return;
+    const now = nowFor(car);
+    const place = placeFor(now, car, timed);
+    const threat = i >= through && place !== null && place <= through;
+    if (!(i >= from && i < to) && !(i >= to && threat)) return;
     if (i === through) lineAfter = rows.length;
     const previous = rows.at(-1);
     rows.push({
       car,
       margin: reference !== null && car.best !== null ? reference - car.best : null,
       now,
-      threat: i >= through && now.kind === "flying" && now.delta !== null && now.delta < 0,
+      place,
+      threat,
       skipped: previous === undefined ? 0 : i - cars.indexOf(previous.car) - 1,
     });
   });

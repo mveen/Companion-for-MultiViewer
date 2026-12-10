@@ -2,7 +2,7 @@
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { buildBoard, lapTime, marginTone, signed, type Now, type Row } from "../../lib/quali";
+  import { buildBoard, lapTime, marginTone, signed, type Row } from "../../lib/quali";
   import { readableColour } from "../../lib/rcm";
   import { formatRemaining } from "../../lib/sectors";
   import { settings } from "../../lib/settings.svelte";
@@ -35,7 +35,8 @@
     return parts.join(" · ");
   });
 
-  function nowText(now: Now): string {
+  function nowText(row: Row): string {
+    const now = row.now;
     switch (now.kind) {
       case "pit":
         return i18n.t(now.noTime ? "quali.inPitNoTime" : "quali.inPit");
@@ -46,8 +47,8 @@
       case "slow":
         return i18n.t("quali.slow");
       case "flying":
-        return now.done > 0 && now.delta !== null
-          ? i18n.t("quali.flyingDelta", { n: now.done, delta: signed(now.delta, 2) })
+        return now.done > 0 && row.place !== null
+          ? i18n.t("quali.flyingPlace", { n: now.done, p: row.place })
           : i18n.t("quali.flying");
       default:
         return "";
@@ -95,8 +96,8 @@
               {#if row.margin === null}–{:else if pole}{row.margin === 0 ? "" : signed(row.margin)}{:else}{signed(row.margin)}{/if}
             </td>
             <td class="now">
-              {#if nowText(row.now)}
-                <span class="state {row.now.kind}" class:threat={row.threat}>{nowText(row.now)}</span>
+              {#if nowText(row)}
+                <span class="state {row.now.kind}" class:threat={row.threat}>{nowText(row)}</span>
               {/if}
             </td>
           </tr>
