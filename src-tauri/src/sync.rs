@@ -814,7 +814,7 @@ impl Syncer {
 }
 
 /// Lokale tijd zonder extra pakket: UTC-tijd van deze computer, voor het logboek.
-fn chrono_like_now() -> String {
+pub(crate) fn chrono_like_now() -> String {
     let ms = epoch_ms() as i64;
     let days = ms.div_euclid(86_400_000);
     // Burgerlijke datum uit dagen sinds 1970 (Howard Hinnant).

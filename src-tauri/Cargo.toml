@@ -36,4 +36,6 @@ codegen-units = 1
 lto = true
 opt-level = 3
 panic = "abort"
-strip = true
+# Wel de functienamen houden (geen debuginfo): dan leest het crashrapport van macOS
+# waar het misging. Kost ongeveer een paar MB.
+strip = "debuginfo"
