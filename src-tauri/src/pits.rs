@@ -241,8 +241,9 @@ struct CarPit {
     position: Option<u32>,
     compound: String,
     age: Option<u32>,
-    /// Index van de lopende stop.
-    open: Option<usize>,
+    /// Id van de lopende stop. Geen index: die verschuift als een stop van een
+    /// andere auto verdwijnt (terugspoelen), en dan wees hij buiten de lijst.
+    open: Option<String>,
     entered: Option<i64>,
     /// Gat tot de leider bij het passeren van de finishlijn, per voltooide ronde.
     gaps: BTreeMap<u32, f64>,
@@ -382,6 +383,11 @@ impl PitLog {
                 }
             }
 
+            // Bestaat de lopende stop niet meer (weggehaald bij terugspoelen), dan loopt er geen.
+            if c.open.as_ref().is_some_and(|id| !self.stops.iter().any(|s| s.id == *id)) {
+                c.open = None;
+            }
+
             // Een stop begint.
             if in_pit && !c.in_pit && c.open.is_none() && !out {
                 let lap = laps + 1;
@@ -407,11 +413,12 @@ impl PitLog {
                     stage: Stage::InLane,
                     loss: None,
                 });
-                c.open = Some(self.stops.len() - 1);
+                c.open = Some(format!("{num}|{lap}"));
                 c.entered = if jumped { None } else { now };
             }
 
-            if let Some(i) = c.open {
+            let open = c.open.as_ref().and_then(|id| self.stops.iter().position(|s| s.id == *id));
+            if let Some(i) = open {
                 let s = &mut self.stops[i];
                 s.neutralised |= neutralised;
                 if jumped {
@@ -496,11 +503,11 @@ impl PitLog {
             c.entered = None;
         }
         // Lopende stops opnieuw koppelen.
-        for (i, s) in self.stops.iter().enumerate() {
+        for s in &self.stops {
             if s.stage != Stage::Done
                 && let Some(c) = self.cars.get_mut(&s.number)
             {
-                c.open = Some(i);
+                c.open = Some(s.id.clone());
             }
         }
         self.duels.retain(|d| !removed.iter().any(|(n, l)| *n == d.attacker.number && d.attacker.lap == Some(*l)));
@@ -940,6 +947,38 @@ mod tests {
         let d = &board.duels[0];
         assert_eq!(d.status, DuelStatus::Failed);
         assert_eq!(d.gain, Some(0.4));
+    }
+
+    /// Crash van 10 dec 2026: na terugspoelen verdween de stop van de ene auto, terwijl
+    /// een andere auto nog naar zijn stop wees met een oude plek in de lijst.
+    #[test]
+    fn rewinding_one_car_keeps_the_open_stop_of_another() {
+        let mut log = PitLog::default();
+        let mut now = 1_000_000;
+        tick(&mut log, &[car("1", 1, 10, ""), car("4", 2, 10, "+2.0"), car("16", 3, 10, "+4.0")], &mut now);
+        // Auto 4 gaat de pits in, daarna auto 16: twee lopende stops.
+        let mut c4 = car("4", 2, 10, "+2.0");
+        c4.in_pit = true;
+        tick(&mut log, &[car("1", 1, 10, ""), c4, car("16", 3, 10, "+4.0")], &mut now);
+        let mut c4 = car("4", 2, 10, "+2.0");
+        c4.in_pit = true;
+        let mut c16 = car("16", 3, 10, "+4.0");
+        c16.in_pit = true;
+        let board = tick(&mut log, &[car("1", 1, 10, ""), c4, c16], &mut now);
+        assert_eq!(board.stops.len(), 2);
+        // Terugspoelen zonder spelerklok: auto 4 heeft één ronde minder, zijn stop gaat weg.
+        // Auto 16 zit nog in de pits; dit mag niet crashen.
+        let mut c16 = car("16", 3, 10, "+4.0");
+        c16.in_pit = true;
+        let board = log.update(&state(&[car("1", 1, 9, ""), car("4", 2, 9, "+2.0"), c16]), None, false);
+        assert_eq!(board.stops.len(), 1);
+        assert_eq!(board.stops[0].number, "16");
+        // Auto 16 komt de pits uit: zijn eigen stop wordt bijgewerkt.
+        let mut c16 = car("16", 8, 10, "+24.0");
+        c16.stints = hard(0);
+        let board = log.update(&state(&[car("1", 1, 9, ""), car("4", 2, 9, "+2.0"), c16]), None, false);
+        assert_eq!(board.stops[0].stage, Stage::OutLap);
+        assert_eq!(board.stops[0].compound_after, "HARD");
     }
 
     #[test]

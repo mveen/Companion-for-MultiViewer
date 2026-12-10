@@ -4,6 +4,7 @@ pub mod crash;
 pub mod geometry;
 pub mod model;
 pub mod on_top;
+pub mod panic_log;
 pub mod placement;
 pub mod quali;
 pub mod storage;
@@ -161,6 +162,8 @@ pub fn run() {
             // Logboek van de sprongen: ~/Library/Logs/<app>/jumps.log op macOS.
             if let Ok(dir) = app.path().app_log_dir() {
                 syncer.set_log_path(dir.join("jumps.log"));
+                // Crasht Companion zelf, dan staat in crash.log waar en waarom.
+                panic_log::install(dir.join("crash.log"));
             }
             tauri::async_runtime::spawn(client::run(sink, shared, syncer.track_hint()));
             let handle = app.handle().clone();
