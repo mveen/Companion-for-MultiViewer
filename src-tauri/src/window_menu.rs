@@ -5,7 +5,8 @@
 use crate::on_top::{self, Action, Choices};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
-use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+use serde::{Deserialize, Serialize};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 /// Wat de gebruiker per venster koos.
@@ -61,12 +62,84 @@ pub fn on_top_state(state: tauri::State<'_, OnTop>) -> Choices {
     on_top::all(&lock(&state))
 }
 
+/// "Switch driver" voor een Mijn coureur-venster: per team de coureurs, zoals
+/// "Switch Stream" in MultiViewer. De pagina levert de lijst.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriverMenu {
+    title: String,
+    current: String,
+    groups: Vec<DriverGroup>,
+}
+
+#[derive(Deserialize)]
+pub struct DriverGroup {
+    team: String,
+    cars: Vec<DriverChoice>,
+}
+
+#[derive(Deserialize)]
+pub struct DriverChoice {
+    number: String,
+    text: String,
+}
+
+const DRIVER_PREFIX: &str = "driver-menu";
+
+fn driver_menu_id(label: &str, number: &str) -> String {
+    format!("{DRIVER_PREFIX}:{label}:{number}")
+}
+
+/// Alleen voor Mijn coureur-vensters en een geldig startnummer.
+fn parse_driver_menu_id(id: &str) -> Option<(&str, &str)> {
+    let rest = id.strip_prefix(DRIVER_PREFIX)?.strip_prefix(':')?;
+    let (label, number) = rest.split_once(':')?;
+    let slot = label.strip_prefix("driver")?;
+    let valid_label = !slot.is_empty() && slot.len() <= 2 && slot.bytes().all(|b| b.is_ascii_digit());
+    let valid_number =
+        !number.is_empty() && number.len() <= 3 && number.bytes().all(|b| b.is_ascii_digit());
+    (valid_label && valid_number).then_some((label, number))
+}
+
+#[derive(Clone, Serialize)]
+struct DriverPicked {
+    label: String,
+    number: String,
+}
+
+fn driver_submenu(
+    app: &AppHandle,
+    label: &str,
+    drivers: &DriverMenu,
+) -> tauri::Result<Submenu<tauri::Wry>> {
+    let submenu = Submenu::with_id(app, format!("{DRIVER_PREFIX}-sub:{label}"), &drivers.title, true)?;
+    for (i, group) in drivers.groups.iter().enumerate() {
+        if i > 0 {
+            submenu.append(&PredefinedMenuItem::separator(app)?)?;
+        }
+        // De teamnaam als kopje: grijs, niet te kiezen.
+        submenu.append(&MenuItem::new(app, &group.team, false, None::<&str>)?)?;
+        for car in &group.cars {
+            submenu.append(&CheckMenuItem::with_id(
+                app,
+                driver_menu_id(label, &car.number),
+                &car.text,
+                true,
+                car.number == drivers.current,
+                None::<&str>,
+            )?)?;
+        }
+    }
+    Ok(submenu)
+}
+
 /// Toont het menu bij de muisaanwijzer. De pagina geeft de teksten in de gekozen taal.
 #[tauri::command]
 pub async fn show_window_menu(
     window: WebviewWindow,
     reload_text: String,
     on_top_text: String,
+    drivers: Option<DriverMenu>,
 ) -> Result<(), String> {
     let app = window.app_handle();
     let label = window.label();
@@ -87,7 +160,19 @@ pub async fn show_window_menu(
             checked,
             None::<&str>,
         )?;
-        Menu::with_items(app, &[&reload, &top])
+        let switch = match &drivers {
+            Some(d) if !d.groups.is_empty() => Some(driver_submenu(app, label, d)?),
+            _ => None,
+        };
+        let separator = PredefinedMenuItem::separator(app)?;
+        let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = Vec::new();
+        if let Some(switch) = &switch {
+            items.push(switch);
+            items.push(&separator);
+        }
+        items.push(&reload);
+        items.push(&top);
+        Menu::with_items(app, &items)
     };
     let menu = build().map_err(|e| e.to_string())?;
     window.popup_menu(&menu).map_err(|e| e.to_string())
@@ -95,6 +180,14 @@ pub async fn show_window_menu(
 
 /// Voert de gekozen menuregel uit. Andere menu's (van macOS zelf) worden genegeerd.
 pub fn handle(app: &AppHandle, id: &str) {
+    // Een coureur gekozen: het venster zelf past de instelling aan.
+    if let Some((label, number)) = parse_driver_menu_id(id) {
+        let picked = DriverPicked { label: label.to_string(), number: number.to_string() };
+        if let Err(e) = app.emit("driver-picked", picked) {
+            eprintln!("[companion] could not switch driver for {label}: {e}");
+        }
+        return;
+    }
     let Some((action, label)) = on_top::parse_menu_id(id) else { return };
     match action {
         Action::Reload => {
@@ -114,6 +207,28 @@ pub fn handle(app: &AppHandle, id: &str) {
             apply(app, label, on);
             write_file(app, &snapshot);
             let _ = app.emit("on-top-changed", ());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn driver_menu_ids_round_trip() {
+        assert_eq!(parse_driver_menu_id(&driver_menu_id("driver2", "44")), Some(("driver2", "44")));
+        assert_eq!(parse_driver_menu_id(&driver_menu_id("driver1", "1")), Some(("driver1", "1")));
+    }
+
+    #[test]
+    fn foreign_or_broken_driver_menu_ids_are_ignored() {
+        for id in [
+            "", "driver-menu", "driver-menu:driver1", "driver-menu:driver1:", "driver-menu:crash:44",
+            "driver-menu:driver:44", "driver-menu:driver1:4x", "driver-menu:driver1:1234",
+            "driver-menu-sub:driver1", "window-menu:reload:driver1", "driver-menu:driverx:4",
+        ] {
+            assert_eq!(parse_driver_menu_id(id), None, "{id}");
         }
     }
 }
