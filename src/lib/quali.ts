@@ -50,11 +50,15 @@ export type Row = {
 export type Board = {
   part: number | null;
   through: number | null;
+  /** Cars drop out after this part; false in Q3 (everyone against pole). */
+  knockout: boolean;
   /** The time to beat: the car on the line, or pole in Q3. */
   reference: number | null;
   rows: Row[];
   /** The cut-off line goes after this many rows; null = no line on screen. */
   lineAfter: number | null;
+  /** The board starts at this position: it stays empty until that car has a time. */
+  firstShown: number;
 };
 
 /** What the car is doing, with an estimate for a push lap against `reference`. */
@@ -89,12 +93,14 @@ export function nowFor(car: QualiCar, reference: number | null): Now {
 /**
  * The rows around the cut-off: `around` above and below the line, plus every car
  * further down that is on a push lap (it may still jump over the line).
- * In Q3 (no knockout) all cars, against pole.
+ * Only cars with a time in this part are listed: at the start of a part the board
+ * fills up as times come in, and the line appears once a car sits on it.
+ * In Q3 (no knockout) all cars with a time, against pole.
  */
 export function buildBoard(quali: Quali, around: number): Board {
-  const cars = quali.cars;
-  const through = quali.through !== null && quali.through < cars.length ? quali.through : null;
-  if (through === null) {
+  const cars = quali.cars.filter((car) => car.best !== null);
+  const knockout = quali.through !== null && quali.through < quali.cars.length;
+  if (!knockout) {
     const pole = cars[0]?.best ?? null;
     const rows = cars.map((car, i) => {
       const now = nowFor(car, pole);
@@ -106,9 +112,10 @@ export function buildBoard(quali: Quali, around: number): Board {
         skipped: 0,
       };
     });
-    return { part: quali.part, through: quali.through, reference: pole, rows, lineAfter: null };
+    return { part: quali.part, through: quali.through, knockout: false, reference: pole, rows, lineAfter: null, firstShown: 1 };
   }
-  const reference = cars[through - 1].best;
+  const through = quali.through as number;
+  const reference = cars[through - 1]?.best ?? null;
   const from = Math.max(0, through - around);
   const to = Math.min(cars.length, through + around);
   const rows: Row[] = [];
@@ -127,7 +134,9 @@ export function buildBoard(quali: Quali, around: number): Board {
       skipped: previous === undefined ? 0 : i - cars.indexOf(previous.car) - 1,
     });
   });
-  return { part: quali.part, through: quali.through, reference, rows, lineAfter };
+  // Nobody below the line has a time yet: the line goes at the bottom.
+  if (lineAfter === null && rows.length > 0) lineAfter = rows.length;
+  return { part: quali.part, through: quali.through, knockout: true, reference, rows, lineAfter, firstShown: from + 1 };
 }
 
 /** 87.702 → "1:27.702". */

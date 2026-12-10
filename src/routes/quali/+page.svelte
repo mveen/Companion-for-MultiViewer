@@ -13,15 +13,15 @@
   const connected = $derived(live.connection?.kind === "connected");
   const quali = $derived(connected ? live.quali : null);
   const board = $derived(quali && quali.part !== null ? buildBoard(quali, settings.value.qualiRows) : null);
-  // No line on screen (Q3, or fewer cars than places): everyone against pole.
-  const pole = $derived(board !== null && board.lineAfter === null);
+  // No knockout (Q3, or fewer cars than places): everyone against pole.
+  const pole = $derived(board !== null && !board.knockout);
 
   const message = $derived.by(() => {
     const key = waitingKey(live.connection, live.field !== null);
     if (key) return i18n.t(key);
     if (!quali) return i18n.t("quali.only");
     if (!board) return i18n.t("quali.noPart");
-    return board.rows.length === 0 ? i18n.t("quali.noCars") : "";
+    return board.rows.length === 0 ? i18n.t("quali.noTimes", { n: board.firstShown }) : "";
   });
 
   const title = $derived(
@@ -31,7 +31,7 @@
     const parts: string[] = [];
     const time = connected ? formatRemaining(live.remaining) : "";
     if (time) parts.push(i18n.t("quali.left", { time }));
-    if (board?.through && board.lineAfter !== null) parts.push(i18n.t("quali.through", { n: board.through }));
+    if (board?.through && board.knockout) parts.push(i18n.t("quali.through", { n: board.through }));
     return parts.join(" · ");
   });
 
@@ -57,6 +57,14 @@
   const tone = (row: Row) => (pole ? "none" : marginTone(row.margin));
 </script>
 
+{#snippet cutoff(reference: number | null)}
+  <tr class="line">
+    <td colspan="5">
+      <span>{reference !== null ? i18n.t("quali.cutoff", { time: lapTime(reference) }) : i18n.t("quali.cutoffNoTime")}</span>
+    </td>
+  </tr>
+{/snippet}
+
 <Panel label="quali" name={title} min={MIN} {right} scale={[46, 24]}>
   {#if message || !board}
     <p class="empty">{message}</p>
@@ -76,13 +84,7 @@
           {#if row.skipped > 0}
             <tr class="skip"><td colspan="5">⋯ {i18n.t("quali.more", { n: row.skipped })}</td></tr>
           {/if}
-          {#if board.lineAfter === i}
-            <tr class="line">
-              <td colspan="5">
-                <span>{board.reference !== null ? i18n.t("quali.cutoff", { time: lapTime(board.reference) }) : i18n.t("quali.cutoffNoTime")}</span>
-              </td>
-            </tr>
-          {/if}
+          {#if board.lineAfter === i}{@render cutoff(board.reference)}{/if}
           <tr class:below={board.lineAfter !== null && i >= board.lineAfter}>
             <td class="pos">P{row.car.position}</td>
             <td class="driver">
@@ -99,6 +101,7 @@
             </td>
           </tr>
         {/each}
+        {#if board.lineAfter === board.rows.length}{@render cutoff(board.reference)}{/if}
       </tbody>
     </table>
     <footer>{i18n.t(pole ? "quali.notePole" : "quali.note")}</footer>

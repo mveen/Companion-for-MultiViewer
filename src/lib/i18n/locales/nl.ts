@@ -232,7 +232,7 @@ export const nl: Record<MessageKey, string> = {
   "quali.through": "{n} gaan door",
   "quali.only": "Alleen tijdens de kwalificatie",
   "quali.noPart": "Wachten op het kwalificatiedeel",
-  "quali.noCars": "Nog geen auto's in dit deel",
+  "quali.noTimes": "Verschijnt zodra {n} auto's een tijd hebben",
   "quali.pos": "Pos",
   "quali.driver": "Coureur",
   "quali.best": "Beste",
