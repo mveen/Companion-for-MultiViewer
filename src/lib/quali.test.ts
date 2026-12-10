@@ -29,37 +29,33 @@ function q2(changes: Record<number, Partial<QualiCar>> = {}): Quali {
 
 describe("nowFor", () => {
   it("names pit, out lap and stopped", () => {
-    expect(nowFor(car(1, null), 88)).toEqual({ kind: "pit", noTime: true });
-    expect(nowFor(car(1, 88, { phase: "outLap" }), 88)).toEqual({ kind: "outLap" });
-    expect(nowFor(car(1, 88, { phase: "stopped" }), 88)).toEqual({ kind: "stopped" });
-    expect(nowFor(car(1, 88, { phase: "unknown" }), 88)).toEqual({ kind: "none" });
+    expect(nowFor(car(1, null))).toEqual({ kind: "pit", noTime: true });
+    expect(nowFor(car(1, 88, { phase: "outLap" }))).toEqual({ kind: "outLap" });
+    expect(nowFor(car(1, 88, { phase: "stopped" }))).toEqual({ kind: "stopped" });
+    expect(nowFor(car(1, 88, { phase: "unknown" }))).toEqual({ kind: "none" });
   });
 
   it("a lap after the out lap is a push lap before the first sector", () => {
-    expect(nowFor(car(1, 88, { phase: "lap", afterOutLap: true }), 88)).toEqual({ kind: "flying", done: 0, delta: null });
-    expect(nowFor(car(1, 88, { phase: "lap" }), 88)).toEqual({ kind: "none" });
+    expect(nowFor(car(1, 88, { phase: "lap", afterOutLap: true }))).toEqual({ kind: "flying", done: 0, estimate: null });
+    expect(nowFor(car(1, 88, { phase: "lap" }))).toEqual({ kind: "none" });
   });
 
-  it("estimates with the best remaining sectors", () => {
-    // 27.9 + 30 + 29 = 86.9 against 87.0
-    const now = nowFor(car(1, 88, { phase: "lap", sectors: [27.9, null] }), 87);
-    expect(now.kind).toBe("flying");
-    if (now.kind === "flying") {
-      expect(now.done).toBe(1);
-      expect(now.delta).toBeCloseTo(-0.1, 6);
-    }
-    const two = nowFor(car(1, 88, { phase: "lap", sectors: [28.1, 30.2] }), 87);
+  it("estimates the lap with the best remaining sectors", () => {
+    const now = nowFor(car(1, 88, { phase: "lap", sectors: [27.9, null] }));
+    if (now.kind !== "flying") throw new Error(now.kind);
+    expect(now.done).toBe(1);
+    expect(now.estimate).toBeCloseTo(86.9, 6);
+    const two = nowFor(car(1, 88, { phase: "lap", sectors: [28.1, 30.2] }));
     if (two.kind !== "flying") throw new Error(two.kind);
-    expect(two.delta).toBeCloseTo(0.3, 6);
+    expect(two.estimate).toBeCloseTo(87.3, 6);
   });
 
   it("a slow sector means a cool-down lap", () => {
-    expect(nowFor(car(1, 88, { phase: "lap", sectors: [33, null] }), 87)).toEqual({ kind: "slow" });
+    expect(nowFor(car(1, 88, { phase: "lap", sectors: [33, null] }))).toEqual({ kind: "slow" });
   });
 
-  it("without best sectors or reference there is no number", () => {
-    expect(nowFor(car(1, 88, { phase: "lap", sectors: [28, null], bestSectors: [28, null, 29] }), 87)).toEqual({ kind: "flying", done: 1, delta: null });
-    expect(nowFor(car(1, 88, { phase: "lap", sectors: [28, null] }), null)).toEqual({ kind: "flying", done: 1, delta: null });
+  it("without best sectors there is no estimate", () => {
+    expect(nowFor(car(1, 88, { phase: "lap", sectors: [28, null], bestSectors: [28, null, 29] }))).toEqual({ kind: "flying", done: 1, estimate: null });
   });
 });
 
@@ -75,14 +71,31 @@ describe("buildBoard", () => {
     expect(b.rows.every((r) => r.skipped === 0)).toBe(true);
   });
 
-  it("adds a car further down on a push lap and marks it as a threat", () => {
+  it("adds a car further down only when its flying lap gets it through", () => {
+    // 27.5 + 30 + 29 = 86.5: faster than everyone, P1.
     const b = buildBoard(q2({ 16: { phase: "lap", sectors: [27.5, null] } }), 2);
     expect(b.rows.map((r) => r.car.number)).toEqual(["9", "10", "11", "12", "16"]);
     const last = b.rows[4];
     expect(last.skipped).toBe(3);
-    // 27.5 + 30 + 29 = 86.5 < 88
+    expect(last.place).toBe(1);
     expect(last.threat).toBe(true);
     expect(b.rows[1].threat).toBe(false);
+    // 28.6 + 30 + 29 = 87.6: P7, also through.
+    expect(buildBoard(q2({ 16: { phase: "lap", sectors: [28.6, null], bestSectors: [28.5, 30, 29] } }), 2).rows.at(-1)?.place).toBe(7);
+    // 29 + 30 + 29 = 88.0 ties P10 (88.0): the earlier time stays ahead, P11, not through and not added.
+    const tie = buildBoard(q2({ 16: { phase: "lap", sectors: [29, null], bestSectors: [28.5, 30, 29] } }), 2);
+    expect(tie.rows.map((r) => r.car.number)).toEqual(["9", "10", "11", "12"]);
+  });
+
+  it("a car in the window gets its expected position, and yellow only below the line", () => {
+    const b = buildBoard(q2({ 12: { phase: "lap", sectors: [28.0, 30.0], bestSectors: [28, 30, 29.5] } }), 4);
+    // 28 + 30 + 29.5 = 87.5: ties P5 (87.5), so P6.
+    const row = b.rows.find((r) => r.car.number === "12");
+    expect(row?.place).toBe(6);
+    expect(row?.threat).toBe(true);
+    const slow = buildBoard(q2({ 12: { phase: "lap", sectors: [29.4, null], bestSectors: [29, 30, 29.5] } }), 4);
+    // 29.4 + 30 + 29.5 = 88.9: would only be P17, keeps P12.
+    expect(slow.rows.find((r) => r.car.number === "12")?.place).toBe(12);
   });
 
   it("a car above the line on a push lap is no threat", () => {
@@ -112,6 +125,15 @@ describe("buildBoard", () => {
     expect(ten.reference).toBeCloseTo(88, 6);
     expect(ten.lineAfter).toBe(4);
     expect(ten.knockout).toBe(true);
+  });
+
+  it("a car that stopped without a time counts and is listed below the line", () => {
+    const quali = q2();
+    quali.cars = quali.cars.map((c, i) => (i >= 12 ? { ...c, best: null, phase: i === 15 ? ("stopped" as const) : ("pit" as const) } : c));
+    const b = buildBoard(quali, 4);
+    expect(b.rows.map((r) => r.car.number)).toEqual(["7", "8", "9", "10", "11", "12", "16"]);
+    expect(b.rows.at(-1)?.now).toEqual({ kind: "stopped" });
+    expect(b.rows.at(-1)?.margin).toBeNull();
   });
 
   it("a car without a time on a push lap is not listed", () => {
