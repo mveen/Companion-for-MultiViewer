@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { onMount } from "svelte";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
@@ -8,6 +10,7 @@
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import { buildDriverMenu, pickedDriver, setDriverMenu } from "../../lib/windowMenu";
 
   const MIN = { width: 260, height: 280 };
   const label = getCurrentWindow().label;
@@ -26,6 +29,28 @@
     const key = waitingKey(live.connection, !!field && field.cars.length > 0);
     if (key) return i18n.t(key);
     return car ? "" : i18n.t("driver.absent", { n: number });
+  });
+
+  // Right-click: "Switch driver", grouped by team, like MultiViewer's "Switch Stream".
+  onMount(() => {
+    setDriverMenu(() =>
+      buildDriverMenu(connected ? (live.field?.cars ?? []) : [], number, i18n.t("menu.switchDriver")),
+    );
+    let alive = true;
+    let stop: (() => void) | undefined;
+    void listen("driver-picked", (e) => {
+      const picked = pickedDriver(e.payload, label);
+      if (picked === null) return;
+      settings.update({ drivers: settings.value.drivers.map((n, i) => (i === slot ? picked : n)) });
+    }).then((fn) => {
+      if (alive) stop = fn;
+      else fn();
+    });
+    return () => {
+      alive = false;
+      stop?.();
+      setDriverMenu(null);
+    };
   });
 
   const lapText = $derived(

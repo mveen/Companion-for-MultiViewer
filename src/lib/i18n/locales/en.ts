@@ -28,6 +28,7 @@ export const en = {
   "placing.done": "Done",
   "menu.reload": "Reload",
   "menu.alwaysOnTop": "Always on top",
+  "menu.switchDriver": "Switch driver",
   "window.racecontrol": "Race control message",
   "window.crash": "Crash detection",
   "raceControl.example": "Example race control message",

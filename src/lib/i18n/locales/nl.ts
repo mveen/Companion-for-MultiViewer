@@ -27,6 +27,7 @@ export const nl: Record<MessageKey, string> = {
   "placing.done": "Klaar",
   "menu.reload": "Herladen",
   "menu.alwaysOnTop": "Altijd bovenop",
+  "menu.switchDriver": "Wissel coureur",
   "window.racecontrol": "Race control-bericht",
   "window.crash": "Crashdetectie",
   "raceControl.example": "Voorbeeld van een race control-bericht",
