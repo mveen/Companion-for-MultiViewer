@@ -18,8 +18,16 @@ export type QualiCar = {
   sectors: [number | null, number | null];
   /** Best time per sector in this session. */
   bestSectors: [number | null, number | null, number | null];
+  /** Milliseconds into the lap in progress (from when the car was seen crossing the line), when known. */
+  lapMs?: number | null;
 };
-export type Quali = { part: number | null; through: number | null; cars: QualiCar[] };
+export type Quali = {
+  part: number | null;
+  through: number | null;
+  cars: QualiCar[];
+  /** The player is paused: lap times do not run on. */
+  paused?: boolean;
+};
 
 /**
  * A lap counts as a push lap while each finished sector is at most this much
@@ -159,6 +167,23 @@ export function lapTime(seconds: number): string {
   const minutes = Math.floor(total / 60000);
   const rest = ((total % 60000) / 1000).toFixed(3).padStart(6, "0");
   return minutes > 0 ? `${minutes}:${rest}` : ((total % 60000) / 1000).toFixed(3);
+}
+
+/** A running lap time with tenths: 49.23 → "49.2", 62.31 → "1:02.3". */
+export function runningTime(seconds: number): string {
+  const tenths = Math.floor(Math.max(0, seconds) * 10);
+  const minutes = Math.floor(tenths / 600);
+  const rest = ((tenths % 600) / 10).toFixed(1);
+  return minutes > 0 ? `${minutes}:${rest.padStart(4, "0")}` : rest;
+}
+
+/**
+ * Milliseconds into the lap now: what the core sent, plus the time since it was
+ * received while the player runs.
+ */
+export function lapNow(lapMs: number | null | undefined, receivedAt: number, now: number, paused: boolean): number | null {
+  if (lapMs === null || lapMs === undefined) return null;
+  return lapMs + (paused ? 0 : Math.max(0, now - receivedAt));
 }
 
 /** 0.212 → "+0.212", −0.038 → "−0.038" (a real minus sign). */

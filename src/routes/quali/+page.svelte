@@ -2,7 +2,8 @@
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { buildBoard, lapTime, marginTone, signed, type Row } from "../../lib/quali";
+  import { buildBoard, lapNow, lapTime, marginTone, runningTime, signed, type Row } from "../../lib/quali";
+  import { onMount } from "svelte";
   import { readableColour } from "../../lib/rcm";
   import { formatRemaining } from "../../lib/sectors";
   import { settings } from "../../lib/settings.svelte";
@@ -15,6 +16,18 @@
   const board = $derived(quali && quali.part !== null ? buildBoard(quali, settings.value.qualiRows) : null);
   // No knockout (Q3, or fewer cars than places): everyone against pole.
   const pole = $derived(board !== null && !board.knockout);
+
+  // The running lap time: the core sends it twice a second, here it runs on smoothly.
+  let receivedAt = $state(performance.now());
+  let tick = $state(performance.now());
+  $effect(() => {
+    void live.quali;
+    receivedAt = performance.now();
+  });
+  onMount(() => {
+    const timer = setInterval(() => (tick = performance.now()), 100);
+    return () => clearInterval(timer);
+  });
 
   const message = $derived.by(() => {
     const key = waitingKey(live.connection, live.field !== null);
@@ -46,10 +59,11 @@
         return i18n.t("quali.stopped");
       case "slow":
         return i18n.t("quali.slow");
-      case "flying":
-        return now.done > 0 && row.place !== null
-          ? i18n.t("quali.flyingPlace", { n: now.done, p: row.place })
-          : i18n.t("quali.flying");
+      case "flying": {
+        const ms = lapNow(row.car.lapMs, receivedAt, tick, quali?.paused === true);
+        const lap = ms === null ? i18n.t("quali.flying") : `${i18n.t("quali.flying")} ${runningTime(ms / 1000)}`;
+        return now.done > 0 && row.place !== null ? `${lap} · ${i18n.t("quali.sectorPlace", { n: now.done, p: row.place })}` : lap;
+      }
       default:
         return "";
     }

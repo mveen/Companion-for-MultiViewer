@@ -456,17 +456,17 @@ async fn run_inner<S: EventSink>(
                         let crashes = detector.update(&state, now_ms);
                         let mut field = parse_field(&state);
                         laps.update(&mut field, neutralised);
+                        // Liefst de beeldtijd van de leider: de klok kan na een sprong blijven hangen.
+                        let track = hint.as_ref().and_then(TrackHint::now).or_else(|| {
+                            state.get("liveTimingClock").and_then(|c| crate::sync::track_now(c, epoch_ms()))
+                        });
                         // Elke meting, want de afvalbord-tracker moet elke sectortijd zien.
-                        let qualifying = quali.update(&state);
+                        let qualifying = quali.update(&state, track);
                         if field_sent.is_none_or(|at| at.elapsed() >= FIELD_EVERY) {
                             set_field(&sink, &shared, Some(field));
                             set_quali(&sink, &shared, qualifying);
                             field_sent = Some(Instant::now());
                         }
-                        // Liefst de beeldtijd van de leider: de klok kan na een sprong blijven hangen.
-                        let track = hint.as_ref().and_then(TrackHint::now).or_else(|| {
-                            state.get("liveTimingClock").and_then(|c| crate::sync::track_now(c, epoch_ms()))
-                        });
                         moments.update(&state, &crashes, track);
                         // Alleen tot het getoonde moment, zodat terugspoelen klopt.
                         set_moments(&sink, &shared, &moments.visible(&state, track));

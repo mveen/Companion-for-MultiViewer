@@ -43,6 +43,9 @@ pub struct QualiCar {
     pub sectors: [Option<f64>; 2],
     /// Beste tijd per sector in deze sessie.
     pub best_sectors: [Option<f64>; 3],
+    /// Zoveel milliseconden loopt de lopende ronde al, gerekend vanaf het moment
+    /// dat we de auto over de finish zagen komen (een benadering).
+    pub lap_ms: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -54,6 +57,8 @@ pub struct Quali {
     pub through: Option<u32>,
     /// Op positie gesorteerd, zonder de auto's die eerder al afvielen.
     pub cars: Vec<QualiCar>,
+    /// De speler staat stil: de rondetijden lopen dan niet door.
+    pub paused: bool,
 }
 
 fn text(value: Option<&Value>) -> &str {
@@ -133,6 +138,8 @@ struct Progress {
     after_out_lap: bool,
     sectors: [Option<f64>; 2],
     best: [Option<f64>; 3],
+    /// Baantijd (ms sinds 1970) waarop de lopende ronde begon.
+    lap_start: Option<i64>,
 }
 
 fn min(a: Option<f64>, b: Option<f64>) -> Option<f64> {
@@ -151,13 +158,18 @@ pub struct QualiTracker {
 }
 
 impl QualiTracker {
+    #[cfg(test)]
+    fn update_at(&mut self, track: Option<i64>, state: &Value) -> Option<Quali> {
+        self.update(state, track)
+    }
+
     pub fn reset(&mut self) {
         self.cars.clear();
         self.session.clear();
     }
 
-    /// `None` buiten de kwalificatie.
-    pub fn update(&mut self, state: &Value) -> Option<Quali> {
+    /// `None` buiten de kwalificatie. `track`: de baantijd nu (ms sinds 1970), als bekend.
+    pub fn update(&mut self, state: &Value, track: Option<i64>) -> Option<Quali> {
         if !is_qualifying(state) {
             self.reset();
             return None;
@@ -202,12 +214,14 @@ impl QualiTracker {
                 p.out_lap = false;
                 p.sectors = [None; 2];
                 p.laps = laps;
+                p.lap_start = if jumped { None } else { track };
             }
             if in_pit || pit_out {
                 p.out_lap = true;
                 p.seen_start = false;
                 p.after_out_lap = false;
                 p.sectors = [None; 2];
+                p.lap_start = None;
             }
             for (i, value) in raw.iter().enumerate() {
                 if *value == p.raw[i] {
@@ -265,12 +279,17 @@ impl QualiTracker {
                 after_out_lap: p.after_out_lap && phase == Phase::Lap,
                 sectors: if phase == Phase::Lap { p.sectors } else { [None; 2] },
                 best_sectors,
+                lap_ms: match (phase, p.lap_start, track) {
+                    (Phase::Lap, Some(start), Some(now)) => u32::try_from(now - start).ok().filter(|ms| *ms < 600_000),
+                    _ => None,
+                },
             });
         }
         let all = cars.len();
         cars.retain(|c| !c.knocked_out);
         cars.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.number.cmp(&b.number)));
-        Some(Quali { part, through: part.and_then(|p| through(timing, p, all)), cars })
+        let paused = state.pointer("/liveTimingClock/paused").and_then(Value::as_bool).unwrap_or(false);
+        Some(Quali { part, through: part.and_then(|p| through(timing, p, all)), cars, paused })
     }
 }
 
@@ -316,10 +335,10 @@ mod tests {
         let mut s = state(1, json!({}));
         s["SessionInfo"]["Type"] = json!("Race");
         s["SessionInfo"]["Name"] = json!("Race");
-        assert_eq!(t.update(&s), None);
+        assert_eq!(t.update_at(None, &s), None);
         s["SessionInfo"]["Type"] = json!("Qualifying");
         s["SessionInfo"]["Name"] = json!("Sprint Qualifying");
-        assert!(t.update(&s).is_some());
+        assert!(t.update_at(None, &s).is_some());
     }
 
     #[test]
@@ -328,7 +347,7 @@ mod tests {
         let mut out = line(17, 9, ["1:29.000", "", ""], ["", "", ""]);
         out["KnockedOut"] = json!(true);
         let q = t
-            .update(&state(2, json!({
+            .update_at(None, &state(2, json!({
                 "44": line(2, 8, ["1:28.500", "1:27.702", ""], ["", "", ""]),
                 "23": line(1, 8, ["1:28.400", "", ""], ["", "", ""]),
                 "10": out,
@@ -341,7 +360,7 @@ mod tests {
         assert_eq!(q.cars[1].name, "HAMILTON");
         assert_eq!(q.cars[1].colour, "#E8002D");
         assert_eq!(q.cars[0].best_sectors, [Some(28.1), Some(30.0), Some(29.5)]);
-        let q3 = t.update(&state(3, json!({ "44": line(1, 8, ["", "", "1:26.9"], ["", "", ""]) }))).unwrap();
+        let q3 = t.update_at(None, &state(3, json!({ "44": line(1, 8, ["", "", "1:26.9"], ["", "", ""]) }))).unwrap();
         assert_eq!(q3.through, None);
         assert_eq!(q3.cars[0].best, Some(86.9));
     }
@@ -353,14 +372,14 @@ mod tests {
         let lines: serde_json::Map<String, Value> =
             (1..=22).map(|i| (i.to_string(), line(i, 2, ["", "", ""], ["", "", ""]))).collect();
         s["TimingData"]["Lines"] = Value::Object(lines);
-        assert_eq!(QualiTracker::default().update(&s).unwrap().through, Some(16));
+        assert_eq!(QualiTracker::default().update_at(None, &s).unwrap().through, Some(16));
     }
 
     fn step(t: &mut QualiTracker, laps: u32, sectors: [&str; 3], pit: (bool, bool)) -> QualiCar {
         let mut l = line(1, laps, ["", "", ""], sectors);
         l["InPit"] = json!(pit.0);
         l["PitOut"] = json!(pit.1);
-        t.update(&state(1, json!({ "23": l }))).unwrap().cars.remove(0)
+        t.update_at(None, &state(1, json!({ "23": l }))).unwrap().cars.remove(0)
     }
 
     #[test]
@@ -409,7 +428,7 @@ mod tests {
         let mut t = QualiTracker::default();
         let mut l = line(1, 3, ["", "", ""], ["", "", ""]);
         l["Stopped"] = json!(true);
-        assert_eq!(t.update(&state(1, json!({ "23": l }))).unwrap().cars[0].phase, Phase::Stopped);
+        assert_eq!(t.update_at(None, &state(1, json!({ "23": l }))).unwrap().cars[0].phase, Phase::Stopped);
     }
 
     #[test]
@@ -417,17 +436,48 @@ mod tests {
         let mut t = QualiTracker::default();
         let mut l = line(1, 3, ["", "", ""], ["", "", ""]);
         l["BestLapTimes"] = json!({ "0": { "Value": "1:30.000" } });
-        assert_eq!(t.update(&state(1, json!({ "23": l }))).unwrap().cars[0].best, Some(90.0));
+        assert_eq!(t.update_at(None, &state(1, json!({ "23": l }))).unwrap().cars[0].best, Some(90.0));
     }
 
     #[test]
     fn serializes_for_the_frontend() {
         let mut t = QualiTracker::default();
-        let q = t.update(&state(1, json!({ "23": line(1, 3, ["1:30.000", "", ""], ["", "", ""]) }))).unwrap();
+        let q = t.update_at(None, &state(1, json!({ "23": line(1, 3, ["1:30.000", "", ""], ["", "", ""]) }))).unwrap();
         let v = serde_json::to_value(&q).unwrap();
         assert_eq!(v["through"], json!(16));
         assert_eq!(v["cars"][0]["phase"], json!("unknown"));
         assert_eq!(v["cars"][0]["afterOutLap"], json!(false));
         assert_eq!(v["cars"][0]["bestSectors"][0], json!(28.1));
+    }
+}
+
+#[cfg(test)]
+mod lap_time_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn state(laps: u32, pit: bool) -> Value {
+        json!({
+            "SessionInfo": { "Type": "Qualifying", "Name": "Qualifying" },
+            "TimingData": { "SessionPart": 1, "Lines": {
+                "23": { "Position": "1", "NumberOfLaps": laps, "InPit": pit }
+            } },
+            "liveTimingClock": { "paused": true }
+        })
+    }
+
+    #[test]
+    fn the_lap_time_runs_from_the_finish_line() {
+        let mut t = QualiTracker::default();
+        let lap = |t: &mut QualiTracker, track, laps, pit| t.update(&state(laps, pit), track).unwrap();
+        assert_eq!(lap(&mut t, Some(1_000), 3, true).cars[0].lap_ms, None);
+        assert_eq!(lap(&mut t, Some(5_000), 3, false).cars[0].lap_ms, None, "opwarmronde");
+        let q = lap(&mut t, Some(90_000), 4, false);
+        assert!(q.paused);
+        assert_eq!(q.cars[0].lap_ms, Some(0));
+        assert_eq!(lap(&mut t, Some(139_200), 4, false).cars[0].lap_ms, Some(49_200));
+        // Zonder baantijd geen rondetijd; vooruit gespoeld ook niet.
+        assert_eq!(lap(&mut t, None, 4, false).cars[0].lap_ms, None);
+        assert_eq!(lap(&mut t, Some(400_000), 7, false).cars[0].lap_ms, None);
     }
 }
