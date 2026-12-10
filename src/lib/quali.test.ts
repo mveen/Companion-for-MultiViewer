@@ -90,21 +90,45 @@ describe("buildBoard", () => {
     expect(b.rows.find((r) => r.car.number === "9")?.threat).toBe(false);
   });
 
-  it("no time for the car on the line means no reference", () => {
-    const quali = q2();
-    quali.cars = quali.cars.map((c, i) => (i >= 8 ? { ...c, best: null } : c));
-    const b = buildBoard(quali, 3);
-    expect(b.reference).toBeNull();
-    expect(b.rows.every((r) => r.margin === null)).toBe(true);
+  it("lists only cars with a time: the board fills up as times come in", () => {
+    const withTimes = (n: number) => {
+      const quali = q2();
+      quali.cars = quali.cars.map((c, i) => (i >= n ? { ...c, best: null, phase: "outLap" as const } : c));
+      return buildBoard(quali, 4);
+    };
+    // Nobody at P7 or below has a time: empty, and it says from which car on.
+    const empty = withTimes(5);
+    expect(empty.rows).toHaveLength(0);
+    expect(empty.firstShown).toBe(7);
+    expect(empty.lineAfter).toBeNull();
+    // Eight times: P7 and P8, no reference yet, the line at the bottom.
+    const some = withTimes(8);
+    expect(some.rows.map((r) => r.car.number)).toEqual(["7", "8"]);
+    expect(some.reference).toBeNull();
+    expect(some.rows.every((r) => r.margin === null)).toBe(true);
+    expect(some.lineAfter).toBe(2);
+    // Ten times: a car sits on the line, still nobody below it.
+    const ten = withTimes(10);
+    expect(ten.reference).toBeCloseTo(88, 6);
+    expect(ten.lineAfter).toBe(4);
+    expect(ten.knockout).toBe(true);
+  });
+
+  it("a car without a time on a push lap is not listed", () => {
+    const quali = q2({ 16: { best: null, phase: "lap", afterOutLap: true } });
+    expect(buildBoard(quali, 2).rows.map((r) => r.car.number)).toEqual(["9", "10", "11", "12"]);
   });
 
   it("Q3 lists everyone against pole, without a line", () => {
     const quali: Quali = { part: 3, through: null, cars: [car(1, 86), car(2, 86.3), car(3, null, { phase: "lap", sectors: [27, null] })] };
+    const pushing = buildBoard({ ...quali, cars: [car(1, 86), car(2, 86.3, { phase: "lap", sectors: [27, null] })] }, 4);
+    // 27 + 30 + 29 = 86 is not under 86.
+    expect(pushing.rows[1].threat).toBe(false);
     const b = buildBoard(quali, 4);
     expect(b.lineAfter).toBeNull();
-    expect(b.rows.map((r) => r.margin)).toEqual([0, expect.closeTo(0.3, 6), null]);
-    // 27 + 30 + 29 = 86 is not under 86.
-    expect(b.rows[2].threat).toBe(false);
+    expect(b.knockout).toBe(false);
+    // The car without a time is left out.
+    expect(b.rows.map((r) => r.margin)).toEqual([0, expect.closeTo(0.3, 6)]);
   });
 
   it("fewer cars than places through: no line", () => {
