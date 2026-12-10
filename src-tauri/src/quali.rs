@@ -140,6 +140,10 @@ struct Progress {
     best: [Option<f64>; 3],
     /// Baantijd (ms sinds 1970) waarop de lopende ronde begon.
     lap_start: Option<i64>,
+    /// Laatst geziene `LastLapTime`, om een nieuwe officiële rondetijd te herkennen.
+    last_lap_raw: String,
+    /// Net afgeronde ronde (nummer, lopende klok in ms, baantijd) die wacht op de officiële tijd.
+    lap_timer: Option<(u32, i64, i64)>,
 }
 
 fn min(a: Option<f64>, b: Option<f64>) -> Option<f64> {
@@ -155,6 +159,21 @@ fn min(a: Option<f64>, b: Option<f64>) -> Option<f64> {
 pub struct QualiTracker {
     session: String,
     cars: BTreeMap<String, Progress>,
+    /// Meetregels voor `laptimer.log`: lopende klok tegenover de officiële tijd.
+    log: Vec<String>,
+}
+
+/// Eén meetregel: wat de lopende klok aangaf toen de officiële tijd binnenkwam.
+/// `who`: deel, nummer en afkorting, zoals "Q2 #23 ALB".
+fn measurement(who: &str, lap: u32, what: &str, official: f64, timer_ms: i64, track: i64) -> String {
+    let official_ms = (official * 1000.0).round() as i64;
+    format!(
+        "{} {who} lap {lap} {what}: official {:.3} timer {:.3} diff {:+.3}",
+        crate::sync::utc_clock(track),
+        official,
+        timer_ms as f64 / 1000.0,
+        (timer_ms - official_ms) as f64 / 1000.0
+    )
 }
 
 impl QualiTracker {
@@ -168,6 +187,11 @@ impl QualiTracker {
         self.session.clear();
     }
 
+    /// De meetregels sinds de vorige keer.
+    pub fn take_log(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.log)
+    }
+
     /// `None` buiten de kwalificatie. `track`: de baantijd nu (ms sinds 1970), als bekend.
     pub fn update(&mut self, state: &Value, track: Option<i64>) -> Option<Quali> {
         if !is_qualifying(state) {
@@ -177,6 +201,7 @@ impl QualiTracker {
         let info = state.get("SessionInfo");
         let session = format!("{}|{}", text(info.and_then(|i| i.get("StartDate"))), text(info.and_then(|i| i.get("Name"))));
         if session != self.session {
+            self.log.push(format!("--- {} {}", crate::sync::chrono_like_now(), text(info.and_then(|i| i.get("Name")))));
             self.cars.clear();
             self.session = session;
         }
@@ -199,16 +224,26 @@ impl QualiTracker {
             let stopped = flag(line.get("Retired")) || flag(line.get("Stopped"));
             let raw: [String; 3] =
                 std::array::from_fn(|i| text(item(line.get("Sectors"), i).and_then(|s| s.get("Value"))).trim().to_string());
+            let last_lap_raw = text(line.pointer("/LastLapTime/Value")).trim().to_string();
+            let tla_now = text(d.and_then(|d| d.get("Tla"))).trim().to_string();
+            let log = &mut self.log;
+            let who = || format!("{} #{num} {tla_now}", part.map_or(String::from("Q?"), |p| format!("Q{p}")));
 
             let first = !self.cars.contains_key(num);
             let p = self.cars.entry(num.clone()).or_default();
             if first || laps < p.laps {
                 // Net verbonden of teruggespoeld: wat er nu staat, hoort mogelijk bij een oude ronde.
                 let best = if first { [None; 3] } else { p.best };
-                *p = Progress { laps, raw: raw.clone(), best, ..Progress::default() };
+                *p = Progress { laps, raw: raw.clone(), best, last_lap_raw: last_lap_raw.clone(), ..Progress::default() };
             }
             if laps > p.laps {
                 let jumped = laps > p.laps + 1;
+                // Meting: de lopende klok op het moment dat de ronde erop zat.
+                p.lap_timer = match (jumped, p.seen_start, p.lap_start, track) {
+                    (false, true, Some(start), Some(now)) => Some((p.laps + 1, now - start, now)),
+                    _ => None,
+                };
+
                 p.after_out_lap = p.out_lap && !jumped;
                 p.seen_start = !jumped;
                 p.out_lap = false;
@@ -222,6 +257,15 @@ impl QualiTracker {
                 p.after_out_lap = false;
                 p.sectors = [None; 2];
                 p.lap_start = None;
+                p.lap_timer = None;
+            }
+            if last_lap_raw != p.last_lap_raw {
+                // In de F1-feed komen rondenummer en rondetijd samen; een rondetijd zonder net
+                // afgeronde snelle ronde (outlap, terugspoelen) telt niet mee.
+                if let (Some(official), Some((lap, timer, at))) = (lap_seconds(&last_lap_raw), p.lap_timer.take()) {
+                    log.push(measurement(&who(), lap, "lap", official, timer, at));
+                }
+                p.last_lap_raw = last_lap_raw;
             }
             for (i, value) in raw.iter().enumerate() {
                 if *value == p.raw[i] {
@@ -232,6 +276,12 @@ impl QualiTracker {
                     // Sector 3 hoort bij de ronde die net af is, niet bij de lopende.
                     if i < 2 && p.seen_start {
                         p.sectors[i] = Some(t);
+                        // Meting: de lopende klok op het moment dat de sectortijd binnenkwam.
+                        let official = if i == 0 { Some(t) } else { p.sectors[0].map(|s1| s1 + t) };
+                        if let (Some(official), Some(start), Some(now)) = (official, p.lap_start, track) {
+                            let what = if i == 0 { "S1" } else { "S1+S2" };
+                            log.push(measurement(&who(), p.laps + 1, what, official, now - start, now));
+                        }
                     }
                 }
             }
@@ -479,5 +529,34 @@ mod lap_time_tests {
         // Zonder baantijd geen rondetijd; vooruit gespoeld ook niet.
         assert_eq!(lap(&mut t, None, 4, false).cars[0].lap_ms, None);
         assert_eq!(lap(&mut t, Some(400_000), 7, false).cars[0].lap_ms, None);
+    }
+
+    fn timed(laps: u32, s1: &str, s2: &str, last: &str) -> Value {
+        json!({
+            "SessionInfo": { "Type": "Qualifying", "Name": "Qualifying" },
+            "DriverList": { "23": { "Tla": "ALB" } },
+            "TimingData": { "SessionPart": 2, "Lines": {
+                "23": { "Position": "1", "NumberOfLaps": laps, "LastLapTime": { "Value": last },
+                        "Sectors": [{ "Value": s1 }, { "Value": s2 }, { "Value": "" }] }
+            } }
+        })
+    }
+
+    #[test]
+    fn the_timer_is_measured_against_official_times() {
+        let mut t = QualiTracker::default();
+        t.update(&timed(3, "", "", "1:40.000"), Some(0));
+        t.take_log();
+        t.update(&timed(4, "", "", "1:40.000"), Some(10_000));
+        assert!(t.take_log().is_empty(), "the finish line of an unseen lap says nothing");
+        t.update(&timed(4, "28.500", "", "1:40.000"), Some(38_800));
+        t.update(&timed(4, "28.500", "30.000", "1:40.000"), Some(68_300));
+        t.update(&timed(5, "28.500", "30.000", "1:28.000"), Some(98_100));
+        let log = t.take_log();
+        assert_eq!(log.len(), 3, "{log:?}");
+        assert!(log[0].ends_with("Q2 #23 ALB lap 5 S1: official 28.500 timer 28.800 diff +0.300"), "{}", log[0]);
+        assert!(log[1].ends_with("lap 5 S1+S2: official 58.500 timer 58.300 diff -0.200"), "{}", log[1]);
+        assert!(log[2].ends_with("lap 5 lap: official 88.000 timer 88.100 diff +0.100"), "{}", log[2]);
+        assert!(log[2].starts_with("00:01:38 UTC"), "{}", log[2]);
     }
 }

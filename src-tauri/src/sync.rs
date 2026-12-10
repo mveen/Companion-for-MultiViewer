@@ -167,7 +167,7 @@ pub struct JumpLabel {
 }
 
 /// Baantijd (ms sinds 1970) als `HH:MM:SS UTC`.
-fn utc_clock(ms: i64) -> String {
+pub(crate) fn utc_clock(ms: i64) -> String {
     let s = ms.div_euclid(1000);
     format!("{:02}:{:02}:{:02} UTC", s.div_euclid(3600).rem_euclid(24), s.div_euclid(60).rem_euclid(60), s.rem_euclid(60))
 }

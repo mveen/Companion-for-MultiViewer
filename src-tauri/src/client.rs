@@ -462,6 +462,7 @@ async fn run_inner<S: EventSink>(
                         });
                         // Elke meting, want de afvalbord-tracker moet elke sectortijd zien.
                         let qualifying = quali.update(&state, track);
+                        crate::lap_log::write(&quali.take_log());
                         if field_sent.is_none_or(|at| at.elapsed() >= FIELD_EVERY) {
                             set_field(&sink, &shared, Some(field));
                             set_quali(&sink, &shared, qualifying);

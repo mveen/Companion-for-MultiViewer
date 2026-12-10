@@ -1,6 +1,7 @@
 pub mod app_menu;
 pub mod client;
 pub mod crash;
+pub mod lap_log;
 pub mod geometry;
 pub mod model;
 pub mod on_top;
@@ -164,6 +165,8 @@ pub fn run() {
                 syncer.set_log_path(dir.join("jumps.log"));
                 // Crasht Companion zelf, dan staat in crash.log waar en waarom.
                 panic_log::install(dir.join("crash.log"));
+                // Meting van de lopende rondetijd op het afvalbord.
+                lap_log::set_path(dir.join("laptimer.log"));
             }
             tauri::async_runtime::spawn(client::run(sink, shared, syncer.track_hint()));
             let handle = app.handle().clone();
