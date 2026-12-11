@@ -37,19 +37,34 @@ export function syncChip(enabled: boolean, state: SyncState | undefined): SyncCh
   return { tone: state === "ready" ? "ok" : "warn", key: `sync.chip.${state}` };
 }
 
-/** The window profiles, in the order the configuration window shows them. */
+/** The kinds of session a setup can open for by itself. */
 export const PROFILE_KINDS = ["practice", "qualifying", "race"] as const;
 export type ProfileKind = (typeof PROFILE_KINDS)[number];
 
-/** Reads what the core sends about the profiles: per profile the window labels. Anything odd counts as empty. */
-export function readProfiles(value: unknown): Record<ProfileKind, string[]> {
-  const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
-  const out = {} as Record<ProfileKind, string[]>;
-  for (const kind of PROFILE_KINDS) {
-    const list = source[kind];
-    out[kind] = Array.isArray(list) ? list.filter((l): l is string => typeof l === "string") : [];
-  }
-  return out;
+/** A saved setup as the core describes it. */
+export type SetupSummary = { name: string; session: ProfileKind | null; windows: string[]; screensMatch: boolean };
+
+/** Reads what the core sends about the setups. Odd entries are skipped. */
+export function readSetups(value: unknown): SetupSummary[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const v = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    if (typeof v.name !== "string" || !v.name) return [];
+    return [
+      {
+        name: v.name,
+        session: PROFILE_KINDS.find((k) => k === v.session) ?? null,
+        windows: Array.isArray(v.windows) ? v.windows.filter((l): l is string => typeof l === "string") : [],
+        screensMatch: v.screensMatch === true,
+      },
+    ];
+  });
+}
+
+/** Is there already a setup with this name? Letter case does not count, like in the core. */
+export function findSetup(setups: readonly SetupSummary[], name: string): SetupSummary | undefined {
+  const wanted = name.trim().toLowerCase();
+  return setups.find((s) => s.name.toLowerCase() === wanted);
 }
 
 /** "driver2" → slot 2; other windows → null. For naming "My driver 2". */
@@ -67,16 +82,24 @@ export function readSessionType(value: unknown): SessionType | null {
   return kind && typeof v.id === "string" && v.id ? { kind, id: v.id } : null;
 }
 
+/** What to do for a new session: open this setup, or say that none fits these screens. */
+export type AutoChoice = { open: string } | { noScreens: ProfileKind } | null;
+
 /**
- * Which profile to open by itself, once per session: only for a session not seen
- * before, only when switched on, and only a profile that has been saved.
+ * Which setup to open by itself, once per session: only for a session not seen
+ * before and only when switched on. The setup must be marked for this kind of
+ * session AND saved with the screens that are connected now (laptop only, laptop +
+ * beamer, ...); the first one in the list wins.
  */
-export function profileToOpen(
+export function setupToOpen(
   session: SessionType | null,
   lastId: string | null,
   auto: boolean,
-  profiles: Record<ProfileKind, string[]>,
-): ProfileKind | null {
+  setups: readonly SetupSummary[],
+): AutoChoice {
   if (!auto || !session || session.id === lastId) return null;
-  return profiles[session.kind].length > 0 ? session.kind : null;
+  const marked = setups.filter((s) => s.session === session.kind);
+  const fits = marked.find((s) => s.screensMatch);
+  if (fits) return { open: fits.name };
+  return marked.length > 0 ? { noScreens: session.kind } : null;
 }

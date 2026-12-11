@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverSlot, profileToOpen, readProfiles, readSessionType, syncChip, tileState, tileTone } from "./configView";
+import { driverSlot, findSetup, readSessionType, readSetups, setupToOpen, syncChip, tileState, tileTone } from "./configView";
 
 describe("tileState", () => {
   const visible = { racecontrol: true, sectors: true, moments: true, crash: false };
@@ -37,15 +37,26 @@ describe("syncChip", () => {
   });
 });
 
-describe("profiles", () => {
-  it("reads every profile and treats odd data as empty", () => {
-    expect(readProfiles({ race: ["sectors", "driver2"], practice: "x", other: ["pits"] })).toEqual({
-      practice: [],
-      qualifying: [],
-      race: ["sectors", "driver2"],
-    });
-    expect(readProfiles(null)).toEqual({ practice: [], qualifying: [], race: [] });
-    expect(readProfiles({ race: ["pits", 5] }).race).toEqual(["pits"]);
+describe("setups", () => {
+  it("reads setups and skips odd entries", () => {
+    expect(
+      readSetups([
+        { name: "Laptop only", session: null, windows: ["sectors", 5], screensMatch: true },
+        { name: "", windows: [] },
+        "x",
+        { name: "TV", session: "party", windows: "x" },
+      ]),
+    ).toEqual([
+      { name: "Laptop only", session: null, windows: ["sectors"], screensMatch: true },
+      { name: "TV", session: null, windows: [], screensMatch: false },
+    ]);
+    expect(readSetups(null)).toEqual([]);
+  });
+
+  it("finds a setup by name whatever the letter case", () => {
+    const list = readSetups([{ name: "Beamer + laptop", windows: [] }]);
+    expect(findSetup(list, " beamer + LAPTOP ")?.name).toBe("Beamer + laptop");
+    expect(findSetup(list, "TV")).toBeUndefined();
   });
 
   it("finds the slot of a driver window", () => {
@@ -55,8 +66,13 @@ describe("profiles", () => {
   });
 });
 
-describe("opening a profile by itself", () => {
-  const saved = { practice: [], qualifying: ["quali"], race: ["sectors", "battles"] };
+describe("opening a setup by itself", () => {
+  const setups = readSetups([
+    { name: "Beamer + laptop (Quali)", session: "qualifying", windows: ["quali"], screensMatch: false },
+    { name: "TV + laptop (Quali)", session: "qualifying", windows: ["quali"], screensMatch: true },
+    { name: "Laptop only", session: null, windows: ["sectors"], screensMatch: true },
+    { name: "Beamer race", session: "race", windows: ["battles"], screensMatch: false },
+  ]);
   const quali = { kind: "qualifying" as const, id: "9551|q" };
 
   it("reads the session type and ignores odd data", () => {
@@ -66,15 +82,18 @@ describe("opening a profile by itself", () => {
     expect(readSessionType(null)).toBeNull();
   });
 
-  it("opens the saved profile once per new session", () => {
-    expect(profileToOpen(quali, null, true, saved)).toBe("qualifying");
-    expect(profileToOpen(quali, "9551|q", true, saved)).toBeNull();
-    expect(profileToOpen({ kind: "race", id: "9552|r" }, "9551|q", true, saved)).toBe("race");
+  it("opens the setup for this session and these screens, once per session", () => {
+    expect(setupToOpen(quali, null, true, setups)).toEqual({ open: "TV + laptop (Quali)" });
+    expect(setupToOpen(quali, "9551|q", true, setups)).toBeNull();
   });
 
-  it("does nothing when switched off, without a session or without a saved profile", () => {
-    expect(profileToOpen(quali, null, false, saved)).toBeNull();
-    expect(profileToOpen(null, null, true, saved)).toBeNull();
-    expect(profileToOpen({ kind: "practice", id: "9550|p" }, null, true, saved)).toBeNull();
+  it("says so when the marked setups were made for other screens", () => {
+    expect(setupToOpen({ kind: "race", id: "r" }, null, true, setups)).toEqual({ noScreens: "race" });
+  });
+
+  it("does nothing when switched off, without a session or without a marked setup", () => {
+    expect(setupToOpen(quali, null, false, setups)).toBeNull();
+    expect(setupToOpen(null, null, true, setups)).toBeNull();
+    expect(setupToOpen({ kind: "practice", id: "p" }, null, true, setups)).toBeNull();
   });
 });

@@ -145,7 +145,7 @@ pub fn run() {
         .manage(placement::SavedGeometry::default())
         .manage(placement::Placing::default())
         .manage(window_menu::OnTop::default())
-        .manage(profile_windows::SavedProfiles::default())
+        .manage(profile_windows::SavedSetups::default())
         .on_menu_event(|app, event| {
             window_menu::handle(app, event.id().as_ref());
             app_menu::handle(app, event.id().as_ref());
@@ -208,9 +208,10 @@ pub fn run() {
             placement::placing_state,
             window_menu::on_top_state,
             window_menu::show_window_menu,
-            profile_windows::profiles_state,
-            profile_windows::save_profile,
-            profile_windows::open_profile
+            profile_windows::setups_state,
+            profile_windows::save_setup,
+            profile_windows::delete_setup,
+            profile_windows::open_setup
         ])
         .build(tauri::generate_context!())
         .expect("fout bij het starten van de applicatie")
