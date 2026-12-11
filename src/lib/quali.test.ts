@@ -60,9 +60,10 @@ describe("nowFor", () => {
 });
 
 describe("buildBoard", () => {
-  it("shows the cars around the line with margins to the car on the line", () => {
+  it("shows the cars above the line and everyone below it, with margins to the car on the line", () => {
     const b = buildBoard(q2(), 4);
-    expect(b.rows.map((r) => r.car.number)).toEqual(["7", "8", "9", "10", "11", "12", "13", "14"]);
+    expect(b.rows.map((r) => r.car.number)).toEqual(["7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]);
+    expect(b.rows.some((r) => r.atRisk)).toBe(false);
     expect(b.lineAfter).toBe(4);
     expect(b.reference).toBeCloseTo(88, 6);
     expect(b.rows[0].margin).toBeCloseTo(0.3, 6);
@@ -70,7 +71,7 @@ describe("buildBoard", () => {
     expect(b.rows[4].margin).toBeCloseTo(-0.1, 6);
   });
 
-  it("extends the list down to a car whose flying lap gets it through, without gaps", () => {
+  it("a flying lap below the line that gets through puts the car on the line at risk", () => {
     // 27.5 + 30 + 29 = 86.5: faster than everyone, P1.
     const b = buildBoard(q2({ 16: { phase: "lap", sectors: [27.5, null] } }), 2);
     expect(b.rows.map((r) => r.car.number)).toEqual(["9", "10", "11", "12", "13", "14", "15", "16"]);
@@ -79,11 +80,24 @@ describe("buildBoard", () => {
     expect(last.place).toBe(1);
     expect(last.threat).toBe(true);
     expect(b.rows[1].threat).toBe(false);
+    // Car 10 sits on the line: car 16 would push it to P11.
+    expect(b.rows.filter((r) => r.atRisk).map((r) => r.car.number)).toEqual(["10"]);
     // 28.6 + 30 + 29 = 87.6: P7, also through.
     expect(buildBoard(q2({ 16: { phase: "lap", sectors: [28.6, null], bestSectors: [28.5, 30, 29] } }), 2).rows.at(-1)?.place).toBe(7);
-    // 29 + 30 + 29 = 88.0 ties P10 (88.0): the earlier time stays ahead, P11, not through and not added.
+    // 29 + 30 + 29 = 88.0 ties P10 (88.0): the earlier time stays ahead, P11, not through, nobody at risk.
     const tie = buildBoard(q2({ 16: { phase: "lap", sectors: [29, null], bestSectors: [28.5, 30, 29] } }), 2);
-    expect(tie.rows.map((r) => r.car.number)).toEqual(["9", "10", "11", "12"]);
+    expect(tie.rows.at(-1)?.threat).toBe(false);
+    expect(tie.rows.some((r) => r.atRisk)).toBe(false);
+  });
+
+  it("two cars through push the two cars above the line out", () => {
+    const fast = { phase: "lap" as const, sectors: [27.5, null] as [number, null] };
+    const two = buildBoard(q2({ 15: fast, 16: fast }), 4);
+    expect(two.rows.filter((r) => r.atRisk).map((r) => r.car.number)).toEqual(["9", "10"]);
+    // A driver at risk on a flying lap that saves them: 27.0 + 30 + 29 = 86.0 takes car 9
+    // to P1, so car 8 drops to P11 and is at risk instead.
+    const saved = buildBoard(q2({ 15: fast, 16: fast, 9: { phase: "lap", sectors: [27.0, null] } }), 4);
+    expect(saved.rows.filter((r) => r.atRisk).map((r) => r.car.number)).toEqual(["8", "10"]);
   });
 
   it("a car in the window gets its expected position, and yellow only below the line", () => {
@@ -125,7 +139,7 @@ describe("buildBoard", () => {
     expect(ten.lineAfter).toBe(4);
     expect(ten.rows).toHaveLength(10);
     // Everyone has a time: back to four below the line.
-    expect(withTimes(16).rows).toHaveLength(8);
+    expect(withTimes(16).rows).toHaveLength(10);
   });
 
   it("cars without a time follow the timing feed, cars that stopped come last", () => {

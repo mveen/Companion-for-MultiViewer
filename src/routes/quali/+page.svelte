@@ -129,6 +129,7 @@
                       >{/if}{sectorText(row)}{/if}</span
                 >
               {/if}
+              {#if row.atRisk}<span class="risk">{i18n.t("quali.atRisk")}</span>{/if}
             </td>
           </tr>
         {/each}
@@ -214,11 +215,22 @@
   .state.flying {
     color: var(--text);
   }
+  /* Green: this lap gets the driver through. */
   .state.threat {
+    padding: 0.2em 0.5em;
+    border-radius: var(--corner);
+    background: #5be584;
+    color: var(--ink);
+  }
+  /* Yellow warning: a lap below the line would push this driver out. */
+  .risk {
+    margin-left: 0.5em;
     padding: 0.2em 0.5em;
     border-radius: var(--corner);
     background: var(--alert-yellow);
     color: var(--ink);
+    font-size: 0.85em;
+    font-weight: 700;
   }
   .line td {
     padding: 0.15em 0;

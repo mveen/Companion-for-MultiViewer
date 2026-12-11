@@ -53,6 +53,8 @@ export type Row = {
   place: number | null;
   /** Below the cut-off now, but the estimate gets through (Q3: provisional pole). */
   threat: boolean;
+  /** Above the cut-off now, but below it if the flying laps go as estimated. */
+  atRisk: boolean;
 };
 
 export type Board = {
@@ -106,9 +108,9 @@ function placeFor(now: Now, car: QualiCar, timed: readonly QualiCar[]): number |
 }
 
 /**
- * The rows around the cut-off: `around` above and below the line. A car further
- * down whose flying lap would get it through extends the list down to that car,
- * so the list never has gaps.
+ * The rows around the cut-off: `around` above the line and everyone below it (all
+ * possible knock-outs). Above the line a car is at risk when the flying laps, as
+ * estimated, would push it below the line.
  * Order: cars with a time in this part, then cars without one in the order of the
  * timing feed, then cars that stopped without one. Without a time a car is out
  * (unclassified, behind everyone with a time), so while not everyone has a time the
@@ -131,6 +133,7 @@ export function buildBoard(quali: Quali, around: number): Board {
         now,
         place,
         threat: i > 0 && place === 1,
+        atRisk: false,
       };
     });
     return { part: quali.part, through: quali.through, knockout: false, reference: best, rows, lineAfter: null, firstShown: 1 };
@@ -150,15 +153,19 @@ export function buildBoard(quali: Quali, around: number): Board {
     const place = placeFor(now, car, timed);
     return { car, now, place, threat: i >= line && place !== null && place <= through };
   });
-  const lastThreat = all.findLastIndex((c) => c.threat);
-  const untimed = waiting.length + stopped.length;
-  const to = untimed > 0 ? cars.length : Math.max(Math.min(cars.length, through + around), lastThreat + 1);
-  const rows: Row[] = all.slice(from, to).map(({ car, now, place, threat }) => ({
+  // The order if every flying lap goes as estimated (a tie stays with the earlier time).
+  const projected = all
+    .map((c, i) => ({ i, time: Math.min(c.car.best ?? Infinity, c.place !== null && c.now.kind === "flying" && c.now.estimate !== null ? c.now.estimate : Infinity) }))
+    .sort((a, b) => a.time - b.time || a.i - b.i)
+    .map((p) => p.i);
+  const atRisk = (i: number) => i < line && all.some((c) => c.threat) && projected.indexOf(i) >= through;
+  const rows: Row[] = all.slice(from).map(({ car, now, place, threat }, k) => ({
     car,
     margin: reference !== null && car.best !== null ? reference - car.best : null,
     now,
     place,
     threat,
+    atRisk: atRisk(from + k),
   }));
   return { part: quali.part, through: quali.through, knockout: true, reference, rows, lineAfter: line - from, firstShown: from + 1 };
 }
