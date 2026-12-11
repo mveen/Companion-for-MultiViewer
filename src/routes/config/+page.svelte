@@ -13,7 +13,7 @@
   import "@fontsource/lexend/400.css";
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
-  import { driverSlot, findSetup, PROFILE_KINDS, readSessionType, readSetups, setupToOpen, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
+  import { driverSlot, findSetup, PROFILE_KINDS, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
   import { APPEARANCES, type Appearance } from "../../lib/settings";
   import { CIRCUITS } from "../../lib/radar/circuits";
   import { RANGES_KM } from "../../lib/radar/geo";
@@ -53,8 +53,6 @@
   /** The setup in the list: the one opened last, by hand or by itself. Kept for the next start. */
   const LAST_SETUP_KEY = "companion.lastSetup";
   let chosen = $state(localStorage.getItem(LAST_SETUP_KEY) ?? "");
-  /** Says what happened by itself, so nobody has to guess why windows moved. */
-  let autoNote = $state<{ ok: boolean; key: "config.setup.autoOpened" | "config.setup.noScreens"; params: Record<string, string> } | null>(null);
   /** The line below the list: saving under a name, or making sure about deleting. */
   let mode = $state<"none" | "save" | "delete">("none");
   let saveName = $state("");
@@ -124,7 +122,6 @@
   async function openSetup(name: string, auto = false) {
     if (!name) return;
     error = "";
-    autoNote = auto ? { ok: true, key: "config.setup.autoOpened", params: { name } } : null;
     busy = true;
     try {
       await invoke("open_setup", { name });
@@ -177,18 +174,21 @@
     await refresh();
   }
 
-  // A new session in MultiViewer opens its setup by itself, once per session. The
+  // A new session in MultiViewer opens its setup by itself, once per session. Only a
+  // setup that really opened counts: marking or saving one later still opens it. The
   // handled session survives a reload of this window (sessionStorage), not a restart.
-  const SESSION_KEY = "companion.profileSession";
+  const HANDLED_KEY = "companion.setupSession";
+  let handled = $state(readHandled(sessionStorage.getItem(HANDLED_KEY)));
+  const auto = $derived(
+    setupsLoaded ? autoStatus(readSessionType(live.sessionType), handled, settings.value.autoProfile, setups) : ({ state: "waiting" } as const),
+  );
   $effect(() => {
-    if (!setupsLoaded) return;
+    if (auto.state !== "open" || busy) return;
     const session = readSessionType(live.sessionType);
-    const last = sessionStorage.getItem(SESSION_KEY);
-    if (!session || session.id === last) return;
-    const choice = setupToOpen(session, last, settings.value.autoProfile, setups);
-    sessionStorage.setItem(SESSION_KEY, session.id);
-    if (choice && "open" in choice) void openSetup(choice.open, true);
-    else if (choice) autoNote = { ok: false, key: "config.setup.noScreens", params: { session: choice.noScreens } };
+    if (!session) return;
+    handled = { id: session.id, name: auto.name };
+    sessionStorage.setItem(HANDLED_KEY, JSON.stringify(handled));
+    void openSetup(auto.name, true);
   });
 
   const chosenSetup = $derived(findSetup(setups, chosen));
@@ -511,9 +511,15 @@
         {:else if chosenSetup}
           <p class="setup-hint">{chosenSetup.windows.map(windowName).join(", ")}</p>
         {/if}
-        {#if autoNote}<p class="auto-note" class:warn={!autoNote.ok} role="status">{autoNote.key === "config.setup.noScreens"
-          ? i18n.t(autoNote.key, { session: i18n.t(`config.profile.${autoNote.params.session as ProfileKind}`) })
-          : i18n.t(autoNote.key, autoNote.params)}</p>{/if}
+        {#if auto.state !== "off"}
+          {@const session = "kind" in auto ? i18n.t(`config.profile.${auto.kind}`) : ""}
+          <p class="auto-note" class:warn={auto.state === "unmarked" || auto.state === "otherScreens"} class:idle={auto.state === "waiting"} role="status">
+            {#if auto.state === "waiting"}{i18n.t("config.setup.autoWaiting")}
+            {:else if auto.state === "open" || auto.state === "opened"}{i18n.t("config.setup.autoOpened", { session, name: auto.name })}
+            {:else if auto.state === "unmarked"}{i18n.t("config.setup.autoUnmarked", { session })}
+            {:else}{i18n.t("config.setup.autoOtherScreens", { session })}{/if}
+          </p>
+        {/if}
       </div>
 
       <ul class="tiles">
@@ -1055,6 +1061,11 @@
     border: 1px solid var(--c-ok-line);
     border-radius: 2px;
     color: var(--c-ok-text);
+  }
+  .auto-note.idle {
+    background: transparent;
+    border-color: var(--c-line);
+    color: var(--c-muted);
   }
   .auto-note.warn {
     background: var(--c-warn-bg);

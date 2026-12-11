@@ -82,24 +82,49 @@ export function readSessionType(value: unknown): SessionType | null {
   return kind && typeof v.id === "string" && v.id ? { kind, id: v.id } : null;
 }
 
-/** What to do for a new session: open this setup, or say that none fits these screens. */
-export type AutoChoice = { open: string } | { noScreens: ProfileKind } | null;
+/** Which setup was opened by itself, and for which session. */
+export type Handled = { id: string; name: string };
 
 /**
- * Which setup to open by itself, once per session: only for a session not seen
- * before and only when switched on. The setup must be marked for this kind of
- * session AND saved with the screens that are connected now (laptop only, laptop +
- * beamer, ...); the first one in the list wins.
+ * What "open by itself" sees right now, so the window can say it in words:
+ * - off: switched off
+ * - waiting: no practice, qualifying or race session in MultiViewer (yet)
+ * - open: this setup should open now
+ * - opened: this setup already opened for this session (once per session)
+ * - unmarked: no setup is marked for this kind of session
+ * - otherScreens: setups are marked for it, but saved with other screens
+ * The setup must be marked for this kind of session AND saved with the screens
+ * connected now (laptop only, laptop + beamer, ...); the first one in the list wins.
+ * Nothing is "used up" until a setup really opened: marking or saving one later
+ * in the same session still opens it.
  */
-export function setupToOpen(
+export type AutoStatus =
+  | { state: "off" | "waiting" }
+  | { state: "open" | "opened"; kind: ProfileKind; name: string }
+  | { state: "unmarked" | "otherScreens"; kind: ProfileKind };
+
+export function autoStatus(
   session: SessionType | null,
-  lastId: string | null,
+  handled: Handled | null,
   auto: boolean,
   setups: readonly SetupSummary[],
-): AutoChoice {
-  if (!auto || !session || session.id === lastId) return null;
-  const marked = setups.filter((s) => s.session === session.kind);
+): AutoStatus {
+  if (!auto) return { state: "off" };
+  if (!session) return { state: "waiting" };
+  const kind = session.kind;
+  if (handled && handled.id === session.id) return { state: "opened", kind, name: handled.name };
+  const marked = setups.filter((s) => s.session === kind);
   const fits = marked.find((s) => s.screensMatch);
-  if (fits) return { open: fits.name };
-  return marked.length > 0 ? { noScreens: session.kind } : null;
+  if (fits) return { state: "open", kind, name: fits.name };
+  return { state: marked.length > 0 ? "otherScreens" : "unmarked", kind };
+}
+
+/** Reads the remembered handled session. Anything odd gives null. */
+export function readHandled(text: string | null): Handled | null {
+  try {
+    const v = JSON.parse(text ?? "") as Record<string, unknown>;
+    return typeof v?.id === "string" && typeof v.name === "string" ? { id: v.id, name: v.name } : null;
+  } catch {
+    return null;
+  }
 }

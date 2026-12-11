@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverSlot, findSetup, readSessionType, readSetups, setupToOpen, syncChip, tileState, tileTone } from "./configView";
+import { driverSlot, findSetup, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone } from "./configView";
 
 describe("tileState", () => {
   const visible = { racecontrol: true, sectors: true, moments: true, crash: false };
@@ -83,17 +83,32 @@ describe("opening a setup by itself", () => {
   });
 
   it("opens the setup for this session and these screens, once per session", () => {
-    expect(setupToOpen(quali, null, true, setups)).toEqual({ open: "TV + laptop (Quali)" });
-    expect(setupToOpen(quali, "9551|q", true, setups)).toBeNull();
+    expect(autoStatus(quali, null, true, setups)).toEqual({ state: "open", kind: "qualifying", name: "TV + laptop (Quali)" });
+    expect(autoStatus(quali, { id: "9551|q", name: "TV + laptop (Quali)" }, true, setups)).toEqual({
+      state: "opened",
+      kind: "qualifying",
+      name: "TV + laptop (Quali)",
+    });
+    // A different session (another replay) opens again.
+    expect(autoStatus({ kind: "qualifying", id: "other" }, { id: "9551|q", name: "x" }, true, setups).state).toBe("open");
   });
 
-  it("says so when the marked setups were made for other screens", () => {
-    expect(setupToOpen({ kind: "race", id: "r" }, null, true, setups)).toEqual({ noScreens: "race" });
+  it("says why nothing opens", () => {
+    expect(autoStatus({ kind: "race", id: "r" }, null, true, setups)).toEqual({ state: "otherScreens", kind: "race" });
+    expect(autoStatus({ kind: "practice", id: "p" }, null, true, setups)).toEqual({ state: "unmarked", kind: "practice" });
+    expect(autoStatus(null, null, true, setups)).toEqual({ state: "waiting" });
+    expect(autoStatus(quali, null, false, setups)).toEqual({ state: "off" });
   });
 
-  it("does nothing when switched off, without a session or without a marked setup", () => {
-    expect(setupToOpen(quali, null, false, setups)).toBeNull();
-    expect(setupToOpen(null, null, true, setups)).toBeNull();
-    expect(setupToOpen({ kind: "practice", id: "p" }, null, true, setups)).toBeNull();
+  it("a setup marked later in the same session still opens", () => {
+    const later = [...setups, { name: "Laptop VT", session: "practice" as const, windows: ["sectors"], screensMatch: true }];
+    expect(autoStatus({ kind: "practice", id: "p" }, null, true, later)).toEqual({ state: "open", kind: "practice", name: "Laptop VT" });
+  });
+
+  it("reads the remembered session safely", () => {
+    expect(readHandled(JSON.stringify({ id: "a", name: "b" }))).toEqual({ id: "a", name: "b" });
+    expect(readHandled(null)).toBeNull();
+    expect(readHandled("kapot")).toBeNull();
+    expect(readHandled("5")).toBeNull();
   });
 });
