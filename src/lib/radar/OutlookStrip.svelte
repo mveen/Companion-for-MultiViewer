@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { Circuit } from "./circuits";
   import { barHeight, intensity, viewAt } from "./outlook";
@@ -14,7 +15,7 @@
   const old = $derived(data.fetchedAt !== null && now - data.fetchedAt > OLD_MS);
 
   const clock = (seconds: number) =>
-    new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    formatClock(seconds * 1000, i18n.locale);
 
   const summary = $derived.by(() => {
     if (!view) return i18n.t(data.failed || data.outlook ? "outlook.unavailable" : "outlook.loading");

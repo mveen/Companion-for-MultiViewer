@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
@@ -86,7 +87,7 @@
   const time = (m: Moment) =>
     m.lap !== null
       ? i18n.t("raceControl.lap", { lap: m.lap })
-      : new Date(m.at).toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit" });
+      : formatClock(m.at, i18n.locale);
 
   const line = (m: Moment) =>
     m.detected ? i18n.t("moments.stopped", { name: m.text }) : splitMessage(m.text).join(" – ");
