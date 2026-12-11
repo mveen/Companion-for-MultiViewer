@@ -96,9 +96,6 @@
       </thead>
       <tbody>
         {#each board.rows as row, i (row.car.number)}
-          {#if row.skipped > 0}
-            <tr class="skip"><td colspan="5">⋯ {i18n.t("quali.more", { n: row.skipped })}</td></tr>
-          {/if}
           {#if board.lineAfter === i}{@render cutoff(board.reference)}{/if}
           <tr class:below={board.lineAfter !== null && i >= board.lineAfter}>
             <td class="pos">P{row.car.position}</td>
@@ -205,11 +202,6 @@
     font-size: 0.8em;
     font-weight: 700;
     text-transform: uppercase;
-  }
-  .skip td {
-    padding: 0.15em 0.9em;
-    color: var(--text-muted);
-    font-size: 0.75em;
   }
   footer {
     margin-top: auto;

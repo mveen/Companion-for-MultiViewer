@@ -68,15 +68,14 @@ describe("buildBoard", () => {
     expect(b.rows[0].margin).toBeCloseTo(0.3, 6);
     expect(b.rows[3].margin).toBeCloseTo(0, 6);
     expect(b.rows[4].margin).toBeCloseTo(-0.1, 6);
-    expect(b.rows.every((r) => r.skipped === 0)).toBe(true);
   });
 
-  it("adds a car further down only when its flying lap gets it through", () => {
+  it("extends the list down to a car whose flying lap gets it through, without gaps", () => {
     // 27.5 + 30 + 29 = 86.5: faster than everyone, P1.
     const b = buildBoard(q2({ 16: { phase: "lap", sectors: [27.5, null] } }), 2);
-    expect(b.rows.map((r) => r.car.number)).toEqual(["9", "10", "11", "12", "16"]);
-    const last = b.rows[4];
-    expect(last.skipped).toBe(3);
+    expect(b.rows.map((r) => r.car.number)).toEqual(["9", "10", "11", "12", "13", "14", "15", "16"]);
+    expect(b.lineAfter).toBe(2);
+    const last = b.rows[7];
     expect(last.place).toBe(1);
     expect(last.threat).toBe(true);
     expect(b.rows[1].threat).toBe(false);
