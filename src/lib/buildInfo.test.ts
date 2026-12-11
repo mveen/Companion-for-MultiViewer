@@ -33,7 +33,7 @@ describe("buildInfo", () => {
   });
 
   it("formats the build moment in the given language and time zone", () => {
-    expect(builtAtLabel(full, "en-GB", "Europe/Amsterdam")).toBe("9 Dec 2026, 13:50");
+    expect(builtAtLabel(full, "en", "Europe/Amsterdam")).toBe("9 Dec 2026, 13:50");
     expect(builtAtLabel(full, "nl", "Europe/Amsterdam")).toMatch(/^9 dec 2026.*13:50$/);
     expect(builtAtLabel(UNKNOWN_BUILD, "en")).toBe("");
     expect(builtAtLabel({ ...full, builtAt: "nonsense" }, "en")).toBe("");

@@ -6,6 +6,7 @@
   import { buildInfo, builtAtLabel, sourceLabel, versionLabel } from "../../lib/buildInfo";
   import { bulkTargets, runBulk, type BulkAction } from "../../lib/bulk";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "../../lib/i18n/core";
+  import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import "../../lib/theme.css";
@@ -188,7 +189,7 @@
   });
   const lastSync = $derived(
     live.sync?.lastSync
-      ? i18n.t("sync.last", { time: new Date(live.sync.lastSync).toLocaleTimeString(i18n.locale) })
+      ? i18n.t("sync.last", { time: formatClock(live.sync.lastSync, i18n.locale, { seconds: true }) })
       : "",
   );
   const leadOptions = $derived([...new Set([settings.value.syncLead, "F1 LIVE", ...(live.sync?.titles ?? [])])]);

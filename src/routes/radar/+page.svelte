@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { onMount, untrack } from "svelte";
+  import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import { createPlacing } from "../../lib/placing.svelte";
@@ -76,7 +77,7 @@
   const dry = $derived(frames.length > 0 && [...radar.images.values()].every((i) => i.wet === 0));
 
   const clock = (time: number) =>
-    new Date(time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    formatClock(time * 1000, i18n.locale);
   const firstLabel = $derived(radar.frames.length > 0 ? formatOffset(offsetMinutes(radar.frames[0], radar.frames)) : "");
   const lastLabel = $derived(
     radar.frames.length > 0 ? formatOffset(offsetMinutes(radar.frames[radar.frames.length - 1], radar.frames)) : "",
