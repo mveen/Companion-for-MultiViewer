@@ -102,42 +102,49 @@ describe("buildBoard", () => {
     expect(b.rows.find((r) => r.car.number === "9")?.threat).toBe(false);
   });
 
-  it("lists only cars with a time: the board fills up as times come in", () => {
+  it("shows nothing until the first shown position has a time, then every car without one below the line", () => {
     const withTimes = (n: number) => {
       const quali = q2();
       quali.cars = quali.cars.map((c, i) => (i >= n ? { ...c, best: null, phase: "outLap" as const } : c));
       return buildBoard(quali, 4);
     };
     // Nobody at P7 or below has a time: empty, and it says from which car on.
-    const empty = withTimes(5);
+    const empty = withTimes(6);
     expect(empty.rows).toHaveLength(0);
     expect(empty.firstShown).toBe(7);
     expect(empty.lineAfter).toBeNull();
-    // Eight times: P7 and P8, no reference yet, the line at the bottom.
+    // Eight times: P7 and P8, the line right under them, all cars without a time below it.
     const some = withTimes(8);
-    expect(some.rows.map((r) => r.car.number)).toEqual(["7", "8"]);
+    expect(some.rows.map((r) => r.car.number)).toEqual(["7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]);
     expect(some.reference).toBeNull();
-    expect(some.rows.every((r) => r.margin === null)).toBe(true);
     expect(some.lineAfter).toBe(2);
-    // Ten times: a car sits on the line, still nobody below it.
+    expect(some.rows.slice(2).every((r) => r.car.best === null)).toBe(true);
+    // Ten times: a car sits on the line, the six without a time below it.
     const ten = withTimes(10);
     expect(ten.reference).toBeCloseTo(88, 6);
     expect(ten.lineAfter).toBe(4);
-    expect(ten.knockout).toBe(true);
+    expect(ten.rows).toHaveLength(10);
+    // Everyone has a time: back to four below the line.
+    expect(withTimes(16).rows).toHaveLength(8);
   });
 
-  it("a car that stopped without a time counts and is listed below the line", () => {
+  it("cars without a time follow the timing feed, cars that stopped come last", () => {
     const quali = q2();
-    quali.cars = quali.cars.map((c, i) => (i >= 12 ? { ...c, best: null, phase: i === 15 ? ("stopped" as const) : ("pit" as const) } : c));
+    quali.cars = quali.cars.map((c, i) => (i >= 12 ? { ...c, best: null, phase: i === 12 ? ("stopped" as const) : ("pit" as const) } : c));
     const b = buildBoard(quali, 4);
-    expect(b.rows.map((r) => r.car.number)).toEqual(["7", "8", "9", "10", "11", "12", "16"]);
+    expect(b.rows.map((r) => r.car.number)).toEqual(["7", "8", "9", "10", "11", "12", "14", "15", "16", "13"]);
     expect(b.rows.at(-1)?.now).toEqual({ kind: "stopped" });
     expect(b.rows.at(-1)?.margin).toBeNull();
   });
 
-  it("a car without a time on a push lap is not listed", () => {
-    const quali = q2({ 16: { best: null, phase: "lap", afterOutLap: true } });
-    expect(buildBoard(quali, 2).rows.map((r) => r.car.number)).toEqual(["9", "10", "11", "12"]);
+  it("a car without a time on a flying lap that gets it through is yellow", () => {
+    const quali = q2();
+    quali.cars = quali.cars.map((c, i) => (i >= 12 ? { ...c, best: null, phase: "pit" as const } : c));
+    quali.cars[15] = { ...quali.cars[15], phase: "lap", sectors: [28.5, null] };
+    const row = buildBoard(quali, 4).rows.find((r) => r.car.number === "16");
+    // 28.5 + 30 + 29 = 87.5: P6.
+    expect(row?.place).toBe(6);
+    expect(row?.threat).toBe(true);
   });
 
   it("Q3 lists everyone against pole, without a line", () => {

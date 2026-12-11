@@ -109,39 +109,50 @@ function placeFor(now: Now, car: QualiCar, timed: readonly QualiCar[]): number |
  * The rows around the cut-off: `around` above and below the line. A car further
  * down whose flying lap would get it through extends the list down to that car,
  * so the list never has gaps.
- * Listed: cars with a time in this part, then cars that stopped without one (they
- * are out). At the start of a part the board fills up as times come in, and the
- * line appears once a car sits on it. In Q3 (no knockout) everyone against pole.
+ * Order: cars with a time in this part, then cars without one in the order of the
+ * timing feed, then cars that stopped without one. Without a time a car is out
+ * (unclassified, behind everyone with a time), so while not everyone has a time the
+ * line sits right under the last timed car and every car without a time is listed.
+ * At the start of a part the board stays empty until a car at the first shown
+ * position has a time. In Q3 (no knockout) everyone against pole.
  */
 export function buildBoard(quali: Quali, around: number): Board {
   const timed = quali.cars.filter((car) => car.best !== null);
-  const cars = [...timed, ...quali.cars.filter((car) => car.best === null && car.phase === "stopped")];
+  const stopped = quali.cars.filter((car) => car.best === null && car.phase === "stopped");
   const knockout = quali.through !== null && quali.through < quali.cars.length;
   if (!knockout) {
-    const pole = timed[0]?.best ?? null;
-    const rows = cars.map((car, i) => {
+    const best = timed[0]?.best ?? null;
+    const rows = [...timed, ...stopped].map((car, i) => {
       const now = nowFor(car);
       const place = placeFor(now, car, timed);
       return {
         car,
-        margin: pole !== null && car.best !== null ? car.best - pole : null,
+        margin: best !== null && car.best !== null ? car.best - best : null,
         now,
         place,
         threat: i > 0 && place === 1,
       };
     });
-    return { part: quali.part, through: quali.through, knockout: false, reference: pole, rows, lineAfter: null, firstShown: 1 };
+    return { part: quali.part, through: quali.through, knockout: false, reference: best, rows, lineAfter: null, firstShown: 1 };
   }
   const through = quali.through as number;
+  const waiting = quali.cars.filter((car) => car.best === null && car.phase !== "stopped");
+  const cars = [...timed, ...waiting, ...stopped];
+  const from = Math.max(0, through - around);
+  if (timed.length <= from) {
+    return { part: quali.part, through: quali.through, knockout: true, reference: null, rows: [], lineAfter: null, firstShown: from + 1 };
+  }
   const reference = timed[through - 1]?.best ?? null;
+  // Everyone below the line is out if the session ended now.
+  const line = Math.min(through, timed.length);
   const all = cars.map((car, i) => {
     const now = nowFor(car);
     const place = placeFor(now, car, timed);
-    return { car, now, place, threat: i >= through && place !== null && place <= through };
+    return { car, now, place, threat: i >= line && place !== null && place <= through };
   });
-  const from = Math.max(0, through - around);
   const lastThreat = all.findLastIndex((c) => c.threat);
-  const to = Math.max(Math.min(cars.length, through + around), lastThreat + 1);
+  const untimed = waiting.length + stopped.length;
+  const to = untimed > 0 ? cars.length : Math.max(Math.min(cars.length, through + around), lastThreat + 1);
   const rows: Row[] = all.slice(from, to).map(({ car, now, place, threat }) => ({
     car,
     margin: reference !== null && car.best !== null ? reference - car.best : null,
@@ -149,10 +160,7 @@ export function buildBoard(quali: Quali, around: number): Board {
     place,
     threat,
   }));
-  let lineAfter: number | null = through >= from && through < to ? through - from : null;
-  // Nobody below the line has a time yet: the line goes at the bottom.
-  if (lineAfter === null && rows.length > 0) lineAfter = rows.length;
-  return { part: quali.part, through: quali.through, knockout: true, reference, rows, lineAfter, firstShown: from + 1 };
+  return { part: quali.part, through: quali.through, knockout: true, reference, rows, lineAfter: line - from, firstShown: from + 1 };
 }
 
 /** 87.702 → "1:27.702". */
