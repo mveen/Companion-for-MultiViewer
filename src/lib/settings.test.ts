@@ -11,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -123,5 +123,14 @@ describe("appearance of the configuration window", () => {
     expect(normalizeSettings({ appearance: "light" }).appearance).toBe("light");
     expect(normalizeSettings({ appearance: "blue" }).appearance).toBe("auto");
     expect(normalizeSettings({ appearance: 1 }).appearance).toBe("auto");
+  });
+});
+
+describe("opening window profiles by themselves", () => {
+  it("is on by default and keeps a saved choice", () => {
+    expect(DEFAULT_SETTINGS.autoProfile).toBe(true);
+    expect(normalizeSettings({}).autoProfile).toBe(true);
+    expect(normalizeSettings({ autoProfile: false }).autoProfile).toBe(false);
+    expect(normalizeSettings({ autoProfile: "no" }).autoProfile).toBe(true);
   });
 });

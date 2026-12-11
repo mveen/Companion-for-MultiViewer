@@ -32,11 +32,43 @@ fn write_file(app: &AppHandle, choices: &Choices) {
 }
 
 fn apply(app: &AppHandle, label: &str, on: bool) {
-    if let Some(window) = app.get_webview_window(label)
-        && let Err(e) = window.set_always_on_top(on) {
-            eprintln!("[companion] could not set always on top for {label}: {e}");
-        }
+    let Some(window) = app.get_webview_window(label) else { return };
+    if let Err(e) = window.set_always_on_top(on) {
+        eprintln!("[companion] could not set always on top for {label}: {e}");
+        return;
+    }
+    // Bovenop is voor alle vensters dezelfde laag; dan wint wie het laatst naar voren
+    // kwam, en dat is vaak een overlay. Het configuratievenster gaat een laag hoger.
+    if on && label == crate::windows::CONFIG {
+        raise_above_overlays(&window);
+    }
 }
+
+/// macOS: "bovenop" is laag 3 (NSFloatingWindowLevel), het configuratievenster
+/// krijgt laag 4. Menu's en meldingen van macOS liggen nog veel hoger.
+#[cfg(target_os = "macos")]
+fn raise_above_overlays(window: &WebviewWindow) {
+    const ABOVE_FLOATING: isize = 4;
+    let target = window.clone();
+    // Na `set_always_on_top`, dat ook op de hoofddraad loopt; anders zet dat de laag terug.
+    let result = window.run_on_main_thread(move || {
+        let Ok(ns_window) = target.ns_window() else { return };
+        if ns_window.is_null() {
+            return;
+        }
+        // SAFETY: een geldig NSWindow van dit venster, op de hoofddraad.
+        unsafe {
+            let ns_window = &*(ns_window as *const objc2::runtime::AnyObject);
+            let _: () = objc2::msg_send![ns_window, setLevel: ABOVE_FLOATING];
+        }
+    });
+    if let Err(e) = result {
+        eprintln!("[companion] could not raise the configuration window: {e}");
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn raise_above_overlays(_window: &WebviewWindow) {}
 
 /// Bij het starten: zet de bewaarde keuzes weer op de vensters.
 pub fn restore(app: &AppHandle) {
@@ -46,6 +78,10 @@ pub fn restore(app: &AppHandle) {
         .unwrap_or_default();
     for (label, on) in &choices {
         apply(app, label, *on);
+    }
+    // Het configuratievenster altijd: ook zonder bewaarde keuze moet het boven de overlays.
+    if !choices.contains_key(crate::windows::CONFIG) {
+        apply(app, crate::windows::CONFIG, on_top::effective(&choices, crate::windows::CONFIG));
     }
     *lock(&app.state::<OnTop>()) = choices;
 }

@@ -13,7 +13,7 @@
   import "@fontsource/lexend/400.css";
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
-  import { syncChip, tileState, tileTone, type TileState } from "../../lib/configView";
+  import { driverSlot, findSetup, PROFILE_KINDS, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
   import { APPEARANCES, type Appearance } from "../../lib/settings";
   import { CIRCUITS } from "../../lib/radar/circuits";
   import { RANGES_KM } from "../../lib/radar/geo";
@@ -47,12 +47,27 @@
   let onTop = $state<Record<string, boolean>>({});
   let error = $state("");
   let busy = $state(false);
+  let setups = $state<SetupSummary[]>([]);
+  /** Only once the setups are known may one open by itself (else a fresh start would skip it). */
+  let setupsLoaded = $state(false);
+  /** The setup in the list: the one opened last, by hand or by itself. Kept for the next start. */
+  const LAST_SETUP_KEY = "companion.lastSetup";
+  let chosen = $state(localStorage.getItem(LAST_SETUP_KEY) ?? "");
+  /** The line below the list: saving under a name, or making sure about deleting. */
+  let mode = $state<"none" | "save" | "delete">("none");
+  let saveName = $state("");
+  let saveSession = $state<ProfileKind | "">("");
+  /** Shown for a moment after saving. */
+  let justSaved = $state("");
+  let savedTimer: ReturnType<typeof setTimeout> | undefined;
 
   async function refresh() {
     try {
       visible = await invoke<Record<string, boolean>>("overlay_visibility");
       placing = await invoke<string[]>("placing_state");
       onTop = await invoke<Record<string, boolean>>("on_top_state");
+      setups = readSetups(await invoke("setups_state"));
+      setupsLoaded = true;
     } catch (e) {
       error = String(e);
     }
@@ -99,6 +114,99 @@
     }
   }
 
+  function remember(name: string) {
+    chosen = name;
+    localStorage.setItem(LAST_SETUP_KEY, name);
+  }
+
+  async function openSetup(name: string, auto = false) {
+    if (!name) return;
+    error = "";
+    busy = true;
+    try {
+      await invoke("open_setup", { name });
+      remember(name);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      await refresh();
+      busy = false;
+    }
+  }
+
+  /** "Save…": fill in the chosen setup, so updating it is one click. */
+  function startSaving() {
+    error = "";
+    const current = findSetup(setups, chosen);
+    saveName = current?.name ?? "";
+    saveSession = current?.session ?? "";
+    mode = "save";
+  }
+
+  async function saveSetup() {
+    error = "";
+    const name = saveName.trim();
+    if (!name) return;
+    try {
+      await invoke("save_setup", { name, session: saveSession || null });
+      remember(findSetup(setups, name)?.name ?? name);
+      await refresh();
+      remember(findSetup(setups, name)?.name ?? name);
+      mode = "none";
+      justSaved = name;
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(() => (justSaved = ""), 2500);
+    } catch (e) {
+      const reason = String(e);
+      error = reason === "noWindows" ? i18n.t("config.setup.saveFirst") : reason === "noName" ? i18n.t("config.setup.nameFirst") : reason;
+    }
+  }
+
+  async function deleteSetup() {
+    error = "";
+    try {
+      await invoke("delete_setup", { name: chosen });
+      remember("");
+    } catch (e) {
+      error = String(e);
+    }
+    mode = "none";
+    await refresh();
+  }
+
+  // A new session in MultiViewer opens its setup by itself, once per session. Only a
+  // setup that really opened counts: marking or saving one later still opens it. The
+  // handled session survives a reload of this window (sessionStorage), not a restart.
+  const HANDLED_KEY = "companion.setupSession";
+  let handled = $state(readHandled(sessionStorage.getItem(HANDLED_KEY)));
+  const auto = $derived(
+    setupsLoaded ? autoStatus(readSessionType(live.sessionType), handled, settings.value.autoProfile, setups) : ({ state: "waiting" } as const),
+  );
+  $effect(() => {
+    if (auto.state !== "open" || busy) return;
+    const session = readSessionType(live.sessionType);
+    if (!session) return;
+    handled = { id: session.id, name: auto.name };
+    sessionStorage.setItem(HANDLED_KEY, JSON.stringify(handled));
+    void openSetup(auto.name, true);
+  });
+
+  const chosenSetup = $derived(findSetup(setups, chosen));
+  const saveReplaces = $derived(findSetup(setups, saveName) !== undefined);
+
+  function setupLabel(s: SetupSummary): string {
+    const parts = [s.name];
+    if (s.session) parts.push(i18n.t(`config.profile.${s.session}`));
+    let text = parts.join(" · ");
+    if (!s.screensMatch) text += ` (${i18n.t("config.setup.otherScreens")})`;
+    return text;
+  }
+
+  function windowName(label: string): string {
+    const slot = driverSlot(label);
+    return slot === null ? i18n.t(`config.window.${label as CardLabel}`) : `${i18n.t("config.window.driver")} ${slot}`;
+  }
+
   onMount(() => {
     const stopLive = live.start();
     const stopSettings = settings.start();
@@ -107,9 +215,14 @@
     let stopDone: (() => void) | undefined;
     let stopOnTop: (() => void) | undefined;
     let stopVisibility: (() => void) | undefined;
+    let stopSetups: (() => void) | undefined;
     // Cmd+W closes a window without the configuration window being involved.
     void listen("overlay-visibility", () => void refresh()).then((unlisten) => {
       if (alive) stopVisibility = unlisten;
+      else unlisten();
+    });
+    void listen("setups-changed", () => void refresh()).then((unlisten) => {
+      if (alive) stopSetups = unlisten;
       else unlisten();
     });
     void listen("on-top-changed", () => void refresh()).then((unlisten) => {
@@ -128,6 +241,8 @@
       stopDone?.();
       stopOnTop?.();
       stopVisibility?.();
+      stopSetups?.();
+      clearTimeout(savedTimer);
       stopLive();
       stopSettings();
     };
@@ -344,6 +459,68 @@
       <p class="note" class:attention={anyPlacing}>
         {#if anyPlacing}{i18n.t("config.arrangeHint")}{:else if shownCount === 0}{i18n.t("config.arrangeEmpty")}{:else}{i18n.t("config.arrangeNote")}{/if}
       </p>
+
+      <div class="setups" role="group" aria-labelledby="setup-title">
+        <div class="setup-row">
+          <h3 id="setup-title" title={i18n.t("config.setup.hint")}>{i18n.t("config.setup")}</h3>
+          <div class="select setup-select">
+            <select aria-labelledby="setup-title" value={chosenSetup?.name ?? ""} onchange={(e) => { chosen = e.currentTarget.value; mode = "none"; }}>
+              <option value="" disabled>{setups.length === 0 ? i18n.t("config.setup.none") : i18n.t("config.setup.pick")}</option>
+              {#each setups as s (s.name)}
+                <option value={s.name}>{setupLabel(s)}</option>
+              {/each}
+            </select>
+          </div>
+          <button class="primary" disabled={busy || !chosenSetup} onclick={() => openSetup(chosen)}>{i18n.t("config.setup.open")}</button>
+          <button class="ghost" class:active={mode === "save" || justSaved !== ""} disabled={busy} title={shownCount === 0 ? i18n.t("config.setup.saveFirst") : undefined} onclick={startSaving}>
+            {justSaved ? `✓ ${i18n.t("config.setup.saved")}` : i18n.t("config.setup.saveAs")}
+          </button>
+          <button class="ghost icon" disabled={busy || !chosenSetup} aria-label={i18n.t("config.setup.delete")} title={i18n.t("config.setup.delete")} onclick={() => (mode = "delete")}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+          </button>
+          <div class="spacer"></div>
+          <div class="auto" title={i18n.t("config.setup.autoHint")}>
+            <span id="setup-auto">{i18n.t("config.setup.auto")}</span>
+            {@render toggle(settings.value.autoProfile, "", () => settings.update({ autoProfile: !settings.value.autoProfile }), false, "setup-auto")}
+          </div>
+        </div>
+
+        {#if mode === "save"}
+          <form class="setup-row sub" onsubmit={(e) => { e.preventDefault(); void saveSetup(); }}>
+            <label for="setup-name">{i18n.t("config.setup.name")}</label>
+            <!-- svelte-ignore a11y_autofocus -->
+            <input id="setup-name" class="text" type="text" maxlength="60" autofocus placeholder={i18n.t("config.setup.namePlaceholder")} bind:value={saveName} />
+            <div class="select session-select">
+              <select aria-label={i18n.t("config.setup.session")} title={i18n.t("config.setup.autoHint")} bind:value={saveSession}>
+                <option value="">{i18n.t("config.setup.anySession")}</option>
+                {#each PROFILE_KINDS as kind (kind)}
+                  <option value={kind}>{i18n.t("config.setup.forSession", { session: i18n.t(`config.profile.${kind}`) })}</option>
+                {/each}
+              </select>
+            </div>
+            <button class="primary" type="submit" disabled={!saveName.trim() || shownCount === 0}>{saveReplaces ? i18n.t("config.setup.replace") : i18n.t("config.setup.save")}</button>
+            <button class="ghost" type="button" onclick={() => (mode = "none")}>{i18n.t("config.setup.cancel")}</button>
+          </form>
+          <p class="setup-hint">{shownCount === 0 ? i18n.t("config.setup.saveFirst") : i18n.t("config.setup.saveHint")}</p>
+        {:else if mode === "delete" && chosenSetup}
+          <div class="setup-row sub">
+            <span>{i18n.t("config.setup.deleteAsk", { name: chosenSetup.name })}</span>
+            <button class="ghost danger" onclick={deleteSetup}>{i18n.t("config.setup.delete")}</button>
+            <button class="ghost" onclick={() => (mode = "none")}>{i18n.t("config.setup.cancel")}</button>
+          </div>
+        {:else if chosenSetup}
+          <p class="setup-hint">{chosenSetup.windows.map(windowName).join(", ")}</p>
+        {/if}
+        {#if auto.state !== "off"}
+          {@const session = "kind" in auto ? i18n.t(`config.profile.${auto.kind}`) : ""}
+          <p class="auto-note" class:warn={auto.state === "unmarked" || auto.state === "otherScreens"} class:idle={auto.state === "waiting"} role="status">
+            {#if auto.state === "waiting"}{i18n.t("config.setup.autoWaiting")}
+            {:else if auto.state === "open" || auto.state === "opened"}{i18n.t("config.setup.autoOpened", { session, name: auto.name })}
+            {:else if auto.state === "unmarked"}{i18n.t("config.setup.autoUnmarked", { session })}
+            {:else}{i18n.t("config.setup.autoOtherScreens", { session })}{/if}
+          </p>
+        {/if}
+      </div>
 
       <ul class="tiles">
         {#each TILES as tile (tile)}
@@ -804,6 +981,97 @@
     opacity: 0.45;
   }
 
+  .setups {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    background: var(--c-card);
+    border: 1px solid var(--c-line);
+    border-radius: 2px;
+  }
+  .setup-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+  .setup-row.sub {
+    padding-top: 8px;
+    border-top: 1px solid var(--c-line);
+    color: var(--c-soft);
+  }
+  .setup-row h3 {
+    flex: none;
+  }
+  .setup-row .setup-select {
+    flex: 1 1 240px;
+    max-width: 380px;
+  }
+  .setup-row .session-select {
+    flex: 0 1 170px;
+  }
+  .setup-row button {
+    flex: none;
+  }
+  .text {
+    flex: 1 1 120px;
+    min-width: 0;
+    height: 34px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    background: var(--c-field);
+    color: var(--c-text);
+    border: 1px solid var(--c-btn-line);
+    border-radius: 2px;
+    font: inherit;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .text:focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: 2px;
+  }
+  .ghost.icon {
+    width: 34px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+  }
+  .ghost.danger {
+    border-color: var(--c-error);
+    color: var(--c-error);
+  }
+  .auto {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--c-soft);
+    font-size: 12px;
+  }
+  .setup-hint {
+    font-size: 12px;
+    color: var(--c-muted);
+  }
+  .auto-note {
+    padding: 6px 10px;
+    font-size: 12px;
+    background: var(--c-ok-bg);
+    border: 1px solid var(--c-ok-line);
+    border-radius: 2px;
+    color: var(--c-ok-text);
+  }
+  .auto-note.idle {
+    background: transparent;
+    border-color: var(--c-line);
+    color: var(--c-muted);
+  }
+  .auto-note.warn {
+    background: var(--c-warn-bg);
+    border-color: var(--c-warn-line);
+    color: var(--c-warn-text);
+  }
   .tiles {
     list-style: none;
     padding: 0;

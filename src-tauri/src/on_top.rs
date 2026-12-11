@@ -1,6 +1,7 @@
 //! "Altijd bovenop" per venster. Pure logica zonder Tauri, dus met `cargo test`
-//! te controleren. Overlay-vensters staan standaard bovenop, het configuratie-
-//! venster niet. Alleen wat de gebruiker zelf koos wordt bewaard.
+//! te controleren. Alle vensters staan standaard bovenop; het configuratievenster
+//! staat dan nog een laag hoger, boven de overlay-vensters (zie `window_menu.rs`).
+//! Alleen wat de gebruiker zelf koos wordt bewaard.
 
 use crate::windows;
 use std::collections::BTreeMap;
@@ -14,7 +15,7 @@ fn is_known(label: &str) -> bool {
 }
 
 pub fn default_for(label: &str) -> bool {
-    windows::is_overlay(label)
+    is_known(label)
 }
 
 /// Staat dit venster bovenop, gegeven de keuzes van de gebruiker?
@@ -84,12 +85,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn overlays_start_on_top_and_the_config_window_does_not() {
+    fn every_window_starts_on_top_including_the_config_window() {
         let none = Choices::new();
         for label in windows::OVERLAYS {
             assert!(effective(&none, label), "{label}");
         }
-        assert!(!effective(&none, windows::CONFIG));
+        assert!(effective(&none, windows::CONFIG));
+        assert!(!effective(&none, "other"));
     }
 
     #[test]
@@ -106,9 +108,9 @@ mod tests {
 
     #[test]
     fn a_choice_wins_over_the_default_and_only_for_that_window() {
-        let choices = parse(r#"{"sectors":false,"config":true}"#);
+        let choices = parse(r#"{"sectors":false,"config":false}"#);
         assert!(!effective(&choices, "sectors"));
-        assert!(effective(&choices, "config"));
+        assert!(!effective(&choices, "config"));
         assert!(effective(&choices, "crash"));
         let state = all(&choices);
         assert_eq!(state.len(), windows::OVERLAYS.len() + 1);

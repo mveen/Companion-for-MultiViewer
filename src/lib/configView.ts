@@ -36,3 +36,95 @@ export function syncChip(enabled: boolean, state: SyncState | undefined): SyncCh
   if (!state) return { tone: "off", key: "sync.chip.starting" };
   return { tone: state === "ready" ? "ok" : "warn", key: `sync.chip.${state}` };
 }
+
+/** The kinds of session a setup can open for by itself. */
+export const PROFILE_KINDS = ["practice", "qualifying", "race"] as const;
+export type ProfileKind = (typeof PROFILE_KINDS)[number];
+
+/** A saved setup as the core describes it. */
+export type SetupSummary = { name: string; session: ProfileKind | null; windows: string[]; screensMatch: boolean };
+
+/** Reads what the core sends about the setups. Odd entries are skipped. */
+export function readSetups(value: unknown): SetupSummary[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const v = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    if (typeof v.name !== "string" || !v.name) return [];
+    return [
+      {
+        name: v.name,
+        session: PROFILE_KINDS.find((k) => k === v.session) ?? null,
+        windows: Array.isArray(v.windows) ? v.windows.filter((l): l is string => typeof l === "string") : [],
+        screensMatch: v.screensMatch === true,
+      },
+    ];
+  });
+}
+
+/** Is there already a setup with this name? Letter case does not count, like in the core. */
+export function findSetup(setups: readonly SetupSummary[], name: string): SetupSummary | undefined {
+  const wanted = name.trim().toLowerCase();
+  return setups.find((s) => s.name.toLowerCase() === wanted);
+}
+
+/** "driver2" → slot 2; other windows → null. For naming "My driver 2". */
+export function driverSlot(label: string): number | null {
+  const m = /^driver(\d+)$/.exec(label);
+  return m ? Number(m[1]) : null;
+}
+
+export type SessionType = { kind: ProfileKind; id: string };
+
+/** Reads what the core sends about the session: its kind and an id per session. Anything odd gives null. */
+export function readSessionType(value: unknown): SessionType | null {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const kind = PROFILE_KINDS.find((k) => k === v.kind);
+  return kind && typeof v.id === "string" && v.id ? { kind, id: v.id } : null;
+}
+
+/** Which setup was opened by itself, and for which session. */
+export type Handled = { id: string; name: string };
+
+/**
+ * What "open by itself" sees right now, so the window can say it in words:
+ * - off: switched off
+ * - waiting: no practice, qualifying or race session in MultiViewer (yet)
+ * - open: this setup should open now
+ * - opened: this setup already opened for this session (once per session)
+ * - unmarked: no setup is marked for this kind of session
+ * - otherScreens: setups are marked for it, but saved with other screens
+ * The setup must be marked for this kind of session AND saved with the screens
+ * connected now (laptop only, laptop + beamer, ...); the first one in the list wins.
+ * Nothing is "used up" until a setup really opened: marking or saving one later
+ * in the same session still opens it.
+ */
+export type AutoStatus =
+  | { state: "off" | "waiting" }
+  | { state: "open" | "opened"; kind: ProfileKind; name: string }
+  | { state: "unmarked" | "otherScreens"; kind: ProfileKind };
+
+export function autoStatus(
+  session: SessionType | null,
+  handled: Handled | null,
+  auto: boolean,
+  setups: readonly SetupSummary[],
+): AutoStatus {
+  if (!auto) return { state: "off" };
+  if (!session) return { state: "waiting" };
+  const kind = session.kind;
+  if (handled && handled.id === session.id) return { state: "opened", kind, name: handled.name };
+  const marked = setups.filter((s) => s.session === kind);
+  const fits = marked.find((s) => s.screensMatch);
+  if (fits) return { state: "open", kind, name: fits.name };
+  return { state: marked.length > 0 ? "otherScreens" : "unmarked", kind };
+}
+
+/** Reads the remembered handled session. Anything odd gives null. */
+export function readHandled(text: string | null): Handled | null {
+  try {
+    const v = JSON.parse(text ?? "") as Record<string, unknown>;
+    return typeof v?.id === "string" && typeof v.name === "string" ? { id: v.id, name: v.name } : null;
+  } catch {
+    return null;
+  }
+}
