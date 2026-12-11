@@ -36,3 +36,24 @@ export function syncChip(enabled: boolean, state: SyncState | undefined): SyncCh
   if (!state) return { tone: "off", key: "sync.chip.starting" };
   return { tone: state === "ready" ? "ok" : "warn", key: `sync.chip.${state}` };
 }
+
+/** The window profiles, in the order the configuration window shows them. */
+export const PROFILE_KINDS = ["practice", "qualifying", "race"] as const;
+export type ProfileKind = (typeof PROFILE_KINDS)[number];
+
+/** Reads what the core sends about the profiles: per profile the window labels. Anything odd counts as empty. */
+export function readProfiles(value: unknown): Record<ProfileKind, string[]> {
+  const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const out = {} as Record<ProfileKind, string[]>;
+  for (const kind of PROFILE_KINDS) {
+    const list = source[kind];
+    out[kind] = Array.isArray(list) ? list.filter((l): l is string => typeof l === "string") : [];
+  }
+  return out;
+}
+
+/** "driver2" → slot 2; other windows → null. For naming "My driver 2". */
+export function driverSlot(label: string): number | null {
+  const m = /^driver(\d+)$/.exec(label);
+  return m ? Number(m[1]) : null;
+}

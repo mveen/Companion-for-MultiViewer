@@ -41,7 +41,7 @@ fn write_file(app: &AppHandle, saved: &BTreeMap<String, Rect>) {
 }
 
 /// De schermen als rechthoeken in logische punten.
-fn monitor_rects(app: &AppHandle) -> Vec<Rect> {
+pub(crate) fn monitor_rects(app: &AppHandle) -> Vec<Rect> {
     app.available_monitors()
         .unwrap_or_default()
         .iter()
@@ -75,7 +75,7 @@ fn apply(window: &WebviewWindow, rect: Rect) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn current_rect(window: &WebviewWindow) -> Result<Rect, String> {
+pub(crate) fn current_rect(window: &WebviewWindow) -> Result<Rect, String> {
     let pos = window.outer_position().map_err(|e| e.to_string())?;
     let size = window.inner_size().map_err(|e| e.to_string())?;
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
@@ -108,7 +108,7 @@ pub fn show_config(app: &AppHandle) {
 
 /// Een overlay-venster zonder bewaarde plek verschijnt op het actieve scherm, op
 /// zijn standaardplek uit `tauri.conf.json`.
-fn move_to_active_monitor(app: &AppHandle, window: &WebviewWindow) {
+pub(crate) fn move_to_active_monitor(app: &AppHandle, window: &WebviewWindow) {
     let Some(monitor) = active_monitor(app) else { return };
     let Some(config) = app.config().app.windows.iter().find(|w| w.label == window.label()) else {
         return;
@@ -324,6 +324,24 @@ pub fn save_all_placing(app: &AppHandle) {
             eprintln!("[companion] could not save window position: {e}");
         }
     }
+}
+
+/// Zet een venster op een plek (uit een profiel) en onthoudt die als zijn eigen
+/// plek, alsof de gebruiker het daar zelf had neergezet.
+pub fn move_and_remember(app: &AppHandle, label: &str, rect: Rect) -> Result<(), String> {
+    let window = app
+        .get_webview_window(label)
+        .ok_or_else(|| format!("window not found: {label}"))?;
+    apply(&window, rect)?;
+    // De gevraagde plek bewaren, niet de gemeten: het verplaatsen kan nog onderweg zijn.
+    let state = app.state::<SavedGeometry>();
+    let snapshot = {
+        let mut saved = lock(&state);
+        saved.insert(label.to_string(), rect);
+        saved.clone()
+    };
+    write_file(app, &snapshot);
+    Ok(())
 }
 
 /// Welke vensters staan nu in de plaatsmodus?

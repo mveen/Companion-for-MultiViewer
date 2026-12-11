@@ -22,6 +22,7 @@
         "minHeight": 420,
         "resizable": true,
         "decorations": true,
+        "alwaysOnTop": true,
         "center": true,
         "visible": false
       },

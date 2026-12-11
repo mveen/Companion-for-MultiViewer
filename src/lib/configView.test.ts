@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { syncChip, tileState, tileTone } from "./configView";
+import { driverSlot, readProfiles, syncChip, tileState, tileTone } from "./configView";
 
 describe("tileState", () => {
   const visible = { racecontrol: true, sectors: true, moments: true, crash: false };
@@ -34,5 +34,23 @@ describe("syncChip", () => {
     for (const state of ["offline", "noPlayers", "noLead", "alone", "paused", "failed"] as const) {
       expect(syncChip(true, state)).toEqual({ tone: "warn", key: `sync.chip.${state}` });
     }
+  });
+});
+
+describe("profiles", () => {
+  it("reads every profile and treats odd data as empty", () => {
+    expect(readProfiles({ race: ["sectors", "driver2"], practice: "x", other: ["pits"] })).toEqual({
+      practice: [],
+      qualifying: [],
+      race: ["sectors", "driver2"],
+    });
+    expect(readProfiles(null)).toEqual({ practice: [], qualifying: [], race: [] });
+    expect(readProfiles({ race: ["pits", 5] }).race).toEqual(["pits"]);
+  });
+
+  it("finds the slot of a driver window", () => {
+    expect(driverSlot("driver3")).toBe(3);
+    expect(driverSlot("sectors")).toBeNull();
+    expect(driverSlot("driverx")).toBeNull();
   });
 });

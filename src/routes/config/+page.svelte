@@ -12,7 +12,7 @@
   import "@fontsource/lexend/400.css";
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
-  import { syncChip, tileState, tileTone, type TileState } from "../../lib/configView";
+  import { driverSlot, PROFILE_KINDS, readProfiles, syncChip, tileState, tileTone, type ProfileKind, type TileState } from "../../lib/configView";
   import { APPEARANCES, type Appearance } from "../../lib/settings";
   import { CIRCUITS } from "../../lib/radar/circuits";
   import { RANGES_KM } from "../../lib/radar/geo";
@@ -46,12 +46,17 @@
   let onTop = $state<Record<string, boolean>>({});
   let error = $state("");
   let busy = $state(false);
+  let profiles = $state(readProfiles(null));
+  /** The profile that was just saved: its button says "Saved" for a moment. */
+  let justSaved = $state<ProfileKind | null>(null);
+  let savedTimer: ReturnType<typeof setTimeout> | undefined;
 
   async function refresh() {
     try {
       visible = await invoke<Record<string, boolean>>("overlay_visibility");
       placing = await invoke<string[]>("placing_state");
       onTop = await invoke<Record<string, boolean>>("on_top_state");
+      profiles = readProfiles(await invoke("profiles_state"));
     } catch (e) {
       error = String(e);
     }
@@ -98,6 +103,42 @@
     }
   }
 
+  async function openProfile(kind: ProfileKind) {
+    error = "";
+    busy = true;
+    try {
+      await invoke("open_profile", { kind });
+    } catch (e) {
+      error = String(e);
+    } finally {
+      await refresh();
+      busy = false;
+    }
+  }
+
+  async function saveProfile(kind: ProfileKind) {
+    error = "";
+    try {
+      await invoke("save_profile", { kind });
+      justSaved = kind;
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(() => (justSaved = null), 2500);
+    } catch (e) {
+      error = String(e) === "noWindows" ? i18n.t("config.profile.saveFirst") : String(e);
+    }
+    await refresh();
+  }
+
+  function windowName(label: string): string {
+    const slot = driverSlot(label);
+    return slot === null ? i18n.t(`config.window.${label as CardLabel}`) : `${i18n.t("config.window.driver")} ${slot}`;
+  }
+
+  function profileCount(labels: string[]): string {
+    if (labels.length === 0) return i18n.t("config.profile.empty");
+    return labels.length === 1 ? i18n.t("config.profile.count1") : i18n.t("config.profile.count", { n: labels.length });
+  }
+
   onMount(() => {
     const stopLive = live.start();
     const stopSettings = settings.start();
@@ -106,9 +147,14 @@
     let stopDone: (() => void) | undefined;
     let stopOnTop: (() => void) | undefined;
     let stopVisibility: (() => void) | undefined;
+    let stopProfiles: (() => void) | undefined;
     // Cmd+W closes a window without the configuration window being involved.
     void listen("overlay-visibility", () => void refresh()).then((unlisten) => {
       if (alive) stopVisibility = unlisten;
+      else unlisten();
+    });
+    void listen("profiles-changed", () => void refresh()).then((unlisten) => {
+      if (alive) stopProfiles = unlisten;
       else unlisten();
     });
     void listen("on-top-changed", () => void refresh()).then((unlisten) => {
@@ -127,6 +173,8 @@
       stopDone?.();
       stopOnTop?.();
       stopVisibility?.();
+      stopProfiles?.();
+      clearTimeout(savedTimer);
       stopLive();
       stopSettings();
     };
@@ -343,6 +391,33 @@
       <p class="note" class:attention={anyPlacing}>
         {#if anyPlacing}{i18n.t("config.arrangeHint")}{:else if shownCount === 0}{i18n.t("config.arrangeEmpty")}{:else}{i18n.t("config.arrangeNote")}{/if}
       </p>
+
+      <div class="profiles" role="group" aria-labelledby="profiles-title">
+        <div class="profiles-head">
+          <h3 id="profiles-title">{i18n.t("config.profiles")}</h3>
+          <p class="hint">{i18n.t("config.profiles.hint")}</p>
+        </div>
+        {#each PROFILE_KINDS as kind (kind)}
+          {@const labels = profiles[kind]}
+          {@const name = i18n.t(`config.profile.${kind}`)}
+          <div class="profile" class:empty={labels.length === 0}>
+            <div class="profile-text">
+              <span class="profile-name">{name}</span>
+              <span class="profile-count" title={labels.map(windowName).join(", ") || undefined}>{profileCount(labels)}</span>
+            </div>
+            <div class="profile-buttons">
+              <button class="primary" disabled={busy || labels.length === 0} onclick={() => openProfile(kind)}>{i18n.t("config.profile.open")}</button>
+              <button
+                class="ghost"
+                class:active={justSaved === kind}
+                disabled={busy}
+                title={shownCount === 0 ? i18n.t("config.profile.saveFirst") : i18n.t("config.profile.saveHint", { name })}
+                onclick={() => saveProfile(kind)}
+              >{justSaved === kind ? `✓ ${i18n.t("config.profile.saved")}` : i18n.t("config.profile.save")}</button>
+            </div>
+          </div>
+        {/each}
+      </div>
 
       <ul class="tiles">
         {#each TILES as tile (tile)}
@@ -803,6 +878,65 @@
     opacity: 0.45;
   }
 
+  .profiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 560px) {
+    .profiles {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .profiles-head {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .profile {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    background: var(--c-card);
+    border: 1px solid var(--c-line);
+    border-radius: 2px;
+  }
+  .profile.empty {
+    background: var(--c-hidden-bg);
+    border-style: dashed;
+    border-color: var(--c-hidden-line);
+  }
+  .profile-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .profile-name {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 12px;
+  }
+  .profile-count {
+    font-size: 12px;
+    color: var(--c-soft);
+  }
+  .profile.empty .profile-count {
+    color: var(--c-muted);
+  }
+  .profile-buttons {
+    display: flex;
+    gap: 8px;
+  }
+  .profile-buttons button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 10px;
+  }
   .tiles {
     list-style: none;
     padding: 0;
