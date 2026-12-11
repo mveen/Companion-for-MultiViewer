@@ -298,9 +298,16 @@
     const s = live.sync;
     if (!settings.value.syncEnabled) return i18n.t("sync.off");
     if (!s) return i18n.t("status.connecting");
-    const lead = s.lead;
-    if (s.state === "ready") return i18n.t("sync.ready", { n: s.followers, lead });
-    return i18n.t(`sync.${s.state}`, { lead });
+    const lead = s.following ?? s.lead;
+    const instead =
+      s.following && s.following.trim().toUpperCase() !== s.lead.trim().toUpperCase()
+        ? ` ${i18n.t("sync.instead", { lead: s.lead, following: s.following })}`
+        : "";
+    if (s.state === "ready") {
+      const key = s.followers === 0 ? "sync.readyAlone" : s.followers === 1 ? "sync.readyOne" : "sync.ready";
+      return i18n.t(key, { n: s.followers, lead }) + instead;
+    }
+    return i18n.t(`sync.${s.state}`, { lead }) + instead;
   });
   const lastSync = $derived(
     live.sync?.lastSync
@@ -314,7 +321,7 @@
     try {
       await invoke("sync_now");
     } catch (e) {
-      if (String(e) !== "noLead") error = String(e);
+      if (String(e) !== "noPlayers") error = String(e);
     }
   }
 

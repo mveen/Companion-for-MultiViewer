@@ -31,7 +31,7 @@ describe("syncChip", () => {
 
   it("is green only when screens actually follow", () => {
     expect(syncChip(true, "ready")).toEqual({ tone: "ok", key: "sync.chip.ready" });
-    for (const state of ["offline", "noPlayers", "noLead", "alone", "paused", "failed"] as const) {
+    for (const state of ["offline", "noPlayers", "paused", "failed"] as const) {
       expect(syncChip(true, state)).toEqual({ tone: "warn", key: `sync.chip.${state}` });
     }
   });
