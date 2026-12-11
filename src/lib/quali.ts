@@ -141,13 +141,16 @@ export function buildBoard(quali: Quali, around: number): Board {
   const through = quali.through as number;
   const waiting = quali.cars.filter((car) => car.best === null && car.phase !== "stopped");
   const cars = [...timed, ...waiting, ...stopped];
-  const from = Math.max(0, through - around);
-  if (timed.length <= from) {
-    return { part: quali.part, through: quali.through, knockout: true, reference: null, rows: [], lineAfter: null, firstShown: from + 1 };
+  // The board starts once the car `around` places above the cut-off has a time.
+  const start = Math.max(0, through - around);
+  if (timed.length <= start) {
+    return { part: quali.part, through: quali.through, knockout: true, reference: null, rows: [], lineAfter: null, firstShown: start + 1 };
   }
   const reference = timed[through - 1]?.best ?? null;
   // Everyone below the line is out if the session ended now.
   const line = Math.min(through, timed.length);
+  // Always `around` rows above the line, also while the line sits higher up.
+  const from = Math.max(0, line - around);
   const all = cars.map((car, i) => {
     const now = nowFor(car);
     const place = placeFor(now, car, timed);
@@ -167,7 +170,7 @@ export function buildBoard(quali: Quali, around: number): Board {
     threat,
     atRisk: atRisk(from + k),
   }));
-  return { part: quali.part, through: quali.through, knockout: true, reference, rows, lineAfter: line - from, firstShown: from + 1 };
+  return { part: quali.part, through: quali.through, knockout: true, reference, rows, lineAfter: line - from, firstShown: start + 1 };
 }
 
 /** 87.702 → "1:27.702". */

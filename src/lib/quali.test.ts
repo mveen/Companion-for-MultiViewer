@@ -127,12 +127,13 @@ describe("buildBoard", () => {
     expect(empty.rows).toHaveLength(0);
     expect(empty.firstShown).toBe(7);
     expect(empty.lineAfter).toBeNull();
-    // Eight times: P7 and P8, the line right under them, all cars without a time below it.
+    // Eight times: still four above the line (P5 to P8), the line right under them,
+    // all cars without a time below it.
     const some = withTimes(8);
-    expect(some.rows.map((r) => r.car.number)).toEqual(["7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]);
+    expect(some.rows.map((r) => r.car.number)).toEqual(["5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]);
     expect(some.reference).toBeNull();
-    expect(some.lineAfter).toBe(2);
-    expect(some.rows.slice(2).every((r) => r.car.best === null)).toBe(true);
+    expect(some.lineAfter).toBe(4);
+    expect(some.rows.slice(4).every((r) => r.car.best === null)).toBe(true);
     // Ten times: a car sits on the line, the six without a time below it.
     const ten = withTimes(10);
     expect(ten.reference).toBeCloseTo(88, 6);
