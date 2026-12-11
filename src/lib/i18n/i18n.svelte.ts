@@ -8,6 +8,7 @@ import {
   type MessageKey,
   type Params,
 } from "./core";
+import { intlLocale } from "./format";
 
 const STORAGE_KEY = "companion.locale";
 
@@ -25,7 +26,7 @@ const initialLocale = readStoredLocale();
 let current = $state<Locale>(initialLocale);
 
 function applyDocumentLanguage(locale: Locale) {
-  if (typeof document !== "undefined") document.documentElement.lang = locale;
+  if (typeof document !== "undefined") document.documentElement.lang = intlLocale(locale);
 }
 applyDocumentLanguage(initialLocale);
 

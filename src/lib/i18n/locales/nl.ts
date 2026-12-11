@@ -250,6 +250,7 @@ export const nl: Record<MessageKey, string> = {
   "quali.through": "{n} gaan door",
   "quali.only": "Alleen tijdens de kwalificatie",
   "quali.noPart": "Wachten op het kwalificatiedeel",
+  "quali.noTimesFirst": "Verschijnt zodra de eerste auto een tijd heeft",
   "quali.noTimes": "Verschijnt zodra {n} auto's een tijd hebben",
   "quali.pos": "Pos",
   "quali.driver": "Coureur",

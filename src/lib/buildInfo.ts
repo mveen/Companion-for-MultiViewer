@@ -18,6 +18,8 @@ export interface BuildInfo {
   builtAt: string;
 }
 
+import { formatDateTime } from "./i18n/format";
+
 declare const __BUILD_INFO__: BuildInfo | undefined;
 
 /** Used by unit tests and `vite dev` without git; never shows an empty line. */
@@ -48,17 +50,10 @@ export function sourceLabel(info: BuildInfo, localChanges: string): string {
   return parts.join(" + ");
 }
 
-/** The build moment in the reader's language and time zone, or "" when unknown. */
+/** The build moment in the reader's language and time zone, 24-hour clock, or "" when unknown. */
 export function builtAtLabel(info: BuildInfo, locale: string, timeZone?: string): string {
   if (!info.builtAt) return "";
   const date = new Date(info.builtAt);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-  }).format(date);
+  return formatDateTime(date, locale, timeZone);
 }

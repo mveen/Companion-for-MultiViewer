@@ -34,7 +34,7 @@
     if (key) return i18n.t(key);
     if (!quali) return i18n.t("quali.only");
     if (!board) return i18n.t("quali.noPart");
-    return board.rows.length === 0 ? i18n.t("quali.noTimes", { n: board.firstShown }) : "";
+    return board.rows.length === 0 ? i18n.t(board.firstShown === 1 ? "quali.noTimesFirst" : "quali.noTimes", { n: board.firstShown }) : "";
   });
 
   const title = $derived(

@@ -100,11 +100,24 @@ export function nowFor(car: QualiCar): Now {
   return { kind: "flying", done: done.length, estimate };
 }
 
-/** The position `estimate` would give `car` among the other times; null without an estimate. */
-function placeFor(now: Now, car: QualiCar, timed: readonly QualiCar[]): number | null {
+/** What a car's time will be if its flying lap goes as estimated. */
+type Projection = { car: QualiCar; time: number; fromEstimate: boolean };
+
+function project(car: QualiCar, now: Now): Projection {
+  const estimate = now.kind === "flying" && now.estimate !== null ? now.estimate : Infinity;
+  const best = car.best ?? Infinity;
+  return { car, time: Math.min(best, estimate), fromEstimate: estimate < best };
+}
+
+/**
+ * The position `car`'s flying lap would give, against the other cars' times and
+ * their flying laps as estimated (two cars on a flying lap can't both take P1);
+ * null without an estimate. An existing time beats an equal estimate.
+ */
+function placeFor(now: Now, car: QualiCar, others: readonly Projection[]): number | null {
   if (now.kind !== "flying" || now.estimate === null) return null;
-  const estimate = car.best === null ? now.estimate : Math.min(now.estimate, car.best);
-  return 1 + timed.filter((c) => c !== car && (c.best as number) <= estimate).length;
+  const mine = Math.min(now.estimate, car.best ?? Infinity);
+  return 1 + others.filter((o) => o.car !== car && (o.fromEstimate ? o.time < mine : o.time <= mine)).length;
 }
 
 /**
@@ -120,19 +133,23 @@ function placeFor(now: Now, car: QualiCar, timed: readonly QualiCar[]): number |
  */
 export function buildBoard(quali: Quali, around: number): Board {
   const timed = quali.cars.filter((car) => car.best !== null);
+  const nows = new Map(quali.cars.map((car) => [car, nowFor(car)]));
+  const projections = quali.cars.map((car) => project(car, nows.get(car) as Now));
   const stopped = quali.cars.filter((car) => car.best === null && car.phase === "stopped");
   const knockout = quali.through !== null && quali.through < quali.cars.length;
   if (!knockout) {
     const best = timed[0]?.best ?? null;
-    const rows = [...timed, ...stopped].map((car, i) => {
-      const now = nowFor(car);
-      const place = placeFor(now, car, timed);
+    // Q3: all cars right away, without a time in the order of the timing feed.
+    const waiting = quali.cars.filter((car) => car.best === null && car.phase !== "stopped");
+    const rows = [...timed, ...waiting, ...stopped].map((car, i) => {
+      const now = nows.get(car) as Now;
+      const place = placeFor(now, car, projections);
       return {
         car,
         margin: best !== null && car.best !== null ? car.best - best : null,
         now,
         place,
-        threat: i > 0 && place === 1,
+        threat: timed.length > 0 && i > 0 && place === 1,
         atRisk: false,
       };
     });
@@ -152,8 +169,8 @@ export function buildBoard(quali: Quali, around: number): Board {
   // Always `around` rows above the line, also while the line sits higher up.
   const from = Math.max(0, line - around);
   const all = cars.map((car, i) => {
-    const now = nowFor(car);
-    const place = placeFor(now, car, timed);
+    const now = nows.get(car) as Now;
+    const place = placeFor(now, car, projections);
     return { car, now, place, threat: i >= line && place !== null && place <= through };
   });
   // The order if every flying lap goes as estimated (a tie stays with the earlier time).
