@@ -234,6 +234,7 @@ export const en = {
   "quali.through": "{n} go through",
   "quali.only": "Only during qualifying",
   "quali.noPart": "Waiting for the qualifying part",
+  "quali.noTimesFirst": "Shown once the first car has set a time",
   "quali.noTimes": "Shown once {n} cars have set a time",
   "quali.pos": "Pos",
   "quali.driver": "Driver",
