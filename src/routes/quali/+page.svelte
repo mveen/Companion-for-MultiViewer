@@ -48,19 +48,25 @@
     return parts.join(" · ");
   });
 
-  // Every digit as wide as the widest, so the text after the running time stands still.
-  const GHOSTS = Array.from({ length: 10 }, (_, d) => `${d}:${d}${d}.${d}`);
+  // The running time sits still on its decimal point: the font has no tabular
+  // figures, so each part is a box as wide as the widest digits it can hold.
+  const WHOLE_GHOSTS = Array.from({ length: 10 }, (_, d) => `${d}:${d}${d}`);
+  const TENTH_GHOSTS = Array.from({ length: 10 }, (_, d) => String(d));
 
-  function running(row: Row): string | null {
+  /** "1:02.3" → ["1:02", "3"]; null when there is no running time. */
+  function running(row: Row): [string, string] | null {
     const ms = lapNow(row.car.lapMs, receivedAt, tick, quali?.paused === true);
-    return ms === null ? null : runningTime(ms / 1000);
+    if (ms === null) return null;
+    const [whole, tenth] = runningTime(ms / 1000).split(".");
+    return [whole, tenth ?? "0"];
   }
 
+  /** The sector the driver is in now (S1 to S3), and where the lap would put them. */
   function sectorText(row: Row): string {
     const now = row.now;
-    return now.kind === "flying" && now.done > 0 && row.place !== null
-      ? ` · ${i18n.t("quali.sectorPlace", { n: now.done, p: row.place })}`
-      : "";
+    if (now.kind !== "flying") return "";
+    const sector = i18n.t("quali.sector", { n: Math.min(now.done + 1, 3) });
+    return row.place === null ? ` · ${sector}` : ` · ${i18n.t("quali.sectorPlace", { sector, p: row.place })}`;
   }
 
   function nowText(row: Row): string {
@@ -122,9 +128,13 @@
               {#if nowText(row)}
                 <span class="state {row.now.kind}" class:threat={row.threat}
                   >{nowText(row)}{#if row.now.kind === "flying"}{@const time = running(row)}{#if time !== null}
-                      <span class="clock"
-                        >{#each GHOSTS as ghost (ghost)}<span class="ghost" aria-hidden="true">{ghost}</span>{/each}<span
-                          class="time">{time}</span
+                      <span class="clock whole"
+                        >{#each WHOLE_GHOSTS as ghost (ghost)}<span class="ghost" aria-hidden="true">{ghost}</span>{/each}<span
+                          >{time[0]}</span
+                        ></span
+                      >.<span class="clock tenth"
+                        >{#each TENTH_GHOSTS as ghost (ghost)}<span class="ghost" aria-hidden="true">{ghost}</span>{/each}<span
+                          >{time[1]}</span
                         ></span
                       >{/if}{sectorText(row)}{/if}</span
                 >
@@ -141,11 +151,16 @@
 </Panel>
 
 <style>
-  /* The running lap time in a box as wide as the widest time: the font has no
-     tabular figures, so without it the text after the time wobbles. */
+  /* The running lap time in boxes as wide as the widest digits, lined up on the
+     decimal point: the font has no tabular figures, so without it the time wobbles. */
   .clock {
     display: inline-grid;
+  }
+  .clock.whole {
     justify-items: end;
+  }
+  .clock.tenth {
+    justify-items: start;
   }
   .clock > span {
     grid-area: 1 / 1;
