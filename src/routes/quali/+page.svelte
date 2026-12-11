@@ -48,6 +48,21 @@
     return parts.join(" · ");
   });
 
+  // Every digit as wide as the widest, so the text after the running time stands still.
+  const GHOSTS = Array.from({ length: 10 }, (_, d) => `${d}:${d}${d}.${d}`);
+
+  function running(row: Row): string | null {
+    const ms = lapNow(row.car.lapMs, receivedAt, tick, quali?.paused === true);
+    return ms === null ? null : runningTime(ms / 1000);
+  }
+
+  function sectorText(row: Row): string {
+    const now = row.now;
+    return now.kind === "flying" && now.done > 0 && row.place !== null
+      ? ` · ${i18n.t("quali.sectorPlace", { n: now.done, p: row.place })}`
+      : "";
+  }
+
   function nowText(row: Row): string {
     const now = row.now;
     switch (now.kind) {
@@ -59,11 +74,8 @@
         return i18n.t("quali.stopped");
       case "slow":
         return i18n.t("quali.slow");
-      case "flying": {
-        const ms = lapNow(row.car.lapMs, receivedAt, tick, quali?.paused === true);
-        const lap = ms === null ? i18n.t("quali.flying") : `${i18n.t("quali.flying")} ${runningTime(ms / 1000)}`;
-        return now.done > 0 && row.place !== null ? `${lap} · ${i18n.t("quali.sectorPlace", { n: now.done, p: row.place })}` : lap;
-      }
+      case "flying":
+        return i18n.t("quali.flying");
       default:
         return "";
     }
@@ -108,7 +120,14 @@
             </td>
             <td class="now">
               {#if nowText(row)}
-                <span class="state {row.now.kind}" class:threat={row.threat}>{nowText(row)}</span>
+                <span class="state {row.now.kind}" class:threat={row.threat}
+                  >{nowText(row)}{#if row.now.kind === "flying"}{@const time = running(row)}{#if time !== null}
+                      <span class="clock"
+                        >{#each GHOSTS as ghost (ghost)}<span class="ghost" aria-hidden="true">{ghost}</span>{/each}<span
+                          class="time">{time}</span
+                        ></span
+                      >{/if}{sectorText(row)}{/if}</span
+                >
               {/if}
             </td>
           </tr>
@@ -121,6 +140,18 @@
 </Panel>
 
 <style>
+  /* The running lap time in a box as wide as the widest time: the font has no
+     tabular figures, so without it the text after the time wobbles. */
+  .clock {
+    display: inline-grid;
+    justify-items: end;
+  }
+  .clock > span {
+    grid-area: 1 / 1;
+  }
+  .ghost {
+    visibility: hidden;
+  }
   table {
     width: 100%;
     border-collapse: collapse;
