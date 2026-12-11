@@ -48,6 +48,21 @@
     return parts.join(" · ");
   });
 
+  // Every digit as wide as the widest, so the text after the running time stands still.
+  const GHOSTS = Array.from({ length: 10 }, (_, d) => `${d}:${d}${d}.${d}`);
+
+  function running(row: Row): string | null {
+    const ms = lapNow(row.car.lapMs, receivedAt, tick, quali?.paused === true);
+    return ms === null ? null : runningTime(ms / 1000);
+  }
+
+  function sectorText(row: Row): string {
+    const now = row.now;
+    return now.kind === "flying" && now.done > 0 && row.place !== null
+      ? ` · ${i18n.t("quali.sectorPlace", { n: now.done, p: row.place })}`
+      : "";
+  }
+
   function nowText(row: Row): string {
     const now = row.now;
     switch (now.kind) {
@@ -59,11 +74,8 @@
         return i18n.t("quali.stopped");
       case "slow":
         return i18n.t("quali.slow");
-      case "flying": {
-        const ms = lapNow(row.car.lapMs, receivedAt, tick, quali?.paused === true);
-        const lap = ms === null ? i18n.t("quali.flying") : `${i18n.t("quali.flying")} ${runningTime(ms / 1000)}`;
-        return now.done > 0 && row.place !== null ? `${lap} · ${i18n.t("quali.sectorPlace", { n: now.done, p: row.place })}` : lap;
-      }
+      case "flying":
+        return i18n.t("quali.flying");
       default:
         return "";
     }
@@ -96,9 +108,6 @@
       </thead>
       <tbody>
         {#each board.rows as row, i (row.car.number)}
-          {#if row.skipped > 0}
-            <tr class="skip"><td colspan="5">⋯ {i18n.t("quali.more", { n: row.skipped })}</td></tr>
-          {/if}
           {#if board.lineAfter === i}{@render cutoff(board.reference)}{/if}
           <tr class:below={board.lineAfter !== null && i >= board.lineAfter}>
             <td class="pos">P{row.car.position}</td>
@@ -111,7 +120,14 @@
             </td>
             <td class="now">
               {#if nowText(row)}
-                <span class="state {row.now.kind}" class:threat={row.threat}>{nowText(row)}</span>
+                <span class="state {row.now.kind}" class:threat={row.threat}
+                  >{nowText(row)}{#if row.now.kind === "flying"}{@const time = running(row)}{#if time !== null}
+                      <span class="clock"
+                        >{#each GHOSTS as ghost (ghost)}<span class="ghost" aria-hidden="true">{ghost}</span>{/each}<span
+                          class="time">{time}</span
+                        ></span
+                      >{/if}{sectorText(row)}{/if}</span
+                >
               {/if}
             </td>
           </tr>
@@ -124,6 +140,18 @@
 </Panel>
 
 <style>
+  /* The running lap time in a box as wide as the widest time: the font has no
+     tabular figures, so without it the text after the time wobbles. */
+  .clock {
+    display: inline-grid;
+    justify-items: end;
+  }
+  .clock > span {
+    grid-area: 1 / 1;
+  }
+  .ghost {
+    visibility: hidden;
+  }
   table {
     width: 100%;
     border-collapse: collapse;
@@ -205,11 +233,6 @@
     font-size: 0.8em;
     font-weight: 700;
     text-transform: uppercase;
-  }
-  .skip td {
-    padding: 0.15em 0.9em;
-    color: var(--text-muted);
-    font-size: 0.75em;
   }
   footer {
     margin-top: auto;

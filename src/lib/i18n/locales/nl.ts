@@ -250,7 +250,6 @@ export const nl: Record<MessageKey, string> = {
   "quali.flying": "snelle ronde",
   "quali.sectorPlace": "S{n} → P{p}",
   "quali.slow": "langzame ronde",
-  "quali.more": "{n} niet getoond",
   "quali.note": "Marge = verschil met de afvalstreep. Snelle ronde · S1 → P12: de positie die deze ronde oplevert als de coureur zijn beste overige sectoren rijdt. Geel = daarmee gaat hij door. De lopende rondetijd is een benadering (ongeveer 0,3 s).",
   "quali.notePole": "Gat = verschil met pole. Snelle ronde · S1 → P2: de positie die deze ronde oplevert als de coureur zijn beste overige sectoren rijdt. Geel = voorlopige pole. De lopende rondetijd is een benadering (ongeveer 0,3 s).",
   "config.window.quali": "Afvalbord",

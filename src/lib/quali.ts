@@ -53,8 +53,6 @@ export type Row = {
   place: number | null;
   /** Below the cut-off now, but the estimate gets through (Q3: provisional pole). */
   threat: boolean;
-  /** This many cars were left out just above this one. */
-  skipped: number;
 };
 
 export type Board = {
@@ -108,8 +106,9 @@ function placeFor(now: Now, car: QualiCar, timed: readonly QualiCar[]): number |
 }
 
 /**
- * The rows around the cut-off: `around` above and below the line, plus a car
- * further down whose flying lap would get it through.
+ * The rows around the cut-off: `around` above and below the line. A car further
+ * down whose flying lap would get it through extends the list down to that car,
+ * so the list never has gaps.
  * Listed: cars with a time in this part, then cars that stopped without one (they
  * are out). At the start of a part the board fills up as times come in, and the
  * line appears once a car sits on it. In Q3 (no knockout) everyone against pole.
@@ -129,33 +128,28 @@ export function buildBoard(quali: Quali, around: number): Board {
         now,
         place,
         threat: i > 0 && place === 1,
-        skipped: 0,
       };
     });
     return { part: quali.part, through: quali.through, knockout: false, reference: pole, rows, lineAfter: null, firstShown: 1 };
   }
   const through = quali.through as number;
   const reference = timed[through - 1]?.best ?? null;
-  const from = Math.max(0, through - around);
-  const to = Math.min(cars.length, through + around);
-  const rows: Row[] = [];
-  let lineAfter: number | null = null;
-  cars.forEach((car, i) => {
+  const all = cars.map((car, i) => {
     const now = nowFor(car);
     const place = placeFor(now, car, timed);
-    const threat = i >= through && place !== null && place <= through;
-    if (!(i >= from && i < to) && !(i >= to && threat)) return;
-    if (i === through) lineAfter = rows.length;
-    const previous = rows.at(-1);
-    rows.push({
-      car,
-      margin: reference !== null && car.best !== null ? reference - car.best : null,
-      now,
-      place,
-      threat,
-      skipped: previous === undefined ? 0 : i - cars.indexOf(previous.car) - 1,
-    });
+    return { car, now, place, threat: i >= through && place !== null && place <= through };
   });
+  const from = Math.max(0, through - around);
+  const lastThreat = all.findLastIndex((c) => c.threat);
+  const to = Math.max(Math.min(cars.length, through + around), lastThreat + 1);
+  const rows: Row[] = all.slice(from, to).map(({ car, now, place, threat }) => ({
+    car,
+    margin: reference !== null && car.best !== null ? reference - car.best : null,
+    now,
+    place,
+    threat,
+  }));
+  let lineAfter: number | null = through >= from && through < to ? through - from : null;
   // Nobody below the line has a time yet: the line goes at the bottom.
   if (lineAfter === null && rows.length > 0) lineAfter = rows.length;
   return { part: quali.part, through: quali.through, knockout: true, reference, rows, lineAfter, firstShown: from + 1 };

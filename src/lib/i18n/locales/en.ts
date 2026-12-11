@@ -251,7 +251,6 @@ export const en = {
   "quali.flying": "flying lap",
   "quali.sectorPlace": "S{n} → P{p}",
   "quali.slow": "slow lap",
-  "quali.more": "{n} not shown",
   "quali.note": "Margin = difference to the cut-off. Flying lap · S1 → P12: the position this lap gives if the driver matches their best remaining sectors. Yellow = that gets them through. The running lap time is approximate (about 0.3 s).",
   "quali.notePole": "Gap = difference to pole. Flying lap · S1 → P2: the position this lap gives if the driver matches their best remaining sectors. Yellow = provisional pole. The running lap time is approximate (about 0.3 s).",
   "config.window.quali": "Knockout board",
