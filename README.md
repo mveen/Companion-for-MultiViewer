@@ -31,10 +31,13 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 | Knockout board: in qualifying, who is out, by how much, and who on a flying lap can still change that | trial |
 | Pit stops: every stop (pit lane time, tyres, positions) and who wins the undercut | trial |
 
-**Keep screens in sync** (on by default): every minute, and shortly after you open
-or close a screen, all MultiViewer players are synced to the screen titled
-**F1 LIVE** (changeable in the configuration window). Nothing happens while that
-screen is closed or paused.
+**Keep screens in sync** (on by default): every minute, shortly after you open
+or close a screen, and straight after you scrub the video, everything is synced to
+the screen titled **F1 LIVE** (changeable in the configuration window): the other
+MultiViewer players, MultiViewer's Live Timing and so all Companion windows. This
+also works with only one video screen open. When that screen is closed, everything
+follows the INTERNATIONAL screen, or else the first open screen. Nothing happens
+while the followed screen is paused.
 
 Click a window to unlock it, then move or resize it (in the Moments window, click
 its title bar); press Esc or Done to lock

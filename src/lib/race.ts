@@ -31,10 +31,12 @@ export type Moment = {
   drivers: DriverTag[];
 };
 
-export type SyncState = "offline" | "noPlayers" | "noLead" | "alone" | "paused" | "ready" | "failed";
+export type SyncState = "offline" | "noPlayers" | "paused" | "ready" | "failed";
 export type SyncStatus = {
   enabled: boolean;
   lead: string;
+  /** The screen everything follows now: the chosen one, or a stand-in when it is not open. */
+  following: string | null;
   state: SyncState;
   titles: string[];
   followers: number;

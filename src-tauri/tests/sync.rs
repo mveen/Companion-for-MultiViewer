@@ -200,12 +200,10 @@ async fn it_keeps_syncing_to_the_f1_live_screen() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn it_does_nothing_without_the_lead_when_off_paused_or_alone() {
+async fn it_does_nothing_when_off_paused_or_without_screens() {
     for (players, enabled, state) in [
-        (vec![player("1", "INTERNATIONAL", false, false), player("3", "VER", false, false)], true, SyncState::NoLead),
         (vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)], false, SyncState::Ready),
         (vec![player("2", "F1 LIVE", false, true), player("3", "VER", false, false)], true, SyncState::Paused),
-        (vec![player("2", "F1 LIVE", false, false)], true, SyncState::Alone),
         (vec![], true, SyncState::NoPlayers),
     ] {
         let (mock, syncer) = setup(players).await;
@@ -214,6 +212,69 @@ async fn it_does_nothing_without_the_lead_when_off_paused_or_alone() {
         assert!(syncs(&mock).is_empty(), "{state:?}");
         assert_eq!(syncer.status().state, state);
     }
+}
+
+/// Eén scherm: er valt geen speler gelijk te zetten, maar de live timing (en daarmee
+/// Companion) moet wel met het beeld mee.
+#[tokio::test(flavor = "multi_thread")]
+async fn with_one_screen_the_live_timing_still_follows_the_video() {
+    let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false)]).await;
+    run_for(&syncer, 400).await;
+    let done = syncs(&mock);
+    assert!(!done.is_empty() && done.iter().all(|id| id == "2"), "{done:?}");
+    let status = syncer.status();
+    assert_eq!((status.state, status.followers, status.following.as_deref()), (SyncState::Ready, 0, Some("F1 LIVE")));
+}
+
+/// Staat de gekozen leider niet open, dan volgt alles de internationale feed, anders het eerste scherm.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_the_chosen_screen_everything_follows_another_one() {
+    for (players, expected) in [
+        (vec![player("3", "VER", false, false), player("1", "INTERNATIONAL", false, false)], "1"),
+        (vec![player("3", "VER", false, false)], "3"),
+    ] {
+        let (mock, syncer) = setup(players).await;
+        syncer.configure(true, "F1 LIVE");
+        run_for(&syncer, 400).await;
+        let done = syncs(&mock);
+        assert!(!done.is_empty() && done.iter().all(|id| id == expected), "{done:?}");
+        assert_eq!(syncer.status().state, SyncState::Ready);
+    }
+}
+
+/// Zelf gespoeld met maar één scherm open: de live timing gaat binnen seconden mee.
+#[tokio::test(flavor = "multi_thread")]
+async fn after_scrubbing_with_one_screen_the_live_timing_follows() {
+    let mock = Arc::new(Mutex::new(Mock {
+        players: vec![player("2", "F1 LIVE", false, false)],
+        time: Some(3_000.0),
+        time_at: Some(Instant::now()),
+        clock_on_sync: true,
+        ..Mock::default()
+    }));
+    let url = server(mock.clone()).await;
+    let timing = Timing { every: Duration::from_secs(60), settle: Duration::from_millis(30), ..fast() };
+    let syncer = Syncer::new(url, timing);
+    let hint = syncer.track_hint();
+    let s = syncer.clone();
+    let task = tokio::spawn(async move { s.run(|_| {}).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(syncs(&mock).len(), 1, "de eerste sync na het opstarten");
+    {
+        let mut m = mock.lock().unwrap();
+        let now = m.current().unwrap();
+        m.time = Some(now + 120.0);
+        m.time_at = Some(Instant::now());
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    task.abort();
+    let m = mock.lock().unwrap();
+    let t = m.current().unwrap();
+    let clock = m.clock.expect("de live timing ging niet mee");
+    assert!((clock - track_of(t)).abs() < 1_000, "live timing {clock} hoort bij beeld {}", track_of(t));
+    drop(m);
+    assert_eq!(syncs(&mock).len(), 2);
+    assert_eq!(hint.jumps(), 1, "de Companion-vensters beginnen opnieuw");
 }
 
 #[tokio::test(flavor = "multi_thread")]

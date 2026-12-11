@@ -1,8 +1,12 @@
 //! Spelers van MultiViewer gelijk houden en terugspoelen. Zonder Tauri.
 //!
-//! - Elke minuut (en kort nadat er schermen bij komen of weggaan) worden alle
-//!   spelers gelijkgezet op de leidende speler, normaal "F1 LIVE".
-//! - Terugspoelen: de leidende speler springt, daarna volgen de andere.
+//! - Elke minuut (en kort nadat er schermen bij komen of weggaan, of nadat je zelf
+//!   spoelde) wordt alles gelijkgezet op de leidende speler, normaal "F1 LIVE": de andere
+//!   spelers én de live timing van MultiViewer. Ook met maar één speler, want dan moet de
+//!   live timing (en dus alles wat Companion toont) nog steeds met het beeld meegaan.
+//!   Staat de gekozen leider niet open, dan volgt alles de internationale feed of het
+//!   eerste scherm.
+//! - Terugspoelen: de leidende speler springt, daarna volgt de rest.
 //!
 //! Waar je in de race bent, leiden we af uit de beeldtijd van de leidende speler plus
 //! een vaste verschuiving tussen beeld en baantijd. Die verschuiving meten we vlak na
@@ -79,10 +83,6 @@ pub enum SyncState {
     Offline,
     /// Geen enkele speler open.
     NoPlayers,
-    /// De leidende speler staat niet open.
-    NoLead,
-    /// Alleen de leidende speler: niets gelijk te zetten.
-    Alone,
     /// De leidende speler staat op pauze.
     Paused,
     Ready,
@@ -95,6 +95,8 @@ pub enum SyncState {
 pub struct SyncStatus {
     pub enabled: bool,
     pub lead: String,
+    /// Het scherm dat nu gevolgd wordt: de gekozen leider, of een vervanger als die niet openstaat.
+    pub following: Option<String>,
     pub state: SyncState,
     /// Titels van de open schermen (om een andere leider te kiezen).
     pub titles: Vec<String>,
@@ -343,17 +345,15 @@ impl Syncer {
         };
         let players = parse_players(&body);
         let clock = body.pointer("/data/liveTimingClock").cloned().unwrap_or(Value::Null);
+        let lead = self.seek_lead(&players);
         let mut inner = self.inner();
-        let wanted = normalise(&inner.status.lead);
-        let lead = players.iter().find(|p| normalise(&p.title) == wanted);
         let titles: BTreeSet<String> = players.iter().map(|p| p.title.clone()).filter(|t| !t.is_empty()).collect();
         inner.status.titles = titles.into_iter().collect();
         inner.status.followers = players.len().saturating_sub(usize::from(lead.is_some()));
         inner.status.live = lead.or(players.first()).is_some_and(|p| p.live);
+        inner.status.following = lead.map(|p| p.title.clone());
         inner.status.state = match lead {
-            _ if players.is_empty() => SyncState::NoPlayers,
-            None => SyncState::NoLead,
-            Some(_) if players.len() == 1 => SyncState::Alone,
+            None => SyncState::NoPlayers,
             Some(p) if p.paused => SyncState::Paused,
             Some(_) if inner.status.state == SyncState::Failed => SyncState::Failed,
             Some(_) => SyncState::Ready,
@@ -583,10 +583,8 @@ impl Syncer {
     async fn sync_inner(&self, after_scrub: bool) -> Result<(), String> {
         let _busy = self.busy.lock().await;
         let (players, clock) = self.look().await?;
-        let lead = self.lead_of(&players).ok_or("noLead")?;
-        if players.len() < 2 {
-            return Ok(());
-        }
+        // Ook met één speler: dan gaat alleen de live timing mee.
+        let lead = self.seek_lead(&players).ok_or("noPlayers")?;
         // Eén regel in het logboek: hoe ver liep de live timing uit de pas?
         let mapped = self.mapped(lead).and_then(|m| Some((m.offset + lead.time? * 1000.0) as i64));
         let drift = match (mapped, track_now(&clock, epoch_ms())) {
@@ -694,12 +692,9 @@ impl Syncer {
             }
             inner.status.can_return = inner.return_to.is_some();
         }
-        if players.len() > 1 {
-            self.wait_for_video(&lead.id, lead.time.map(|t| (t + seconds).max(0.0))).await;
-            self.sync_after_seek(&lead).await?;
-        } else {
-            tokio::time::sleep(self.timing.after_seek).await;
-        }
+        // Ook met één speler: de live timing moet mee naar het nieuwe moment.
+        self.wait_for_video(&lead.id, lead.time.map(|t| (t + seconds).max(0.0))).await;
+        self.sync_after_seek(&lead).await?;
         // De Companion-vensters beginnen opnieuw vanaf het nieuwe moment.
         self.jumps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.report_landing(&lead, target_ms, seek_at).await;
