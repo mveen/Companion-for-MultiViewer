@@ -124,7 +124,9 @@ export function buildBoard(quali: Quali, around: number): Board {
   const knockout = quali.through !== null && quali.through < quali.cars.length;
   if (!knockout) {
     const best = timed[0]?.best ?? null;
-    const rows = [...timed, ...stopped].map((car, i) => {
+    // Q3: all cars right away, without a time in the order of the timing feed.
+    const waiting = quali.cars.filter((car) => car.best === null && car.phase !== "stopped");
+    const rows = [...timed, ...waiting, ...stopped].map((car, i) => {
       const now = nowFor(car);
       const place = placeFor(now, car, timed);
       return {
@@ -132,7 +134,7 @@ export function buildBoard(quali: Quali, around: number): Board {
         margin: best !== null && car.best !== null ? car.best - best : null,
         now,
         place,
-        threat: i > 0 && place === 1,
+        threat: timed.length > 0 && i > 0 && place === 1,
         atRisk: false,
       };
     });

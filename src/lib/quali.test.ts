@@ -170,8 +170,17 @@ describe("buildBoard", () => {
     const b = buildBoard(quali, 4);
     expect(b.lineAfter).toBeNull();
     expect(b.knockout).toBe(false);
-    // The car without a time is left out.
-    expect(b.rows.map((r) => r.margin)).toEqual([0, expect.closeTo(0.3, 6)]);
+    // The car without a time is listed too, without a margin; 86.0 ties pole, so P2.
+    expect(b.rows.map((r) => r.margin)).toEqual([0, expect.closeTo(0.3, 6), null]);
+    expect(b.rows[2].place).toBe(2);
+    expect(b.rows[2].threat).toBe(false);
+  });
+
+  it("Q3 shows all cars right away, before anyone has a time", () => {
+    const b = buildBoard({ part: 3, through: null, cars: [car(1, null), car(2, null, { phase: "lap", sectors: [27, null] })] }, 4);
+    expect(b.rows.map((r) => r.car.number)).toEqual(["1", "2"]);
+    // Nobody to beat yet: no green.
+    expect(b.rows.some((r) => r.threat)).toBe(false);
   });
 
   it("fewer cars than places through: no line", () => {
