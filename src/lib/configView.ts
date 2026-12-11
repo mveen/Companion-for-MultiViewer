@@ -57,3 +57,26 @@ export function driverSlot(label: string): number | null {
   const m = /^driver(\d+)$/.exec(label);
   return m ? Number(m[1]) : null;
 }
+
+export type SessionType = { kind: ProfileKind; id: string };
+
+/** Reads what the core sends about the session: its kind and an id per session. Anything odd gives null. */
+export function readSessionType(value: unknown): SessionType | null {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const kind = PROFILE_KINDS.find((k) => k === v.kind);
+  return kind && typeof v.id === "string" && v.id ? { kind, id: v.id } : null;
+}
+
+/**
+ * Which profile to open by itself, once per session: only for a session not seen
+ * before, only when switched on, and only a profile that has been saved.
+ */
+export function profileToOpen(
+  session: SessionType | null,
+  lastId: string | null,
+  auto: boolean,
+  profiles: Record<ProfileKind, string[]>,
+): ProfileKind | null {
+  if (!auto || !session || session.id === lastId) return null;
+  return profiles[session.kind].length > 0 ? session.kind : null;
+}

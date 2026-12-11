@@ -467,6 +467,34 @@ async fn session_circuit_is_shared_once_and_survives_losing_multiviewer() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_session_type_is_sent_once_per_session() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(10, "2026-03-07T05:00:00", vec![]))));
+    let url = start_server(mode.clone()).await;
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_circuits(
+        recorder.clone(),
+        shared.clone(),
+        url,
+        Duration::from_millis(20),
+        CrashConfig::default(),
+        "http://127.0.0.1:1/api/v1/circuits".to_string(),
+    ));
+
+    wait_until("soort sessie", || recorder.count("sessionType") == 1).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(recorder.count("sessionType"), 1, "zelfde sessie: niet opnieuw");
+    assert_eq!(recorder.last("sessionType").unwrap()["kind"], "race");
+
+    // Een andere sessie (andere starttijd) wordt opnieuw gemeld.
+    *mode.lock().unwrap() = Mode::Body(state_on_circuit(10, "2026-03-08T04:00:00", vec![]));
+    wait_until("nieuwe sessie", || recorder.count("sessionType") == 2).await;
+    assert_eq!(shared.lock().unwrap().session_type.as_ref().unwrap().kind, "race");
+
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn unreachable_circuit_data_does_not_disturb_the_rest() {
     let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(
         55,

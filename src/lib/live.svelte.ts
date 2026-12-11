@@ -34,6 +34,7 @@ type Shared = {
   moments: Moment[];
   quali: Quali | null;
   pits: PitBoard | null;
+  session_type?: unknown;
 };
 
 class Live {
@@ -50,6 +51,8 @@ class Live {
   quali = $state.raw<Quali | null>(null);
   pits = $state.raw<PitBoard | null>(null);
   sync = $state.raw<SyncStatus | null>(null);
+  /** Which kind of session MultiViewer shows, and which one exactly (see configView.readSessionType). */
+  sessionType = $state.raw<unknown>(null);
   #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
   /** Cars that seem to have crashed and are still on screen (oldest first). */
   crashes = $state<Crash[]>([]);
@@ -97,6 +100,9 @@ class Live {
         listen<PitBoard>("pits", (e) => {
           this.pits = e.payload;
         }),
+        listen<unknown>("sessionType", (e) => {
+          this.sessionType = e.payload;
+        }),
         listen<SyncStatus>("sync", (e) => {
           this.sync = e.payload;
         }),
@@ -124,6 +130,7 @@ class Live {
       this.quali ??= current.quali ?? null;
       if (this.moments.length === 0) this.moments = current.moments ?? [];
       this.pits ??= current.pits ?? null;
+      this.sessionType ??= current.session_type ?? null;
       const sync = await invoke<SyncStatus>("sync_status");
       this.sync ??= sync;
     })();

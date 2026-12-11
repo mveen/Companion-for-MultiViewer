@@ -10,6 +10,7 @@ use crate::model::{
     sector_overview, session_remaining, CircuitRef, ConnectionState, MessageTracker, SectorOverview, Snapshot, TrackState,
 };
 use crate::sync::TrackHint;
+use crate::profiles::{session_type, SessionType};
 use crate::quali::{Quali, QualiTracker};
 use crate::pits::{PitBoard, PitLog};
 use crate::timing::{Field, LapTracker, Moment, MomentLog, parse_field};
@@ -125,6 +126,9 @@ pub struct Shared {
     /// Alleen tijdens de kwalificatie.
     pub quali: Option<Quali>,
     pub pits: Option<PitBoard>,
+    /// Soort sessie (voor het automatisch openen van een vensterprofiel). Blijft staan
+    /// als de sessie stopt, zodat het profiel niet opnieuw opent bij dezelfde sessie.
+    pub session_type: Option<SessionType>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -263,6 +267,14 @@ fn set_circuit<S: EventSink>(sink: &S, shared: &SharedState, circuit: u32) {
     if state.circuit != Some(circuit) {
         sink.emit("circuit", to_json(&circuit));
         state.circuit = Some(circuit);
+    }
+}
+
+fn set_session_type<S: EventSink>(sink: &S, shared: &SharedState, session: SessionType) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.session_type.as_ref() != Some(&session) {
+        sink.emit("sessionType", to_json(&session));
+        state.session_type = Some(session);
     }
 }
 
@@ -451,6 +463,9 @@ async fn run_inner<S: EventSink>(
                             overview.total = cache.known.get(&circuit).copied();
                         }
                         set_sectors(&sink, &shared, Some(overview));
+                        if let Some(session) = session_type(&state) {
+                            set_session_type(&sink, &shared, session);
+                        }
                         set_remaining(&sink, &shared, session_remaining(&state, epoch_ms()));
                         let now_ms = started_at.elapsed().as_millis() as u64;
                         let crashes = detector.update(&state, now_ms);

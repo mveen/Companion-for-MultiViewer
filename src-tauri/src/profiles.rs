@@ -94,9 +94,59 @@ pub fn summary(profiles: &Profiles) -> BTreeMap<String, Vec<String>> {
         .collect()
 }
 
+/// Welke soort sessie MultiViewer laat zien, en welke sessie precies (`id`), zodat
+/// het configuratievenster een profiel één keer per sessie opent en niet bij elke meting.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct SessionType {
+    /// `practice`, `qualifying` of `race` (zoals `KINDS`).
+    pub kind: &'static str,
+    pub id: String,
+}
+
+/// Leest de soort sessie uit `SessionInfo.Type`. Een sprint is een race en de
+/// sprintkwalificatie een kwalificatie. Onbekend of ontbrekend geeft `None`.
+pub fn session_type(state: &serde_json::Value) -> Option<SessionType> {
+    let info = state.get("SessionInfo")?;
+    let kind = match info.get("Type").and_then(serde_json::Value::as_str)? {
+        "Practice" => KINDS[0],
+        "Qualifying" => KINDS[1],
+        "Race" => KINDS[2],
+        _ => return None,
+    };
+    let text = |key: &str| match info.get(key) {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(serde_json::Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    };
+    let id = format!("{}|{}|{}|{}", text("Key"), text("StartDate"), kind, text("Name"));
+    Some(SessionType { kind, id })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_session_type_is_read_and_a_sprint_counts_as_a_race() {
+        let read = |info: serde_json::Value| session_type(&serde_json::json!({ "SessionInfo": info }));
+        let fp = read(serde_json::json!({"Key": 9550, "Type": "Practice", "Name": "Practice 2", "StartDate": "2026-08-28T15:00:00"}));
+        assert_eq!(fp.as_ref().map(|s| s.kind), Some("practice"));
+        assert_eq!(fp.unwrap().id, "9550|2026-08-28T15:00:00|practice|Practice 2");
+        assert_eq!(read(serde_json::json!({"Type": "Qualifying", "Name": "Sprint Qualifying"})).unwrap().kind, "qualifying");
+        assert_eq!(read(serde_json::json!({"Type": "Race", "Name": "Sprint"})).unwrap().kind, "race");
+        let fp1 = read(serde_json::json!({"Key": 1, "Type": "Practice", "Name": "Practice 1"})).unwrap();
+        let fp2 = read(serde_json::json!({"Key": 2, "Type": "Practice", "Name": "Practice 2"})).unwrap();
+        assert_ne!(fp1.id, fp2.id);
+    }
+
+    #[test]
+    fn unknown_or_missing_session_types_give_nothing() {
+        for state in [serde_json::json!({}), serde_json::json!({"SessionInfo": {}}),
+                      serde_json::json!({"SessionInfo": {"Type": "Testing"}}),
+                      serde_json::json!({"SessionInfo": {"Type": 3}})] {
+            assert_eq!(session_type(&state), None, "{state}");
+        }
+    }
 
     fn screen() -> Vec<Rect> {
         vec![Rect::new(0.0, 0.0, 1512.0, 982.0)]

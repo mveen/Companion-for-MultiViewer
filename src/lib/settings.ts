@@ -38,6 +38,8 @@ export type Settings = {
   textFollowsWindow: Record<string, boolean>;
   /** Look of the configuration window: follow macOS, or always dark or light. The overlays keep their F1 TV look. */
   appearance: Appearance;
+  /** Open the matching window profile by itself when MultiViewer shows a new practice, qualifying or race session. */
+  autoProfile: boolean;
 };
 
 export const APPEARANCES = ["auto", "dark", "light"] as const;
@@ -97,6 +99,7 @@ export const DEFAULT_SETTINGS: Settings = {
   textSize: TEXT_SIZE_DEFAULT,
   textFollowsWindow: { ...FOLLOWS_WINDOW_DEFAULT },
   appearance: "auto",
+  autoProfile: true,
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -164,6 +167,7 @@ export function normalizeSettings(raw: unknown): Settings {
     textSize: normalizeTextSize(input.textSize),
     textFollowsWindow: normalizeFollows(input.textFollowsWindow),
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,
+    autoProfile: typeof input.autoProfile === "boolean" ? input.autoProfile : DEFAULT_SETTINGS.autoProfile,
   };
 }
 

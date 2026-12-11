@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverSlot, readProfiles, syncChip, tileState, tileTone } from "./configView";
+import { driverSlot, profileToOpen, readProfiles, readSessionType, syncChip, tileState, tileTone } from "./configView";
 
 describe("tileState", () => {
   const visible = { racecontrol: true, sectors: true, moments: true, crash: false };
@@ -52,5 +52,29 @@ describe("profiles", () => {
     expect(driverSlot("driver3")).toBe(3);
     expect(driverSlot("sectors")).toBeNull();
     expect(driverSlot("driverx")).toBeNull();
+  });
+});
+
+describe("opening a profile by itself", () => {
+  const saved = { practice: [], qualifying: ["quali"], race: ["sectors", "battles"] };
+  const quali = { kind: "qualifying" as const, id: "9551|q" };
+
+  it("reads the session type and ignores odd data", () => {
+    expect(readSessionType({ kind: "race", id: "1|r" })).toEqual({ kind: "race", id: "1|r" });
+    expect(readSessionType({ kind: "testing", id: "x" })).toBeNull();
+    expect(readSessionType({ kind: "race", id: "" })).toBeNull();
+    expect(readSessionType(null)).toBeNull();
+  });
+
+  it("opens the saved profile once per new session", () => {
+    expect(profileToOpen(quali, null, true, saved)).toBe("qualifying");
+    expect(profileToOpen(quali, "9551|q", true, saved)).toBeNull();
+    expect(profileToOpen({ kind: "race", id: "9552|r" }, "9551|q", true, saved)).toBe("race");
+  });
+
+  it("does nothing when switched off, without a session or without a saved profile", () => {
+    expect(profileToOpen(quali, null, false, saved)).toBeNull();
+    expect(profileToOpen(null, null, true, saved)).toBeNull();
+    expect(profileToOpen({ kind: "practice", id: "9550|p" }, null, true, saved)).toBeNull();
   });
 });

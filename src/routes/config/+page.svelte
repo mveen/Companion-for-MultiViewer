@@ -12,7 +12,7 @@
   import "@fontsource/lexend/400.css";
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
-  import { driverSlot, PROFILE_KINDS, readProfiles, syncChip, tileState, tileTone, type ProfileKind, type TileState } from "../../lib/configView";
+  import { driverSlot, PROFILE_KINDS, profileToOpen, readProfiles, readSessionType, syncChip, tileState, tileTone, type ProfileKind, type TileState } from "../../lib/configView";
   import { APPEARANCES, type Appearance } from "../../lib/settings";
   import { CIRCUITS } from "../../lib/radar/circuits";
   import { RANGES_KM } from "../../lib/radar/geo";
@@ -47,6 +47,12 @@
   let error = $state("");
   let busy = $state(false);
   let profiles = $state(readProfiles(null));
+  /** Only once the profiles are known may one open by itself (else a fresh start would skip it). */
+  let profilesLoaded = $state(false);
+  /** The profile opened last, by hand or by itself. */
+  let activeProfile = $state<ProfileKind | null>(null);
+  /** Says which profile opened by itself, so nobody has to guess why windows moved. */
+  let autoNote = $state("");
   /** The profile that was just saved: its button says "Saved" for a moment. */
   let justSaved = $state<ProfileKind | null>(null);
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -57,6 +63,7 @@
       placing = await invoke<string[]>("placing_state");
       onTop = await invoke<Record<string, boolean>>("on_top_state");
       profiles = readProfiles(await invoke("profiles_state"));
+      profilesLoaded = true;
     } catch (e) {
       error = String(e);
     }
@@ -103,11 +110,13 @@
     }
   }
 
-  async function openProfile(kind: ProfileKind) {
+  async function openProfile(kind: ProfileKind, auto = false) {
     error = "";
+    autoNote = auto ? i18n.t("config.profile.autoOpened", { name: i18n.t(`config.profile.${kind}`) }) : "";
     busy = true;
     try {
       await invoke("open_profile", { kind });
+      activeProfile = kind;
     } catch (e) {
       error = String(e);
     } finally {
@@ -128,6 +137,19 @@
     }
     await refresh();
   }
+
+  // A new session in MultiViewer opens its profile by itself, once per session. The
+  // handled session survives a reload of this window (sessionStorage), not a restart.
+  const SESSION_KEY = "companion.profileSession";
+  $effect(() => {
+    if (!profilesLoaded) return;
+    const session = readSessionType(live.sessionType);
+    const last = sessionStorage.getItem(SESSION_KEY);
+    if (!session || session.id === last) return;
+    const kind = profileToOpen(session, last, settings.value.autoProfile, profiles);
+    sessionStorage.setItem(SESSION_KEY, session.id);
+    if (kind) void openProfile(kind, true);
+  });
 
   function windowName(label: string): string {
     const slot = driverSlot(label);
@@ -394,9 +416,16 @@
 
       <div class="profiles" role="group" aria-labelledby="profiles-title">
         <div class="profiles-head">
-          <h3 id="profiles-title">{i18n.t("config.profiles")}</h3>
-          <p class="hint">{i18n.t("config.profiles.hint")}</p>
+          <div class="grow">
+            <h3 id="profiles-title">{i18n.t("config.profiles")}</h3>
+            <p class="hint">{i18n.t("config.profiles.hint")}</p>
+          </div>
+          <div class="auto" title={i18n.t("config.profile.autoHint")}>
+            <span id="profile-auto">{i18n.t("config.profile.auto")}</span>
+            {@render toggle(settings.value.autoProfile, "", () => settings.update({ autoProfile: !settings.value.autoProfile }), false, "profile-auto")}
+          </div>
         </div>
+        {#if autoNote}<p class="auto-note" role="status">{autoNote}</p>{/if}
         {#each PROFILE_KINDS as kind (kind)}
           {@const labels = profiles[kind]}
           {@const name = i18n.t(`config.profile.${kind}`)}
@@ -404,6 +433,7 @@
             <div class="profile-text">
               <span class="profile-name">{name}</span>
               <span class="profile-count" title={labels.map(windowName).join(", ") || undefined}>{profileCount(labels)}</span>
+              {#if activeProfile === kind}{@render stateLine("shown", i18n.t("config.profile.active"))}{/if}
             </div>
             <div class="profile-buttons">
               <button class="primary" disabled={busy || labels.length === 0} onclick={() => openProfile(kind)}>{i18n.t("config.profile.open")}</button>
@@ -892,9 +922,24 @@
   .profiles-head {
     grid-column: 1 / -1;
     display: flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 8px 16px;
+  }
+  .auto {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--c-soft);
+  }
+  .auto-note {
+    grid-column: 1 / -1;
+    padding: 6px 10px;
+    font-size: 12px;
+    background: var(--c-ok-bg);
+    border: 1px solid var(--c-ok-line);
+    border-radius: 2px;
+    color: var(--c-ok-text);
   }
   .profile {
     display: flex;
@@ -931,6 +976,7 @@
   .profile-buttons {
     display: flex;
     gap: 8px;
+    margin-top: auto;
   }
   .profile-buttons button {
     flex: 1 1 0;
