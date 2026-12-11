@@ -176,6 +176,20 @@ describe("buildBoard", () => {
     expect(b.rows[2].threat).toBe(false);
   });
 
+  it("two cars on a flying lap can't both take P1", () => {
+    // Car 3: 27.0 + 30 + 29 = 86.0, car 2: 27.2 + 30 + 29 = 86.2, both under pole (86.5).
+    const b = buildBoard(
+      {
+        part: 3,
+        through: null,
+        cars: [car(1, 86.5), car(2, 86.8, { phase: "lap", sectors: [27.2, null] }), car(3, 87, { phase: "lap", sectors: [27.0, null] })],
+      },
+      4,
+    );
+    expect(b.rows.map((r) => r.place)).toEqual([null, 2, 1]);
+    expect(b.rows.map((r) => r.threat)).toEqual([false, false, true]);
+  });
+
   it("Q3 shows all cars right away, before anyone has a time", () => {
     const b = buildBoard({ part: 3, through: null, cars: [car(1, null), car(2, null, { phase: "lap", sectors: [27, null] })] }, 4);
     expect(b.rows.map((r) => r.car.number)).toEqual(["1", "2"]);
