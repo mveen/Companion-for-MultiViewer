@@ -2,8 +2,9 @@
   import { invoke } from "@tauri-apps/api/core";
   import { emit, listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import About from "../../lib/About.svelte";
+  import { TILE_ICONS } from "../../lib/configIcons";
   import { buildInfo, builtAtLabel, sourceLabel, versionLabel } from "../../lib/buildInfo";
   import { bulkTargets, runBulk, type BulkAction } from "../../lib/bulk";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "../../lib/i18n/core";
@@ -263,14 +264,6 @@
     };
   });
 
-  const status = $derived.by(() => {
-    const c = live.connection;
-    if (c?.kind === "connected") return { ok: true, text: i18n.t("config.status.connected") };
-    if (c?.kind === "waitingForSession") return { ok: false, text: i18n.t("status.noSession") };
-    if (c?.kind === "disconnected") return { ok: false, text: i18n.t("status.waiting") };
-    return { ok: false, text: i18n.t("status.connecting") };
-  });
-
   // Typing a number or pressing − / +: the settings store keeps it within its limits.
   function setDisplaySeconds(value: number) {
     if (Number.isFinite(value)) settings.update({ raceControlDisplaySeconds: value });
@@ -279,18 +272,6 @@
   function setCrashSeconds(value: number) {
     if (Number.isFinite(value)) settings.update({ crashDisplaySeconds: value });
   }
-
-  const ICONS: Record<CardLabel | "driver", string> = {
-    racecontrol: "M5 21V4M5 4h12l-2 4 2 4H5",
-    sectors: "M3 5h18v14H3zM3 10h18M9 10v9",
-    crash: "M12 3l10 18H2zM12 10v5M12 18v.5",
-    radar: "M7 16a4 4 0 010-8 5 5 0 019.5 1A3.5 3.5 0 0116 16zM9 19l-1 2M13 19l-1 2M17 19l-1 2",
-    moments: "M12 7v5l3 2M3.5 12a8.5 8.5 0 102.5-6L3 9M3 4v5h5",
-    battles: "M4 8h11l-3-3M20 16H9l3 3",
-    quali: "M4 6h16M4 10h16M3 14h18M4 18h16",
-    pits: "M12 9v4l2.5 1.5M10 2h4M12 2v3M12 21a8 8 0 100-16 8 8 0 000 16z",
-    driver: "M12 4a4 4 0 110 8 4 4 0 010-8zM4 20c1.5-4 5-5 8-5s6.5 1 8 5",
-  };
 
   // A driver window without a driver has nothing to show: "Show all" skips it.
   const emptySlots = $derived(settings.value.drivers.flatMap((n, i) => (n ? [] : [`driver${i + 1}`])));
@@ -364,13 +345,15 @@
 
   type Tile = CardLabel | "driver";
   const TILES: Tile[] = [...WINDOWS, "driver"];
-  let selected = $state<Tile>("racecontrol");
-  let detailsEl = $state<HTMLElement>();
+  /** The tile that is open with all its settings; one at a time, or none. */
+  let open = $state<Tile | null>("racecontrol");
 
-  /** In a narrow window the details sit below the tiles: bring them into view. */
-  function select(tile: Tile) {
-    selected = tile;
-    detailsEl?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  /** Opens a tile (or closes the open one) and brings it into view. */
+  async function toggleTile(tile: Tile) {
+    open = open === tile ? null : tile;
+    if (open === null) return;
+    await tick();
+    document.getElementById(`tile-${tile}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   const driverLabels = $derived(settings.value.drivers.map((_, i) => `driver${i + 1}`));
@@ -383,10 +366,40 @@
     return (["moving", "covered", "shown"] as const).find((st) => states.includes(st)) ?? "hidden";
   }
 
+  /**
+   * The switch of the "My driver" tile: hides every driver window that is shown, or
+   * shows every one that has a driver. Without any driver it opens the tile, where
+   * you choose one.
+   */
+  async function toggleDrivers() {
+    const on = driversVisible > 0;
+    const targets = on ? driverLabels.filter((l) => visible[l]) : driverLabels.filter((_, i) => settings.value.drivers[i]);
+    if (targets.length === 0) {
+      if (open !== "driver") await toggleTile("driver");
+      return;
+    }
+    error = "";
+    try {
+      for (const label of targets) await invoke("set_overlay_visible", { label, visible: !on });
+    } catch (e) {
+      error = String(e);
+    }
+    await refresh();
+  }
+
   const shownCount = $derived(WINDOWS.filter((l) => visible[l]).length + (driversVisible > 0 ? 1 : 0));
 
   const chip = $derived(syncChip(settings.value.syncEnabled, live.sync?.state));
   const syncWarn = $derived(settings.value.syncEnabled && chip.tone === "warn");
+  /** The one status line under the title: MultiViewer first, then keeping in sync. */
+  const bar = $derived.by(() => {
+    const c = live.connection;
+    if (c?.kind === "disconnected") return { tone: "warn", title: i18n.t("status.waiting"), detail: i18n.t("config.bar.waiting") };
+    if (c?.kind === "waitingForSession") return { tone: "warn", title: i18n.t("status.noSession"), detail: i18n.t("config.bar.noSession") };
+    if (c?.kind !== "connected") return { tone: "off", title: i18n.t("status.connecting"), detail: "" };
+    return { tone: syncWarn ? "warn" : "ok", title: i18n.t("config.status.connected"), detail: i18n.t(chip.key) };
+  });
+  const mvConnected = $derived(live.connection?.kind === "connected");
   const canSyncNow = $derived(!!live.sync && ["ready", "paused", "failed"].includes(live.sync.state));
 
   // Light or dark: "auto" follows macOS, which the web view reports as prefers-color-scheme.
@@ -409,7 +422,7 @@
   }
 </script>
 
-{#snippet toggle(on: boolean, label: string, onclick: () => void, disabled: boolean = false, labelledby: string = "")}
+{#snippet toggle(on: boolean, label: string, onclick: () => void, disabled: boolean = false, labelledby: string = "", title: string = "")}
   <button
     class="switch"
     class:on
@@ -417,6 +430,7 @@
     aria-checked={on}
     aria-label={labelledby ? undefined : label}
     aria-labelledby={labelledby || undefined}
+    title={title || undefined}
     {disabled}
     {onclick}
   >
@@ -424,25 +438,38 @@
   </button>
 {/snippet}
 
-{#snippet stepper(id: string, text: string, value: number, min: number, max: number, set: (n: number) => void, step: number = 1)}
+{#snippet stepper(id: string, text: string, value: number, min: number, max: number, set: (n: number) => void, step: number = 1, unit: string = "")}
+  <div class="stepper" role="group" aria-labelledby={id}>
+    <button type="button" aria-label={i18n.t("config.decrease")} disabled={value <= min} onclick={() => set(value - step)}>−</button>
+    <input type="number" {min} {max} {step} {value} aria-labelledby={id} onchange={(e) => set(e.currentTarget.valueAsNumber)} />
+    {#if unit}<span class="unit" aria-hidden="true">{unit}</span>{/if}
+    <button type="button" aria-label={i18n.t("config.increase")} disabled={value >= max} onclick={() => set(value + step)}>+</button>
+  </div>
+{/snippet}
+
+{#snippet stepRow(id: string, text: string, value: number, min: number, max: number, set: (n: number) => void, step: number = 1)}
   <div class="row">
     <span id={id}>{text}</span>
-    <div class="stepper" role="group" aria-labelledby={id}>
-      <button type="button" aria-label={i18n.t("config.decrease")} disabled={value <= min} onclick={() => set(value - step)}>−</button>
-      <input type="number" {min} {max} {step} {value} aria-labelledby={id} onchange={(e) => set(e.currentTarget.valueAsNumber)} />
-      <button type="button" aria-label={i18n.t("config.increase")} disabled={value >= max} onclick={() => set(value + step)}>+</button>
-    </div>
+    {@render stepper(id, text, value, min, max, set, step)}
   </div>
 {/snippet}
 
 {#snippet textMode(kind: string)}
   {@const follows = followsWindow(settings.value.textFollowsWindow, kind)}
-  <div class="row">
-    <span id="t-{kind}">{i18n.t("text.title")}</span>
-    <div class="segmented" role="group" aria-labelledby="t-{kind}">
-      <button aria-pressed={follows} onclick={() => setFollows(kind, true)}>{i18n.t("config.textMode.follow")}</button>
-      <button aria-pressed={!follows} onclick={() => setFollows(kind, false)}>{i18n.t("config.textMode.fixed", { n: settings.value.textSize })}</button>
+  <div class="row text-mode">
+    <div class="row-line">
+      <span id="t-{kind}">{i18n.t("text.title")}</span>
+      <div class="segmented" role="group" aria-labelledby="t-{kind}">
+        <button aria-pressed={follows} onclick={() => setFollows(kind, true)}>{i18n.t("config.textMode.follow")}</button>
+        <button aria-pressed={!follows} onclick={() => setFollows(kind, false)}>{i18n.t("config.textMode.fixedShort")}</button>
+      </div>
     </div>
+    {#if !follows}
+      <div class="sub-row">
+        <span id="ts-{kind}">{i18n.t("config.textMode.size")}</span>
+        {@render stepper(`ts-${kind}`, "", settings.value.textSize, TEXT_SIZE_MIN, TEXT_SIZE_MAX, (n) => Number.isFinite(n) && settings.update({ textSize: n }), 1, "px")}
+      </div>
+    {/if}
   </div>
 {/snippet}
 
@@ -450,271 +477,178 @@
   <span class="state {tileTone(st)}"><span class="dot"></span>{text || i18n.t(`config.state.${st}`)}</span>
 {/snippet}
 
+{#snippet icon(d: string, size: number)}
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
+{/snippet}
+
+{#snippet chevron(up: boolean)}
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={up ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
+{/snippet}
+
+{#snippet flag(locale: string)}
+  <svg class="flag" width="24" height="16" viewBox="0 0 24 16" aria-hidden="true">
+    <clipPath id="flag-clip"><rect width="24" height="16" rx="2.5" /></clipPath>
+    <g clip-path="url(#flag-clip)">
+      {#if locale === "nl"}
+        <rect width="24" height="5.34" fill="#ae1c28" />
+        <rect y="5.33" width="24" height="5.34" fill="#ffffff" />
+        <rect y="10.66" width="24" height="5.34" fill="#21468b" />
+      {:else}
+        <!-- United Kingdom: the app's English is British English. -->
+        <rect width="24" height="16" fill="#012169" />
+        <path d="M0 0L24 16M24 0L0 16" stroke="#ffffff" stroke-width="3.2" />
+        <path d="M0 0L24 16M24 0L0 16" stroke="#c8102e" stroke-width="1.1" />
+        <path d="M12 0v16M0 8h24" stroke="#ffffff" stroke-width="5" />
+        <path d="M12 0v16M0 8h24" stroke="#c8102e" stroke-width="3" />
+      {/if}
+    </g>
+    <rect x="0.5" y="0.5" width="23" height="15" rx="2" fill="none" stroke="rgba(0,0,0,0.25)" />
+  </svg>
+{/snippet}
+
+{#snippet pickDriver(value: string, labelledby: string, onchange: (number: string) => void, none: string)}
+  <div class="select">
+    <select aria-labelledby={labelledby} {value} onchange={(e) => onchange(e.currentTarget.value)}>
+      <option value="">{none}</option>
+      {#if value && !cars.some((c) => c.number === value)}
+        <option {value}>#{value}</option>
+      {/if}
+      {#each cars as c (c.number)}
+        <option value={c.number}>#{c.number} {c.name || c.tla}</option>
+      {/each}
+    </select>
+  </div>
+{/snippet}
+
 <main>
   <header>
-    <img class="logo" src="/app-icon.png" alt="" width="48" height="48" />
+    <img class="logo" src="/app-icon.png" alt="" width="44" height="44" />
     <h1>{i18n.t("config.title")}</h1>
-    <p class="chip {status.ok ? 'ok' : 'warn'}"><span class="dot"></span>{status.text}</p>
-    <p class="chip {chip.tone}" title={syncWarn ? syncText : undefined}><span class="dot"></span>{i18n.t(chip.key)}</p>
-    <div class="spacer"></div>
-    <div class="segmented" role="group" aria-label={i18n.t("config.appearance")} title={i18n.t("config.appearance.autoHint")}>
+    <div class="segmented icons" role="group" aria-label={i18n.t("config.appearance")}>
       {#each APPEARANCES as a (a)}
-        <button aria-pressed={settings.value.appearance === a} onclick={() => setAppearance(a)}>{i18n.t(`config.appearance.${a}`)}</button>
+        {@const name = i18n.t(`config.appearance.${a}`)}
+        <button
+          aria-pressed={settings.value.appearance === a}
+          aria-label={i18n.t("config.appearance.pick", { name })}
+          title={a === "auto" ? `${name}: ${i18n.t("config.appearance.autoHint")}` : name}
+          onclick={() => setAppearance(a)}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            {#if a === "auto"}
+              <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none" />
+            {:else if a === "dark"}
+              <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+            {:else}
+              <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+            {/if}
+          </svg>
+        </button>
       {/each}
     </div>
+    <label class="language" title={i18n.t("config.language")}>
+      {@render flag(i18n.locale)}
+      {@render chevron(false)}
+      <!-- The real list of languages, invisible on top of the flag: the menu is the system's own. -->
+      <select aria-label={i18n.t("config.languageNow", { name: LOCALE_NAMES[i18n.locale] })} value={i18n.locale} onchange={(e) => settings.setLocale(e.currentTarget.value)}>
+        {#each SUPPORTED_LOCALES as locale (locale)}
+          <option value={locale}>{LOCALE_NAMES[locale]}</option>
+        {/each}
+      </select>
+    </label>
   </header>
 
   {#if view === "about"}
   <About onback={() => showView("settings")} />
   {:else}
-  <div class="layout">
-    <section class="windows" aria-labelledby="windows-title">
-      <div class="windows-head">
-        <h2 id="windows-title">{i18n.t("config.overlayWindows")} <span class="count">· {i18n.t("config.shownCount", { n: shownCount, total: TILES.length })}</span></h2>
-        <div class="actions">
-          {#if anyPlacing}
-            <button class="primary" disabled={busy} onclick={() => all("lock")}>{i18n.t("config.arrangeDone")}</button>
-          {:else}
-            <button class="primary" disabled={arrangeDisabled} onclick={() => all("arrange")}>{i18n.t("config.arrangeTitle")}</button>
-          {/if}
-          <button class="ghost" disabled={busy || bulkTargets("open", { visible, placing }, emptySlots).length === 0} onclick={() => all("open")}>{i18n.t("config.showAll")}</button>
-          <button class="ghost" disabled={busy || bulkTargets("close", { visible, placing }).length === 0} onclick={() => all("close")}>{i18n.t("config.hideAll")}</button>
-        </div>
-      </div>
-      <p class="note" class:attention={anyPlacing}>
-        {#if anyPlacing}{i18n.t("config.arrangeHint")}{:else if shownCount === 0}{i18n.t("config.arrangeEmpty")}{:else}{i18n.t("config.arrangeNote")}{/if}
-      </p>
+  <p class="bar {bar.tone}" role="status">
+    <span class="dot"></span>
+    <span><b>{bar.title}.</b>{#if bar.detail}{" "}{bar.detail}{/if}</span>
+  </p>
 
-      <div class="setups" role="group" aria-labelledby="setup-title">
-        <div class="setup-row">
-          <h3 id="setup-title" title={i18n.t("config.setup.hint")}>{i18n.t("config.setup")}</h3>
-          <div class="select setup-select">
-            <select aria-labelledby="setup-title" value={chosenSetup?.name ?? ""} onchange={(e) => { chosen = e.currentTarget.value; mode = "none"; }}>
-              <option value="" disabled>{setups.length === 0 ? i18n.t("config.setup.none") : i18n.t("config.setup.pick")}</option>
-              {#each setups as s (s.name)}
-                <option value={s.name}>{setupLabel(s)}</option>
-              {/each}
-            </select>
-          </div>
+  <div class="top">
+    <section class="panel setups" aria-labelledby="setup-title">
+      <div class="setup-row">
+        <h2 id="setup-title" title={i18n.t("config.setup.hint")}>{i18n.t("config.setup")}</h2>
+        <div class="select setup-select">
+          <select aria-labelledby="setup-title" value={chosenSetup?.name ?? ""} onchange={(e) => { chosen = e.currentTarget.value; mode = "none"; }}>
+            <option value="" disabled>{setups.length === 0 ? i18n.t("config.setup.none") : i18n.t("config.setup.pick")}</option>
+            {#each setups as s (s.name)}
+              <option value={s.name}>{setupLabel(s)}</option>
+            {/each}
+          </select>
+        </div>
+        <div class="group">
           <button class="primary" disabled={busy || !chosenSetup} onclick={() => openSetup(chosen)}>{i18n.t("config.setup.open")}</button>
           <button class="ghost" class:active={mode === "save" || justSaved !== ""} disabled={busy} title={shownCount === 0 ? i18n.t("config.setup.saveFirst") : undefined} onclick={startSaving}>
             {justSaved ? `✓ ${i18n.t("config.setup.saved")}` : i18n.t("config.setup.saveAs")}
           </button>
           <button class="ghost icon" disabled={busy || !chosenSetup} aria-label={i18n.t("config.setup.delete")} title={i18n.t("config.setup.delete")} onclick={() => (mode = "delete")}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
           </button>
-          <div class="spacer"></div>
-          <div class="auto" title={i18n.t("config.setup.autoHint")}>
-            <span id="setup-auto">{i18n.t("config.setup.auto")}</span>
-            {@render toggle(settings.value.autoProfile, "", () => settings.update({ autoProfile: !settings.value.autoProfile }), false, "setup-auto")}
-          </div>
         </div>
+      </div>
 
-        {#if mode === "save"}
-          <form class="setup-row sub" onsubmit={(e) => { e.preventDefault(); void saveSetup(); }}>
-            <label for="setup-name">{i18n.t("config.setup.name")}</label>
-            <!-- svelte-ignore a11y_autofocus -->
-            <input id="setup-name" class="text" type="text" maxlength="60" autofocus placeholder={i18n.t("config.setup.namePlaceholder")} bind:value={saveName} />
-            <div class="select session-select">
-              <select aria-label={i18n.t("config.setup.session")} title={i18n.t("config.setup.autoHint")} bind:value={saveSession}>
-                <option value="">{i18n.t("config.setup.anySession")}</option>
-                {#each PROFILE_KINDS as kind (kind)}
-                  <option value={kind}>{i18n.t("config.setup.forSession", { session: i18n.t(`config.profile.${kind}`) })}</option>
-                {/each}
-              </select>
-            </div>
+      {#if mode === "save"}
+        <form class="setup-row sub" onsubmit={(e) => { e.preventDefault(); void saveSetup(); }}>
+          <label for="setup-name">{i18n.t("config.setup.name")}</label>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input id="setup-name" class="text" type="text" maxlength="60" autofocus placeholder={i18n.t("config.setup.namePlaceholder")} bind:value={saveName} />
+          <div class="select session-select">
+            <select aria-label={i18n.t("config.setup.session")} title={i18n.t("config.setup.autoHint")} bind:value={saveSession}>
+              <option value="">{i18n.t("config.setup.anySession")}</option>
+              {#each PROFILE_KINDS as kind (kind)}
+                <option value={kind}>{i18n.t("config.setup.forSession", { session: i18n.t(`config.profile.${kind}`) })}</option>
+              {/each}
+            </select>
+          </div>
+          <div class="group">
             <button class="primary" type="submit" disabled={!saveName.trim() || shownCount === 0}>{saveReplaces ? i18n.t("config.setup.replace") : i18n.t("config.setup.save")}</button>
             <button class="ghost" type="button" onclick={() => (mode = "none")}>{i18n.t("config.setup.cancel")}</button>
-          </form>
-          <p class="setup-hint">{shownCount === 0 ? i18n.t("config.setup.saveFirst") : i18n.t("config.setup.saveHint")}</p>
-        {:else if mode === "delete" && chosenSetup}
-          <div class="setup-row sub">
-            <span>{i18n.t("config.setup.deleteAsk", { name: chosenSetup.name })}</span>
+          </div>
+        </form>
+        <p class="muted">{shownCount === 0 ? i18n.t("config.setup.saveFirst") : i18n.t("config.setup.saveHint")}</p>
+      {:else if mode === "delete" && chosenSetup}
+        <div class="setup-row sub">
+          <span>{i18n.t("config.setup.deleteAsk", { name: chosenSetup.name })}</span>
+          <div class="group">
             <button class="ghost danger" onclick={deleteSetup}>{i18n.t("config.setup.delete")}</button>
             <button class="ghost" onclick={() => (mode = "none")}>{i18n.t("config.setup.cancel")}</button>
           </div>
-        {:else if chosenSetup}
-          <p class="setup-hint">{chosenSetup.windows.map(windowName).join(", ")}</p>
-        {/if}
-        {#if auto.state !== "off"}
-          {@const session = "kind" in auto ? i18n.t(`config.profile.${auto.kind}`) : ""}
-          <p class="auto-note" class:warn={auto.state === "unmarked" || auto.state === "otherScreens"} class:idle={auto.state === "waiting"} role="status">
+        </div>
+      {/if}
+
+      <div class="line" title={i18n.t("config.setup.autoHint")}>
+        <span id="setup-auto">{i18n.t("config.setup.auto")}</span>
+        {@render toggle(settings.value.autoProfile, "", () => settings.update({ autoProfile: !settings.value.autoProfile }), false, "setup-auto")}
+      </div>
+      {#if mode === "none" && chosenSetup}
+        <p class="muted">{chosenSetup.windows.map(windowName).join(", ")}</p>
+      {/if}
+      {#if auto.state !== "off"}
+        {@const session = "kind" in auto ? i18n.t(`config.profile.${auto.kind}`) : ""}
+        <p class="say" class:ok={auto.state === "open" || auto.state === "opened"} class:warn={auto.state === "unmarked" || auto.state === "otherScreens"} role="status">
+          <span class="dot"></span>
+          <span>
             {#if auto.state === "waiting"}{i18n.t("config.setup.autoWaiting")}
             {:else if auto.state === "open" || auto.state === "opened"}{i18n.t("config.setup.autoOpened", { session, name: auto.name })}
             {:else if auto.state === "unmarked"}{i18n.t("config.setup.autoUnmarked", { session })}
             {:else}{i18n.t("config.setup.autoOtherScreens", { session })}{/if}
-          </p>
-        {/if}
-      </div>
-
-      <ul class="tiles">
-        {#each TILES as tile (tile)}
-          {@const st = stateOf(tile)}
-          <li class="tile" class:selected={selected === tile} class:hidden={st === "hidden"}>
-            <button class="pick" aria-pressed={selected === tile} aria-label={i18n.t("config.details", { name: i18n.t(`config.window.${tile}`) })} onclick={() => select(tile)}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d={ICONS[tile]} />
-              </svg>
-              <span class="name">{i18n.t(`config.window.${tile}`)}</span>
-              {#if tile === "driver" && st !== "hidden"}
-                {@render stateLine(st, i18n.t("config.shownCount", { n: driversVisible, total: DRIVER_SLOTS }))}
-              {:else}
-                {@render stateLine(st)}
-              {/if}
-            </button>
-            {#if tile !== "driver"}
-              <div class="tile-switch">{@render toggle(visible[tile] === true, i18n.t(`config.window.${tile}`), () => toggleWindow(tile))}</div>
-            {/if}
-          </li>
-        {/each}
-      </ul>
+          </span>
+        </p>
+      {/if}
     </section>
 
-    <aside class="details" aria-labelledby="d-title" bind:this={detailsEl}>
-      <div class="details-head">
-        <h2 id="d-title">{i18n.t(`config.window.${selected}`)}</h2>
-        <p class="hint">{i18n.t(selected === "driver" ? "config.driverSettings" : `config.window.${selected}.hint`)}</p>
-      </div>
-
-      {#if selected === "driver"}
-        {@render textMode("driver")}
-        {#each settings.value.drivers as number, slot (slot)}
-          {@const label = `driver${slot + 1}` as const}
-          <div class="row">
-            <span id="s-{label}" class="slot">{i18n.t("config.driverSlot", { n: slot + 1 })}</span>
-            <div class="select">
-              <select aria-labelledby="s-{label}" value={number} onchange={(e) => setDriver(slot, e.currentTarget.value)}>
-                <option value="">{i18n.t("config.noDriver")}</option>
-                {#if number && !cars.some((c) => c.number === number)}
-                  <option value={number}>#{number}</option>
-                {/if}
-                {#each cars as c (c.number)}
-                  <option value={c.number}>#{c.number} {c.name || c.tla}</option>
-                {/each}
-              </select>
-            </div>
-            {#if visible[label]}
-              <button class="ghost" class:active={placing.includes(label)} onclick={() => place(label)}>{i18n.t("config.move")}</button>
-            {/if}
-            {@render toggle(visible[label] === true, `${i18n.t("config.window.driver")} ${slot + 1}`, () => toggleWindow(label), !visible[label] && !number)}
-          </div>
-        {/each}
-      {:else}
-        {@const st = stateOf(selected)}
-        <div class="row">
-          <span id="d-show">{i18n.t("config.showWindow")}</span>
-          <div class="inline">
-            {@render stateLine(st)}
-            {@render toggle(visible[selected] === true, "", () => toggleWindow(selected as CardLabel), false, "d-show")}
-          </div>
-        </div>
-        <div class="row">
-          {#if visible[selected]}
-            <span class="hint">{i18n.t("config.arrangeHint")}</span>
-            <button class="ghost" class:active={placing.includes(selected)} onclick={() => place(selected as CardLabel)}>{i18n.t("config.moveThis")}</button>
-          {:else}
-            <span class="hint">{i18n.t("config.moveHidden")}</span>
-          {/if}
-        </div>
-        {#if st === "covered"}<p class="warning">{i18n.t("config.notOnTop")}</p>{/if}
-
-        {@render textMode(selected)}
-        {#if selected === "racecontrol"}
-          {@render stepper("s-display", i18n.t("config.displaySeconds"), settings.value.raceControlDisplaySeconds, DISPLAY_SECONDS_MIN, DISPLAY_SECONDS_MAX, setDisplaySeconds)}
-          <div class="row">
-            <span id="s-lap">{i18n.t("config.showLap")}</span>
-            {@render toggle(settings.value.raceControlShowLap, "", () => settings.update({ raceControlShowLap: !settings.value.raceControlShowLap }), false, "s-lap")}
-          </div>
-          <div class="row">
-            <span></span>
-            <button class="ghost" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
-          </div>
-        {:else if selected === "crash"}
-          {@render stepper("s-crash", i18n.t("config.crashSeconds"), settings.value.crashDisplaySeconds, CRASH_SECONDS_MIN, CRASH_SECONDS_MAX, setCrashSeconds)}
-        {:else if selected === "radar"}
-          <div class="row">
-            <span id="s-circuit">{i18n.t("config.radarCircuit")}</span>
-            <div class="select">
-              <select
-                aria-labelledby="s-circuit"
-                value={String(settings.value.radarCircuit)}
-                onchange={(e) => {
-                  const v = e.currentTarget.value;
-                  settings.update({ radarCircuit: v === "auto" ? "auto" : Number(v) });
-                }}
-              >
-                <option value="auto">{i18n.t("config.radarAuto")}</option>
-                {#each circuitOptions as c (c.key)}
-                  <option value={String(c.key)}>{c.name}{c.kind === "estimate" ? ` (${i18n.t("radar.estimate").toLowerCase()})` : ""}</option>
-                {/each}
-              </select>
-            </div>
-          </div>
-          <div class="row">
-            <span id="s-range">{i18n.t("config.radarRange")}</span>
-            <div class="select">
-              <select
-                aria-labelledby="s-range"
-                value={String(settings.value.radarRangeKm)}
-                onchange={(e) => settings.update({ radarRangeKm: RANGES_KM.find((r) => String(r) === e.currentTarget.value) })}
-              >
-                {#each RANGES_KM as r (r)}
-                  <option value={String(r)}>{r} km</option>
-                {/each}
-              </select>
-            </div>
-          </div>
-        {:else if selected === "moments"}
-          {@render stepper("s-jump", i18n.t("config.jumpSeconds"), settings.value.jumpSeconds, JUMP_SECONDS_MIN, JUMP_SECONDS_MAX, (n) => Number.isFinite(n) && settings.update({ jumpSeconds: n }), 5)}
-        {:else if selected === "quali"}
-          {@render stepper("s-quali", i18n.t("config.qualiRows"), settings.value.qualiRows, QUALI_ROWS_MIN, QUALI_ROWS_MAX, (n) => Number.isFinite(n) && settings.update({ qualiRows: n }))}
-        {:else if selected === "battles"}
-          <details>
-            <summary>{i18n.t("config.rules")}</summary>
-            {#each RULES as key (key)}
-              {@const limit = BATTLE_LIMITS[key]}
-              {@render stepper(`s-${key}`, i18n.t(`rule.${key}`), settings.value.battle[key], limit.min, limit.max, (n) => setRule(key, n), limit.step)}
-            {/each}
-            <div class="row">
-              <span></span>
-              <button class="ghost" onclick={() => settings.update({ battle: { ...DEFAULT_SETTINGS.battle } })}>{i18n.t("config.reset")}</button>
-            </div>
-          </details>
-        {:else if selected === "pits"}
-          {@render stepper("s-pitloss", i18n.t("config.pitLoss"), settings.value.pitLoss, PIT_LOSS_MIN, PIT_LOSS_MAX, (n) => Number.isFinite(n) && settings.update({ pitLoss: n }), PIT_LOSS_STEP)}
-          <div class="row">
-            <span id="s-pitdriver">{i18n.t("config.pitDriver")}</span>
-            <div class="select">
-              <select aria-labelledby="s-pitdriver" value={settings.value.pitDriver} onchange={(e) => settings.update({ pitDriver: e.currentTarget.value })}>
-                <option value="">{i18n.t("config.pitDriverAuto")}</option>
-                {#if settings.value.pitDriver && !cars.some((c) => c.number === settings.value.pitDriver)}
-                  <option value={settings.value.pitDriver}>#{settings.value.pitDriver}</option>
-                {/if}
-                {#each cars as c (c.number)}
-                  <option value={c.number}>#{c.number} {c.name || c.tla}</option>
-                {/each}
-              </select>
-            </div>
-          </div>
-        {/if}
-      {/if}
-    </aside>
-  </div>
-
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-
-  <footer>
-    <section class="box sync" aria-labelledby="sync-title">
-      <div class="box-head">
+    <section class="panel sync" aria-labelledby="sync-title">
+      <div class="sync-head">
         {@render toggle(settings.value.syncEnabled, "", () => settings.update({ syncEnabled: !settings.value.syncEnabled }), false, "sync-title")}
         <div class="grow">
-          <h3 id="sync-title">{i18n.t("sync.title")}</h3>
-          <p class="hint">{i18n.t("sync.hint")}</p>
+          <h2 id="sync-title">{i18n.t("sync.title")}</h2>
+          <p class="muted">{i18n.t("sync.hint")}</p>
         </div>
       </div>
-      <div class="sync-row">
+      <div class="setup-row">
         <label for="s-lead">{i18n.t("sync.lead")}</label>
-        <div class="select">
+        <div class="select lead-select">
           <select id="s-lead" value={settings.value.syncLead} onchange={(e) => settings.update({ syncLead: e.currentTarget.value })}>
             {#each leadOptions as title (title)}
               <option value={title}>{title}</option>
@@ -723,35 +657,193 @@
         </div>
         {#if canSyncNow}<button class="ghost" onclick={syncNow}>{i18n.t("sync.now")}</button>{/if}
       </div>
-      <p role="status" class="sync-status" class:warn={syncWarn}>{syncText}{#if lastSync && !syncWarn}<br />{lastSync}{/if}</p>
+      {#if settings.value.syncEnabled && !mvConnected}
+        <p class="say" role="status"><span class="dot"></span><span>{i18n.t("config.sync.waitMv")}</span></p>
+      {:else}
+        <p class="say" class:ok={settings.value.syncEnabled && chip.tone === "ok"} class:warn={syncWarn} role="status">
+          <span class="dot"></span>
+          <span>{syncText}{#if lastSync && !syncWarn}<br />{lastSync}{/if}</span>
+        </p>
+      {/if}
     </section>
+  </div>
 
-    <section class="box" aria-labelledby="text-title">
-      <h3 id="text-title">{i18n.t("text.size")}</h3>
-      <p class="hint">{i18n.t("config.fixedHint")}</p>
-      <div class="stepper" role="group" aria-labelledby="text-title">
-        <button type="button" aria-label={i18n.t("config.decrease")} disabled={settings.value.textSize <= TEXT_SIZE_MIN} onclick={() => settings.update({ textSize: settings.value.textSize - 1 })}>−</button>
-        <input type="number" min={TEXT_SIZE_MIN} max={TEXT_SIZE_MAX} value={settings.value.textSize} aria-labelledby="text-title" onchange={(e) => Number.isFinite(e.currentTarget.valueAsNumber) && settings.update({ textSize: e.currentTarget.valueAsNumber })} />
-        <button type="button" aria-label={i18n.t("config.increase")} disabled={settings.value.textSize >= TEXT_SIZE_MAX} onclick={() => settings.update({ textSize: settings.value.textSize + 1 })}>+</button>
-      </div>
-    </section>
-
-    <section class="box" aria-labelledby="lang-title">
-      <h3 id="lang-title">{i18n.t("config.language")}</h3>
-      <div class="select">
-        <select aria-labelledby="lang-title" value={i18n.locale} onchange={(e) => settings.setLocale(e.currentTarget.value)}>
-          {#each SUPPORTED_LOCALES as locale (locale)}
-            <option value={locale}>{LOCALE_NAMES[locale]}</option>
-          {/each}
-        </select>
-      </div>
-      <p class="build">
-        <span>{versionLabel(buildInfo)}</span>
-        {#if buildDate}<span>{i18n.t("config.build.builtAt", { date: buildDate })}</span>{/if}
+  <section class="windows-head" aria-labelledby="windows-title">
+    <div>
+      <h2 id="windows-title">{i18n.t("config.overlayWindows")} <span class="count">· {i18n.t("config.shownCount", { n: shownCount, total: TILES.length })}</span></h2>
+      <p class="note" class:attention={anyPlacing}>
+        {#if anyPlacing}{i18n.t("config.arrangeHint")}{:else if shownCount === 0}{i18n.t("config.arrangeEmpty")}{:else}{i18n.t("config.arrangeNote")}{/if}
       </p>
-      {#if buildSource}<p class="build">{buildSource}</p>{/if}
-      <button class="ghost" onclick={() => showView("about")}>{i18n.t("about.open")}</button>
-    </section>
+    </div>
+    <div class="group">
+      {#if anyPlacing}
+        <button class="primary" disabled={busy} onclick={() => all("lock")}>{i18n.t("config.arrangeDone")}</button>
+      {:else}
+        <button class="ghost" disabled={arrangeDisabled} onclick={() => all("arrange")}>{i18n.t("config.arrangeTitle")}</button>
+      {/if}
+      <button class="ghost" disabled={busy || bulkTargets("open", { visible, placing }, emptySlots).length === 0} onclick={() => all("open")}>{i18n.t("config.showAll")}</button>
+      <button class="ghost" disabled={busy || bulkTargets("close", { visible, placing }).length === 0} onclick={() => all("close")}>{i18n.t("config.hideAll")}</button>
+    </div>
+  </section>
+
+  <ul class="tiles">
+    {#each TILES as tile (tile)}
+      {@const st = stateOf(tile)}
+      {@const name = i18n.t(`config.window.${tile}`)}
+      {@const stateText = tile === "driver" && st !== "hidden" ? i18n.t("config.shownCount", { n: driversVisible, total: DRIVER_SLOTS }) : ""}
+      {@const driverSwitchTitle = settings.value.drivers.some((n) => n) ? "" : i18n.t("config.driver.pickFirst")}
+      {#if open === tile}
+        <li class="tile open" id="tile-{tile}" aria-labelledby="d-title">
+          <div class="open-head">
+            <span class="tile-icon">{@render icon(TILE_ICONS[tile], 26)}</span>
+            <div class="grow">
+              <h3 id="d-title">{name}</h3>
+              <p class="muted">{i18n.t(tile === "driver" ? "config.driverSettings" : `config.window.${tile}.hint`)}</p>
+            </div>
+            <button class="plain" aria-label={i18n.t("config.collapse", { name })} title={i18n.t("config.collapse", { name })} onclick={() => toggleTile(tile)}>{@render chevron(true)}</button>
+          </div>
+
+          {#if tile === "driver"}
+            <div class="row">
+              <span id="d-show">{i18n.t("config.showWindow")}</span>
+              <div class="inline">
+                {@render stateLine(st, stateText)}
+                {@render toggle(driversVisible > 0, "", toggleDrivers, false, "d-show", driverSwitchTitle)}
+              </div>
+            </div>
+            {@render textMode("driver")}
+            {#each settings.value.drivers as number, slot (slot)}
+              {@const label = `driver${slot + 1}` as const}
+              <div class="row">
+                <span id="s-{label}" class="slot">{i18n.t("config.driverSlot", { n: slot + 1 })}</span>
+                <div class="inline">
+                  {@render pickDriver(number, `s-${label}`, (n) => setDriver(slot, n), i18n.t("config.noDriver"))}
+                  {#if visible[label]}
+                    <button class="ghost" class:active={placing.includes(label)} onclick={() => place(label)}>{i18n.t("config.move")}</button>
+                  {/if}
+                  {@render toggle(visible[label] === true, `${i18n.t("config.window.driver")} ${slot + 1}`, () => toggleWindow(label), !visible[label] && !number, "", !visible[label] && !number ? i18n.t("config.driver.pickFirst") : "")}
+                </div>
+              </div>
+            {/each}
+          {:else}
+            <div class="row">
+              <span id="d-show">{i18n.t("config.showWindow")}</span>
+              <div class="inline">
+                {@render stateLine(st)}
+                {@render toggle(visible[tile] === true, "", () => toggleWindow(tile), false, "d-show")}
+              </div>
+            </div>
+            <div class="row">
+              {#if visible[tile]}
+                <span class="muted">{i18n.t("config.arrangeHint")}</span>
+                <button class="ghost" class:active={placing.includes(tile)} onclick={() => place(tile)}>{i18n.t("config.moveThis")}</button>
+              {:else}
+                <span class="muted">{i18n.t("config.moveHidden")}</span>
+              {/if}
+            </div>
+            {#if st === "covered"}<p class="warning">{i18n.t("config.notOnTop")}</p>{/if}
+
+            {@render textMode(tile)}
+            {#if tile === "racecontrol"}
+              {@render stepRow("s-display", i18n.t("config.displaySeconds"), settings.value.raceControlDisplaySeconds, DISPLAY_SECONDS_MIN, DISPLAY_SECONDS_MAX, setDisplaySeconds)}
+              <div class="row">
+                <span id="s-lap">{i18n.t("config.showLap")}</span>
+                {@render toggle(settings.value.raceControlShowLap, "", () => settings.update({ raceControlShowLap: !settings.value.raceControlShowLap }), false, "s-lap")}
+              </div>
+              <div class="end">
+                <button class="ghost" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
+              </div>
+            {:else if tile === "crash"}
+              {@render stepRow("s-crash", i18n.t("config.crashSeconds"), settings.value.crashDisplaySeconds, CRASH_SECONDS_MIN, CRASH_SECONDS_MAX, setCrashSeconds)}
+            {:else if tile === "radar"}
+              <div class="row">
+                <span id="s-circuit">{i18n.t("config.radarCircuit")}</span>
+                <div class="select">
+                  <select
+                    aria-labelledby="s-circuit"
+                    value={String(settings.value.radarCircuit)}
+                    onchange={(e) => {
+                      const v = e.currentTarget.value;
+                      settings.update({ radarCircuit: v === "auto" ? "auto" : Number(v) });
+                    }}
+                  >
+                    <option value="auto">{i18n.t("config.radarAuto")}</option>
+                    {#each circuitOptions as c (c.key)}
+                      <option value={String(c.key)}>{c.name}{c.kind === "estimate" ? ` (${i18n.t("radar.estimate").toLowerCase()})` : ""}</option>
+                    {/each}
+                  </select>
+                </div>
+              </div>
+              <div class="row">
+                <span id="s-range">{i18n.t("config.radarRange")}</span>
+                <div class="select">
+                  <select
+                    aria-labelledby="s-range"
+                    value={String(settings.value.radarRangeKm)}
+                    onchange={(e) => settings.update({ radarRangeKm: RANGES_KM.find((r) => String(r) === e.currentTarget.value) })}
+                  >
+                    {#each RANGES_KM as r (r)}
+                      <option value={String(r)}>{r} km</option>
+                    {/each}
+                  </select>
+                </div>
+              </div>
+            {:else if tile === "moments"}
+              {@render stepRow("s-jump", i18n.t("config.jumpSeconds"), settings.value.jumpSeconds, JUMP_SECONDS_MIN, JUMP_SECONDS_MAX, (n) => Number.isFinite(n) && settings.update({ jumpSeconds: n }), 5)}
+            {:else if tile === "quali"}
+              {@render stepRow("s-quali", i18n.t("config.qualiRows"), settings.value.qualiRows, QUALI_ROWS_MIN, QUALI_ROWS_MAX, (n) => Number.isFinite(n) && settings.update({ qualiRows: n }))}
+            {:else if tile === "battles"}
+              <details>
+                <summary>{i18n.t("config.rules")}</summary>
+                {#each RULES as key (key)}
+                  {@const limit = BATTLE_LIMITS[key]}
+                  {@render stepRow(`s-${key}`, i18n.t(`rule.${key}`), settings.value.battle[key], limit.min, limit.max, (n) => setRule(key, n), limit.step)}
+                {/each}
+                <div class="end">
+                  <button class="ghost" onclick={() => settings.update({ battle: { ...DEFAULT_SETTINGS.battle } })}>{i18n.t("config.reset")}</button>
+                </div>
+              </details>
+            {:else if tile === "pits"}
+              {@render stepRow("s-pitloss", i18n.t("config.pitLoss"), settings.value.pitLoss, PIT_LOSS_MIN, PIT_LOSS_MAX, (n) => Number.isFinite(n) && settings.update({ pitLoss: n }), PIT_LOSS_STEP)}
+              <div class="row">
+                <span id="s-pitdriver">{i18n.t("config.pitDriver")}</span>
+                {@render pickDriver(settings.value.pitDriver, "s-pitdriver", (n) => settings.update({ pitDriver: n }), i18n.t("config.pitDriverAuto"))}
+              </div>
+            {/if}
+          {/if}
+        </li>
+      {:else}
+        <li class="tile" class:hidden={st === "hidden"} id="tile-{tile}">
+          <button class="pick" aria-expanded="false" aria-label={i18n.t("config.details", { name })} onclick={() => toggleTile(tile)}>
+            <span class="tile-icon">{@render icon(TILE_ICONS[tile], 24)}</span>
+            <span class="name">{name}</span>
+            <span class="pick-foot">
+              {@render stateLine(st, stateText)}
+              <span class="more">{@render chevron(false)}</span>
+            </span>
+          </button>
+          <div class="tile-switch">
+            {#if tile === "driver"}
+              {@render toggle(driversVisible > 0, name, toggleDrivers, false, "", driverSwitchTitle)}
+            {:else}
+              {@render toggle(visible[tile] === true, name, () => toggleWindow(tile))}
+            {/if}
+          </div>
+        </li>
+      {/if}
+    {/each}
+  </ul>
+
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+
+  <footer>
+    <p class="build">
+      <span>{i18n.t("config.title")}</span>
+      <span>{versionLabel(buildInfo)}</span>
+      {#if buildDate}<span>{i18n.t("config.build.builtAt", { date: buildDate })}</span>{/if}
+      {#if buildSource}<span>{buildSource}</span>{/if}
+    </p>
+    <button class="link" onclick={() => showView("about")}>{i18n.t("about.open")}</button>
   </footer>
   {/if}
 </main>
@@ -759,61 +851,67 @@
 <style>
   /* Colours of this window only; the overlay windows keep their F1 TV look (theme.css). */
   :global(:root) {
-    --c-bg: #121320;
-    --c-card: #262839;
-    --c-line: #3d3f58;
-    --c-text: #ffffff;
-    --c-soft: #c4c8dc;
-    --c-muted: #a3a7bf;
-    --c-field: #121320;
-    --c-accent: #2f6fe0;
-    --c-accent-line: #6d9bf0;
-    --c-btn-line: #6b6f8c;
-    --c-off: #9195b0;
-    --c-sel: #2a3352;
-    --c-hidden-bg: #1a1b29;
-    --c-hidden-line: #4a4d68;
+    --c-bg: #141621;
+    --c-card: #1e2130;
+    --c-line: #3a3f53;
+    --c-text: #f1f2f6;
+    --c-soft: #d3d6e2;
+    --c-muted: #a5aabb;
+    --c-field: #161823;
+    --c-accent: #3d64d8;
+    --c-accent-line: #6d8ff0;
+    --c-btn-line: #555b72;
+    --c-off: #9095a8;
+    --c-off-bg: #2a2e3e;
+    --c-off-text: #8a8fa2;
+    --c-sel: #28304d;
+    --c-hidden-bg: #1a1c29;
+    --c-hidden-line: #4a4f66;
     --c-ok-bg: #12301f;
     --c-ok-line: #2e7d4f;
     --c-ok-text: #c8f0d6;
     --c-ok-dot: #3ccf7a;
-    --c-warn-bg: #33290f;
-    --c-warn-line: #a7802a;
-    --c-warn-text: #fbe7b0;
-    --c-warn-dot: #f0c44a;
+    --c-warn-bg: #352b12;
+    --c-warn-line: #8f7224;
+    --c-warn-text: #f4d681;
+    --c-warn-dot: #e0a93a;
     --c-focus: #8fb0ee;
     --c-error: #ff8a80;
+    --c-shadow: rgba(0, 0, 0, 0.35);
   }
   :global(:root[data-theme="light"]) {
-    --c-bg: #eef0f5;
+    --c-bg: #f2f3f7;
     --c-card: #ffffff;
-    --c-line: #d5d7e2;
-    --c-text: #1b1c27;
-    --c-soft: #3f4257;
-    --c-muted: #5b5d70;
+    --c-line: #d3d6e0;
+    --c-text: #151722;
+    --c-soft: #33374a;
+    --c-muted: #555b6c;
     --c-field: #ffffff;
-    --c-accent: #1f56b8;
-    --c-accent-line: #1f56b8;
-    --c-btn-line: #9a9db0;
-    --c-off: #7d8096;
-    --c-sel: #e8eefb;
-    --c-hidden-bg: #f7f8fb;
-    --c-hidden-line: #b7b9c8;
+    --c-accent: #2b4fc0;
+    --c-accent-line: #2b4fc0;
+    --c-btn-line: #b3b7c6;
+    --c-off: #8a8fa0;
+    --c-off-bg: #e6e8ee;
+    --c-off-text: #737889;
+    --c-sel: #e9eefc;
+    --c-hidden-bg: #fafbfc;
+    --c-hidden-line: #b9bdcb;
     --c-ok-bg: #e5f5ec;
     --c-ok-line: #8fcfa9;
     --c-ok-text: #14532d;
     --c-ok-dot: #1d8a4b;
-    --c-warn-bg: #fdf3dc;
-    --c-warn-line: #e0b45a;
-    --c-warn-text: #6b4a00;
-    --c-warn-dot: #d98a00;
-    --c-focus: #1f56b8;
+    --c-warn-bg: #fbf1d9;
+    --c-warn-line: #dcb253;
+    --c-warn-text: #5e4200;
+    --c-warn-dot: #c98516;
+    --c-focus: #2b4fc0;
     --c-error: #b3261e;
+    --c-shadow: rgba(20, 30, 80, 0.12);
   }
   :global(body) {
     margin: 0;
     font-family: "Lexend", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.45;
     background: var(--c-bg);
     color: var(--c-text);
@@ -821,7 +919,7 @@
     user-select: none;
   }
   main {
-    padding: 18px 24px 24px;
+    padding: 18px 22px 18px;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -841,18 +939,23 @@
     letter-spacing: -0.01em;
   }
   h1 {
-    font-size: 15px;
-    margin-right: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 18px;
   }
   h2 {
-    font-size: 13px;
+    font-size: 14px;
   }
   h3 {
-    font-size: 12px;
+    font-size: 14px;
   }
-  .hint {
-    font-size: 12px;
+  .muted {
+    font-size: 13px;
     color: var(--c-muted);
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
   }
 
   button {
@@ -866,41 +969,72 @@
   button:focus-visible,
   select:focus-visible,
   input:focus-visible,
-  summary:focus-visible {
+  summary:focus-visible,
+  .language:focus-within {
     outline: 2px solid var(--c-focus);
     outline-offset: 2px;
   }
 
+  /* ---- Title bar: logo, name, light/dark and language ---- */
   header {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 10px 12px;
+    gap: 12px;
+    min-height: 44px;
   }
   .logo {
     display: block;
     flex: none;
     margin: -4px;
   }
-  .spacer {
-    flex: 1;
-  }
-  .chip {
+  .language {
+    position: relative;
+    flex: none;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 11px;
+    gap: 6px;
+    height: 36px;
+    padding: 0 8px 0 10px;
+    border: 1px solid var(--c-btn-line);
+    border-radius: 6px;
+    background: var(--c-card);
+    color: var(--c-soft);
+    cursor: pointer;
+  }
+  .language :global(svg) {
+    display: block;
+  }
+  .language select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  /* ---- One status line ---- */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: -4px;
+    padding: 9px 14px;
     border: 1px solid var(--c-line);
-    border-radius: 2px;
-    font-size: 12px;
+    border-radius: 8px;
+    background: var(--c-card);
     color: var(--c-soft);
   }
-  .chip.ok {
+  .bar b {
+    font-weight: 600;
+  }
+  .bar.ok {
     background: var(--c-ok-bg);
     border-color: var(--c-ok-line);
     color: var(--c-ok-text);
   }
-  .chip.warn {
+  .bar.warn {
     background: var(--c-warn-bg);
     border-color: var(--c-warn-line);
     color: var(--c-warn-text);
@@ -919,19 +1053,21 @@
     background: var(--c-warn-dot);
   }
 
+  /* ---- Buttons and controls ---- */
   .segmented {
     display: flex;
-    border: 1px solid var(--c-btn-line);
-    border-radius: 2px;
-    overflow: hidden;
     flex: none;
+    border: 1px solid var(--c-btn-line);
+    border-radius: 6px;
+    overflow: hidden;
   }
   .segmented button {
-    height: 32px;
+    height: 34px;
     padding: 0 12px;
     border: 0;
-    background: transparent;
+    background: var(--c-card);
     color: var(--c-soft);
+    white-space: nowrap;
   }
   .segmented button + button {
     border-left: 1px solid var(--c-btn-line);
@@ -940,62 +1076,28 @@
     background: var(--c-accent);
     color: #fff;
   }
-
-  .layout {
+  .segmented.icons button {
+    width: 36px;
+    padding: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
-    gap: 20px;
-    align-items: start;
+    place-items: center;
   }
-  @media (max-width: 860px) {
-    .layout {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  .windows-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-  }
-  .count {
-    font-family: "Lexend", sans-serif;
-    font-weight: 400;
-    color: var(--c-muted);
-  }
-  .actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .note {
-    margin: 6px 0 10px;
-    font-size: 12px;
-    color: var(--c-muted);
-  }
-  .note.attention {
-    color: var(--c-warn-text);
-  }
-
   .primary,
   .ghost {
     flex: none;
-    height: 34px;
+    height: 36px;
     padding: 0 14px;
-    border-radius: 2px;
+    border-radius: 6px;
     white-space: nowrap;
   }
   .primary {
-    padding-left: 18px;
     background: var(--c-accent);
-    border: 1px solid var(--c-accent-line);
-    box-shadow: inset 5px 0 0 var(--f1-red);
+    border: 1px solid var(--c-accent);
     color: #fff;
     font-weight: 600;
   }
   .ghost {
-    background: transparent;
+    background: var(--c-card);
     border: 1px solid var(--c-btn-line);
     color: var(--c-text);
   }
@@ -1003,65 +1105,15 @@
     background: var(--c-sel);
     border-color: var(--c-accent-line);
   }
+  /* Grey when there is nothing to do: never a paler blue that still looks clickable. */
   .primary:disabled,
   .ghost:disabled {
-    opacity: 0.45;
-  }
-
-  .setups {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-bottom: 14px;
-    padding: 10px 12px;
-    background: var(--c-card);
-    border: 1px solid var(--c-line);
-    border-radius: 2px;
-  }
-  .setup-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 10px;
-  }
-  .setup-row.sub {
-    padding-top: 8px;
-    border-top: 1px solid var(--c-line);
-    color: var(--c-soft);
-  }
-  .setup-row h3 {
-    flex: none;
-  }
-  .setup-row .setup-select {
-    flex: 1 1 240px;
-    max-width: 380px;
-  }
-  .setup-row .session-select {
-    flex: 0 1 170px;
-  }
-  .setup-row button {
-    flex: none;
-  }
-  .text {
-    flex: 1 1 120px;
-    min-width: 0;
-    height: 34px;
-    box-sizing: border-box;
-    padding: 0 10px;
-    background: var(--c-field);
-    color: var(--c-text);
-    border: 1px solid var(--c-btn-line);
-    border-radius: 2px;
-    font: inherit;
-    -webkit-user-select: text;
-    user-select: text;
-  }
-  .text:focus-visible {
-    outline: 2px solid var(--c-focus);
-    outline-offset: 2px;
+    background: var(--c-off-bg);
+    border-color: var(--c-off-bg);
+    color: var(--c-off-text);
   }
   .ghost.icon {
-    width: 34px;
+    width: 36px;
     padding: 0;
     display: grid;
     place-items: center;
@@ -1070,98 +1122,40 @@
     border-color: var(--c-error);
     color: var(--c-error);
   }
-  .auto {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--c-soft);
-    font-size: 12px;
-  }
-  .setup-hint {
-    font-size: 12px;
-    color: var(--c-muted);
-  }
-  .auto-note {
-    padding: 6px 10px;
-    font-size: 12px;
-    background: var(--c-ok-bg);
-    border: 1px solid var(--c-ok-line);
-    border-radius: 2px;
-    color: var(--c-ok-text);
-  }
-  .auto-note.idle {
-    background: transparent;
-    border-color: var(--c-line);
-    color: var(--c-muted);
-  }
-  .auto-note.warn {
-    background: var(--c-warn-bg);
-    border-color: var(--c-warn-line);
-    color: var(--c-warn-text);
-  }
-  .tiles {
-    list-style: none;
-    padding: 0;
+  .plain {
+    flex: none;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-    gap: 10px;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--c-muted);
   }
-  .tile {
-    position: relative;
-    background: var(--c-card);
-    border: 1px solid var(--c-line);
-    border-radius: 2px;
-  }
-  .tile.hidden {
-    background: var(--c-hidden-bg);
-    border-style: dashed;
-    border-color: var(--c-hidden-line);
-  }
-  .tile.selected {
+  .plain:hover {
     background: var(--c-sel);
-    border: 2px solid var(--c-accent-line);
-    margin: -1px;
+    color: var(--c-text);
   }
-  .pick {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    width: 100%;
-    min-height: 104px;
-    box-sizing: border-box;
-    padding: 14px;
+  .link {
+    padding: 0;
     border: 0;
     background: transparent;
-    text-align: left;
+    color: var(--c-accent-line);
+    font-weight: 500;
   }
-  .tile.hidden .pick svg {
-    color: var(--c-muted);
+  :global(:root[data-theme="light"]) .link {
+    color: var(--c-accent);
   }
-  .pick .name {
-    margin-top: 8px;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 12px;
-    line-height: 1.3;
+  .link:hover {
+    text-decoration: underline;
   }
-  .tile-switch {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-  }
-  .state {
+  .group {
     display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--c-soft);
-  }
-  .state.off {
-    color: var(--c-muted);
-  }
-  .state.warn {
-    color: var(--c-warn-text);
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .switch {
@@ -1185,7 +1179,7 @@
   }
   .switch.on {
     background: var(--c-accent);
-    border-color: var(--c-accent-line);
+    border-color: var(--c-accent);
   }
   .switch.on .knob {
     left: 22px;
@@ -1195,88 +1189,52 @@
     opacity: 0.4;
   }
 
-  .details {
-    background: var(--c-card);
-    border: 2px solid var(--c-accent-line);
-    border-radius: 2px;
-  }
-  .details-head {
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--c-line);
-  }
-  .details-head h2 {
-    font-size: 14px;
-    margin-bottom: 4px;
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: 50px;
-    box-sizing: border-box;
-    padding: 6px 16px;
-    border-top: 1px solid var(--c-line);
-    color: var(--c-soft);
-  }
-  .details-head + .row {
-    border-top: 0;
-  }
-  .row > span {
-    min-width: 0;
-  }
-  .row > .slot {
-    flex: none;
-    white-space: nowrap;
-  }
-  .inline {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .warning {
-    padding: 8px 16px 10px;
-    font-size: 12px;
-    color: var(--c-warn-text);
-    background: var(--c-warn-bg);
-  }
-  summary {
-    padding: 14px 16px;
-    border-top: 1px solid var(--c-line);
-    color: var(--c-soft);
-    cursor: pointer;
-  }
-
   .stepper {
     flex: none;
     display: flex;
     align-items: center;
-    height: 34px;
+    height: 36px;
     border: 1px solid var(--c-btn-line);
-    border-radius: 2px;
+    border-radius: 6px;
+    background: var(--c-card);
+    overflow: hidden;
   }
   .stepper button {
     width: 34px;
-    height: 32px;
+    height: 34px;
     border: 0;
     background: transparent;
     font-size: 16px;
   }
   .stepper button:disabled {
-    opacity: 0.35;
+    color: var(--c-off-text);
   }
   .stepper input {
-    width: 48px;
-    height: 32px;
+    width: 44px;
+    height: 34px;
     box-sizing: border-box;
     padding: 0;
     border: 0;
+    border-left: 1px solid var(--c-line);
+    border-right: 1px solid var(--c-line);
     background: transparent;
     color: var(--c-text);
     font: inherit;
     text-align: center;
     appearance: textfield;
     -moz-appearance: textfield;
+  }
+  .stepper .unit + button,
+  .stepper input:has(+ .unit) {
+    border-right: 0;
+  }
+  .stepper .unit {
+    padding-right: 8px;
+    margin-left: -6px;
+    color: var(--c-muted);
+    border-right: 1px solid var(--c-line);
+    height: 34px;
+    line-height: 34px;
   }
   .stepper input::-webkit-outer-spin-button,
   .stepper input::-webkit-inner-spin-button {
@@ -1304,7 +1262,7 @@
   }
   select {
     appearance: none;
-    height: 34px;
+    height: 36px;
     width: 100%;
     min-width: 110px;
     box-sizing: border-box;
@@ -1312,73 +1270,363 @@
     background: var(--c-field);
     color: var(--c-text);
     border: 1px solid var(--c-btn-line);
-    border-radius: 2px;
+    border-radius: 6px;
     font: inherit;
     cursor: pointer;
   }
+  .text {
+    flex: 1 1 120px;
+    min-width: 0;
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    background: var(--c-field);
+    color: var(--c-text);
+    border: 1px solid var(--c-btn-line);
+    border-radius: 6px;
+    font: inherit;
+    -webkit-user-select: text;
+    user-select: text;
+  }
 
-  footer {
+  /* ---- Top row: setup and keeping screens in sync, equally high ---- */
+  .top {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    background: var(--c-card);
+    border: 1px solid var(--c-line);
+    border-radius: 10px;
+  }
+  .setup-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+  .setup-row.sub {
+    padding-top: 10px;
+    border-top: 1px solid var(--c-line);
+    color: var(--c-soft);
+  }
+  .setup-row h2,
+  .setup-row label {
+    flex: none;
+  }
+  .setup-select {
+    flex: 1 1 200px;
+  }
+  .session-select {
+    flex: 0 1 190px;
+  }
+  .lead-select {
+    flex: 1 1 140px;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--c-soft);
+  }
+  /* A status said in words, with a coloured dot: no box. */
+  .say {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--c-muted);
+  }
+  .say .dot {
+    position: relative;
+    top: -1px;
+  }
+  .say.ok {
+    color: var(--c-soft);
+  }
+  .say.warn {
+    color: var(--c-warn-text);
+  }
+  .sync-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .sync-head .switch {
+    margin-top: 1px;
+  }
+  .sync-head .muted {
+    margin-top: 3px;
+  }
+
+  /* ---- Overlay windows ---- */
+  .windows-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .windows-head .group {
+    flex: 0 1 auto;
+  }
+  .count {
+    font-family: "Lexend", sans-serif;
+    font-weight: 400;
+    color: var(--c-muted);
+  }
+  .note {
+    margin-top: 3px;
+    font-size: 13px;
+    color: var(--c-muted);
+  }
+  .note.attention {
+    color: var(--c-warn-text);
+  }
+
+  .tiles {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: row dense;
     gap: 12px;
   }
-  @media (max-width: 860px) {
-    footer {
-      grid-template-columns: minmax(0, 1fr);
-    }
+  .tile {
+    position: relative;
+    background: var(--c-card);
+    border: 1px solid var(--c-line);
+    border-radius: 10px;
   }
-  .box {
+  .tile.hidden {
+    background: var(--c-hidden-bg);
+    border-style: dashed;
+    border-color: var(--c-hidden-line);
+  }
+  .pick {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
-    padding: 12px 14px;
-    background: var(--c-card);
-    border: 1px solid var(--c-line);
-    border-radius: 2px;
-  }
-  .box .select {
+    gap: 6px;
     width: 100%;
-    flex: none;
+    height: 100%;
+    min-height: 118px;
+    box-sizing: border-box;
+    padding: 14px 14px 10px 16px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    text-align: left;
   }
-  .box-head {
+  .pick:hover {
+    background: var(--c-sel);
+  }
+  .tile-icon {
+    display: block;
+    line-height: 0;
+  }
+  .tile.hidden .pick .tile-icon {
+    color: var(--c-muted);
+  }
+  .pick .name {
+    margin-top: 6px;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .pick-foot {
     display: flex;
     align-items: center;
-    gap: 12px;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    margin-top: auto;
   }
-  .grow {
-    flex: 1;
+  .more {
+    flex: none;
+    line-height: 0;
+    color: var(--c-muted);
+  }
+  .tile-switch {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+  }
+  .state {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--c-soft);
+  }
+  .state.off {
+    color: var(--c-muted);
+  }
+  .state.warn {
+    color: var(--c-warn-text);
+  }
+
+  /* The open tile: two columns wide, three rows high; the others flow around it. */
+  .tile.open {
+    grid-column: span 2;
+    grid-row: span 3;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 18px 14px;
+    border: 2px solid var(--c-accent-line);
+    box-shadow: 0 6px 24px var(--c-shadow);
+  }
+  :global(:root[data-theme="light"]) .tile.open {
+    border-color: var(--c-accent);
+  }
+  .open-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--c-line);
+  }
+  .open-head .tile-icon {
+    margin-top: 1px;
+  }
+  .open-head h3 {
+    font-size: 15px;
+  }
+  .open-head .muted {
+    margin-top: 3px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 52px;
+    box-sizing: border-box;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--c-line);
+    color: var(--c-soft);
+  }
+  .row > span {
     min-width: 0;
   }
-  .sync-row {
+  .row > .slot {
+    flex: none;
+    white-space: nowrap;
+  }
+  .row.text-mode {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 0 10px;
+  }
+  .row-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sub-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px 8px 12px;
+    border-radius: 8px;
+    background: var(--c-bg);
+    font-size: 13px;
+    color: var(--c-muted);
+  }
+  .inline {
     display: flex;
     align-items: center;
     gap: 10px;
-    width: 100%;
-    color: var(--c-soft);
+    min-width: 0;
   }
-  .sync-row label {
-    flex: none;
+  .end {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 12px;
+    margin-top: auto;
   }
-  .sync-row .select {
-    flex: 1 1 auto;
-    width: auto;
-  }
-  .sync-status {
-    font-size: 12px;
-    color: var(--c-soft);
-  }
-  .sync-status.warn {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 8px 10px;
-    background: var(--c-warn-bg);
-    border: 1px solid var(--c-warn-line);
-    border-radius: 2px;
+  .warning {
+    padding: 8px 12px;
+    margin: 6px 0;
+    border-radius: 6px;
+    font-size: 13px;
     color: var(--c-warn-text);
+    background: var(--c-warn-bg);
+  }
+  summary {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--c-line);
+    color: var(--c-soft);
+    cursor: pointer;
+  }
+
+  /* ---- Narrow window: two columns, the open tile across both, sync below the tiles ---- */
+  @media (max-width: 760px) {
+    h1 {
+      font-size: 15px;
+    }
+    .top {
+      display: contents;
+    }
+    .setups {
+      order: 2;
+    }
+    .windows-head {
+      order: 3;
+    }
+    .tiles {
+      order: 4;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .sync {
+      order: 5;
+    }
+    .error {
+      order: 6;
+    }
+    footer {
+      order: 7;
+    }
+    .tile.open {
+      grid-column: 1 / -1;
+      grid-row: auto;
+    }
+  }
+  @media (max-width: 480px) {
+    h1 {
+      font-size: 13px;
+    }
+    .tile.open .row:not(.text-mode) {
+      flex-wrap: wrap;
+    }
+  }
+
+  .error {
+    color: var(--c-error);
+    font-size: 13px;
+  }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--c-line);
   }
   .build {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--c-muted);
     font-variant-numeric: tabular-nums;
     /* Selectable, so you can copy it into a bug report. */
@@ -1388,9 +1636,5 @@
   }
   .build span + span::before {
     content: " · ";
-  }
-  .error {
-    color: var(--c-error);
-    font-size: 12px;
   }
 </style>

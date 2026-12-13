@@ -1,0 +1,35 @@
+// Icons of the tiles in the configuration window. They come straight from two
+// open-source icon sets, so the About view lists them with their licences:
+// Tabler Icons (MIT, https://tabler.io/icons) and Lucide (ISC, https://lucide.dev).
+import racecontrol from "@tabler/icons/outline/message-2-exclamation.svg?raw";
+import sectors from "@tabler/icons/outline/progress-alert.svg?raw";
+import crash from "@tabler/icons/outline/alert-triangle.svg?raw";
+import radar from "@tabler/icons/outline/cloud-rain.svg?raw";
+import moments from "@tabler/icons/outline/history.svg?raw";
+import battles from "@tabler/icons/outline/vs.svg?raw";
+import quali from "@tabler/icons/outline/user-minus.svg?raw";
+import driver from "@tabler/icons/outline/helmet.svg?raw";
+import pits from "lucide-static/icons/timer-reset.svg?raw";
+
+/** Tabler starts each icon with an empty square that only keeps its size. */
+const SIZE_SQUARE = "M0 0h24v24H0z";
+
+/** The path data of an icon (24 × 24, drawn with lines); "" when it has none. */
+export function iconPath(svg: string): string {
+  return [...svg.matchAll(/<path\b[^>]*?\sd="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((d) => d !== SIZE_SQUARE)
+    .join(" ");
+}
+
+export const TILE_ICONS = {
+  racecontrol: iconPath(racecontrol),
+  sectors: iconPath(sectors),
+  crash: iconPath(crash),
+  radar: iconPath(radar),
+  moments: iconPath(moments),
+  battles: iconPath(battles),
+  quali: iconPath(quali),
+  pits: iconPath(pits),
+  driver: iconPath(driver),
+} as const;
