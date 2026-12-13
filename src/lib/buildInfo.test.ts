@@ -21,15 +21,17 @@ describe("buildInfo", () => {
   });
 
   it("shows branch and commit", () => {
-    expect(sourceLabel(full, "local changes")).toBe("momenten-sync @ 1505b98");
-    expect(sourceLabel({ ...full, branch: null }, "local changes")).toBe("1505b98");
-    expect(sourceLabel({ ...full, commit: null }, "local changes")).toBe("momenten-sync");
+    expect(sourceLabel(full, "local changes")).toBe("momenten-sync");
+    expect(sourceLabel({ ...full, branch: null }, "local changes")).toBe("");
+    expect(sourceLabel({ ...full, branch: "main" }, "local changes")).toBe("");
     expect(sourceLabel(UNKNOWN_BUILD, "local changes")).toBe("");
   });
 
-  it("marks uncommitted changes, but only when there is something to mark", () => {
-    expect(sourceLabel({ ...full, dirty: true }, "local changes")).toBe("momenten-sync @ 1505b98 + local changes");
-    expect(sourceLabel({ ...UNKNOWN_BUILD, dirty: true }, "local changes")).toBe("");
+  it("never shows the commit hash, and marks uncommitted changes", () => {
+    expect(sourceLabel({ ...full, dirty: true }, "x")).not.toContain("1505b98");
+    expect(sourceLabel({ ...full, dirty: true }, "local changes")).toBe("momenten-sync + local changes");
+    expect(sourceLabel({ ...full, branch: "main", dirty: true }, "local changes")).toBe("local changes");
+    expect(sourceLabel({ ...UNKNOWN_BUILD }, "local changes")).toBe("");
   });
 
   it("formats the build moment in the given language and time zone", () => {

@@ -40,13 +40,15 @@ export function versionLabel(info: BuildInfo): string {
   return info.build === null ? `v${info.version}` : `v${info.version} (build ${info.build})`;
 }
 
-/** "momenten-sync @ 1505b98", plus a marker for uncommitted changes; "" when unknown. */
+/**
+ * "momenten-sync", plus a marker for uncommitted changes; "" for a normal build of
+ * main or when unknown. Never the commit hash: the build number already says which
+ * build this is, and the hash means nothing to the reader.
+ */
 export function sourceLabel(info: BuildInfo, localChanges: string): string {
   const parts: string[] = [];
-  if (info.branch && info.commit) parts.push(`${info.branch} @ ${info.commit}`);
-  else if (info.commit) parts.push(info.commit);
-  else if (info.branch) parts.push(info.branch);
-  if (info.dirty && parts.length > 0) parts.push(localChanges);
+  if (info.branch && info.branch !== "main") parts.push(info.branch);
+  if (info.dirty) parts.push(localChanges);
   return parts.join(" + ");
 }
 
