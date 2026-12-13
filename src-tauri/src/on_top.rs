@@ -1,7 +1,8 @@
 //! "Altijd bovenop" per venster. Pure logica zonder Tauri, dus met `cargo test`
-//! te controleren. Alle vensters staan standaard bovenop; het configuratievenster
-//! staat dan nog een laag hoger, boven de overlay-vensters (zie `window_menu.rs`).
-//! Alleen wat de gebruiker zelf koos wordt bewaard.
+//! te controleren. Alle overlay-vensters staan standaard bovenop; de gebruiker kan
+//! dat per overlay uitzetten. Het configuratievenster staat áltijd bovenop, een laag
+//! boven de overlays (zie `window_menu.rs`): daar is geen keuze voor, en een oude
+//! bewaarde keuze ervoor wordt genegeerd. Alleen wat de gebruiker zelf koos wordt bewaard.
 
 use crate::windows;
 use std::collections::BTreeMap;
@@ -18,8 +19,16 @@ pub fn default_for(label: &str) -> bool {
     is_known(label)
 }
 
+/// Kan de gebruiker "bovenop" voor dit venster uitzetten? Alleen voor overlays.
+pub fn is_choosable(label: &str) -> bool {
+    windows::is_overlay(label)
+}
+
 /// Staat dit venster bovenop, gegeven de keuzes van de gebruiker?
 pub fn effective(choices: &Choices, label: &str) -> bool {
+    if label == windows::CONFIG {
+        return true;
+    }
     choices.get(label).copied().unwrap_or_else(|| default_for(label))
 }
 
@@ -41,7 +50,7 @@ pub fn parse(text: &str) -> Choices {
     map.into_iter()
         .filter_map(|(label, value)| {
             let on = value.as_bool()?;
-            is_known(&label).then_some((label, on))
+            is_choosable(&label).then_some((label, on))
         })
         .collect()
 }
@@ -87,7 +96,11 @@ pub fn parse_menu_id(id: &str) -> Option<(Action, &str)> {
     let action = [Action::Reload, Action::ToggleOnTop]
         .into_iter()
         .find(|a| a.name() == name)?;
-    (prefix == PREFIX && is_known(label)).then_some((action, label))
+    let allowed = match action {
+        Action::Reload => is_known(label),
+        Action::ToggleOnTop => is_choosable(label),
+    };
+    (prefix == PREFIX && allowed).then_some((action, label))
 }
 
 #[cfg(test)]
@@ -117,10 +130,26 @@ mod tests {
     }
 
     #[test]
+    fn the_config_window_is_always_on_top_even_with_an_old_saved_choice() {
+        // Zo stond het in het bestand op de Mac van de gebruiker (13 dec).
+        let choices = parse(r#"{"config":false,"driver1":false,"moments":true}"#);
+        assert!(!choices.contains_key("config"));
+        assert!(effective(&choices, "config"));
+        // Ook als de keuze er toch in zit.
+        let forced: Choices = [("config".to_string(), false)].into_iter().collect();
+        assert!(effective(&forced, "config"));
+        assert!(all(&forced)["config"]);
+        // Het menu kan het niet meer uitzetten, wel herladen.
+        assert_eq!(parse_menu_id(&menu_id(Action::ToggleOnTop, "config")), None);
+        assert_eq!(parse_menu_id(&menu_id(Action::Reload, "config")), Some((Action::Reload, "config")));
+        // Overlays houden hun keuze.
+        assert!(!effective(&choices, "driver1"));
+    }
+
+    #[test]
     fn a_choice_wins_over_the_default_and_only_for_that_window() {
-        let choices = parse(r#"{"sectors":false,"config":false}"#);
+        let choices = parse(r#"{"sectors":false}"#);
         assert!(!effective(&choices, "sectors"));
-        assert!(!effective(&choices, "config"));
         assert!(effective(&choices, "crash"));
         let state = all(&choices);
         assert_eq!(state.len(), windows::OVERLAYS.len() + 1);
@@ -155,7 +184,7 @@ mod tests {
     #[test]
     fn menu_ids_round_trip_and_foreign_ids_are_ignored() {
         for action in [Action::Reload, Action::ToggleOnTop] {
-            for label in ["config", "racecontrol", "sectors", "crash", "radar"] {
+            for label in ["racecontrol", "sectors", "crash", "radar"] {
                 assert_eq!(parse_menu_id(&menu_id(action, label)), Some((action, label)));
             }
         }
