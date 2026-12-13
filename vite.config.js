@@ -8,6 +8,7 @@ import process from "node:process";
 import { execFileSync } from "node:child_process";
 // @ts-expect-error type error without @types/node package
 import { readFileSync } from "node:fs";
+import { licencesPlugin } from "./tools/licences.mjs";
 const host = process.env.TAURI_DEV_HOST;
 
 /** Output of a git command, or "" when git or the repository is missing. */
@@ -45,7 +46,11 @@ export default defineConfig(() => ({
   // Version, build number, branch and commit for the config window.
   define: { __BUILD_INFO__: JSON.stringify(collectBuildInfo()) },
   // Tauri has no Node.js server, so the pages are built as a static single page app.
-  plugins: [sveltekit({ preprocess: vitePreprocess(), adapter: adapter({ fallback: "index.html" }) })],
+  // licencesPlugin writes licences.json (open-source packages in the app) for the About view.
+  plugins: [
+    sveltekit({ preprocess: vitePreprocess(), adapter: adapter({ fallback: "index.html" }) }),
+    licencesPlugin({ cargoManifest: new URL("./src-tauri/Cargo.toml", import.meta.url).pathname }),
+  ],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
