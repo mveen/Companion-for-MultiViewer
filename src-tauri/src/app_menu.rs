@@ -3,11 +3,14 @@
 //! De standaardregel "Sluit venster" van macOS doet niets bij vensters zonder
 //! titelbalk (de overlays), en de standaardregel "Stop" beëindigt de app zonder
 //! dat nog niet vastgezette vensters hun plek bewaren. Daarom regelen we beide zelf.
+//! "About" opent geen klein standaardvenster van macOS, maar de About-weergave in
+//! het configuratievenster: met verbindingen, opgeslagen gegevens en licenties.
 
 use crate::{placement, windows};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
+const ABOUT: &str = "app-menu:about";
 const CLOSE: &str = "app-menu:close";
 const QUIT: &str = "app-menu:quit";
 
@@ -15,12 +18,13 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let name = app.package_info().name.clone();
     let quit = MenuItem::with_id(app, QUIT, format!("Quit {name}"), true, Some("CmdOrCtrl+Q"))?;
     let close = MenuItem::with_id(app, CLOSE, "Close Window", true, Some("CmdOrCtrl+W"))?;
+    let about = MenuItem::with_id(app, ABOUT, about_text(&name), true, None::<&str>)?;
     let application = Submenu::with_items(
         app,
         &name,
         true,
         &[
-            &PredefinedMenuItem::about(app, None, None)?,
+            &about,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::services(app, None)?,
             &PredefinedMenuItem::separator(app)?,
@@ -75,14 +79,50 @@ fn close_focused(app: &AppHandle) {
     }
 }
 
-/// Voert Cmd+W en Cmd+Q uit. Andere menuregels worden genegeerd.
+/// De menuregel, zoals macOS die zelf ook schrijft: "About <app>".
+fn about_text(name: &str) -> String {
+    format!("About {name}")
+}
+
+/// Haalt het configuratievenster naar voren en laat het de About-weergave tonen.
+fn show_about(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
+    let _ = window.unminimize();
+    if let Err(e) = window.show() {
+        eprintln!("[companion] could not show the configuration window: {e}");
+    }
+    let _ = window.set_focus();
+    if let Err(e) = app.emit_to(windows::CONFIG, "show-about", ()) {
+        eprintln!("[companion] could not open the About view: {e}");
+    }
+}
+
+/// Voert About, Cmd+W en Cmd+Q uit. Andere menuregels worden genegeerd.
 pub fn handle(app: &AppHandle, id: &str) {
     match id {
+        ABOUT => show_about(app),
         CLOSE => close_focused(app),
         QUIT => {
             placement::save_all_placing(app);
             app.exit(0);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_about_line_names_the_app() {
+        assert_eq!(about_text("Companion for MultiViewer"), "About Companion for MultiViewer");
+    }
+
+    #[test]
+    fn menu_ids_do_not_clash_with_the_window_menu() {
+        for id in [ABOUT, CLOSE, QUIT] {
+            assert!(id.starts_with("app-menu:"));
+        }
     }
 }

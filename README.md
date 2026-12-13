@@ -43,6 +43,11 @@ Click a window to unlock it, then move or resize it (in the Moments window, clic
 its title bar); press Esc or Done to lock
 it. Open windows catch all clicks, also where they are invisible.
 
+**About Companion** (in the app menu, or the button at the bottom of the configuration
+window) lists every connection the app makes, everything it stores on your Mac, its
+security measures and all open-source packages in it with their licences. That package
+list is made anew on every build (`tools/licences.mjs`), so it always matches the app.
+
 **Cmd+W** closes the active window (closing the configuration window quits the
 app) and **Cmd+Q** quits.
 

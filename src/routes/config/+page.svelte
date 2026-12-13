@@ -3,6 +3,7 @@
   import { emit, listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
+  import About from "../../lib/About.svelte";
   import { buildInfo, builtAtLabel, sourceLabel, versionLabel } from "../../lib/buildInfo";
   import { bulkTargets, runBulk, type BulkAction } from "../../lib/bulk";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "../../lib/i18n/core";
@@ -60,6 +61,13 @@
   /** Shown for a moment after saving. */
   let justSaved = $state("");
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The settings, or the About view (from the button below or the app menu). */
+  let view = $state<"settings" | "about">("settings");
+
+  function showView(next: "settings" | "about") {
+    view = next;
+    window.scrollTo({ top: 0 });
+  }
 
   async function refresh() {
     try {
@@ -216,6 +224,12 @@
     let stopOnTop: (() => void) | undefined;
     let stopVisibility: (() => void) | undefined;
     let stopSetups: (() => void) | undefined;
+    let stopAbout: (() => void) | undefined;
+    // "About Companion" in the app menu shows this window with the About view.
+    void listen("show-about", () => showView("about")).then((unlisten) => {
+      if (alive) stopAbout = unlisten;
+      else unlisten();
+    });
     // Cmd+W closes a window without the configuration window being involved.
     void listen("overlay-visibility", () => void refresh()).then((unlisten) => {
       if (alive) stopVisibility = unlisten;
@@ -242,6 +256,7 @@
       stopOnTop?.();
       stopVisibility?.();
       stopSetups?.();
+      stopAbout?.();
       clearTimeout(savedTimer);
       stopLive();
       stopSettings();
@@ -449,6 +464,9 @@
     </div>
   </header>
 
+  {#if view === "about"}
+  <About onback={() => showView("settings")} />
+  {:else}
   <div class="layout">
     <section class="windows" aria-labelledby="windows-title">
       <div class="windows-head">
@@ -732,8 +750,10 @@
         {#if buildDate}<span>{i18n.t("config.build.builtAt", { date: buildDate })}</span>{/if}
       </p>
       {#if buildSource}<p class="build">{buildSource}</p>{/if}
+      <button class="ghost" onclick={() => showView("about")}>{i18n.t("about.open")}</button>
     </section>
   </footer>
+  {/if}
 </main>
 
 <style>
