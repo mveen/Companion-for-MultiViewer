@@ -47,7 +47,6 @@ export const en = {
   "config.sync.waitMv": "Starts as soon as MultiViewer is running.",
   "config.textMode.fixedShort": "Fixed",
   "config.textMode.size": "Fixed size, for all windows set to Fixed",
-  "config.collapse": "Close the settings of {name}",
   "config.languageNow": "Language: {name}",
   "config.appearance.pick": "Appearance: {name}",
   "config.driver.pickFirst": "Choose a driver first",

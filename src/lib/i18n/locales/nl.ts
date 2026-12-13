@@ -46,7 +46,6 @@ export const nl: Record<MessageKey, string> = {
   "config.sync.waitMv": "Begint zodra MultiViewer er is.",
   "config.textMode.fixedShort": "Vast",
   "config.textMode.size": "Vaste grootte, voor alle vensters op Vast",
-  "config.collapse": "Instellingen van {name} sluiten",
   "config.languageNow": "Taal: {name}",
   "config.appearance.pick": "Weergave: {name}",
   "config.driver.pickFirst": "Kies eerst een coureur",
