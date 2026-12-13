@@ -50,6 +50,16 @@ pub fn serialize(choices: &Choices) -> String {
     serde_json::to_string_pretty(choices).unwrap_or_else(|_| "{}".to_string())
 }
 
+/// macOS-laag voor het configuratievenster, gegeven de laag die "bovenop" kreeg
+/// (bij tao 5). Altijd hoger dan de overlays, maar onder macOS' eigen panelen (8),
+/// de menubalk (24) en meldingen.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn config_level(floating: isize) -> isize {
+    const MIN: isize = 4; // boven Apple's NSFloatingWindowLevel (3)
+    const MAX: isize = 7; // onder NSModalPanelWindowLevel (8)
+    (floating + 1).clamp(MIN, MAX)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
     Reload,
@@ -115,6 +125,18 @@ mod tests {
         let state = all(&choices);
         assert_eq!(state.len(), windows::OVERLAYS.len() + 1);
         assert!(!state["sectors"]);
+    }
+
+    #[test]
+    fn the_config_window_goes_above_whatever_level_on_top_gave() {
+        // tao 0.38 geeft "bovenop" laag 5; de oude vaste laag 4 lag daaronder.
+        assert_eq!(config_level(5), 6);
+        assert!(config_level(5) > 5);
+        // Apple's eigen laag voor zwevende vensters.
+        assert_eq!(config_level(3), 4);
+        // Nooit boven macOS' panelen, menubalk of meldingen, ook niet bij rare waarden.
+        assert_eq!(config_level(20), 7);
+        assert_eq!(config_level(-1), 4);
     }
 
     #[test]

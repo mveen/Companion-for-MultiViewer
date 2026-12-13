@@ -44,13 +44,16 @@ fn apply(app: &AppHandle, label: &str, on: bool) {
     }
 }
 
-/// macOS: "bovenop" is laag 3 (NSFloatingWindowLevel), het configuratievenster
-/// krijgt laag 4. Menu's en meldingen van macOS liggen nog veel hoger.
+/// macOS: zet het configuratievenster één laag boven de laag die "bovenop" net gaf.
+/// Let op: Tauri (tao) zet "bovenop" niet op Apple's laag 3 maar op laag 5, dus een
+/// vaste laag 4 lag ónder de overlays. Daarom lezen we de laag uit en tellen er één
+/// bij op; zo blijft het kloppen als tao dat ooit verandert. Menu's en meldingen van
+/// macOS liggen nog veel hoger (24 en hoger).
 #[cfg(target_os = "macos")]
 fn raise_above_overlays(window: &WebviewWindow) {
-    const ABOVE_FLOATING: isize = 4;
     let target = window.clone();
-    // Na `set_always_on_top`, dat ook op de hoofddraad loopt; anders zet dat de laag terug.
+    // Na `set_always_on_top`, dat via dezelfde wachtrij op de hoofddraad loopt; dus
+    // de laag die we hier lezen is die van "bovenop", zoals de overlays die ook hebben.
     let result = window.run_on_main_thread(move || {
         let Ok(ns_window) = target.ns_window() else { return };
         if ns_window.is_null() {
@@ -59,7 +62,9 @@ fn raise_above_overlays(window: &WebviewWindow) {
         // SAFETY: een geldig NSWindow van dit venster, op de hoofddraad.
         unsafe {
             let ns_window = &*(ns_window as *const objc2::runtime::AnyObject);
-            let _: () = objc2::msg_send![ns_window, setLevel: ABOVE_FLOATING];
+            let floating: isize = objc2::msg_send![ns_window, level];
+            let level = on_top::config_level(floating);
+            let _: () = objc2::msg_send![ns_window, setLevel: level];
         }
     });
     if let Err(e) = result {
