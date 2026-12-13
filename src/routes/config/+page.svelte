@@ -4,7 +4,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
   import About from "../../lib/About.svelte";
-  import { TILE_ICONS } from "../../lib/configIcons";
+  import { MOVE_ICON, TILE_ICONS } from "../../lib/configIcons";
   import { buildInfo, builtAtLabel, sourceLabel, versionLabel } from "../../lib/buildInfo";
   import { bulkTargets, runBulk, type BulkAction } from "../../lib/bulk";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "../../lib/i18n/core";
@@ -345,16 +345,23 @@
 
   type Tile = CardLabel | "driver";
   const TILES: Tile[] = [...WINDOWS, "driver"];
-  /** The tile that is open with all its settings; one at a time, or none. */
-  let open = $state<Tile | null>("racecontrol");
+  /** The tile whose settings the panel shows. */
+  let selected = $state<Tile>("racecontrol");
+  let detailsEl = $state<HTMLElement>();
 
-  /** Opens a tile (or closes the open one) and brings it into view. */
-  async function toggleTile(tile: Tile) {
-    open = open === tile ? null : tile;
-    if (open === null) return;
+  /** In a narrow window the panel sits right below the chosen tile: bring it into view. */
+  async function select(tile: Tile) {
+    selected = tile;
     await tick();
-    document.getElementById(`tile-${tile}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (window.matchMedia("(max-width: 760px)").matches) detailsEl?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
+
+  /**
+   * Where the panel goes in a narrow window (two tiles a row): right after the row
+   * of the chosen tile. Tiles have the even places, so this is an odd one.
+   */
+  const detailsOrder = $derived((TILES.indexOf(selected) | 1) * 2 + 1);
+  const driverSwitchTitle = $derived(settings.value.drivers.some((n) => n) ? "" : i18n.t("config.driver.pickFirst"));
 
   const driverLabels = $derived(settings.value.drivers.map((_, i) => `driver${i + 1}`));
   const driversVisible = $derived(driverLabels.filter((l) => visible[l]).length);
@@ -368,14 +375,14 @@
 
   /**
    * The switch of the "My driver" tile: hides every driver window that is shown, or
-   * shows every one that has a driver. Without any driver it opens the tile, where
-   * you choose one.
+   * shows every one that has a driver. Without any driver it shows the driver
+   * settings, where you choose one.
    */
   async function toggleDrivers() {
     const on = driversVisible > 0;
     const targets = on ? driverLabels.filter((l) => visible[l]) : driverLabels.filter((_, i) => settings.value.drivers[i]);
     if (targets.length === 0) {
-      if (open !== "driver") await toggleTile("driver");
+      await select("driver");
       return;
     }
     error = "";
@@ -481,8 +488,8 @@
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
 {/snippet}
 
-{#snippet chevron(up: boolean)}
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={up ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
+{#snippet chevron()}
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
 {/snippet}
 
 {#snippet flag(locale: string)}
@@ -547,7 +554,7 @@
     </div>
     <label class="language" title={i18n.t("config.language")}>
       {@render flag(i18n.locale)}
-      {@render chevron(false)}
+      {@render chevron()}
       <!-- The real list of languages, invisible on top of the flag: the menu is the system's own. -->
       <select aria-label={i18n.t("config.languageNow", { name: LOCALE_NAMES[i18n.locale] })} value={i18n.locale} onchange={(e) => settings.setLocale(e.currentTarget.value)}>
         {#each SUPPORTED_LOCALES as locale (locale)}
@@ -686,141 +693,17 @@
     </div>
   </section>
 
-  <ul class="tiles">
-    {#each TILES as tile (tile)}
-      {@const st = stateOf(tile)}
-      {@const name = i18n.t(`config.window.${tile}`)}
-      {@const stateText = tile === "driver" && st !== "hidden" ? i18n.t("config.shownCount", { n: driversVisible, total: DRIVER_SLOTS }) : ""}
-      {@const driverSwitchTitle = settings.value.drivers.some((n) => n) ? "" : i18n.t("config.driver.pickFirst")}
-      {#if open === tile}
-        <li class="tile open" id="tile-{tile}" aria-labelledby="d-title">
-          <div class="open-head">
-            <span class="tile-icon">{@render icon(TILE_ICONS[tile], 26)}</span>
-            <div class="grow">
-              <h3 id="d-title">{name}</h3>
-              <p class="muted">{i18n.t(tile === "driver" ? "config.driverSettings" : `config.window.${tile}.hint`)}</p>
-            </div>
-            <button class="plain" aria-label={i18n.t("config.collapse", { name })} title={i18n.t("config.collapse", { name })} onclick={() => toggleTile(tile)}>{@render chevron(true)}</button>
-          </div>
-
-          {#if tile === "driver"}
-            <div class="row">
-              <span id="d-show">{i18n.t("config.showWindow")}</span>
-              <div class="inline">
-                {@render stateLine(st, stateText)}
-                {@render toggle(driversVisible > 0, "", toggleDrivers, false, "d-show", driverSwitchTitle)}
-              </div>
-            </div>
-            {@render textMode("driver")}
-            {#each settings.value.drivers as number, slot (slot)}
-              {@const label = `driver${slot + 1}` as const}
-              <div class="row">
-                <span id="s-{label}" class="slot">{i18n.t("config.driverSlot", { n: slot + 1 })}</span>
-                <div class="inline">
-                  {@render pickDriver(number, `s-${label}`, (n) => setDriver(slot, n), i18n.t("config.noDriver"))}
-                  {#if visible[label]}
-                    <button class="ghost" class:active={placing.includes(label)} onclick={() => place(label)}>{i18n.t("config.move")}</button>
-                  {/if}
-                  {@render toggle(visible[label] === true, `${i18n.t("config.window.driver")} ${slot + 1}`, () => toggleWindow(label), !visible[label] && !number, "", !visible[label] && !number ? i18n.t("config.driver.pickFirst") : "")}
-                </div>
-              </div>
-            {/each}
-          {:else}
-            <div class="row">
-              <span id="d-show">{i18n.t("config.showWindow")}</span>
-              <div class="inline">
-                {@render stateLine(st)}
-                {@render toggle(visible[tile] === true, "", () => toggleWindow(tile), false, "d-show")}
-              </div>
-            </div>
-            <div class="row">
-              {#if visible[tile]}
-                <span class="muted">{i18n.t("config.arrangeHint")}</span>
-                <button class="ghost" class:active={placing.includes(tile)} onclick={() => place(tile)}>{i18n.t("config.moveThis")}</button>
-              {:else}
-                <span class="muted">{i18n.t("config.moveHidden")}</span>
-              {/if}
-            </div>
-            {#if st === "covered"}<p class="warning">{i18n.t("config.notOnTop")}</p>{/if}
-
-            {@render textMode(tile)}
-            {#if tile === "racecontrol"}
-              {@render stepRow("s-display", i18n.t("config.displaySeconds"), settings.value.raceControlDisplaySeconds, DISPLAY_SECONDS_MIN, DISPLAY_SECONDS_MAX, setDisplaySeconds)}
-              <div class="row">
-                <span id="s-lap">{i18n.t("config.showLap")}</span>
-                {@render toggle(settings.value.raceControlShowLap, "", () => settings.update({ raceControlShowLap: !settings.value.raceControlShowLap }), false, "s-lap")}
-              </div>
-              <div class="end">
-                <button class="ghost" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
-              </div>
-            {:else if tile === "crash"}
-              {@render stepRow("s-crash", i18n.t("config.crashSeconds"), settings.value.crashDisplaySeconds, CRASH_SECONDS_MIN, CRASH_SECONDS_MAX, setCrashSeconds)}
-            {:else if tile === "radar"}
-              <div class="row">
-                <span id="s-circuit">{i18n.t("config.radarCircuit")}</span>
-                <div class="select">
-                  <select
-                    aria-labelledby="s-circuit"
-                    value={String(settings.value.radarCircuit)}
-                    onchange={(e) => {
-                      const v = e.currentTarget.value;
-                      settings.update({ radarCircuit: v === "auto" ? "auto" : Number(v) });
-                    }}
-                  >
-                    <option value="auto">{i18n.t("config.radarAuto")}</option>
-                    {#each circuitOptions as c (c.key)}
-                      <option value={String(c.key)}>{c.name}{c.kind === "estimate" ? ` (${i18n.t("radar.estimate").toLowerCase()})` : ""}</option>
-                    {/each}
-                  </select>
-                </div>
-              </div>
-              <div class="row">
-                <span id="s-range">{i18n.t("config.radarRange")}</span>
-                <div class="select">
-                  <select
-                    aria-labelledby="s-range"
-                    value={String(settings.value.radarRangeKm)}
-                    onchange={(e) => settings.update({ radarRangeKm: RANGES_KM.find((r) => String(r) === e.currentTarget.value) })}
-                  >
-                    {#each RANGES_KM as r (r)}
-                      <option value={String(r)}>{r} km</option>
-                    {/each}
-                  </select>
-                </div>
-              </div>
-            {:else if tile === "moments"}
-              {@render stepRow("s-jump", i18n.t("config.jumpSeconds"), settings.value.jumpSeconds, JUMP_SECONDS_MIN, JUMP_SECONDS_MAX, (n) => Number.isFinite(n) && settings.update({ jumpSeconds: n }), 5)}
-            {:else if tile === "quali"}
-              {@render stepRow("s-quali", i18n.t("config.qualiRows"), settings.value.qualiRows, QUALI_ROWS_MIN, QUALI_ROWS_MAX, (n) => Number.isFinite(n) && settings.update({ qualiRows: n }))}
-            {:else if tile === "battles"}
-              <details>
-                <summary>{i18n.t("config.rules")}</summary>
-                {#each RULES as key (key)}
-                  {@const limit = BATTLE_LIMITS[key]}
-                  {@render stepRow(`s-${key}`, i18n.t(`rule.${key}`), settings.value.battle[key], limit.min, limit.max, (n) => setRule(key, n), limit.step)}
-                {/each}
-                <div class="end">
-                  <button class="ghost" onclick={() => settings.update({ battle: { ...DEFAULT_SETTINGS.battle } })}>{i18n.t("config.reset")}</button>
-                </div>
-              </details>
-            {:else if tile === "pits"}
-              {@render stepRow("s-pitloss", i18n.t("config.pitLoss"), settings.value.pitLoss, PIT_LOSS_MIN, PIT_LOSS_MAX, (n) => Number.isFinite(n) && settings.update({ pitLoss: n }), PIT_LOSS_STEP)}
-              <div class="row">
-                <span id="s-pitdriver">{i18n.t("config.pitDriver")}</span>
-                {@render pickDriver(settings.value.pitDriver, "s-pitdriver", (n) => settings.update({ pitDriver: n }), i18n.t("config.pitDriverAuto"))}
-              </div>
-            {/if}
-          {/if}
-        </li>
-      {:else}
-        <li class="tile" class:hidden={st === "hidden"} id="tile-{tile}">
-          <button class="pick" aria-expanded="false" aria-label={i18n.t("config.details", { name })} onclick={() => toggleTile(tile)}>
+  <div class="layout">
+    <ul class="tiles">
+      {#each TILES as tile, i (tile)}
+        {@const st = stateOf(tile)}
+        {@const name = i18n.t(`config.window.${tile}`)}
+        {@const stateText = tile === "driver" && st !== "hidden" ? i18n.t("config.shownCount", { n: driversVisible, total: DRIVER_SLOTS }) : ""}
+        <li class="tile" class:selected={selected === tile} class:hidden={st === "hidden"} id="tile-{tile}" style="order: {i * 2}">
+          <button class="pick" aria-pressed={selected === tile} aria-controls="details" aria-label={i18n.t("config.details", { name })} onclick={() => select(tile)}>
             <span class="tile-icon">{@render icon(TILE_ICONS[tile], 24)}</span>
             <span class="name">{name}</span>
-            <span class="pick-foot">
-              {@render stateLine(st, stateText)}
-              <span class="more">{@render chevron(false)}</span>
-            </span>
+            {@render stateLine(st, stateText)}
           </button>
           <div class="tile-switch">
             {#if tile === "driver"}
@@ -830,9 +713,134 @@
             {/if}
           </div>
         </li>
+      {/each}
+    </ul>
+
+    <aside class="details" id="details" aria-labelledby="d-title" style="order: {detailsOrder}" bind:this={detailsEl}>
+      {#if selected}
+        {@const tile = selected}
+        {@const st = stateOf(tile)}
+        {@const name = i18n.t(`config.window.${tile}`)}
+        {@const stateText = tile === "driver" && st !== "hidden" ? i18n.t("config.shownCount", { n: driversVisible, total: DRIVER_SLOTS }) : ""}
+        <div class="open-head">
+          <span class="tile-icon">{@render icon(TILE_ICONS[tile], 26)}</span>
+          <div class="grow">
+            <h2 id="d-title">{name}</h2>
+            <p class="muted">{i18n.t(tile === "driver" ? "config.driverSettings" : `config.window.${tile}.hint`)}</p>
+          </div>
+        </div>
+
+        {#if tile === "driver"}
+          <div class="row">
+            <span id="d-show">{i18n.t("config.showWindow")}</span>
+            <div class="inline">
+              {@render stateLine(st, stateText)}
+              {@render toggle(driversVisible > 0, "", toggleDrivers, false, "d-show", driverSwitchTitle)}
+            </div>
+          </div>
+          {@render textMode("driver")}
+          {#each settings.value.drivers as number, slot (slot)}
+            {@const label = `driver${slot + 1}` as const}
+            <div class="row">
+              <span id="s-{label}" class="slot">{i18n.t("config.driverSlot", { n: slot + 1 })}</span>
+              <div class="inline">
+                {@render pickDriver(number, `s-${label}`, (n) => setDriver(slot, n), i18n.t("config.noDriver"))}
+                {#if visible[label]}
+                  <button class="ghost icon" class:active={placing.includes(label)} aria-label={`${i18n.t("config.move")}: ${i18n.t("config.window.driver")} ${slot + 1}`} title={i18n.t("config.move")} onclick={() => place(label)}>{@render icon(MOVE_ICON, 18)}</button>
+                {/if}
+                {@render toggle(visible[label] === true, `${i18n.t("config.window.driver")} ${slot + 1}`, () => toggleWindow(label), !visible[label] && !number, "", !visible[label] && !number ? i18n.t("config.driver.pickFirst") : "")}
+              </div>
+            </div>
+          {/each}
+        {:else}
+          <div class="row">
+            <span id="d-show">{i18n.t("config.showWindow")}</span>
+            <div class="inline">
+              {@render stateLine(st)}
+              {@render toggle(visible[tile] === true, "", () => toggleWindow(tile), false, "d-show")}
+            </div>
+          </div>
+          <div class="row">
+            {#if visible[tile]}
+              <span class="muted">{i18n.t("config.arrangeHint")}</span>
+              <button class="ghost" class:active={placing.includes(tile)} onclick={() => place(tile)}>{i18n.t("config.moveThis")}</button>
+            {:else}
+              <span class="muted">{i18n.t("config.moveHidden")}</span>
+            {/if}
+          </div>
+          {#if st === "covered"}<p class="warning">{i18n.t("config.notOnTop")}</p>{/if}
+
+          {@render textMode(tile)}
+          {#if tile === "racecontrol"}
+            {@render stepRow("s-display", i18n.t("config.displaySeconds"), settings.value.raceControlDisplaySeconds, DISPLAY_SECONDS_MIN, DISPLAY_SECONDS_MAX, setDisplaySeconds)}
+            <div class="row">
+              <span id="s-lap">{i18n.t("config.showLap")}</span>
+              {@render toggle(settings.value.raceControlShowLap, "", () => settings.update({ raceControlShowLap: !settings.value.raceControlShowLap }), false, "s-lap")}
+            </div>
+            <div class="end">
+              <button class="ghost" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
+            </div>
+          {:else if tile === "crash"}
+            {@render stepRow("s-crash", i18n.t("config.crashSeconds"), settings.value.crashDisplaySeconds, CRASH_SECONDS_MIN, CRASH_SECONDS_MAX, setCrashSeconds)}
+          {:else if tile === "radar"}
+            <div class="row">
+              <span id="s-circuit">{i18n.t("config.radarCircuit")}</span>
+              <div class="select">
+                <select
+                  aria-labelledby="s-circuit"
+                  value={String(settings.value.radarCircuit)}
+                  onchange={(e) => {
+                    const v = e.currentTarget.value;
+                    settings.update({ radarCircuit: v === "auto" ? "auto" : Number(v) });
+                  }}
+                >
+                  <option value="auto">{i18n.t("config.radarAuto")}</option>
+                  {#each circuitOptions as c (c.key)}
+                    <option value={String(c.key)}>{c.name}{c.kind === "estimate" ? ` (${i18n.t("radar.estimate").toLowerCase()})` : ""}</option>
+                  {/each}
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <span id="s-range">{i18n.t("config.radarRange")}</span>
+              <div class="select">
+                <select
+                  aria-labelledby="s-range"
+                  value={String(settings.value.radarRangeKm)}
+                  onchange={(e) => settings.update({ radarRangeKm: RANGES_KM.find((r) => String(r) === e.currentTarget.value) })}
+                >
+                  {#each RANGES_KM as r (r)}
+                    <option value={String(r)}>{r} km</option>
+                  {/each}
+                </select>
+              </div>
+            </div>
+          {:else if tile === "moments"}
+            {@render stepRow("s-jump", i18n.t("config.jumpSeconds"), settings.value.jumpSeconds, JUMP_SECONDS_MIN, JUMP_SECONDS_MAX, (n) => Number.isFinite(n) && settings.update({ jumpSeconds: n }), 5)}
+          {:else if tile === "quali"}
+            {@render stepRow("s-quali", i18n.t("config.qualiRows"), settings.value.qualiRows, QUALI_ROWS_MIN, QUALI_ROWS_MAX, (n) => Number.isFinite(n) && settings.update({ qualiRows: n }))}
+          {:else if tile === "battles"}
+            <details>
+              <summary>{i18n.t("config.rules")}</summary>
+              {#each RULES as key (key)}
+                {@const limit = BATTLE_LIMITS[key]}
+                {@render stepRow(`s-${key}`, i18n.t(`rule.${key}`), settings.value.battle[key], limit.min, limit.max, (n) => setRule(key, n), limit.step)}
+              {/each}
+              <div class="end">
+                <button class="ghost" onclick={() => settings.update({ battle: { ...DEFAULT_SETTINGS.battle } })}>{i18n.t("config.reset")}</button>
+              </div>
+            </details>
+          {:else if tile === "pits"}
+            {@render stepRow("s-pitloss", i18n.t("config.pitLoss"), settings.value.pitLoss, PIT_LOSS_MIN, PIT_LOSS_MAX, (n) => Number.isFinite(n) && settings.update({ pitLoss: n }), PIT_LOSS_STEP)}
+            <div class="row">
+              <span id="s-pitdriver">{i18n.t("config.pitDriver")}</span>
+              {@render pickDriver(settings.value.pitDriver, "s-pitdriver", (n) => settings.update({ pitDriver: n }), i18n.t("config.pitDriverAuto"))}
+            </div>
+          {/if}
+        {/if}
       {/if}
-    {/each}
-  </ul>
+    </aside>
+  </div>
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -877,7 +885,6 @@
     --c-warn-dot: #e0a93a;
     --c-focus: #8fb0ee;
     --c-error: #ff8a80;
-    --c-shadow: rgba(0, 0, 0, 0.35);
   }
   :global(:root[data-theme="light"]) {
     --c-bg: #f2f3f7;
@@ -906,7 +913,6 @@
     --c-warn-dot: #c98516;
     --c-focus: #2b4fc0;
     --c-error: #b3261e;
-    --c-shadow: rgba(20, 30, 80, 0.12);
   }
   :global(body) {
     margin: 0;
@@ -926,14 +932,12 @@
   }
   h1,
   h2,
-  h3,
   p,
   ul {
     margin: 0;
   }
   h1,
-  h2,
-  h3 {
+  h2 {
     font-family: var(--font-display);
     font-weight: 700;
     letter-spacing: -0.01em;
@@ -944,9 +948,6 @@
     font-size: 18px;
   }
   h2 {
-    font-size: 14px;
-  }
-  h3 {
     font-size: 14px;
   }
   .muted {
@@ -1391,12 +1392,20 @@
     color: var(--c-warn-text);
   }
 
+  /* Tiles on the left, the settings of the chosen one on the right. */
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    gap: 16px;
+    align-items: start;
+  }
   .tiles {
+    grid-column: 1;
+    grid-row: 1;
     list-style: none;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-auto-flow: row dense;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
   .tile {
@@ -1409,6 +1418,14 @@
     background: var(--c-hidden-bg);
     border-style: dashed;
     border-color: var(--c-hidden-line);
+  }
+  .tile.selected {
+    margin: -1px;
+    background: var(--c-sel);
+    border: 2px solid var(--c-accent-line);
+  }
+  :global(:root[data-theme="light"]) .tile.selected {
+    border-color: var(--c-accent);
   }
   .pick {
     display: flex;
@@ -1424,6 +1441,12 @@
     border-radius: 10px;
     background: transparent;
     text-align: left;
+  }
+  .pick > .state {
+    margin-top: auto;
+  }
+  .tile.selected .pick:hover {
+    background: transparent;
   }
   .pick:hover {
     background: var(--c-sel);
@@ -1441,19 +1464,6 @@
     font-weight: 700;
     font-size: 13px;
     line-height: 1.3;
-  }
-  .pick-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    width: 100%;
-    margin-top: auto;
-  }
-  .more {
-    flex: none;
-    line-height: 0;
-    color: var(--c-muted);
   }
   .tile-switch {
     position: absolute;
@@ -1474,18 +1484,21 @@
     color: var(--c-warn-text);
   }
 
-  /* The open tile: two columns wide, three rows high; the others flow around it. */
-  .tile.open {
-    grid-column: span 2;
-    grid-row: span 3;
+  .details {
+    grid-column: 2;
+    grid-row: 1;
     display: flex;
     flex-direction: column;
-    padding: 14px 18px 14px;
+    padding: 14px 18px;
+    background: var(--c-card);
     border: 2px solid var(--c-accent-line);
-    box-shadow: 0 6px 24px var(--c-shadow);
+    border-radius: 10px;
   }
-  :global(:root[data-theme="light"]) .tile.open {
+  :global(:root[data-theme="light"]) .details {
     border-color: var(--c-accent);
+  }
+  .details > .row:last-child {
+    border-bottom: 0;
   }
   .open-head {
     display: flex;
@@ -1497,7 +1510,7 @@
   .open-head .tile-icon {
     margin-top: 1px;
   }
-  .open-head h3 {
+  .open-head h2 {
     font-size: 15px;
   }
   .open-head .muted {
@@ -1585,9 +1598,18 @@
     .windows-head {
       order: 3;
     }
-    .tiles {
+    /* Two tiles a row; the settings right below the row of the chosen tile. */
+    .layout {
       order: 4;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .tiles {
+      display: contents;
+    }
+    .details {
+      grid-column: 1 / -1;
+      grid-row: auto;
     }
     .sync {
       order: 5;
@@ -1598,16 +1620,12 @@
     footer {
       order: 7;
     }
-    .tile.open {
-      grid-column: 1 / -1;
-      grid-row: auto;
-    }
   }
   @media (max-width: 480px) {
     h1 {
       font-size: 13px;
     }
-    .tile.open .row:not(.text-mode) {
+    .details .row:not(.text-mode) {
       flex-wrap: wrap;
     }
   }

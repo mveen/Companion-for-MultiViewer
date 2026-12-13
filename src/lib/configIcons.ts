@@ -10,6 +10,7 @@ import battles from "@tabler/icons/outline/vs.svg?raw";
 import quali from "@tabler/icons/outline/user-minus.svg?raw";
 import driver from "@tabler/icons/outline/helmet.svg?raw";
 import pits from "lucide-static/icons/timer-reset.svg?raw";
+import move from "@tabler/icons/outline/arrows-move.svg?raw";
 
 /** Tabler starts each icon with an empty square that only keeps its size. */
 const SIZE_SQUARE = "M0 0h24v24H0z";
@@ -33,3 +34,6 @@ export const TILE_ICONS = {
   pits: iconPath(pits),
   driver: iconPath(driver),
 } as const;
+
+/** The small "move this window" button beside a driver window. */
+export const MOVE_ICON = iconPath(move);
