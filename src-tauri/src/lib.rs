@@ -1,4 +1,5 @@
 pub mod app_menu;
+pub mod backup;
 pub mod client;
 pub mod crash;
 pub mod lap_log;
@@ -152,6 +153,9 @@ pub fn run() {
         // Zoekt en installeert updates, alleen op verzoek van het configuratievenster
         // (capabilities/config.json). Adres en sleutel staan in tauri.conf.json.
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // Alleen het venster van macOS om een plek of bestand te kiezen, bij exporteren
+        // en importeren; aangeroepen vanuit Rust (backup.rs), niet vanuit de pagina's.
+        .plugin(tauri_plugin_dialog::init())
         .manage(SharedState::default())
         .manage(Syncer::new(client::url(), sync::Timing::default()))
         .manage(placement::SavedGeometry::default())
@@ -225,7 +229,11 @@ pub fn run() {
             profile_windows::setups_state,
             profile_windows::save_setup,
             profile_windows::delete_setup,
-            profile_windows::open_setup
+            profile_windows::open_setup,
+            backup::read_settings_files,
+            backup::save_backup,
+            backup::open_backup,
+            backup::apply_backup
         ])
         .build(tauri::generate_context!())
         .expect("fout bij het starten van de applicatie")

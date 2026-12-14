@@ -371,6 +371,19 @@ pub fn end_placing(app: &AppHandle, label: &str) {
     }
 }
 
+/// Zet de plaatsmodus van alle vensters uit zonder hun plek te bewaren (bij het
+/// terugzetten van een backup: dan gelden de plekken uit de backup).
+pub fn cancel_all_placing(app: &AppHandle) {
+    let open: Vec<String> = std::mem::take(&mut *placing_lock(&app.state::<Placing>()))
+        .into_iter()
+        .collect();
+    for label in open {
+        if let Some(window) = app.get_webview_window(&label) {
+            announce(app, &window, &label, false);
+        }
+    }
+}
+
 /// Bij afsluiten: bewaar ook de vensters die nog niet waren vastgezet.
 pub fn save_all_placing(app: &AppHandle) {
     save_config_size(app);

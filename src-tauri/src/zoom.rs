@@ -81,6 +81,11 @@ pub fn restore(app: &AppHandle) {
     }
 }
 
+/// Na het terugzetten van een backup: de bewaarde zoom, ook als die 100% is.
+pub fn reapply(app: &AppHandle) {
+    set(app, saved(app));
+}
+
 /// Een menuregel uit View: zoom aanpassen en bewaren.
 pub fn change(app: &AppHandle, change: Change) {
     let zoom = next(saved(app), change);
