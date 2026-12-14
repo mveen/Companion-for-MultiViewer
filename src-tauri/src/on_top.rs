@@ -1,8 +1,12 @@
 //! "Altijd bovenop" per venster. Pure logica zonder Tauri, dus met `cargo test`
 //! te controleren. Alle overlay-vensters staan standaard bovenop; de gebruiker kan
-//! dat per overlay uitzetten. Het configuratievenster staat áltijd bovenop, een laag
-//! boven de overlays (zie `window_menu.rs`): daar is geen keuze voor, en een oude
-//! bewaarde keuze ervoor wordt genegeerd. Alleen wat de gebruiker zelf koos wordt bewaard.
+//! dat per venster uitzetten. Het configuratievenster staat standaard ook bovenop, en
+//! dan een laag boven de overlays (zie `window_menu.rs`); ook dat is uit te zetten.
+//! Alleen wat de gebruiker zelf koos wordt bewaard.
+//!
+//! Een keuze voor het configuratievenster uit een bestand van vóór versie 2 telt niet:
+//! toen kon die niet bewust gemaakt worden (op de Mac van de gebruiker stond er een
+//! vergeten `"config": false`, 13 dec), dus die vensters beginnen weer bovenop.
 
 use crate::windows;
 use std::collections::BTreeMap;
@@ -10,6 +14,9 @@ use std::collections::BTreeMap;
 pub type Choices = BTreeMap<String, bool>;
 
 const PREFIX: &str = "window-menu";
+/// Versie van het bestand; vanaf 2 telt de keuze voor het configuratievenster.
+const VERSION_KEY: &str = "version";
+const VERSION: u64 = 2;
 
 fn is_known(label: &str) -> bool {
     label == windows::CONFIG || windows::is_overlay(label)
@@ -19,16 +26,13 @@ pub fn default_for(label: &str) -> bool {
     is_known(label)
 }
 
-/// Kan de gebruiker "bovenop" voor dit venster uitzetten? Alleen voor overlays.
+/// Kan de gebruiker "bovenop" voor dit venster aan- en uitzetten? Voor elk venster.
 pub fn is_choosable(label: &str) -> bool {
-    windows::is_overlay(label)
+    is_known(label)
 }
 
 /// Staat dit venster bovenop, gegeven de keuzes van de gebruiker?
 pub fn effective(choices: &Choices, label: &str) -> bool {
-    if label == windows::CONFIG {
-        return true;
-    }
     choices.get(label).copied().unwrap_or_else(|| default_for(label))
 }
 
@@ -47,16 +51,23 @@ pub fn parse(text: &str) -> Choices {
     let Ok(map) = serde_json::from_str::<BTreeMap<String, serde_json::Value>>(text) else {
         return Choices::new();
     };
+    let current = map.get(VERSION_KEY).and_then(|v| v.as_u64()).unwrap_or(1) >= VERSION;
     map.into_iter()
         .filter_map(|(label, value)| {
             let on = value.as_bool()?;
+            if label == windows::CONFIG && !current {
+                return None;
+            }
             is_choosable(&label).then_some((label, on))
         })
         .collect()
 }
 
 pub fn serialize(choices: &Choices) -> String {
-    serde_json::to_string_pretty(choices).unwrap_or_else(|_| "{}".to_string())
+    let mut map: BTreeMap<String, serde_json::Value> =
+        choices.iter().map(|(k, v)| (k.clone(), serde_json::Value::Bool(*v))).collect();
+    map.insert(VERSION_KEY.to_string(), serde_json::Value::from(VERSION));
+    serde_json::to_string_pretty(&map).unwrap_or_else(|_| "{}".to_string())
 }
 
 /// macOS-laag voor het configuratievenster, gegeven de laag die "bovenop" kreeg
@@ -130,20 +141,35 @@ mod tests {
     }
 
     #[test]
-    fn the_config_window_is_always_on_top_even_with_an_old_saved_choice() {
-        // Zo stond het in het bestand op de Mac van de gebruiker (13 dec).
+    fn an_old_saved_choice_for_the_config_window_is_ignored() {
+        // Zo stond het in het bestand op de Mac van de gebruiker (13 dec), van vóór versie 2.
         let choices = parse(r#"{"config":false,"driver1":false,"moments":true}"#);
         assert!(!choices.contains_key("config"));
         assert!(effective(&choices, "config"));
-        // Ook als de keuze er toch in zit.
-        let forced: Choices = [("config".to_string(), false)].into_iter().collect();
-        assert!(effective(&forced, "config"));
-        assert!(all(&forced)["config"]);
-        // Het menu kan het niet meer uitzetten, wel herladen.
-        assert_eq!(parse_menu_id(&menu_id(Action::ToggleOnTop, "config")), None);
-        assert_eq!(parse_menu_id(&menu_id(Action::Reload, "config")), Some((Action::Reload, "config")));
         // Overlays houden hun keuze.
         assert!(!effective(&choices, "driver1"));
+    }
+
+    #[test]
+    fn the_config_window_can_be_switched_off_and_that_is_remembered() {
+        let mut choices = Choices::new();
+        assert!(effective(&choices, "config"));
+        // Het menu kan het nu aan- en uitzetten.
+        assert_eq!(
+            parse_menu_id(&menu_id(Action::ToggleOnTop, "config")),
+            Some((Action::ToggleOnTop, "config"))
+        );
+        choices.insert("config".to_string(), false);
+        assert!(!effective(&choices, "config"));
+        assert!(!all(&choices)["config"]);
+        // Bewaard en weer gelezen: de keuze blijft.
+        let text = serialize(&choices);
+        assert!(text.contains("\"version\": 2"), "{text}");
+        let again = parse(&text);
+        assert!(!effective(&again, "config"));
+        // En weer aan.
+        choices.insert("config".to_string(), true);
+        assert!(effective(&parse(&serialize(&choices)), "config"));
     }
 
     #[test]
@@ -176,7 +202,7 @@ mod tests {
 
     #[test]
     fn broken_files_never_fail() {
-        for text in ["", "kapot", "[]", "null", "5", r#"{"crash":"no"}"#, r#"{"other":false}"#] {
+        for text in ["", "kapot", "[]", "null", "5", r#"{"crash":"no"}"#, r#"{"other":false}"#, r#"{"version":2}"#] {
             assert!(parse(text).is_empty(), "{text}");
         }
     }
@@ -184,7 +210,7 @@ mod tests {
     #[test]
     fn menu_ids_round_trip_and_foreign_ids_are_ignored() {
         for action in [Action::Reload, Action::ToggleOnTop] {
-            for label in ["racecontrol", "sectors", "crash", "radar"] {
+            for label in ["racecontrol", "sectors", "crash", "radar", "config"] {
                 assert_eq!(parse_menu_id(&menu_id(action, label)), Some((action, label)));
             }
         }

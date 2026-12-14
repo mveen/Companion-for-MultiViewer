@@ -12,6 +12,8 @@
     DOWNLOADS_URL,
     SOURCE_URL,
     STORED,
+    UPDATE_KEY_ID,
+    UPDATE_USER_AGENT,
     connectionText,
     filterPackages,
     licenceSummary,
@@ -202,7 +204,7 @@
                 <span class="tag" class:local={c.transport === "local"}>{i18n.t(c.transport === "local" ? "about.conn.local" : "about.conn.https")}</span>
               </th>
               <td>{i18n.t(connectionText(c.key, "when"))}</td>
-              <td>{i18n.t(connectionText(c.key, "sends"))}</td>
+              <td>{i18n.t(connectionText(c.key, "sends"), { agent: UPDATE_USER_AGENT })}</td>
               <td>{i18n.t(connectionText(c.key, "why"))}</td>
               <td>{i18n.t(connectionText(c.key, "credit"))}</td>
             </tr>
@@ -247,6 +249,8 @@
         </li>
       {/each}
     </ul>
+    <h3>{i18n.t("about.security.updateKey")}</h3>
+    <p class="mono selectable">{UPDATE_KEY_ID}</p>
     <h3>{i18n.t("about.security.policy")}</h3>
     <pre class="code selectable">{CSP.split("; ").join(";\n")}</pre>
     <div class="caps">

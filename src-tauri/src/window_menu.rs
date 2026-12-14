@@ -84,9 +84,9 @@ pub fn restore(app: &AppHandle) {
     for (label, on) in &choices {
         apply(app, label, *on);
     }
-    // Het configuratievenster altijd boven de overlays; `parse` laat een oude
-    // bewaarde keuze ervoor al weg.
-    apply(app, crate::windows::CONFIG, true);
+    // Het configuratievenster: de keuze van de gebruiker, standaard bovenop (en dan
+    // boven de overlays). Ook zonder bewaarde keuze, want de laag moet omhoog.
+    apply(app, crate::windows::CONFIG, on_top::effective(&choices, crate::windows::CONFIG));
     *lock(&app.state::<OnTop>()) = choices;
 }
 
@@ -211,7 +211,6 @@ pub async fn show_window_menu(
             items.push(&separator);
         }
         items.push(&reload);
-        // Het configuratievenster staat altijd bovenop: daar valt niets te kiezen.
         if on_top::is_choosable(label) {
             items.push(&top);
         }

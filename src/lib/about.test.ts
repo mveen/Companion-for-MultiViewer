@@ -15,6 +15,9 @@ import {
   placePath,
   STORED,
   UPDATE_ENDPOINTS,
+  UPDATE_KEY_ID,
+  UPDATE_USER_AGENT,
+  updateKeyId,
   UPDATE_REDIRECT_HOSTS,
   withLicence,
   type LicencedPackage,
@@ -115,6 +118,31 @@ describe("the About view texts", () => {
 });
 
 const pkg = (name: string, licence: string): LicencedPackage => ({ name, version: "1.0.0", licence, repository: "", source: "rust", texts: [] });
+
+describe("the About view tells the truth about updates", () => {
+  it("shows the number of the update key that is built in", () => {
+    const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+    const text = atob(conf.plugins.updater.pubkey);
+    expect(UPDATE_KEY_ID).toMatch(/^[0-9A-F]{16}$/);
+    expect(text).toContain(`minisign public key: ${UPDATE_KEY_ID}`);
+    expect(updateKeyId(btoa("rubbish"))).toBe("");
+  });
+
+  it("names the updater that really makes the request", () => {
+    expect(read("src-tauri/Cargo.lock")).toContain(`name = "${UPDATE_USER_AGENT}"`);
+    for (const locale of [en, nl]) expect(locale["about.conn.updates.sends"]).toContain("{agent}");
+  });
+
+  it("no longer claims there is no update check, in any language", () => {
+    for (const locale of [en, nl]) {
+      const all = Object.entries(locale)
+        .filter(([key]) => key.startsWith("about."))
+        .map(([, text]) => text)
+        .join("\n");
+      expect(all).not.toMatch(/no (automatic )?update|never .*update|geen (automatische )?update|nooit .*update/i);
+    }
+  });
+});
 
 describe("licence list", () => {
   it("counts spellings of the same licence together", () => {
