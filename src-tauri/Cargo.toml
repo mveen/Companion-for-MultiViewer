@@ -29,6 +29,9 @@ tokio = { version = "1", features = ["time", "rt", "sync"] }
 # controleert de handtekening en installeert pas als de gebruiker op Installeren drukt.
 # Standaard met rustls, net als reqwest hierboven.
 tauri-plugin-updater = "2.14"
+# Het standaardvenster van macOS om een plek of bestand te kiezen (instellingen
+# exporteren en importeren). Alleen vanuit Rust gebruikt.
+tauri-plugin-dialog = "2"
 
 # Om het configuratievenster een laag boven de overlay-vensters te zetten (macOS).
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -6,11 +6,12 @@
   import About from "../../lib/About.svelte";
   import UpdateBar from "../../lib/UpdateBar.svelte";
   import { updater } from "../../lib/updater.svelte";
-  import { MOVE_ICON, TILE_ICONS } from "../../lib/configIcons";
+  import { FOOTER_ICONS, MOVE_ICON, TILE_ICONS } from "../../lib/configIcons";
   import { buildInfo, builtAtLabel, sourceLabel, versionLabel } from "../../lib/buildInfo";
   import { bulkTargets, runBulk, type BulkAction } from "../../lib/bulk";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "../../lib/i18n/core";
-  import { formatClock } from "../../lib/i18n/format";
+  import { formatClock, formatDateTime } from "../../lib/i18n/format";
+  import { backupFileName, backupText, makeBackup, parseBackup, restoreStorage, type ParsedBackup } from "../../lib/backup";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import "../../lib/theme.css";
@@ -66,6 +67,75 @@
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
   /** The settings, or the About view (from the button below or the app menu). */
   let view = $state<"settings" | "about">("settings");
+
+  // ---- Export and import of all settings (backup.ts, backup.rs) ----
+  /** Carries the "imported" line over the reload that follows an import. Not kept after the app closes. */
+  const NOTICE_KEY = "backup-notice";
+  /** Shown above the footer after an export or import. */
+  let notice = $state(sessionStorage.getItem(NOTICE_KEY) ?? "");
+  sessionStorage.removeItem(NOTICE_KEY);
+  /** A backup that was read and checked, waiting for "Replace". */
+  let pending = $state<{ name: string; parsed: Extract<ParsedBackup, { ok: true }> } | null>(null);
+  let confirmEl = $state<HTMLDialogElement>();
+
+  $effect(() => {
+    if (pending && confirmEl && !confirmEl.open) confirmEl.showModal();
+    if (!pending && confirmEl?.open) confirmEl.close();
+  });
+
+  async function exportSettings() {
+    error = "";
+    notice = "";
+    try {
+      const files = await invoke<Record<string, string>>("read_settings_files");
+      const now = new Date();
+      const backup = makeBackup(localStorage, files, now, versionLabel(buildInfo));
+      const name = await invoke<string | null>("save_backup", {
+        text: backupText(backup),
+        suggested: backupFileName(now),
+        filter: i18n.t("backup.fileKind"),
+      });
+      if (name) notice = i18n.t("backup.exported", { name });
+    } catch (e) {
+      error = i18n.t("backup.exportFailed", { reason: String(e) });
+    }
+  }
+
+  async function importSettings() {
+    error = "";
+    notice = "";
+    try {
+      const opened = await invoke<{ name: string; text: string } | null>("open_backup", { filter: i18n.t("backup.fileKind") });
+      if (!opened) return;
+      const parsed = parseBackup(opened.text);
+      if (!parsed.ok) {
+        error = i18n.t(`backup.refused.${parsed.reason}`, { name: opened.name });
+        return;
+      }
+      pending = { name: opened.name, parsed };
+    } catch (e) {
+      const reason = String(e);
+      error = reason === "tooLarge" || reason === "notBackup" ? i18n.t("backup.refused.unreadable") : i18n.t("backup.importFailed", { reason });
+    }
+  }
+
+  async function confirmImport() {
+    if (!pending) return;
+    const { name, parsed } = pending;
+    pending = null;
+    busy = true;
+    try {
+      // First the web storage, so the windows that reload next read the new values.
+      restoreStorage(parsed.backup, localStorage);
+      await invoke("apply_backup", { files: parsed.backup.files });
+      sessionStorage.setItem(NOTICE_KEY, i18n.t("backup.imported", { name }));
+      // Everything on this page (settings, language, chosen setup) starts again from the backup.
+      location.reload();
+    } catch (e) {
+      busy = false;
+      error = i18n.t("backup.importFailed", { reason: String(e) });
+    }
+  }
 
   function showView(next: "settings" | "about") {
     view = next;
@@ -229,6 +299,8 @@
     let stopSetups: (() => void) | undefined;
     let stopAbout: (() => void) | undefined;
     let stopUpdates: (() => void) | undefined;
+    let stopExport: (() => void) | undefined;
+    let stopImport: (() => void) | undefined;
     // "About Companion" in the app menu shows this window with the About view.
     void listen("show-about", () => showView("about")).then((unlisten) => {
       if (alive) stopAbout = unlisten;
@@ -237,6 +309,18 @@
     // "Check for Updates…" in the app menu: always, also when the check at startup is off.
     void listen("check-updates", () => void updater.look(true)).then((unlisten) => {
       if (alive) stopUpdates = unlisten;
+      else unlisten();
+    });
+    // File > Export Settings… / Import Settings… in the app menu.
+    void listen("export-settings", () => void exportSettings()).then((unlisten) => {
+      if (alive) stopExport = unlisten;
+      else unlisten();
+    });
+    void listen("import-settings", () => {
+      showView("settings");
+      void importSettings();
+    }).then((unlisten) => {
+      if (alive) stopImport = unlisten;
       else unlisten();
     });
     // At startup: only a found update shows up; installing waits for the user.
@@ -269,6 +353,8 @@
       stopSetups?.();
       stopAbout?.();
       stopUpdates?.();
+      stopExport?.();
+      stopImport?.();
       clearTimeout(savedTimer);
       stopLive();
       stopSettings();
@@ -863,6 +949,7 @@
   </div>
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if notice}<p class="notice" role="status">✓ {notice}</p>{/if}
 
   <footer>
     <p class="build">
@@ -876,11 +963,31 @@
         {@render toggle(settings.value.checkUpdates, "", () => settings.update({ checkUpdates: !settings.value.checkUpdates }), false, "updates-at-start")}
         <span id="updates-at-start">{i18n.t("update.atStartup")}</span>
       </span>
-      <button class="link" onclick={() => void updater.look(true)}>{i18n.t("update.checkNow")}</button>
-      <button class="link" onclick={() => showView("about")}>{i18n.t("about.open")}</button>
+      <button class="link" onclick={() => void updater.look(true)}>{@render icon(FOOTER_ICONS.updates, 17)}{i18n.t("update.checkNow")}</button>
+      <button class="link" disabled={busy} title={i18n.t("backup.exportHint")} onclick={exportSettings}>{@render icon(FOOTER_ICONS.exportSettings, 17)}{i18n.t("backup.export")}</button>
+      <button class="link" disabled={busy} title={i18n.t("backup.importHint")} onclick={importSettings}>{@render icon(FOOTER_ICONS.importSettings, 17)}{i18n.t("backup.import")}</button>
+      <button class="link" onclick={() => showView("about")}>{@render icon(FOOTER_ICONS.about, 17)}{i18n.t("about.open")}</button>
     </div>
   </footer>
   {/if}
+
+  <dialog class="confirm" bind:this={confirmEl} aria-labelledby="confirm-title" oncancel={() => (pending = null)}>
+    {#if pending}
+      {@const s = pending.parsed.summary}
+      <h2 id="confirm-title">{i18n.t("backup.confirmTitle")}</h2>
+      <p>{i18n.t("backup.confirmText", { name: pending.name })}</p>
+      <ul>
+        {#if s.exported}<li>{i18n.t("backup.confirmExported", { date: formatDateTime(s.exported, i18n.locale) })}{#if s.version}{" · "}{s.version}{/if}</li>{/if}
+        <li>{i18n.t("backup.confirmSetups", { count: String(s.setups) })}</li>
+        <li>{i18n.t("backup.confirmWindows", { count: String(s.windows) })}</li>
+      </ul>
+      <p class="warning-text">{i18n.t("backup.confirmUndo")}</p>
+      <div class="confirm-actions">
+        <button class="ghost" onclick={() => (pending = null)}>{i18n.t("backup.cancel")}</button>
+        <button class="ghost danger" onclick={confirmImport}>{i18n.t("backup.replace")}</button>
+      </div>
+    {/if}
+  </dialog>
 </main>
 
 <style>
@@ -1694,6 +1801,56 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 16px;
+  }
+  .notice {
+    font-size: 13px;
+    color: var(--c-soft);
+  }
+  .link:disabled {
+    color: var(--c-muted);
+    text-decoration: none;
+  }
+  .confirm {
+    max-width: 460px;
+    padding: 20px 22px;
+    border: 1px solid var(--c-line);
+    border-radius: 10px;
+    background: var(--c-card);
+    color: var(--c-text);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .confirm::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+  .confirm h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+  }
+  .confirm p,
+  .confirm ul {
+    margin: 0 0 10px;
+  }
+  .confirm ul {
+    padding-left: 18px;
+    color: var(--c-soft);
+  }
+  .confirm .warning-text {
+    color: var(--c-warn-text);
+  }
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .footer-actions .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .footer-actions .link :global(svg) {
+    flex: none;
   }
   .updates-at-start {
     display: inline-flex;

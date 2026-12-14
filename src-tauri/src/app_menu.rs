@@ -19,6 +19,8 @@ const QUIT: &str = "app-menu:quit";
 const ACTUAL_SIZE: &str = "app-menu:actual-size";
 const ZOOM_IN: &str = "app-menu:zoom-in";
 const ZOOM_OUT: &str = "app-menu:zoom-out";
+const EXPORT: &str = "app-menu:export-settings";
+const IMPORT: &str = "app-menu:import-settings";
 
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let name = app.package_info().name.clone();
@@ -40,6 +42,16 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::hide_others(app, None)?,
             &PredefinedMenuItem::separator(app)?,
             &quit,
+        ],
+    )?;
+    // Alle instellingen in één bestand bewaren of terugzetten (backup.rs).
+    let file = Submenu::with_items(
+        app,
+        "File",
+        true,
+        &[
+            &MenuItem::with_id(app, EXPORT, "Export Settings\u{2026}", true, None::<&str>)?,
+            &MenuItem::with_id(app, IMPORT, "Import Settings\u{2026}", true, None::<&str>)?,
         ],
     )?;
     // Nodig om in een invoerveld te kunnen knippen en plakken.
@@ -74,7 +86,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         true,
         &[&PredefinedMenuItem::minimize(app, None)?, &close],
     )?;
-    Menu::with_items(app, &[&application, &edit, &view, &window])
+    Menu::with_items(app, &[&application, &file, &edit, &view, &window])
 }
 
 /// Sluit het venster dat het toetsenbord heeft. Een overlay gaat dicht zoals met
@@ -117,11 +129,13 @@ fn show_config_with(app: &AppHandle, event: &str) {
     }
 }
 
-/// Voert About, updates zoeken, zoomen, Cmd+W en Cmd+Q uit. Andere menuregels worden genegeerd.
+/// Voert About, updates zoeken, exporteren/importeren, zoomen, Cmd+W en Cmd+Q uit. Andere menuregels worden genegeerd.
 pub fn handle(app: &AppHandle, id: &str) {
     match id {
         ABOUT => show_config_with(app, "show-about"),
         UPDATES => show_config_with(app, "check-updates"),
+        EXPORT => show_config_with(app, "export-settings"),
+        IMPORT => show_config_with(app, "import-settings"),
         CLOSE => close_focused(app),
         ACTUAL_SIZE => zoom::change(app, zoom::Change::Reset),
         ZOOM_IN => zoom::change(app, zoom::Change::In),
@@ -145,7 +159,7 @@ mod tests {
 
     #[test]
     fn menu_ids_do_not_clash_with_the_window_menu() {
-        for id in [ABOUT, UPDATES, CLOSE, QUIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT] {
+        for id in [ABOUT, UPDATES, CLOSE, QUIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, EXPORT, IMPORT] {
             assert!(id.starts_with("app-menu:"));
         }
     }

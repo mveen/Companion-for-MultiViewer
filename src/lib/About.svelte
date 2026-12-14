@@ -233,6 +233,7 @@
               {/each}
             </dl>
           {/if}
+          {#if place === "support"}<p class="hint">{i18n.t("about.store.backupNote")}</p>{/if}
           {#if place === "logs"}<p class="hint">{i18n.t("about.store.logsNote")}</p>{/if}
         </div>
       {/each}
