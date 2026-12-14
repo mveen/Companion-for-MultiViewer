@@ -96,8 +96,9 @@ This is not a safety or forecast service.
 
 ## Install
 
-Download the newest `.dmg` from
-[the downloads page](https://github.com/mveen/companion-for-multiviewer-releases/releases/latest),
+Download [Companion-for-MultiViewer.dmg](https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg)
+(always the newest version; all versions are on
+[the downloads page](https://github.com/mveen/companion-for-multiviewer-releases/releases)),
 open it and drag **Companion for MultiViewer** to **Applications**.
 
 ### First start

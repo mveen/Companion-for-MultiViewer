@@ -49,6 +49,9 @@ const BUNDLE = join(ROOT, "src-tauri", "target", "release", "bundle");
 // ---- Pure helpers (covered by src/lib/release.test.ts) ----
 
 /** File names without spaces, so the download links stay readable. */
+/** The .dmg once more under a fixed name, so one download link always gives the newest. */
+export const FIXED_DMG = "Companion-for-MultiViewer.dmg";
+
 export function assetName(version, kind) {
   const ext = { dmg: "dmg", update: "app.tar.gz" }[kind];
   return `Companion-for-MultiViewer_${version}_aarch64.${ext}`;
@@ -65,6 +68,11 @@ export function downloadUrl(tag, name, forge = FORGE, owner = OWNER, repo = REPO
 }
 
 /** The file the app's update check reads (format of Tauri's updater). */
+/** Link that always downloads the newest .dmg. */
+export function fixedDmgUrl(forge = FORGE, owner = OWNER, repo = REPO) {
+  return `${forge}/${owner}/${repo}/releases/latest/download/${FIXED_DMG}`;
+}
+
 export function latestJson({ version, notes, date, url, signature }) {
   return {
     version,
@@ -100,7 +108,7 @@ export function releaseBody(version, notes) {
     "",
     "## Install",
     "",
-    `Download **${assetName(version, "dmg")}** (Mac with Apple Silicon), open it and drag`,
+    `Download **${FIXED_DMG}** (Mac with Apple Silicon; the same file as ${assetName(version, "dmg")}), open it and drag`,
     "**Companion for MultiViewer** to **Applications**.",
     "",
     "The app is not signed with a paid Apple developer account. The first time you open it,",
@@ -116,9 +124,17 @@ export function releaseBody(version, notes) {
 
 // ---- Steps on the Mac ----
 
+class Stop extends Error {}
+
+/** Ends the release with a message; main() prints it and exits. */
 function stop(message) {
-  console.error(`\n✖ ${message}\n`);
-  process.exit(1);
+  throw new Stop(message);
+}
+
+/** The HTTP client; tests swap in a fake one. */
+let http = (url, init) => fetch(url, init);
+export function setHttp(fn) {
+  http = fn;
 }
 
 /** A secret from the macOS keychain, or "" when it is not there. */
@@ -136,7 +152,8 @@ export function keychain(service) {
 
 function checkRepository() {
   if (git("rev-parse", "--abbrev-ref", "HEAD") !== "main") stop("Switch to main first: git checkout main");
-  if (git("status", "--porcelain") !== "") stop("There are uncommitted changes. Commit or remove them first.");
+  // Untracked files (such as recordings) do not end up in the app; changed files would.
+  if (git("status", "--porcelain", "--untracked-files=no") !== "") stop("There are uncommitted changes. Commit or undo them first.");
   git("fetch", "origin", "main");
   if (git("rev-parse", "HEAD") !== git("rev-parse", "origin/main")) stop("main is not the same as GitHub. Run: git pull");
   if (buildNumber() === null) stop("The git history is incomplete. Run: git fetch --unshallow");
@@ -177,7 +194,7 @@ function newest(dir, suffix) {
 }
 
 async function github(token, method, url, body, contentType = "application/json") {
-  const response = await fetch(url.startsWith("https://") ? url : `${API}${url}`, {
+  const response = await http(url.startsWith("https://") ? url : `${API}${url}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -192,14 +209,14 @@ async function github(token, method, url, body, contentType = "application/json"
   return response.status === 204 ? null : response.json();
 }
 
-async function upload(token, release, file, name, contentType) {
+export async function upload(token, release, file, name, contentType) {
   console.log(`  uploading ${name}`);
   const url = `https://uploads.github.com/repos/${OWNER}/${REPO}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`;
   return github(token, "POST", url, new Uint8Array(readFileSync(file)), contentType);
 }
 
 /** Makes the public downloads repository the first time. */
-async function ensureRepository(token) {
+export async function ensureRepository(token) {
   if (await github(token, "GET", `/repos/${OWNER}/${REPO}`)) return;
   console.log(`Making the public repository ${OWNER}/${REPO}`);
   await github(token, "POST", "/user/repos", {
@@ -216,6 +233,26 @@ async function ensureRepository(token) {
 
 function lastVersionTag() {
   return git("describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^") || "";
+}
+
+/**
+ * Makes the release with its files. It stays a draft until every file is there,
+ * so the app's update check (which reads the newest release) never sees half of one.
+ */
+export async function publishRelease(token, { version, tag, notes, dmg, archive, feedFile }) {
+  console.log("\nMaking the release");
+  const release = await github(token, "POST", `/repos/${OWNER}/${REPO}/releases`, {
+    tag_name: tag,
+    name: `Companion for MultiViewer ${version}`,
+    body: releaseBody(version, notes),
+    // Not "latest" until every file is there, so the app never sees half a release.
+    draft: true,
+  });
+  await upload(token, release, dmg, assetName(version, "dmg"), "application/x-apple-diskimage");
+  await upload(token, release, dmg, FIXED_DMG, "application/x-apple-diskimage");
+  await upload(token, release, archive, assetName(version, "update"), "application/gzip");
+  await upload(token, release, feedFile, "latest.json", "application/json");
+  await github(token, "PATCH", `/repos/${OWNER}/${REPO}/releases/${release.id}`, { draft: false, make_latest: "true" });
 }
 
 async function main() {
@@ -260,23 +297,16 @@ async function main() {
     return;
   }
 
-  console.log("\nMaking the release");
-  const release = await github(token, "POST", `/repos/${OWNER}/${REPO}/releases`, {
-    tag_name: tag,
-    name: `Companion for MultiViewer ${version}`,
-    body: releaseBody(version, notes),
-    // Not "latest" until every file is there, so the app never sees half a release.
-    draft: true,
-  });
-  await upload(token, release, dmg, assetName(version, "dmg"), "application/x-apple-diskimage");
-  await upload(token, release, archive, assetName(version, "update"), "application/gzip");
-  await upload(token, release, feedFile, "latest.json", "application/json");
-  await github(token, "PATCH", `/repos/${OWNER}/${REPO}/releases/${release.id}`, { draft: false, make_latest: "true" });
-
+  await publishRelease(token, { version, tag, notes, dmg, archive, feedFile });
   git("tag", "-f", tag);
   console.log(`\n✔ Published ${version}: ${FORGE}/${OWNER}/${REPO}/releases/tag/${tag}\n`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  await main();
+  try {
+    await main();
+  } catch (e) {
+    console.error(`\n✖ ${e instanceof Stop ? e.message : e?.stack ?? e}\n`);
+    process.exit(1);
+  }
 }
