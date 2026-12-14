@@ -35,7 +35,7 @@ impl Rect {
     }
 
     /// Oppervlakte van het gedeelte dat beide rechthoeken delen.
-    fn overlap_area(&self, other: &Rect) -> f64 {
+    pub(crate) fn overlap_area(&self, other: &Rect) -> f64 {
         let w = (self.x + self.w).min(other.x + other.w) - self.x.max(other.x);
         let h = (self.y + self.h).min(other.y + other.h) - self.y.max(other.y);
         if w <= 0.0 || h <= 0.0 { 0.0 } else { w * h }
@@ -91,6 +91,17 @@ pub fn centered_on(monitor: Rect, w: f64, h: f64) -> Rect {
         w,
         h,
     )
+}
+
+/// Een venster met binnenmaat `w` x `h` en een titelbalk van `title` punten hoog,
+/// zo nodig kleiner gemaakt zodat het helemaal in `area` past (het deel van het
+/// scherm zonder menubalk en Dock), en daar in het midden gezet. Geeft de plek van
+/// de buitenkant (met titelbalk) en de binnenmaat.
+pub fn fit_window(area: Rect, w: f64, h: f64, title: f64, min_w: f64, min_h: f64) -> Rect {
+    let w = w.min(area.w).max(min_w);
+    let h = h.min(area.h - title).max(min_h);
+    let outer = centered_on(area, w, h + title);
+    Rect::new(outer.x, outer.y, w, h)
 }
 
 /// Een standaardplek (gemeten vanaf de linkerbovenhoek van een scherm) op dit
@@ -266,6 +277,25 @@ mod tests {
         let small = Rect::new(-800.0, 0.0, 800.0, 600.0);
         let r = placed_on(small, Rect::new(360.0, 60.0, 900.0, 700.0));
         assert_eq!(r, Rect::new(-800.0, 0.0, 800.0, 600.0));
+    }
+
+    #[test]
+    fn a_window_that_fits_keeps_its_size_and_is_centred() {
+        let area = Rect::new(0.0, 25.0, 1920.0, 1055.0);
+        let r = fit_window(area, 1100.0, 960.0, 28.0, 420.0, 420.0);
+        assert_eq!((r.w, r.h), (1100.0, 960.0));
+        assert_eq!((r.x, r.y), (410.0, 25.0 + (1055.0 - 988.0) / 2.0));
+    }
+
+    #[test]
+    fn a_window_too_tall_for_a_laptop_shrinks_to_the_free_area() {
+        // MacBook Air 13": 1470 x 956, menubalk 37, geen Dock onderin.
+        let area = Rect::new(0.0, 37.0, 1470.0, 919.0);
+        let r = fit_window(area, 1100.0, 960.0, 28.0, 420.0, 420.0);
+        assert_eq!((r.w, r.h), (1100.0, 891.0));
+        assert_eq!(r.y, 37.0);
+        let narrow = fit_window(Rect::new(0.0, 0.0, 800.0, 600.0), 1100.0, 960.0, 28.0, 420.0, 420.0);
+        assert_eq!((narrow.x, narrow.w, narrow.h), (0.0, 800.0, 572.0));
     }
 
     #[test]

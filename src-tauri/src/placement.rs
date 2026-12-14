@@ -88,18 +88,48 @@ pub(crate) fn current_rect(window: &WebviewWindow) -> Result<Rect, String> {
     Ok(geometry::to_logical(pixels, scale))
 }
 
-/// Opent het configuratievenster midden op het actieve scherm. Het staat in
+/// Hoogte van de titelbalk van macOS (logische punten).
+const TITLE_BAR: f64 = 28.0;
+
+/// Het deel van het actieve scherm zonder menubalk en Dock, in logische punten.
+fn active_work_area(app: &AppHandle) -> Option<Rect> {
+    let monitor = active_monitor(app)?;
+    app.available_monitors()
+        .ok()?
+        .iter()
+        .map(|m| {
+            let area = m.work_area();
+            let pixels = Rect::new(
+                area.position.x as f64,
+                area.position.y as f64,
+                area.size.width as f64,
+                area.size.height as f64,
+            );
+            geometry::to_logical(pixels, m.scale_factor())
+        })
+        .find(|area| area.overlap_area(&monitor) > 0.0)
+}
+
+/// Opent het configuratievenster midden op het actieve scherm, op zijn standaardmaat
+/// uit `tauri.conf.json` (groot genoeg om alles zonder scrollen te zien). Past dat
+/// niet op het scherm, dan wordt het zo groot als er ruimte is. Het staat in
 /// `tauri.conf.json` op onzichtbaar, zodat het niet eerst elders verschijnt. Wat er
 /// ook misgaat: het wordt altijd getoond.
 pub fn show_config(app: &AppHandle) {
     let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
-    if let Some(monitor) = active_monitor(app)
-        && let Ok(rect) = current_rect(&window) {
-            let target = geometry::centered_on(monitor, rect.w, rect.h);
-            if let Err(e) = window.set_position(LogicalPosition::new(target.x, target.y)) {
-                eprintln!("[companion] could not move the configuration window: {e}");
-            }
+    let config = app.config().app.windows.iter().find(|w| w.label == windows::CONFIG);
+    let area = active_work_area(app).or_else(|| active_monitor(app));
+    if let (Some(area), Some(config)) = (area, config) {
+        let min_w = config.min_width.unwrap_or(MIN_WIDTH);
+        let min_h = config.min_height.unwrap_or(MIN_HEIGHT);
+        let target = geometry::fit_window(area, config.width, config.height, TITLE_BAR, min_w, min_h);
+        if let Err(e) = window.set_size(LogicalSize::new(target.w, target.h)) {
+            eprintln!("[companion] could not size the configuration window: {e}");
         }
+        if let Err(e) = window.set_position(LogicalPosition::new(target.x, target.y)) {
+            eprintln!("[companion] could not move the configuration window: {e}");
+        }
+    }
     if let Err(e) = window.show() {
         eprintln!("[companion] could not show the configuration window: {e}");
     }

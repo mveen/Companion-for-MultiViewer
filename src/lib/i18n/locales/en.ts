@@ -415,6 +415,7 @@ export const en = {
   "about.store.positions": "Where each window is and how big it is.",
   "about.store.setups": "Your named window setups.",
   "about.store.onTop": "Per window, whether it stays on top.",
+  "about.store.zoom": "How large the settings window is shown (View > Zoom In / Zoom Out).",
   "about.store.jumps": "When Keep screens in sync moved the players, and by how much.",
   "about.store.laptimer": "Measurements of the running lap time on the knockout board, to check its accuracy.",
   "about.store.crash": "If Companion itself crashes: where and why, so the error can be found.",
