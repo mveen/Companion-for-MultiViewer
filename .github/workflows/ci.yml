@@ -43,7 +43,7 @@ jobs:
   rust:
     name: Rust (clippy, cargo test)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       # Geen debug-informatie: sneller compileren en een kleinere cache.
       CARGO_PROFILE_DEV_DEBUG: 0
@@ -53,11 +53,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Een Ubuntu-pakketserver blijft soms hangen (gezien: 15+ minuten). Daarom elke
+      # poging maximaal 2 minuten, en tot 3 pogingen.
       - name: Linux-bibliotheken voor Tauri
+        timeout-minutes: 7
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+          APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          for try in 1 2 3; do
+            if sudo timeout 120 apt-get $APT update -q \
+              && sudo timeout 120 apt-get $APT install -y -q --no-install-recommends \
+                   libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev; then
+              exit 0
+            fi
+            echo "::warning::apt poging $try mislukt of te traag, opnieuw"
+            sleep 5
+          done
+          exit 1
 
       - uses: dtolnay/rust-toolchain@stable
         with:
