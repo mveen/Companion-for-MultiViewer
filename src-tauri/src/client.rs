@@ -670,6 +670,26 @@ async fn run_inner<S: EventSink>(
 mod issue_tests {
     use super::*;
 
+    /// A new window reads these names in `live.svelte.ts` (type `Shared`). A name that
+    /// differs there is silently missing: the setup then never opened by itself (14 Dec).
+    #[test]
+    fn the_shared_state_reaches_new_windows_under_camel_case_names() {
+        let shared = Shared {
+            session_type: Some(SessionType { kind: "race", id: "1|x|race|Race".into() }),
+            ..Shared::default()
+        };
+        let value = to_json(&shared);
+        let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["circuit", "connection", "crashes", "dataIssues", "field", "moments",
+                          "pits", "quali", "remaining", "sectors", "sessionType", "snapshot"]);
+        assert_eq!(value["sessionType"]["kind"], "race");
+        let page = include_str!("../../src/lib/live.svelte.ts");
+        for key in keys {
+            assert!(page.contains(&format!("current.{key}")), "live.svelte.ts never reads current.{key}");
+        }
+    }
+
     #[test]
     fn car_data_is_not_missed_while_no_overlay_asks_for_it() {
         let state = json!({ "TrackStatus": { "Status": "1" }, "SessionStatus": { "Status": "Started" } });
