@@ -1,0 +1,53 @@
+# Draait bij elke pull request en bij elke push naar main alle controles
+# van `npm run verify`: web-tests, svelte-check, build, Rust-tests en clippy.
+#
+# Draait op Linux: dat telt 1x mee in de gratis GitHub-minuten van een privé-repo
+# (macOS telt 10x). De Mac-specifieke code (#[cfg(target_os = "macos")]) wordt
+# hier dus niet gecompileerd; die blijft gecontroleerd door `npm run dmg` op de Mac.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Een nieuwe push op dezelfde PR stopt de vorige, nog lopende controle (scheelt minuten).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: npm run verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux-bibliotheken voor Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      # Bewaart de gecompileerde Rust-afhankelijkheden tussen runs (sneller, minder minuten).
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - run: npm run verify
