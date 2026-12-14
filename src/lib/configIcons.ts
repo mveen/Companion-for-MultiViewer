@@ -11,6 +11,10 @@ import quali from "@tabler/icons/outline/user-minus.svg?raw";
 import driver from "@tabler/icons/outline/helmet.svg?raw";
 import pits from "lucide-static/icons/timer-reset.svg?raw";
 import move from "@tabler/icons/outline/arrows-move.svg?raw";
+import updates from "@tabler/icons/outline/cloud-download.svg?raw";
+import exportSettings from "@tabler/icons/outline/download.svg?raw";
+import importSettings from "@tabler/icons/outline/upload.svg?raw";
+import about from "@tabler/icons/outline/info-square-rounded.svg?raw";
 
 /** Tabler starts each icon with an empty square that only keeps its size. */
 const SIZE_SQUARE = "M0 0h24v24H0z";
@@ -37,3 +41,11 @@ export const TILE_ICONS = {
 
 /** The small "move this window" button beside a driver window. */
 export const MOVE_ICON = iconPath(move);
+
+/** The links at the bottom of the window (set B, chosen 14 Dec 2026). */
+export const FOOTER_ICONS = {
+  updates: iconPath(updates),
+  exportSettings: iconPath(exportSettings),
+  importSettings: iconPath(importSettings),
+  about: iconPath(about),
+} as const;

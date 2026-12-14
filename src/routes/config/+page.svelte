@@ -6,7 +6,7 @@
   import About from "../../lib/About.svelte";
   import UpdateBar from "../../lib/UpdateBar.svelte";
   import { updater } from "../../lib/updater.svelte";
-  import { MOVE_ICON, TILE_ICONS } from "../../lib/configIcons";
+  import { FOOTER_ICONS, MOVE_ICON, TILE_ICONS } from "../../lib/configIcons";
   import { buildInfo, builtAtLabel, sourceLabel, versionLabel } from "../../lib/buildInfo";
   import { bulkTargets, runBulk, type BulkAction } from "../../lib/bulk";
   import { LOCALE_NAMES, SUPPORTED_LOCALES } from "../../lib/i18n/core";
@@ -956,10 +956,10 @@
         {@render toggle(settings.value.checkUpdates, "", () => settings.update({ checkUpdates: !settings.value.checkUpdates }), false, "updates-at-start")}
         <span id="updates-at-start">{i18n.t("update.atStartup")}</span>
       </span>
-      <button class="link" onclick={() => void updater.look(true)}>{i18n.t("update.checkNow")}</button>
-      <button class="link" disabled={busy} title={i18n.t("backup.exportHint")} onclick={exportSettings}>{i18n.t("backup.export")}</button>
-      <button class="link" disabled={busy} title={i18n.t("backup.importHint")} onclick={importSettings}>{i18n.t("backup.import")}</button>
-      <button class="link" onclick={() => showView("about")}>{i18n.t("about.open")}</button>
+      <button class="link" onclick={() => void updater.look(true)}>{@render icon(FOOTER_ICONS.updates, 17)}{i18n.t("update.checkNow")}</button>
+      <button class="link" disabled={busy} title={i18n.t("backup.exportHint")} onclick={exportSettings}>{@render icon(FOOTER_ICONS.exportSettings, 17)}{i18n.t("backup.export")}</button>
+      <button class="link" disabled={busy} title={i18n.t("backup.importHint")} onclick={importSettings}>{@render icon(FOOTER_ICONS.importSettings, 17)}{i18n.t("backup.import")}</button>
+      <button class="link" onclick={() => showView("about")}>{@render icon(FOOTER_ICONS.about, 17)}{i18n.t("about.open")}</button>
     </div>
   </footer>
   {/if}
@@ -1829,6 +1829,14 @@
     justify-content: flex-end;
     gap: 10px;
     margin-top: 14px;
+  }
+  .footer-actions .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .footer-actions .link :global(svg) {
+    flex: none;
   }
   .updates-at-start {
     display: inline-flex;
