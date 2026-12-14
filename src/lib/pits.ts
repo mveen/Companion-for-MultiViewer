@@ -26,6 +26,8 @@ export type PitStop = {
   neutralised: boolean;
   stage: Stage;
   loss: number | null;
+  /** Started from the pit lane: not a real stop, left out of every comparison. */
+  pitLaneStart: boolean;
 };
 export type DuelStatus = "waiting" | "worked" | "failed" | "stayedOut";
 export type DuelDriver = { number: string; tla: string; name: string; colour: string; lap: number | null; compound: string };
@@ -54,6 +56,7 @@ export const SLOW_MARGIN = 2.0;
 
 export type StopNote =
   | { kind: "inLane" }
+  | { kind: "pitLaneStart" }
   | { kind: "neutralised" }
   | { kind: "fastest" }
   | { kind: "slow"; seconds: number }
@@ -70,14 +73,15 @@ function median(values: number[]): number | null {
 /** What the "result" column of each stop says, by stop id. */
 export function stopNotes(stops: PitStop[], duels: Duel[]): Map<string, StopNote> {
   const notes = new Map<string, StopNote>();
-  const clean = stops.filter((s) => !s.neutralised && s.pitLane !== null);
+  const clean = stops.filter((s) => !s.neutralised && !s.pitLaneStart && s.pitLane !== null);
   const mid = median(clean.map((s) => s.pitLane!));
   // "Fastest so far": the quickest clean stop, once there are at least two to compare.
   const fastest = clean.length >= 2 ? clean.reduce((a, b) => (b.pitLane! < a.pitLane! ? b : a)) : null;
   for (const s of stops) {
     const duel = duels.find((d) => d.id === s.id && (d.status === "worked" || d.status === "failed"));
     let note: StopNote = { kind: "none" };
-    if (s.stage === "inLane") note = { kind: "inLane" };
+    if (s.pitLaneStart) note = { kind: "pitLaneStart" };
+    else if (s.stage === "inLane") note = { kind: "inLane" };
     else if (s.neutralised) note = { kind: "neutralised" };
     else if (duel) note = { kind: "undercut", worked: duel.status === "worked", other: duel.defender.tla || duel.defender.number };
     else if (fastest && s.id === fastest.id) note = { kind: "fastest" };

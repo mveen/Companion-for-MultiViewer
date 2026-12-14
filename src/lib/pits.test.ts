@@ -23,6 +23,7 @@ function stop(id: string, pitLane: number | null, extra: Partial<PitStop> = {}):
     neutralised: false,
     stage: "done",
     loss: null,
+    pitLaneStart: false,
     ...extra,
   };
 }
@@ -124,5 +125,28 @@ describe("defaultDuel", () => {
     expect(defaultDuel([duel("1", "waiting"), duel("2", "worked")])).toBe(0);
     expect(defaultDuel([duel("1", "failed"), duel("2", "worked")])).toBe(1);
     expect(defaultDuel([])).toBe(-1);
+  });
+});
+
+describe("pit lane start", () => {
+  it("is labelled and left out of fastest and slow", () => {
+    // Monza: two pit lane starts with ~41 s, then three real stops.
+    const stops = [
+      stop("14", null, { lap: 1, pitLaneStart: true, stage: "outLap" }),
+      stop("30", null, { lap: 1, pitLaneStart: true, stage: "outLap" }),
+      stop("1", 22.1),
+      stop("4", 21.8),
+      stop("16", 22.4),
+    ];
+    const notes = stopNotes(stops, []);
+    expect(notes.get("14")).toEqual({ kind: "pitLaneStart" });
+    expect(notes.get("30")).toEqual({ kind: "pitLaneStart" });
+    expect(notes.get("4")).toEqual({ kind: "fastest" });
+  });
+
+  it("alone gives no fastest stop", () => {
+    const stops = [stop("14", 41.3, { lap: 1, pitLaneStart: true }), stop("30", 43.1, { lap: 1, pitLaneStart: true })];
+    const notes = stopNotes(stops, []);
+    expect([...notes.values()].every((n) => n.kind === "pitLaneStart")).toBe(true);
   });
 });

@@ -322,6 +322,7 @@ export const en = {
   "pits.outLap": "Out lap",
   "pits.neutralised": "Under Safety Car or VSC",
   "pits.fastest": "Fastest stop so far",
+  "pits.pitLaneStart": "Pit lane start",
   "pits.slow": "{s} s slower than usual",
   "pits.undercutWorked": "Undercut on {tla} worked",
   "pits.undercutFailed": "Undercut on {tla} failed",
