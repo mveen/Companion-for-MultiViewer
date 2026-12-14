@@ -4,6 +4,7 @@
 use companion_for_multiviewer_lib::client::{
     run_with_circuits, run_with_config, run_with_demand, run_with_url, Demand, EventSink, SharedState,
 };
+use companion_for_multiviewer_lib::contract::Issue;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Notify;
 use companion_for_multiviewer_lib::crash::CrashConfig;
@@ -259,6 +260,14 @@ async fn reports_http_errors_and_graphql_errors() {
             &shared.lock().unwrap().connection,
             Some(ConnectionState::Disconnected { reason }) if reason.contains("GraphQL") && reason.contains("boom")
         )
+    })
+    .await;
+    // MultiViewer antwoordt, maar weigert de vraag: het instellingenvenster moet dat melden.
+    assert_eq!(shared.lock().unwrap().data_issues, vec![Issue::Query]);
+
+    *mode.lock().unwrap() = Mode::Status(500);
+    wait_until("melding weer weg als MultiViewer helemaal niet antwoordt", || {
+        shared.lock().unwrap().data_issues.is_empty()
     })
     .await;
 

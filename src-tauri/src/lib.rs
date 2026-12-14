@@ -1,5 +1,6 @@
 pub mod app_menu;
 pub mod client;
+pub mod contract;
 pub mod crash;
 pub mod lap_log;
 pub mod geometry;

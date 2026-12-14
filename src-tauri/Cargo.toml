@@ -37,6 +37,8 @@ objc2 = "0.6"
 [dev-dependencies]
 # Voor de integratietest met een nagebootste MultiViewer-server.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+# Om opgenomen MultiViewer-sessies (.jsonl.gz) te lezen in de contracttest.
+flate2 = "1"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -4,6 +4,7 @@
 //! Dit bestand kent Tauri niet: events gaan via `EventSink`. Daardoor kan de
 //! hele verbindingslogica met een gewone `cargo test` worden gecontroleerd.
 
+use crate::contract::{self, Issue};
 use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::model::{
     backoff, circuit_ref, displayable_messages, marshal_sector_count, parse_snapshot,
@@ -161,6 +162,8 @@ pub struct Shared {
     /// Soort sessie (voor het automatisch openen van een vensterprofiel). Blijft staan
     /// als de sessie stopt, zodat het profiel niet opnieuw opent bij dezelfde sessie.
     pub session_type: Option<SessionType>,
+    /// Onderdelen die MultiViewer niet (meer) zoals verwacht levert; zie `contract`.
+    pub data_issues: Vec<Issue>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -308,6 +311,36 @@ fn set_session_type<S: EventSink>(sink: &S, shared: &SharedState, session: Sessi
         sink.emit("sessionType", to_json(&session));
         state.session_type = Some(session);
     }
+}
+
+fn set_data_issues<S: EventSink>(sink: &S, shared: &SharedState, issues: Vec<Issue>) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.data_issues != issues {
+        if !issues.is_empty() {
+            eprintln!("[companion] MultiViewer data not as expected: {issues:?}");
+        }
+        sink.emit("dataIssues", to_json(&issues));
+        state.data_issues = issues;
+    }
+}
+
+/// Wat er in deze meting ontbreekt, inclusief vragen die MultiViewer weigerde.
+/// `active`: zonder zichtbare overlay vragen we geen `CarData`, dus ontbreekt die terecht.
+fn current_issues(state: &Value, working_query: usize, active: bool) -> Vec<Issue> {
+    if !contract::has_session(state) {
+        return Vec::new();
+    }
+    let mut issues = contract::check(state);
+    if !active {
+        issues.retain(|i| *i != Issue::CarData);
+    }
+    if working_query >= 1 {
+        issues.push(Issue::TimingStats);
+    }
+    if working_query >= 2 {
+        issues.push(Issue::Clock);
+    }
+    issues
 }
 
 fn epoch_ms() -> u64 {
@@ -465,6 +498,7 @@ async fn run_inner<S: EventSink>(
     let mut pit_log = PitLog::default();
     let mut pit_topics = PitTopics::default();
     let mut pits_sent: Option<Instant> = None;
+    let mut contract_watch = contract::Watch::default();
     // Na een sprong door Companion beginnen alle vensters opnieuw.
     let mut jumps_seen = hint.as_ref().map_or(0, TrackHint::jumps);
     // Zonder `demand` (tests) altijd op volle snelheid.
@@ -491,6 +525,8 @@ async fn run_inner<S: EventSink>(
             Ok(mut state) => {
                 failures = 0;
                 failing_since = None;
+                let issues = current_issues(&state, working_query, active);
+                set_data_issues(&sink, &shared, contract_watch.update(Instant::now(), &issues));
                 match parse_snapshot(&state) {
                     Some(snapshot) => {
                         let neutralised = matches!(
@@ -601,6 +637,10 @@ async fn run_inner<S: EventSink>(
                     set_crashes(&sink, &shared, Vec::new());
                     let wait = backoff(failures);
                     failures = failures.saturating_add(1);
+                    // MultiViewer antwoordt wel, maar weigert de vraag: het schema is veranderd.
+                    contract_watch.reset();
+                    let refused = reason.starts_with("GraphQL");
+                    set_data_issues(&sink, &shared, if refused { vec![Issue::Query] } else { Vec::new() });
                     if set_connection(
                         &sink,
                         &shared,
@@ -623,5 +663,26 @@ async fn run_inner<S: EventSink>(
             }
             None => tokio::time::sleep(wait).await,
         }
+    }
+}
+
+#[cfg(test)]
+mod issue_tests {
+    use super::*;
+
+    #[test]
+    fn car_data_is_not_missed_while_no_overlay_asks_for_it() {
+        let state = json!({ "TrackStatus": { "Status": "1" }, "SessionStatus": { "Status": "Started" } });
+        assert!(current_issues(&state, 0, true).contains(&Issue::CarData));
+        assert!(!current_issues(&state, 0, false).contains(&Issue::CarData));
+        assert!(current_issues(&state, 0, false).contains(&Issue::Drivers));
+    }
+
+    #[test]
+    fn refused_extras_are_named() {
+        let state = json!({ "TrackStatus": { "Status": "1" } });
+        let issues = current_issues(&state, 2, true);
+        assert!(issues.contains(&Issue::TimingStats) && issues.contains(&Issue::Clock));
+        assert!(current_issues(&Value::Null, 2, true).is_empty());
     }
 }

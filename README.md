@@ -162,6 +162,22 @@ To analyse a missed or false crash alert, record what MultiViewer reports while
 the moment plays: `node tools/record-session.mjs` (stop with Ctrl+C). The
 recording is saved in your Downloads folder.
 
+### After a MultiViewer update
+
+Companion depends on MultiViewer's local GraphQL API. Two checks show whether
+an update changed something Companion uses:
+
+```
+node tools/mv-check.mjs                          # with MultiViewer open: queries, sync/seek controls, player type
+COMPANION_RECORDINGS=~/Downloads npm run contract  # recorded sessions still give what Companion expects
+```
+
+`npm run contract` always checks the bundled recording
+(`src-tauri/tests/fixtures`); with `COMPANION_RECORDINGS` it also checks every
+`*.jsonl.gz` recording in that folder. In the app, the settings window says so
+when MultiViewer sends data Companion does not recognise (after 10 seconds),
+instead of letting windows go quiet.
+
 The UI is English by default and ready for more languages (`src/lib/i18n`).
 
 ## License

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverSlot, findSetup, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone } from "./configView";
+import { dataIssueBar, readDataIssues, driverSlot, findSetup, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone } from "./configView";
 
 describe("tileState", () => {
   const visible = { racecontrol: true, sectors: true, moments: true, crash: false };
@@ -110,5 +110,29 @@ describe("opening a setup by itself", () => {
     expect(readHandled(null)).toBeNull();
     expect(readHandled("kapot")).toBeNull();
     expect(readHandled("5")).toBeNull();
+  });
+});
+
+describe("data issues", () => {
+  it("keeps known issues in a fixed order and drops unknown ones", () => {
+    expect(readDataIssues(["timing", "drivers", "somethingNew"])).toEqual(["drivers", "timing"]);
+    expect(readDataIssues(null)).toEqual([]);
+    expect(readDataIssues("drivers")).toEqual([]);
+  });
+
+  it("says nothing when all is well", () => {
+    expect(dataIssueBar([])).toBeNull();
+  });
+
+  it("names every missing part", () => {
+    expect(dataIssueBar(["drivers", "carData"])).toEqual({
+      title: "config.data.title",
+      detail: "config.data.detail",
+      parts: ["config.data.part.drivers", "config.data.part.carData"],
+    });
+  });
+
+  it("puts a refused request first: then nothing arrives at all", () => {
+    expect(dataIssueBar(["query"])?.title).toBe("config.data.refused");
   });
 });
