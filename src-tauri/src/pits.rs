@@ -64,6 +64,9 @@ pub struct PitStop {
     /// Tijd verloren ten opzichte van de leider, van de ronde voor de stop tot
     /// na de uitronde. Alleen bij een schone stop.
     pub loss: Option<f64>,
+    /// Start vanuit de pitstraat: de auto reed de pits uit voordat iemand ronde 1
+    /// had voltooid. Geen echte stop; telt niet mee voor tijden, verlies of undercut.
+    pub pit_lane_start: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -312,6 +315,13 @@ impl PitLog {
         let apps = state.pointer("/TimingAppData/Lines");
         let official = official_times(state);
         let mut leader_gaps = Vec::new();
+        // Heeft al iemand een ronde voltooid? Tijdens ronde 1 ontbreekt `NumberOfLaps` bij iedereen.
+        let field_laps = lines
+            .into_iter()
+            .flatten()
+            .filter_map(|(_, l)| number(l.get("NumberOfLaps")))
+            .max()
+            .unwrap_or(0);
 
         for (num, line) in lines.into_iter().flatten() {
             let Some(position) = number(line.get("Position")) else { continue };
@@ -412,6 +422,7 @@ impl PitLog {
                     neutralised,
                     stage: Stage::InLane,
                     loss: None,
+                    pit_lane_start: false,
                 });
                 c.open = Some(format!("{num}|{lap}"));
                 c.entered = if jumped { None } else { now };
@@ -427,7 +438,15 @@ impl PitLog {
                 match s.stage {
                     Stage::InLane if !in_pit => {
                         s.stage = Stage::OutLap;
-                        if let (Some(start), Some(end)) = (c.entered, now) {
+                        // Uit de pits in ronde 1 terwijl nog niemand de finishlijn passeerde:
+                        // een start vanuit de pitstraat. Een echte stop in ronde 1 komt
+                        // pas na het einde van die ronde de pits uit.
+                        if race && s.lap == 1 && field_laps == 0 {
+                            s.pit_lane_start = true;
+                        }
+                        if !s.pit_lane_start
+                            && let (Some(start), Some(end)) = (c.entered, now)
+                        {
                             let t = (end - start) as f64 / 1000.0;
                             // Korter dan 5 s of langer dan 10 minuten is geen gewone stop.
                             if (5.0..600.0).contains(&t) {
@@ -436,7 +455,8 @@ impl PitLog {
                         }
                         c.entered = None;
                     }
-                    Stage::OutLap if laps > s.lap => {
+                    // Na een start vanuit de pitstraat is ronde 1 zelf de uitronde.
+                    Stage::OutLap if laps > s.lap || (s.pit_lane_start && laps >= s.lap) => {
                         s.stage = Stage::Done;
                         s.position_after = Some(position);
                     }
@@ -464,7 +484,7 @@ impl PitLog {
         }
 
         // Officiële tijden gaan voor de eigen meting.
-        for s in self.stops.iter_mut() {
+        for s in self.stops.iter_mut().filter(|s| !s.pit_lane_start) {
             let best = [s.lap, s.lap.saturating_sub(1), s.lap + 1]
                 .into_iter()
                 .find_map(|lap| official.get(&(s.number.clone(), lap)));
@@ -518,7 +538,7 @@ impl PitLog {
         let leader_stops: Vec<(String, u32)> = self.stops.iter().map(|s| (s.number.clone(), s.lap)).collect();
         for s in self.stops.iter_mut() {
             s.loss = None;
-            if s.stage != Stage::Done || s.neutralised {
+            if s.stage != Stage::Done || s.neutralised || s.pit_lane_start {
                 continue;
             }
             let Some(c) = self.cars.get(&s.number) else { continue };
@@ -569,7 +589,7 @@ impl PitLog {
         // Nieuwe duels: een schone stop van een auto met een auto vlak voor zich.
         for i in 0..self.stops.len() {
             let s = &self.stops[i];
-            if s.neutralised || s.lap <= 1 {
+            if s.neutralised || s.pit_lane_start || s.lap <= 1 {
                 continue;
             }
             let id = s.id.clone();
@@ -845,6 +865,68 @@ mod tests {
         assert!(board.stops.is_empty());
     }
 
+    /// Zoals F1 het tijdens ronde 1 stuurt: zonder `NumberOfLaps`.
+    fn lap_one(cars: &[Car]) -> Value {
+        let mut s = state(cars);
+        for line in s["TimingData"]["Lines"].as_object_mut().unwrap().values_mut() {
+            if line["NumberOfLaps"] == json!(0) {
+                line.as_object_mut().unwrap().remove("NumberOfLaps");
+            }
+        }
+        s
+    }
+
+    #[test]
+    fn a_pit_lane_start_is_not_a_stop_and_does_not_count() {
+        let mut log = PitLog::default();
+        let mut now = 0;
+        let run = |log: &mut PitLog, cars: &[Car], now: &mut i64, ms: i64| {
+            let mut board = PitBoard::default();
+            for _ in 0..(ms / 250) {
+                *now += 250;
+                board = log.update(&lap_one(cars), Some(*now), false);
+            }
+            board
+        };
+        run(&mut log, &[car("1", 1, 0, "LAP 1"), car("14", 21, 0, "+9.0")], &mut now, 2_000);
+        let mut c14 = car("14", 21, 0, "+9.0");
+        c14.in_pit = true;
+        let board = run(&mut log, &[car("1", 1, 0, "LAP 1"), c14], &mut now, 41_250);
+        assert_eq!(board.stops[0].stage, Stage::InLane);
+        let board = run(&mut log, &[car("1", 1, 0, "LAP 1"), car("14", 21, 0, "+12.0")], &mut now, 1_000);
+        let s = &board.stops[0];
+        assert!(s.pit_lane_start);
+        assert_eq!((s.lap, s.pit_lane), (1, None));
+        // Ook een officiële tijd maakt er geen stop van.
+        let mut st = lap_one(&[car("1", 1, 0, "LAP 1"), car("14", 21, 0, "+12.0")]);
+        st["PitLaneTimeCollection"] = json!({ "PitTimes": { "14": { "RacingNumber": "14", "Duration": "41.3", "Lap": "1" } } });
+        let board = log.update(&st, Some(now + 250), false);
+        assert_eq!(board.stops[0].pit_lane, None);
+        assert!(!board.stops[0].official);
+        // Na de uitronde: geen verlies, telt niet mee.
+        now += 250;
+        let board = tick(&mut log, &[car("1", 1, 1, "LAP 2"), car("14", 21, 1, "+40.0")], &mut now);
+        assert_eq!(board.stops[0].stage, Stage::Done);
+        assert_eq!(board.stops[0].loss, None);
+        assert_eq!(board.loss.stops, 0);
+        assert!(board.duels.is_empty());
+    }
+
+    #[test]
+    fn a_stop_on_lap_1_after_the_leader_crossed_the_line_is_a_real_stop() {
+        let mut log = PitLog::default();
+        let mut now = 0;
+        tick(&mut log, &[car("1", 1, 0, ""), car("4", 20, 0, "+30.0")], &mut now);
+        let mut c4 = car("4", 20, 0, "+30.0");
+        c4.in_pit = true;
+        wait(&mut log, &[car("1", 1, 1, ""), c4], &mut now, 22_000);
+        let board = tick(&mut log, &[car("1", 1, 1, ""), car("4", 20, 1, "+55.0")], &mut now);
+        let s = &board.stops[0];
+        assert_eq!(s.lap, 1);
+        assert!(!s.pit_lane_start);
+        assert!(s.pit_lane.is_some());
+    }
+
     #[test]
     fn a_car_already_in_the_pits_when_we_start_is_not_a_stop() {
         let mut log = PitLog::default();
@@ -896,6 +978,7 @@ mod tests {
                 neutralised: false,
                 stage: Stage::Done,
                 loss: Some(*l),
+                pit_lane_start: false,
             })
             .collect();
         assert_eq!(log.loss(), PitLoss { seconds: Some(22.0), stops: 3 });

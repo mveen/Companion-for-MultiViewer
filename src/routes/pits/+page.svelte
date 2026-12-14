@@ -55,6 +55,8 @@
         return i18n.t("pits.inLane");
       case "neutralised":
         return i18n.t("pits.neutralised");
+      case "pitLaneStart":
+        return i18n.t("pits.pitLaneStart");
       case "fastest":
         return i18n.t("pits.fastest");
       case "slow":

@@ -321,6 +321,7 @@ export const nl: Record<MessageKey, string> = {
   "pits.outLap": "Uitronde",
   "pits.neutralised": "Onder Safety Car of VSC",
   "pits.fastest": "Snelste stop tot nu toe",
+  "pits.pitLaneStart": "Start vanuit de pitstraat",
   "pits.slow": "{s} s langzamer dan normaal",
   "pits.undercutWorked": "Undercut op {tla} gelukt",
   "pits.undercutFailed": "Undercut op {tla} mislukt",
