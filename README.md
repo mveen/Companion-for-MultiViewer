@@ -52,8 +52,9 @@ list is made anew on every build (`tools/licences.mjs`), so it always matches th
 **Cmd+W** closes the active window (closing the configuration window quits the
 app) and **Cmd+Q** quits.
 
-Right-click a window for **Reload** and **Always on top**. Overlay windows are on
-top by default, the configuration window is not; your choice is remembered.
+Right-click a window for **Reload** and **Always on top**. Every window, the
+settings window included, is on top by default; your choice is remembered per
+window. When on top, the settings window stays above the overlays.
 
 The configuration window opens on the screen where your mouse pointer is. So does
 a window you have never placed; placed windows return to where you left them.

@@ -35,6 +35,17 @@ export type ConnectionKey = "multiviewer" | "circuits" | "updates" | "librewxr" 
 
 /** Where the app looks for a newer version (latest.json), exactly as built in. */
 export const UPDATE_ENDPOINTS: string[] = tauriConf.plugins.updater.endpoints;
+/**
+ * The number of the key that update downloads must be signed with (minisign), read
+ * from the public key built into the app. The private key is only on the maker's Mac.
+ */
+export function updateKeyId(pubkey: string): string {
+  const text = atob(pubkey);
+  return /minisign public key:\s*([0-9A-F]{16})/i.exec(text)?.[1].toUpperCase() ?? "";
+}
+export const UPDATE_KEY_ID: string = updateKeyId(tauriConf.plugins.updater.pubkey);
+/** The updater names itself in every request, like a browser does; nothing else about you or your Mac. */
+export const UPDATE_USER_AGENT = "tauri-plugin-updater";
 /** GitHub sends release downloads on to this host. */
 export const UPDATE_REDIRECT_HOSTS = ["release-assets.githubusercontent.com"];
 
