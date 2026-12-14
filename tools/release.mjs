@@ -19,28 +19,25 @@
 // Secrets never live in the repository. On the Mac they are in:
 //  - ~/.tauri/companion-for-multiviewer.key: the private update-signing key;
 //  - the login keychain, item "companion-updater-key": the key's password;
-//  - a GitHub token: from the GitHub CLI (`gh auth token`) when it is installed,
-//    otherwise the login keychain, item "companion-github-token".
-// `npm run release:setup` makes the key and stores the token (once).
-// Environment variables TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) and GITHUB_TOKEN win.
+// Uploading goes through the GitHub CLI (`gh`), signed in as the owner, like the
+// Fitframe releases. `npm run release:setup` makes the key (once).
+// Environment variables TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) win.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "./build.mjs";
 import { appVersion, baseVersion, buildNumber, git } from "./version.mjs";
 
 export const FORGE = "https://github.com";
-export const API = "https://api.github.com";
 export const OWNER = "mveen";
 /** Public repository with only the downloads; the source code stays private. */
 export const REPO = "companion-for-multiviewer-releases";
 export const PLATFORM = "darwin-aarch64";
 export const KEY_PATH = join(homedir(), ".tauri", "companion-for-multiviewer.key");
 export const KEYCHAIN_KEY_PASSWORD = "companion-updater-key";
-export const KEYCHAIN_TOKEN = "companion-github-token";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TAURI_CONF = join(ROOT, "src-tauri", "tauri.conf.json");
@@ -131,11 +128,24 @@ function stop(message) {
   throw new Stop(message);
 }
 
-/** The HTTP client; tests swap in a fake one. */
-let http = (url, init) => fetch(url, init);
-export function setHttp(fn) {
-  http = fn;
+/**
+ * Runs the GitHub CLI and returns what it prints; tests swap in a fake one.
+ * `allowFail`: return null instead of stopping when gh reports an error.
+ */
+let gh = (args, { allowFail = false } = {}) => {
+  try {
+    return String(execFileSync("gh", args, { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 16 * 1024 * 1024 }));
+  } catch (e) {
+    if (allowFail) return null;
+    const why = String(e.stderr ?? "").trim() || e.message;
+    return stop(`gh ${args.slice(0, 2).join(" ")} failed: ${why}`);
+  }
+};
+export function setGh(fn) {
+  gh = fn;
 }
+
+const SLUG = `${OWNER}/${REPO}`;
 
 /** A secret from the macOS keychain, or "" when it is not there. */
 export function keychain(service) {
@@ -173,17 +183,10 @@ function signingKey() {
   return { key, password };
 }
 
-function githubToken() {
-  let token = process.env.GITHUB_TOKEN || "";
-  if (!token) {
-    try {
-      token = String(execFileSync("gh", ["auth", "token"], { stdio: ["ignore", "pipe", "ignore"] })).trim();
-    } catch {
-      token = keychain(KEYCHAIN_TOKEN);
-    }
+function checkGitHub() {
+  if (gh(["auth", "status"], { allowFail: true }) === null) {
+    stop("The GitHub CLI is not installed or not signed in. Run: brew install gh && gh auth login");
   }
-  if (!token) stop("No GitHub token. Run: npm run release:setup");
-  return token;
 }
 
 /** The newest file in a folder whose name ends with `suffix`. */
@@ -193,66 +196,55 @@ function newest(dir, suffix) {
   return hits.length ? join(dir, hits.sort().pop()) : null;
 }
 
-async function github(token, method, url, body, contentType = "application/json") {
-  const response = await http(url.startsWith("https://") ? url : `${API}${url}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      ...(body ? { "Content-Type": contentType } : {}),
-    },
-    body: body === undefined ? undefined : typeof body === "string" || body instanceof Uint8Array ? body : JSON.stringify(body),
-  });
-  if (response.status === 404 && method === "GET") return null;
-  if (!response.ok) stop(`GitHub said ${response.status} to ${method} ${url}: ${await response.text()}`);
-  return response.status === 204 ? null : response.json();
-}
-
-export async function upload(token, release, file, name, contentType) {
-  console.log(`  uploading ${name}`);
-  const url = `https://uploads.github.com/repos/${OWNER}/${REPO}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`;
-  return github(token, "POST", url, new Uint8Array(readFileSync(file)), contentType);
-}
-
 /** Makes the public downloads repository the first time. */
-export async function ensureRepository(token) {
-  if (await github(token, "GET", `/repos/${OWNER}/${REPO}`)) return;
-  console.log(`Making the public repository ${OWNER}/${REPO}`);
-  await github(token, "POST", "/user/repos", {
-    name: REPO,
-    description: "Downloads of Companion for MultiViewer (Mac, Apple Silicon)",
-    private: false,
-    has_issues: false,
-    has_wiki: false,
-    has_projects: false,
-    // A first commit with a README, so releases have something to point at.
-    auto_init: true,
-  });
+export function ensureRepository() {
+  if (gh(["repo", "view", SLUG, "--json", "name"], { allowFail: true }) !== null) return;
+  console.log(`Making the public repository ${SLUG}`);
+  // With a README, so releases have a first commit to point at.
+  gh(["repo", "create", SLUG, "--public", "--add-readme", "--disable-issues", "--disable-wiki",
+    "--description", "Downloads of Companion for MultiViewer (Mac, Apple Silicon)"]);
 }
 
-function lastVersionTag() {
-  return git("describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^") || "";
+/** Releases of the downloads repository, drafts included. */
+function releases() {
+  return JSON.parse(gh(["api", `repos/${SLUG}/releases?per_page=100`]) || "[]");
+}
+
+/** Whether this version is already out (a draft left by a failed run does not count). */
+export function isPublished(tag) {
+  return releases().some((r) => r.tag_name === tag && !r.draft);
 }
 
 /**
  * Makes the release with its files. It stays a draft until every file is there,
  * so the app's update check (which reads the newest release) never sees half of one.
  */
-export async function publishRelease(token, { version, tag, notes, dmg, archive, feedFile }) {
-  console.log("\nMaking the release");
-  const release = await github(token, "POST", `/repos/${OWNER}/${REPO}/releases`, {
-    tag_name: tag,
-    name: `Companion for MultiViewer ${version}`,
-    body: releaseBody(version, notes),
-    // Not "latest" until every file is there, so the app never sees half a release.
-    draft: true,
-  });
-  await upload(token, release, dmg, assetName(version, "dmg"), "application/x-apple-diskimage");
-  await upload(token, release, dmg, FIXED_DMG, "application/x-apple-diskimage");
-  await upload(token, release, archive, assetName(version, "update"), "application/gzip");
-  await upload(token, release, feedFile, "latest.json", "application/json");
-  await github(token, "PATCH", `/repos/${OWNER}/${REPO}/releases/${release.id}`, { draft: false, make_latest: "true" });
+export function publishRelease({ version, tag, notes, dmg, archive, feedFile }) {
+  // A draft left behind by an earlier run that failed halfway is replaced.
+  for (const r of releases()) {
+    if (r.draft && r.tag_name === tag) gh(["api", "-X", "DELETE", `repos/${SLUG}/releases/${r.id}`]);
+  }
+  // gh names each file after the file itself, so the files go to a folder under their final names.
+  const dir = mkdtempSync(join(tmpdir(), "companion-release-"));
+  try {
+    const files = [
+      [dmg, assetName(version, "dmg")],
+      [dmg, FIXED_DMG],
+      [archive, assetName(version, "update")],
+      [feedFile, "latest.json"],
+    ].map(([from, name]) => {
+      copyFileSync(from, join(dir, name));
+      return join(dir, name);
+    });
+    const notesFile = join(dir, "notes.md");
+    writeFileSync(notesFile, releaseBody(version, notes));
+    console.log("\nUploading the release");
+    gh(["release", "create", tag, ...files, "--repo", SLUG, "--title", `Companion for MultiViewer ${version}`,
+      "--notes-file", notesFile, "--draft"]);
+    gh(["release", "edit", tag, "--repo", SLUG, "--draft=false", "--latest"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 async function main() {
@@ -261,13 +253,13 @@ async function main() {
   const notesAt = args.indexOf("--notes");
   checkRepository();
   const { key, password } = signingKey();
-  const token = dryRun ? "" : githubToken();
+  if (!dryRun) checkGitHub();
 
   const version = appVersion(baseVersion(), buildNumber());
   const tag = `v${version}`;
   if (!dryRun) {
-    await ensureRepository(token);
-    if (await github(token, "GET", `/repos/${OWNER}/${REPO}/releases/tags/${tag}`)) stop(`Version ${version} is already published.`);
+    ensureRepository();
+    if (isPublished(tag)) stop(`Version ${version} is already published.`);
   }
 
   process.env.TAURI_SIGNING_PRIVATE_KEY = key;
@@ -297,7 +289,7 @@ async function main() {
     return;
   }
 
-  await publishRelease(token, { version, tag, notes, dmg, archive, feedFile });
+  publishRelease({ version, tag, notes, dmg, archive, feedFile });
   git("tag", "-f", tag);
   console.log(`\n✔ Published ${version}: ${FORGE}/${OWNER}/${REPO}/releases/tag/${tag}\n`);
 }

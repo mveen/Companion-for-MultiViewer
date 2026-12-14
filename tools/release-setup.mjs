@@ -3,15 +3,14 @@
 //  - Makes the update-signing key pair in ~/.tauri (only when it is not there yet),
 //    with a random password kept in the login keychain, and puts the public key in
 //    src-tauri/tauri.conf.json (commit that change).
-//  - Without the GitHub CLI (gh), asks for a GitHub token and keeps it in the login keychain.
+//  - Checks that the GitHub CLI (gh) is signed in; it does the uploading.
 // Nothing secret is written into the repository.
 
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { createInterface } from "node:readline";
-import { KEY_PATH, KEYCHAIN_KEY_PASSWORD, KEYCHAIN_TOKEN, keychain } from "./release.mjs";
+import { KEY_PATH, KEYCHAIN_KEY_PASSWORD } from "./release.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TAURI_CONF = join(ROOT, "src-tauri", "tauri.conf.json");
@@ -19,21 +18,6 @@ const TAURI_CONF = join(ROOT, "src-tauri", "tauri.conf.json");
 function storeInKeychain(service, secret) {
   execFileSync("security", ["add-generic-password", "-U", "-a", process.env.USER ?? "", "-s", service, "-w", secret], {
     stdio: "ignore",
-  });
-}
-
-/** Asks a question without showing what is typed or pasted. */
-function askHidden(question) {
-  return new Promise((resolve) => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    rl._writeToOutput = (text) => {
-      if (text.includes(question)) process.stdout.write(text);
-    };
-    rl.question(question, (answer) => {
-      rl.close();
-      process.stdout.write("\n");
-      resolve(answer.trim());
-    });
   });
 }
 
@@ -71,30 +55,17 @@ function hasGitHubCli() {
   }
 }
 
-async function storeToken() {
+function checkGitHub() {
   if (hasGitHubCli()) {
-    console.log("✔ The GitHub CLI is signed in; its token is used.");
+    console.log("✔ The GitHub CLI is signed in.");
     return;
   }
-  if (keychain(KEYCHAIN_TOKEN)) {
-    console.log(`✔ GitHub token already in the keychain ("${KEYCHAIN_TOKEN}").`);
-    return;
-  }
-  console.log("\nMake a token on GitHub: Settings > Developer settings > Personal access tokens >");
-  console.log('Fine-grained tokens, for your account, with "Administration" and "Contents": read and write');
-  console.log("(Administration only to make the public downloads repository once). Paste it below (it stays hidden).");
-  const token = await askHidden("GitHub token: ");
-  if (!token) {
-    console.log("No token given; run this again when you have one.");
-    return;
-  }
-  storeInKeychain(KEYCHAIN_TOKEN, token);
-  console.log(`✔ Stored the token in the login keychain ("${KEYCHAIN_TOKEN}").`);
+  console.log("✖ The GitHub CLI is not signed in. Run: brew install gh && gh auth login");
 }
 
 makeKey();
 putPublicKey();
-await storeToken();
+checkGitHub();
 console.log(`
 Keep a backup of the signing key in your password manager:
   - the file ${KEY_PATH}
