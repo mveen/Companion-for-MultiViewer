@@ -68,7 +68,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          save-if: true # TIJDELIJK voor meting
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Tauri wil bij het compileren de map met de webbuild zien. Die bouwt de web-taak
       # al; voor de Rust-tests volstaat een lege map.

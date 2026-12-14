@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 // @ts-expect-error Node type definitions are not installed
 import { join } from "node:path";
-import { assetName, ensureRepository, isPublished, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, PLATFORM, releaseBody } from "../../tools/release.mjs";
+import { assetName, ensureRepository, isPublished, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, PLATFORM, prTitle, releaseBody } from "../../tools/release.mjs";
 import tauriConf from "../../src-tauri/tauri.conf.json";
 
 describe("publishing a version", () => {
@@ -50,6 +50,29 @@ describe("publishing a version", () => {
       "Merge branch 'main' into x\n",
     ].join("\u0000");
     expect(notesFromMerges(log)).toBe("- Knockout board: show the sector (#72)\n- About view (#71)\n- Fix a typo");
+  });
+
+  it("uses the current pull request title from GitHub when there is one", () => {
+    const log = [
+      "Merge pull request #78 from mveen/branch-a\n\nAutomatische tests bij elke PR\n",
+      "Merge pull request #71 from mveen/branch-b\n\nAbout view\n",
+    ].join("\u0000");
+    const titles: Record<number, string> = { 78: "Run the tests automatically on every pull request" };
+    expect(notesFromMerges(log, (n: number) => titles[n] ?? null)).toBe(
+      "- Run the tests automatically on every pull request (#78)\n- About view (#71)",
+    );
+  });
+
+  it("asks gh for a pull request's title in the source repository", () => {
+    const calls: string[][] = [];
+    setGh((args: string[]) => {
+      calls.push(args);
+      return "English title\n";
+    });
+    expect(prTitle(78)).toBe("English title");
+    expect(calls[0]).toEqual(["api", "repos/mveen/Companion-for-MultiViewer/pulls/78", "--jq", ".title"]);
+    setGh(() => null);
+    expect(prTitle(78)).toBeNull();
   });
 
   it("explains the first start on the release page", () => {
