@@ -4,6 +4,7 @@
 //! Dit bestand kent Tauri niet: events gaan via `EventSink`. Daardoor kan de
 //! hele verbindingslogica met een gewone `cargo test` worden gecontroleerd.
 
+use crate::contract::{self, Issue};
 use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::model::{
     backoff, circuit_ref, displayable_messages, marshal_sector_count, parse_snapshot,
@@ -129,6 +130,8 @@ pub struct Shared {
     /// Soort sessie (voor het automatisch openen van een vensterprofiel). Blijft staan
     /// als de sessie stopt, zodat het profiel niet opnieuw opent bij dezelfde sessie.
     pub session_type: Option<SessionType>,
+    /// Onderdelen die MultiViewer niet (meer) zoals verwacht levert; zie `contract`.
+    pub data_issues: Vec<Issue>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -278,6 +281,32 @@ fn set_session_type<S: EventSink>(sink: &S, shared: &SharedState, session: Sessi
     }
 }
 
+fn set_data_issues<S: EventSink>(sink: &S, shared: &SharedState, issues: Vec<Issue>) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.data_issues != issues {
+        if !issues.is_empty() {
+            eprintln!("[companion] MultiViewer data not as expected: {issues:?}");
+        }
+        sink.emit("dataIssues", to_json(&issues));
+        state.data_issues = issues;
+    }
+}
+
+/// Wat er in deze meting ontbreekt, inclusief vragen die MultiViewer weigerde.
+fn current_issues(state: &Value, working_query: usize) -> Vec<Issue> {
+    if !contract::has_session(state) {
+        return Vec::new();
+    }
+    let mut issues = contract::check(state);
+    if working_query >= 1 {
+        issues.push(Issue::TimingStats);
+    }
+    if working_query >= 2 {
+        issues.push(Issue::Clock);
+    }
+    issues
+}
+
 fn epoch_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -419,6 +448,7 @@ async fn run_inner<S: EventSink>(
     let mut pit_log = PitLog::default();
     let mut pit_topics = PitTopics::default();
     let mut pits_sent: Option<Instant> = None;
+    let mut contract_watch = contract::Watch::default();
     // Na een sprong door Companion beginnen alle vensters opnieuw.
     let mut jumps_seen = hint.as_ref().map_or(0, TrackHint::jumps);
 
@@ -427,6 +457,8 @@ async fn run_inner<S: EventSink>(
             Ok(mut state) => {
                 failures = 0;
                 failing_since = None;
+                let issues = current_issues(&state, working_query);
+                set_data_issues(&sink, &shared, contract_watch.update(Instant::now(), &issues));
                 match parse_snapshot(&state) {
                     Some(snapshot) => {
                         let neutralised = matches!(
@@ -534,6 +566,10 @@ async fn run_inner<S: EventSink>(
                     set_crashes(&sink, &shared, Vec::new());
                     let wait = backoff(failures);
                     failures = failures.saturating_add(1);
+                    // MultiViewer antwoordt wel, maar weigert de vraag: het schema is veranderd.
+                    contract_watch.reset();
+                    let refused = reason.starts_with("GraphQL");
+                    set_data_issues(&sink, &shared, if refused { vec![Issue::Query] } else { Vec::new() });
                     if set_connection(
                         &sink,
                         &shared,

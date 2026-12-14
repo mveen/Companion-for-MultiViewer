@@ -3,6 +3,7 @@
 // covered by configView.test.ts.
 
 import type { SyncState } from "./race";
+import type { MessageKey } from "./i18n/locales/en";
 
 /** Hidden; shown; shown but unlocked (yellow frame, waiting for Done); shown but other windows can cover it. */
 export type TileState = "hidden" | "shown" | "moving" | "covered";
@@ -127,4 +128,35 @@ export function readHandled(text: string | null): Handled | null {
   } catch {
     return null;
   }
+}
+
+/** What MultiViewer no longer delivers as Companion expects (see contract.rs). */
+export const DATA_ISSUES = [
+  "query",
+  "trackStatus",
+  "sessionStatus",
+  "sessionInfo",
+  "drivers",
+  "timing",
+  "carData",
+  "raceControl",
+  "timingStats",
+  "clock",
+] as const;
+export type DataIssue = (typeof DATA_ISSUES)[number];
+
+/** Keeps only issues this version knows how to name, in a fixed order. */
+export function readDataIssues(raw: unknown): DataIssue[] {
+  if (!Array.isArray(raw)) return [];
+  return DATA_ISSUES.filter((issue) => raw.includes(issue));
+}
+
+/**
+ * The status line when MultiViewer's data is not as expected. A refused request
+ * outranks missing parts: then nothing arrives at all. Null when all is well.
+ */
+export function dataIssueBar(issues: readonly DataIssue[]): { title: MessageKey; detail: MessageKey; parts: MessageKey[] } | null {
+  if (issues.length === 0) return null;
+  if (issues.includes("query")) return { title: "config.data.refused", detail: "config.data.refusedDetail", parts: [] };
+  return { title: "config.data.title", detail: "config.data.detail", parts: issues.map((i): MessageKey => `config.data.part.${i}` as const) };
 }

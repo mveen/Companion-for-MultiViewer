@@ -35,6 +35,7 @@ type Shared = {
   quali: Quali | null;
   pits: PitBoard | null;
   session_type?: unknown;
+  dataIssues?: unknown;
 };
 
 class Live {
@@ -53,6 +54,8 @@ class Live {
   sync = $state.raw<SyncStatus | null>(null);
   /** Which kind of session MultiViewer shows, and which one exactly (see configView.readSessionType). */
   sessionType = $state.raw<unknown>(null);
+  /** What MultiViewer no longer delivers as expected (raw; see configView.readDataIssues). */
+  dataIssues = $state.raw<unknown>([]);
   #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
   /** Cars that seem to have crashed and are still on screen (oldest first). */
   crashes = $state<Crash[]>([]);
@@ -103,6 +106,9 @@ class Live {
         listen<unknown>("sessionType", (e) => {
           this.sessionType = e.payload;
         }),
+        listen<unknown>("dataIssues", (e) => {
+          this.dataIssues = e.payload;
+        }),
         listen<SyncStatus>("sync", (e) => {
           this.sync = e.payload;
         }),
@@ -125,6 +131,7 @@ class Live {
         this.sectors = current.sectors;
         this.remaining = current.remaining;
         this.crashes = normalizeCrashes(current.crashes);
+        this.dataIssues = current.dataIssues ?? [];
       }
       this.field ??= current.field;
       this.quali ??= current.quali ?? null;

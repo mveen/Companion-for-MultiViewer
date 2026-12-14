@@ -17,7 +17,7 @@
   import "@fontsource/lexend/400.css";
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
-  import { driverSlot, findSetup, PROFILE_KINDS, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
+  import { driverSlot, findSetup, PROFILE_KINDS, autoStatus, dataIssueBar, readDataIssues, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
   import { APPEARANCES, type Appearance } from "../../lib/settings";
   import { CIRCUITS } from "../../lib/radar/circuits";
   import { RANGES_KM } from "../../lib/radar/geo";
@@ -410,8 +410,14 @@
   const chip = $derived(syncChip(settings.value.syncEnabled, live.sync?.state));
   const syncWarn = $derived(settings.value.syncEnabled && chip.tone === "warn");
   /** The one status line under the title: MultiViewer first, then keeping in sync. */
+  const dataBar = $derived(dataIssueBar(readDataIssues(live.dataIssues)));
   const bar = $derived.by(() => {
     const c = live.connection;
+    // MultiViewer answers, but not as Companion expects: say so instead of letting windows go quiet.
+    if (dataBar) {
+      const parts = dataBar.parts.map((key) => i18n.t(key)).join(", ");
+      return { tone: "warn", title: i18n.t(dataBar.title), detail: i18n.t(dataBar.detail, { parts }) };
+    }
     if (c?.kind === "disconnected") return { tone: "warn", title: i18n.t("status.waiting"), detail: i18n.t("config.bar.waiting") };
     if (c?.kind === "waitingForSession") return { tone: "warn", title: i18n.t("status.noSession"), detail: i18n.t("config.bar.noSession") };
     if (c?.kind !== "connected") return { tone: "off", title: i18n.t("status.connecting"), detail: "" };
@@ -583,6 +589,7 @@
   <p class="bar {bar.tone}" role="status">
     <span class="dot"></span>
     <span><b>{bar.title}.</b>{#if bar.detail}{" "}{bar.detail}{/if}</span>
+    {#if dataBar}<button class="link bar-action" onclick={() => void updater.look(true)}>{i18n.t("update.checkNow")}</button>{/if}
   </p>
 
   <div class="top">
@@ -1046,6 +1053,13 @@
     border-radius: 8px;
     background: var(--c-card);
     color: var(--c-soft);
+  }
+  p.bar.warn .bar-action {
+    flex: none;
+    margin-left: auto;
+    color: inherit;
+    text-decoration: underline;
+    white-space: nowrap;
   }
   .bar b {
     font-weight: 600;
