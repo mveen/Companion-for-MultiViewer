@@ -375,8 +375,8 @@ export const nl: Record<MessageKey, string> = {
   "update.atStartupHint": "Downloadt één klein bestand met het nummer van de nieuwste versie. Er wordt niets over jou verstuurd, en er wordt niets geïnstalleerd tot je op Installeren drukt.",
   "update.checkNow": "Zoeken naar updates",
 
-  "backup.export": "Instellingen exporteren…",
-  "backup.import": "Instellingen importeren…",
+  "backup.export": "Instellingen exporteren",
+  "backup.import": "Instellingen importeren",
   "backup.exportHint": "Bewaart al je instellingen, vensterplekken en setups in één bestand, op een plek die jij kiest. Handig als reservekopie of om naar een andere Mac over te zetten.",
   "backup.importHint": "Zet de instellingen, vensterplekken en setups terug uit een bestand dat je eerder exporteerde. Je moet eerst bevestigen.",
   "backup.fileKind": "Companion-instellingen",

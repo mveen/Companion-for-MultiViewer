@@ -376,8 +376,8 @@ export const en = {
   "update.atStartupHint": "Downloads one small file with the number of the latest version. Nothing about you is sent, and nothing is installed until you press Install.",
   "update.checkNow": "Check for updates",
 
-  "backup.export": "Export settings…",
-  "backup.import": "Import settings…",
+  "backup.export": "Export settings",
+  "backup.import": "Import settings",
   "backup.exportHint": "Saves all your settings, window positions and setups in one file, wherever you choose. Handy as a backup or to move to another Mac.",
   "backup.importHint": "Puts back the settings, window positions and setups from a file you exported earlier. You will be asked to confirm first.",
   "backup.fileKind": "Companion settings",
