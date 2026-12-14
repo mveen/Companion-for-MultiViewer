@@ -325,11 +325,15 @@ fn set_data_issues<S: EventSink>(sink: &S, shared: &SharedState, issues: Vec<Iss
 }
 
 /// Wat er in deze meting ontbreekt, inclusief vragen die MultiViewer weigerde.
-fn current_issues(state: &Value, working_query: usize) -> Vec<Issue> {
+/// `active`: zonder zichtbare overlay vragen we geen `CarData`, dus ontbreekt die terecht.
+fn current_issues(state: &Value, working_query: usize, active: bool) -> Vec<Issue> {
     if !contract::has_session(state) {
         return Vec::new();
     }
     let mut issues = contract::check(state);
+    if !active {
+        issues.retain(|i| *i != Issue::CarData);
+    }
     if working_query >= 1 {
         issues.push(Issue::TimingStats);
     }
@@ -521,7 +525,7 @@ async fn run_inner<S: EventSink>(
             Ok(mut state) => {
                 failures = 0;
                 failing_since = None;
-                let issues = current_issues(&state, working_query);
+                let issues = current_issues(&state, working_query, active);
                 set_data_issues(&sink, &shared, contract_watch.update(Instant::now(), &issues));
                 match parse_snapshot(&state) {
                     Some(snapshot) => {
@@ -659,5 +663,26 @@ async fn run_inner<S: EventSink>(
             }
             None => tokio::time::sleep(wait).await,
         }
+    }
+}
+
+#[cfg(test)]
+mod issue_tests {
+    use super::*;
+
+    #[test]
+    fn car_data_is_not_missed_while_no_overlay_asks_for_it() {
+        let state = json!({ "TrackStatus": { "Status": "1" }, "SessionStatus": { "Status": "Started" } });
+        assert!(current_issues(&state, 0, true).contains(&Issue::CarData));
+        assert!(!current_issues(&state, 0, false).contains(&Issue::CarData));
+        assert!(current_issues(&state, 0, false).contains(&Issue::Drivers));
+    }
+
+    #[test]
+    fn refused_extras_are_named() {
+        let state = json!({ "TrackStatus": { "Status": "1" } });
+        let issues = current_issues(&state, 2, true);
+        assert!(issues.contains(&Issue::TimingStats) && issues.contains(&Issue::Clock));
+        assert!(current_issues(&Value::Null, 2, true).is_empty());
     }
 }
