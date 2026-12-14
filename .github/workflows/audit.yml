@@ -1,0 +1,42 @@
+# Wekelijkse controle op bekende beveiligingslekken in de gebruikte pakketten:
+# npm (web) en cargo (Rust, via de RustSec-database). Ook handmatig te starten.
+# Bij een gevonden lek wordt de run rood en stuurt GitHub een e-mail.
+name: Kwetsbaarheden
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # elke maandag 06:00 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - package-lock.json
+      - src-tauri/Cargo.lock
+      - .github/workflows/audit.yml
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    name: npm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Alleen ernstige lekken (high/critical) laten de run falen.
+      - run: npm audit --audit-level=high
+
+  cargo:
+    name: cargo audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Kant-en-klaar programma i.p.v. zelf compileren (scheelt ~3 minuten).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit --file src-tauri/Cargo.lock
