@@ -404,7 +404,7 @@ export const en = {
   "about.conn.local": "Stays on your Mac",
   "about.conn.https": "Encrypted (HTTPS)",
   "about.conn.multiviewer.name": "MultiViewer on your Mac",
-  "about.conn.multiviewer.when": "All the time while Companion runs, about four times a second.",
+  "about.conn.multiviewer.when": "All the time while Companion runs: about four times a second while an overlay is showing, otherwise once every two seconds.",
   "about.conn.multiviewer.sends": "Requests for live timing data. To keep screens in sync, or when you click a moment, also the command to move a player to a point in the video.",
   "about.conn.multiviewer.why": "MultiViewer's local API is the source of all timing data and the only way to steer its players.",
   "about.conn.multiviewer.credit": "Timing data from MultiViewer and Formula 1. Companion keeps it in memory only.",
