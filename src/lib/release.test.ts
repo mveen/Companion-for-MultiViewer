@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetName, downloadUrl, FEED_TAG, latestJson, notesFromMerges, PLATFORM, releaseBody } from "../../tools/release.mjs";
+import { assetName, downloadUrl, feedUrl, latestJson, notesFromMerges, PLATFORM, releaseBody } from "../../tools/release.mjs";
 import tauriConf from "../../src-tauri/tauri.conf.json";
 
 describe("publishing a version", () => {
@@ -10,12 +10,13 @@ describe("publishing a version", () => {
 
   it("links to the files of a release", () => {
     expect(downloadUrl("v0.1.180", "a b.dmg")).toBe(
-      "https://codeberg.org/mveen/Companion-for-MultiViewer/releases/download/v0.1.180/a%20b.dmg",
+      "https://github.com/mveen/companion-for-multiviewer-releases/releases/download/v0.1.180/a%20b.dmg",
     );
   });
 
   it("puts latest.json exactly where the app looks for it", () => {
-    expect(tauriConf.plugins.updater.endpoints).toEqual([downloadUrl(FEED_TAG, "latest.json")]);
+    expect(tauriConf.plugins.updater.endpoints).toEqual([feedUrl()]);
+    expect(feedUrl()).toBe("https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/latest.json");
   });
 
   it("writes latest.json in the format of Tauri's updater", () => {

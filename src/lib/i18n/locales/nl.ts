@@ -381,6 +381,7 @@ export const nl: Record<MessageKey, string> = {
   "about.intro": "Een onafhankelijk, open-source hobbyproject onder de MIT-licentie. Niet verbonden aan MultiViewer, Formule 1 of een verwant bedrijf. Op deze pagina staat alles wat Companion met gegevens doet: wat het bewaart, welke verbindingen het maakt, hoe het beveiligd is en uit welke open-sourcesoftware het is opgebouwd.",
   "about.version": "Versie",
   "about.builtAt": "gebouwd {date}",
+  "about.downloads": "Downloads",
   "about.sourceCode": "Broncode",
   "about.nav": "Onderdelen van deze pagina",
 
@@ -415,7 +416,7 @@ export const nl: Record<MessageKey, string> = {
   "about.conn.updates.when": "Eén keer bij de start van Companion (uit te zetten onderaan het instellingenvenster), en als je Check for Updates kiest. Een nieuwe versie wordt pas gedownload als je op Installeren drukt.",
   "about.conn.updates.sends": "Alleen het verzoek om één klein bestand (latest.json) en, nadat je op Installeren drukt, om de nieuwe versie. Zoals bij elk internetverzoek ziet de server je IP-adres.",
   "about.conn.updates.why": "Om je te laten weten dat er een nieuwere versie is. De app installeert alleen een download waarvan de handtekening past bij de sleutel die erin is ingebouwd.",
-  "about.conn.updates.credit": "De downloadpagina van dit project.",
+  "about.conn.updates.credit": "GitHub (Microsoft, Verenigde Staten) host de downloads van dit project in een aparte openbare repository.",
   "about.conn.librewxr.name": "LibreWXR-regenradar",
   "about.conn.librewxr.when": "Alleen zolang het regenradarvenster open is.",
   "about.conn.librewxr.sends": "De positie van de baan, als deel van het adres van het beeld.",

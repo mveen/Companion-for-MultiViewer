@@ -3,7 +3,7 @@
 //  - Makes the update-signing key pair in ~/.tauri (only when it is not there yet),
 //    with a random password kept in the login keychain, and puts the public key in
 //    src-tauri/tauri.conf.json (commit that change).
-//  - Asks for a Codeberg access token and keeps it in the login keychain.
+//  - Without the GitHub CLI (gh), asks for a GitHub token and keeps it in the login keychain.
 // Nothing secret is written into the repository.
 
 import { execFileSync } from "node:child_process";
@@ -63,14 +63,27 @@ function putPublicKey() {
   console.log("✔ Put the public key in src-tauri/tauri.conf.json. Commit this change.");
 }
 
+function hasGitHubCli() {
+  try {
+    return String(execFileSync("gh", ["auth", "token"], { stdio: ["ignore", "pipe", "ignore"] })).trim() !== "";
+  } catch {
+    return false;
+  }
+}
+
 async function storeToken() {
-  if (keychain(KEYCHAIN_TOKEN)) {
-    console.log(`✔ Codeberg token already in the keychain ("${KEYCHAIN_TOKEN}").`);
+  if (hasGitHubCli()) {
+    console.log("✔ The GitHub CLI is signed in; its token is used.");
     return;
   }
-  console.log("\nMake a token on Codeberg: Settings > Applications > Generate new token,");
-  console.log('with permission "repository: read and write". Paste it below (it stays hidden).');
-  const token = await askHidden("Codeberg token: ");
+  if (keychain(KEYCHAIN_TOKEN)) {
+    console.log(`✔ GitHub token already in the keychain ("${KEYCHAIN_TOKEN}").`);
+    return;
+  }
+  console.log("\nMake a token on GitHub: Settings > Developer settings > Personal access tokens >");
+  console.log('Fine-grained tokens, for your account, with "Administration" and "Contents": read and write');
+  console.log("(Administration only to make the public downloads repository once). Paste it below (it stays hidden).");
+  const token = await askHidden("GitHub token: ");
   if (!token) {
     console.log("No token given; run this again when you have one.");
     return;

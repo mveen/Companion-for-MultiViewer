@@ -1,24 +1,28 @@
 // @ts-nocheck: a plain JavaScript build tool, run by Node; Node type definitions are not installed.
-// `npm run release`: publishes a new version on Codeberg, so people can download
-// the .dmg and the app's update check finds it. Run it on the Mac, on main.
+// `npm run release`: publishes a new version in the public repository
+// mveen/companion-for-multiviewer-releases, so people can download the .dmg and
+// the app's update check finds it. The source code stays private. Run it on the
+// Mac, on main.
 //
 // What it does:
 //  1. checks that main is clean and up to date, and that the signing key is there;
 //  2. builds the app as version 0.1.<build> with the update files (tools/build.mjs);
-//  3. pushes main and the tag v0.1.<build> to Codeberg;
-//  4. makes a release with the .dmg and the update archive (.app.tar.gz);
-//  5. replaces latest.json in the release "updater": the file the app checks.
+//  3. makes the public repository if it is not there yet;
+//  4. makes a release v0.1.<build> there with the .dmg, the update archive
+//     (.app.tar.gz) and latest.json: the file the app checks, always read from
+//     the newest release.
 //
 // `npm run release -- --dry-run` does steps 1 and 2 and writes latest.json next to
 // the build, without uploading anything. `--notes "text"` sets the release notes;
-// without it they list the pull requests merged since the previous version.
+// without them they list the pull requests merged since the previous version.
 //
 // Secrets never live in the repository. On the Mac they are in:
 //  - ~/.tauri/companion-for-multiviewer.key: the private update-signing key;
 //  - the login keychain, item "companion-updater-key": the key's password;
-//  - the login keychain, item "companion-codeberg-token": a Codeberg access token.
-// `npm run release:setup` makes the first two and stores the token (once).
-// Environment variables TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) and CODEBERG_TOKEN win.
+//  - a GitHub token: from the GitHub CLI (`gh auth token`) when it is installed,
+//    otherwise the login keychain, item "companion-github-token".
+// `npm run release:setup` makes the key and stores the token (once).
+// Environment variables TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) and GITHUB_TOKEN win.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,15 +32,15 @@ import { fileURLToPath } from "node:url";
 import { build } from "./build.mjs";
 import { appVersion, baseVersion, buildNumber, git } from "./version.mjs";
 
-export const FORGE = "https://codeberg.org";
+export const FORGE = "https://github.com";
+export const API = "https://api.github.com";
 export const OWNER = "mveen";
-export const REPO = "Companion-for-MultiViewer";
-/** The release whose latest.json the app reads (see plugins.updater in tauri.conf.json). */
-export const FEED_TAG = "updater";
+/** Public repository with only the downloads; the source code stays private. */
+export const REPO = "companion-for-multiviewer-releases";
 export const PLATFORM = "darwin-aarch64";
 export const KEY_PATH = join(homedir(), ".tauri", "companion-for-multiviewer.key");
 export const KEYCHAIN_KEY_PASSWORD = "companion-updater-key";
-export const KEYCHAIN_TOKEN = "companion-codeberg-token";
+export const KEYCHAIN_TOKEN = "companion-github-token";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const TAURI_CONF = join(ROOT, "src-tauri", "tauri.conf.json");
@@ -48,6 +52,11 @@ const BUNDLE = join(ROOT, "src-tauri", "target", "release", "bundle");
 export function assetName(version, kind) {
   const ext = { dmg: "dmg", update: "app.tar.gz" }[kind];
   return `Companion-for-MultiViewer_${version}_aarch64.${ext}`;
+}
+
+/** Where the app reads latest.json: always from the newest release. */
+export function feedUrl(forge = FORGE, owner = OWNER, repo = REPO) {
+  return `${forge}/${owner}/${repo}/releases/latest/download/latest.json`;
 }
 
 /** Where a file of a release can be downloaded. */
@@ -147,9 +156,16 @@ function signingKey() {
   return { key, password };
 }
 
-function codebergToken() {
-  const token = process.env.CODEBERG_TOKEN || keychain(KEYCHAIN_TOKEN);
-  if (!token) stop("No Codeberg token. Run: npm run release:setup");
+function githubToken() {
+  let token = process.env.GITHUB_TOKEN || "";
+  if (!token) {
+    try {
+      token = String(execFileSync("gh", ["auth", "token"], { stdio: ["ignore", "pipe", "ignore"] })).trim();
+    } catch {
+      token = keychain(KEYCHAIN_TOKEN);
+    }
+  }
+  if (!token) stop("No GitHub token. Run: npm run release:setup");
   return token;
 }
 
@@ -160,22 +176,42 @@ function newest(dir, suffix) {
   return hits.length ? join(dir, hits.sort().pop()) : null;
 }
 
-async function api(token, method, path, body) {
-  const response = await fetch(`${FORGE}/api/v1/repos/${OWNER}/${REPO}${path}`, {
+async function github(token, method, url, body, contentType = "application/json") {
+  const response = await fetch(url.startsWith("https://") ? url : `${API}${url}`, {
     method,
-    headers: { Authorization: `token ${token}`, ...(body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}) },
-    body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(body ? { "Content-Type": contentType } : {}),
+    },
+    body: body === undefined ? undefined : typeof body === "string" || body instanceof Uint8Array ? body : JSON.stringify(body),
   });
   if (response.status === 404 && method === "GET") return null;
-  if (!response.ok) stop(`Codeberg said ${response.status} to ${method} ${path}: ${await response.text()}`);
+  if (!response.ok) stop(`GitHub said ${response.status} to ${method} ${url}: ${await response.text()}`);
   return response.status === 204 ? null : response.json();
 }
 
-async function upload(token, releaseId, file, name) {
-  const form = new FormData();
-  form.append("attachment", new Blob([readFileSync(file)]), name);
+async function upload(token, release, file, name, contentType) {
   console.log(`  uploading ${name}`);
-  return api(token, "POST", `/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`, form);
+  const url = `https://uploads.github.com/repos/${OWNER}/${REPO}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`;
+  return github(token, "POST", url, new Uint8Array(readFileSync(file)), contentType);
+}
+
+/** Makes the public downloads repository the first time. */
+async function ensureRepository(token) {
+  if (await github(token, "GET", `/repos/${OWNER}/${REPO}`)) return;
+  console.log(`Making the public repository ${OWNER}/${REPO}`);
+  await github(token, "POST", "/user/repos", {
+    name: REPO,
+    description: "Downloads of Companion for MultiViewer (Mac, Apple Silicon)",
+    private: false,
+    has_issues: false,
+    has_wiki: false,
+    has_projects: false,
+    // A first commit with a README, so releases have something to point at.
+    auto_init: true,
+  });
 }
 
 function lastVersionTag() {
@@ -188,11 +224,14 @@ async function main() {
   const notesAt = args.indexOf("--notes");
   checkRepository();
   const { key, password } = signingKey();
-  const token = dryRun ? "" : codebergToken();
+  const token = dryRun ? "" : githubToken();
 
   const version = appVersion(baseVersion(), buildNumber());
   const tag = `v${version}`;
-  if (!dryRun && (await api(token, "GET", `/releases/tags/${tag}`))) stop(`Version ${version} is already published.`);
+  if (!dryRun) {
+    await ensureRepository(token);
+    if (await github(token, "GET", `/repos/${OWNER}/${REPO}/releases/tags/${tag}`)) stop(`Version ${version} is already published.`);
+  }
 
   process.env.TAURI_SIGNING_PRIVATE_KEY = key;
   process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = password;
@@ -221,40 +260,20 @@ async function main() {
     return;
   }
 
-  console.log("\nPushing main and the tag to Codeberg");
-  const remote = `${FORGE}/${OWNER}/${REPO}.git`;
-  // Basic authentication with the token as password: what git over HTTPS expects.
-  const basic = Buffer.from(`${OWNER}:${token}`).toString("base64");
-  const auth = `http.extraHeader=Authorization: Basic ${basic}`;
-  git("tag", "-f", tag);
-  execFileSync("git", ["-c", auth, "push", remote, "main", `refs/tags/${tag}`], { stdio: "inherit" });
-
-  console.log("Making the release");
-  const release = await api(token, "POST", "/releases", {
+  console.log("\nMaking the release");
+  const release = await github(token, "POST", `/repos/${OWNER}/${REPO}/releases`, {
     tag_name: tag,
     name: `Companion for MultiViewer ${version}`,
     body: releaseBody(version, notes),
+    // Not "latest" until every file is there, so the app never sees half a release.
+    draft: true,
   });
-  await upload(token, release.id, dmg, assetName(version, "dmg"));
-  await upload(token, release.id, archive, assetName(version, "update"));
+  await upload(token, release, dmg, assetName(version, "dmg"), "application/x-apple-diskimage");
+  await upload(token, release, archive, assetName(version, "update"), "application/gzip");
+  await upload(token, release, feedFile, "latest.json", "application/json");
+  await github(token, "PATCH", `/repos/${OWNER}/${REPO}/releases/${release.id}`, { draft: false, make_latest: "true" });
 
-  console.log("Updating the update feed");
-  let feedRelease = await api(token, "GET", `/releases/tags/${FEED_TAG}`);
-  if (!feedRelease) {
-    feedRelease = await api(token, "POST", "/releases", {
-      tag_name: FEED_TAG,
-      target_commitish: "main",
-      name: "Update feed (used by the app, do not delete)",
-      body: "latest.json in this release tells the app which version is the newest.",
-      // A pre-release, so the newest real version stays "latest" on the release page.
-      prerelease: true,
-    });
-  }
-  for (const asset of feedRelease.assets ?? []) {
-    if (asset.name === "latest.json") await api(token, "DELETE", `/releases/${feedRelease.id}/assets/${asset.id}`);
-  }
-  await upload(token, feedRelease.id, feedFile, "latest.json");
-
+  git("tag", "-f", tag);
   console.log(`\n✔ Published ${version}: ${FORGE}/${OWNER}/${REPO}/releases/tag/${tag}\n`);
 }
 

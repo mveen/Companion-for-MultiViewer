@@ -382,6 +382,7 @@ export const en = {
   "about.intro": "An independent, open-source hobby project under the MIT licence. Not affiliated with MultiViewer, Formula 1 or any related company. This page sets out everything Companion does with data: what it stores, which connections it makes, how it is protected and which open-source software it is built from.",
   "about.version": "Version",
   "about.builtAt": "built {date}",
+  "about.downloads": "Downloads",
   "about.sourceCode": "Source code",
   "about.nav": "Sections on this page",
 
@@ -416,7 +417,7 @@ export const en = {
   "about.conn.updates.when": "Once when Companion starts (you can switch this off at the bottom of the settings window), and when you choose Check for Updates. A new version is only downloaded after you press Install.",
   "about.conn.updates.sends": "Only the request for one small file (latest.json) and, after you press Install, for the new version. Like any internet request, it lets the server see your IP address.",
   "about.conn.updates.why": "To tell you when a newer version is available. The app only installs a download whose signature matches the key built into it.",
-  "about.conn.updates.credit": "The download page of this project.",
+  "about.conn.updates.credit": "GitHub (Microsoft, United States) hosts the downloads of this project in a separate public repository.",
   "about.conn.librewxr.name": "LibreWXR rain radar",
   "about.conn.librewxr.when": "Only while the rain radar window is open.",
   "about.conn.librewxr.sends": "The position of the circuit, as part of the image address.",

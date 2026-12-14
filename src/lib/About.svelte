@@ -9,6 +9,7 @@
     CONNECTIONS,
     CSP,
     PLACES,
+    DOWNLOADS_URL,
     SOURCE_URL,
     STORED,
     connectionText,
@@ -162,6 +163,7 @@
       </p>
       <p>{i18n.t("about.intro")}</p>
       <p class="facts selectable"><span>{i18n.t("about.sourceCode")}: <span class="mono">{SOURCE_URL}</span></span></p>
+      <p class="facts selectable"><span>{i18n.t("about.downloads")}: <span class="mono">{DOWNLOADS_URL}</span></span></p>
     </div>
   </section>
 

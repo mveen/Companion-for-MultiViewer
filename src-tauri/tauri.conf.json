@@ -276,7 +276,7 @@
     "updater": {
       "pubkey": "PLACEHOLDER",
       "endpoints": [
-        "https://codeberg.org/mveen/Companion-for-MultiViewer/releases/download/updater/latest.json"
+        "https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/latest.json"
       ]
     }
   }

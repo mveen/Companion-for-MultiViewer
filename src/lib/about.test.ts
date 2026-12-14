@@ -15,6 +15,7 @@ import {
   placePath,
   STORED,
   UPDATE_ENDPOINTS,
+  UPDATE_REDIRECT_HOSTS,
   withLicence,
   type LicencedPackage,
 } from "./about";
@@ -51,7 +52,7 @@ describe("the About view tells the truth about connections", () => {
   it("lists every address the Rust core connects to", () => {
     const urls = [...rustSources.matchAll(/const DEFAULT_\w*URL: &str = "(https?:\/\/[^"]+)"/g)].map((m) => new URL(m[1]).host);
     // The update check: its address is in tauri.conf.json, read by the updater plugin.
-    urls.push(...UPDATE_ENDPOINTS.map((u) => new URL(u).host));
+    urls.push(...UPDATE_ENDPOINTS.map((u) => new URL(u).host), ...UPDATE_REDIRECT_HOSTS);
     expect(urls.length).toBeGreaterThan(0);
     const listed = CONNECTIONS.filter((c) => c.from === "app").flatMap((c) => c.hosts);
     expect([...new Set(urls)].sort()).toEqual([...listed].sort());
