@@ -14,7 +14,8 @@ async function gql(query, variables) {
     body: JSON.stringify({ query, variables }),
     signal: AbortSignal.timeout(10000),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  // Bij een onbekend veld antwoordt MultiViewer met HTTP 400 en een gewone GraphQL-fout.
+  if (!res.ok && res.status !== 400) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
@@ -62,6 +63,7 @@ async function main() {
         if (body.data?.f1LiveTimingState?.TrackStatus !== undefined) state = body.data.f1LiveTimingState;
       }
     } catch (e) {
+      if (e instanceof SyntaxError) throw new Error(`MultiViewer gaf een onleesbaar antwoord op "${label}".`);
       throw new Error(`MultiViewer niet bereikbaar (${e.message}). Is MultiViewer open?`);
     }
   }
