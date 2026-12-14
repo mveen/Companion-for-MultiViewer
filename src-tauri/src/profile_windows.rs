@@ -116,6 +116,7 @@ fn open_step(app: &AppHandle, label: &str, step: Step) -> Result<(), String> {
                 "overlay-visibility",
                 serde_json::json!({ "label": label, "visible": true }),
             );
+            crate::overlays_changed(app);
             Ok(())
         }
         Step::ShowOnActiveScreen => {

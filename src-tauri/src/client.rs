@@ -18,6 +18,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const DEFAULT_URL: &str = "http://127.0.0.1:10101/api/graphql";
@@ -36,15 +37,46 @@ const CIRCUIT_RETRY: Duration = Duration::from_secs(30);
 /// kwalificatie-afvalbord) en de spelerklok zijn extra: geeft een vraag fouten,
 /// dan proberen we de volgende, zodat de rest gewoon blijft werken.
 const TOPICS: &str = "TrackStatus SessionStatus SessionInfo \
-     RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock";
+     RaceControlMessages DriverList TimingData TimingAppData LapCount ExtrapolatedClock";
+/// Snelheden van alle auto's: groot, en alleen nodig voor de crashdetectie.
+/// Zonder zichtbare overlay vragen we het niet.
+const CAR_DATA: &str = " CarData";
 const CLOCK: &str = " liveTimingClock { paused systemTime trackTime }";
 
-fn queries() -> [String; 3] {
+fn queries(active: bool) -> [String; 3] {
+    let cars = if active { CAR_DATA } else { "" };
     [
-        format!("{{ f1LiveTimingState {{ {TOPICS} TimingStats }}{CLOCK} }}"),
-        format!("{{ f1LiveTimingState {{ {TOPICS} }}{CLOCK} }}"),
-        format!("{{ f1LiveTimingState {{ {TOPICS} }} }}"),
+        format!("{{ f1LiveTimingState {{ {TOPICS}{cars} TimingStats }}{CLOCK} }}"),
+        format!("{{ f1LiveTimingState {{ {TOPICS}{cars} }}{CLOCK} }}"),
+        format!("{{ f1LiveTimingState {{ {TOPICS}{cars} }} }}"),
     ]
+}
+
+/// Zonder zichtbare overlay: zo vaak vragen we MultiViewer nog (verbindingsstatus,
+/// soort sessie voor het automatisch openen, rijderslijst in de instellingen).
+pub const IDLE_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Of er een overlay zichtbaar is. Zo niet, dan vraagt Companion MultiViewer veel
+/// minder vaak en zonder `CarData`, om de accu te sparen.
+pub struct Demand {
+    /// Kijkt of er nu een overlay zichtbaar is.
+    pub visible: Box<dyn Fn() -> bool + Send + Sync>,
+    /// Een seintje als er een overlay open gaat: dan meteen weer op volle snelheid.
+    pub wake: Arc<Notify>,
+    /// Tussenpoos zonder zichtbare overlay.
+    pub idle_interval: Duration,
+}
+
+/// Wat alleen de echte app meegeeft: de beeldtijd van de leider en of er een overlay open is.
+#[derive(Default)]
+struct Extras {
+    hint: Option<TrackHint>,
+    demand: Option<Demand>,
+}
+
+impl Demand {
+    /// Zo vaak kijken we opnieuw, ook zonder seintje (vangnet).
+    const RECHECK: Duration = Duration::from_secs(2);
 }
 
 /// Pitstoptijden van F1 zelf. Niet elke versie van MultiViewer kent deze
@@ -140,8 +172,8 @@ fn to_json<T: Serialize>(value: &T) -> Value {
 /// Haalt `f1LiveTimingState` op, met `liveTimingClock` erin gevoegd.
 /// `working`: de eerste vraag die MultiViewer zonder fouten beantwoordde; daar
 /// beginnen we de volgende keer.
-async fn fetch(http: &reqwest::Client, url: &str, working: &mut usize) -> Result<Value, String> {
-    let queries = queries();
+async fn fetch(http: &reqwest::Client, url: &str, working: &mut usize, active: bool) -> Result<Value, String> {
+    let queries = queries(active);
     let start = (*working).min(queries.len() - 1);
     let mut body = Value::Null;
     for (i, query) in queries.iter().enumerate().skip(start) {
@@ -342,8 +374,21 @@ fn ensure_circuit(cache: &SharedCircuits, http: &reqwest::Client, base: &str, wa
 
 /// Start de verbinding met het adres uit `COMPANION_MV_URL`, of het standaardadres.
 /// `hint` geeft de baantijd volgens de leidende speler (zie `sync::TrackHint`).
-pub async fn run<S: EventSink>(sink: S, shared: SharedState, hint: TrackHint) {
-    run_inner(sink, shared, url(), POLL_INTERVAL, CrashConfig::default(), circuit_base_url(), Some(hint)).await
+/// `demand` zegt of er een overlay zichtbaar is (zie `Demand`).
+pub async fn run<S: EventSink>(sink: S, shared: SharedState, hint: TrackHint, demand: Demand) {
+    run_inner(sink, shared, url(), POLL_INTERVAL, CrashConfig::default(), circuit_base_url(), Extras { hint: Some(hint), demand: Some(demand) }).await
+}
+
+/// Zoals `run_with_config`, maar vraagt minder als `demand` geen zichtbare overlay ziet (voor tests).
+pub async fn run_with_demand<S: EventSink>(
+    sink: S,
+    shared: SharedState,
+    url: String,
+    poll_interval: Duration,
+    crash_config: CrashConfig,
+    demand: Demand,
+) {
+    run_inner(sink, shared, url, poll_interval, crash_config, circuit_base_url(), Extras { hint: None, demand: Some(demand) }).await
 }
 
 /// Adres van MultiViewer: `COMPANION_MV_URL` of het standaardadres.
@@ -385,7 +430,7 @@ pub async fn run_with_circuits<S: EventSink>(
     crash_config: CrashConfig,
     circuit_url: String,
 ) {
-    run_inner(sink, shared, url, poll_interval, crash_config, circuit_url, None).await
+    run_inner(sink, shared, url, poll_interval, crash_config, circuit_url, Extras::default()).await
 }
 
 async fn run_inner<S: EventSink>(
@@ -395,8 +440,9 @@ async fn run_inner<S: EventSink>(
     poll_interval: Duration,
     crash_config: CrashConfig,
     circuit_url: String,
-    hint: Option<TrackHint>,
+    extras: Extras,
 ) {
+    let Extras { hint, demand } = extras;
     let circuits: SharedCircuits = Arc::default();
     let circuit_http = reqwest::Client::builder()
         .timeout(CIRCUIT_TIMEOUT)
@@ -421,9 +467,27 @@ async fn run_inner<S: EventSink>(
     let mut pits_sent: Option<Instant> = None;
     // Na een sprong door Companion beginnen alle vensters opnieuw.
     let mut jumps_seen = hint.as_ref().map_or(0, TrackHint::jumps);
+    // Zonder `demand` (tests) altijd op volle snelheid.
+    let mut active = true;
+    let mut checked: Option<Instant> = None;
 
     loop {
-        let wait = match fetch(&http, &url, &mut working_query).await {
+        if let Some(d) = &demand
+            && checked.is_none_or(|at| at.elapsed() >= Demand::RECHECK)
+        {
+            let now_active = (d.visible)();
+            if now_active && !active {
+                // Er ontbreken metingen: de crashdetectie begint opnieuw.
+                detector.reset();
+            }
+            active = now_active;
+            checked = Some(Instant::now());
+        }
+        let interval = match &demand {
+            Some(d) if !active => d.idle_interval,
+            _ => poll_interval,
+        };
+        let wait = match fetch(&http, &url, &mut working_query, active).await {
             Ok(mut state) => {
                 failures = 0;
                 failing_since = None;
@@ -468,7 +532,8 @@ async fn run_inner<S: EventSink>(
                         }
                         set_remaining(&sink, &shared, session_remaining(&state, epoch_ms()));
                         let now_ms = started_at.elapsed().as_millis() as u64;
-                        let crashes = detector.update(&state, now_ms);
+                        // Zonder zichtbare overlay geen `CarData`, dus ook geen crashdetectie.
+                        let crashes = if active { detector.update(&state, now_ms) } else { Vec::new() };
                         let mut field = parse_field(&state);
                         laps.update(&mut field, neutralised);
                         // Liefst de beeldtijd van de leider: de klok kan na een sprong blijven hangen.
@@ -486,7 +551,9 @@ async fn run_inner<S: EventSink>(
                         moments.update(&state, &crashes, track);
                         // Alleen tot het getoonde moment, zodat terugspoelen klopt.
                         set_moments(&sink, &shared, &moments.visible(&state, track));
-                        pit_topics.refresh(&http, &url).await;
+                        if active {
+                            pit_topics.refresh(&http, &url).await;
+                        }
                         pit_topics.merge_into(&mut state);
                         let board = pit_log.update(&state, track, neutralised);
                         if pits_sent.is_none_or(|at| at.elapsed() >= FIELD_EVERY) {
@@ -517,7 +584,7 @@ async fn run_inner<S: EventSink>(
                         set_quali(&sink, &shared, None);
                     }
                 }
-                poll_interval
+                interval
             }
             Err(reason) => {
                 let since = *failing_since.get_or_insert_with(Instant::now);
@@ -527,7 +594,7 @@ async fn run_inner<S: EventSink>(
                 );
                 if had_connection && since.elapsed() < OUTAGE_GRACE {
                     // Even niets veranderen en snel opnieuw proberen.
-                    poll_interval
+                    interval
                 } else {
                     set_remaining(&sink, &shared, None);
                     detector.reset();
@@ -547,6 +614,14 @@ async fn run_inner<S: EventSink>(
                 }
             }
         };
-        tokio::time::sleep(wait).await;
+        match &demand {
+            // Gaat er een overlay open, dan niet uitslapen maar meteen opnieuw kijken.
+            Some(d) => {
+                if tokio::time::timeout(wait, d.wake.notified()).await.is_ok() {
+                    checked = None;
+                }
+            }
+            None => tokio::time::sleep(wait).await,
+        }
     }
 }

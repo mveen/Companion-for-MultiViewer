@@ -2,8 +2,10 @@
 //! MultiViewer-server (gewone TCP-server, geen Tauri nodig).
 
 use companion_for_multiviewer_lib::client::{
-    run_with_circuits, run_with_config, run_with_url, EventSink, SharedState,
+    run_with_circuits, run_with_config, run_with_demand, run_with_url, Demand, EventSink, SharedState,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
+use tokio::sync::Notify;
 use companion_for_multiviewer_lib::crash::CrashConfig;
 use companion_for_multiviewer_lib::model::{ConnectionState, SectorFlag, TrackState};
 use serde_json::{json, Value};
@@ -30,12 +32,20 @@ enum Mode {
 type SharedMode = Arc<Mutex<Mode>>;
 
 async fn start_server(mode: SharedMode) -> String {
+    start_logged_server(mode).await.0
+}
+
+/// Zoals `start_server`, en onthoudt elk ontvangen verzoek (met lichaam) en wanneer.
+async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    let log = RequestLog::default();
+    let seen = log.clone();
     tokio::spawn(async move {
         loop {
             let Ok((mut socket, _)) = listener.accept().await else { return };
             let mode = mode.lock().unwrap().clone();
+            let seen = seen.clone();
             tokio::spawn(async move {
                 if matches!(mode, Mode::Close) {
                     return; // socket wordt gesloten bij het verlaten van dit blok
@@ -61,6 +71,7 @@ async fn start_server(mode: SharedMode) -> String {
                         }
                     }
                 }
+                seen.lock().unwrap().push((Instant::now(), String::from_utf8_lossy(&buf).to_string()));
                 let asked_clock = String::from_utf8_lossy(&buf).contains("liveTimingClock");
                 let asked_stats = String::from_utf8_lossy(&buf).contains("TimingStats");
                 let (status, body) = match mode {
@@ -81,8 +92,10 @@ async fn start_server(mode: SharedMode) -> String {
             });
         }
     });
-    format!("http://{addr}/api/graphql")
+    (format!("http://{addr}/api/graphql"), log)
 }
+
+type RequestLog = Arc<Mutex<Vec<(Instant, String)>>>;
 
 /// Legt alle events vast die de verbindingslogica verstuurt.
 #[derive(Clone, Default)]
@@ -751,5 +764,93 @@ async fn qualifying_is_shared_and_works_without_timing_stats() {
     assert_eq!(q["through"], json!(10));
     assert_eq!(q["cars"][0]["best"], json!(87.5));
     assert_eq!(shared.lock().unwrap().connection, Some(ConnectionState::Connected));
+    task.abort();
+}
+
+// --- rustiger aan zonder zichtbare overlay ---
+
+/// Een `Demand` die doet wat `open` zegt, met een seintje dat de test zelf geeft.
+fn demand(open: &Arc<AtomicBool>, wake: &Arc<Notify>, idle: Duration) -> Demand {
+    let open = open.clone();
+    Demand { visible: Box::new(move || open.load(Ordering::SeqCst)), wake: wake.clone(), idle_interval: idle }
+}
+
+fn asks_car_data(log: &RequestLog) -> Vec<bool> {
+    log.lock().unwrap().iter().map(|(_, r)| r.contains("CarData")).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_visible_overlay_it_asks_less_and_without_car_data() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(10, "2026-03-07T05:00:00", vec![]))));
+    let (url, log) = start_logged_server(mode.clone()).await;
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let open = Arc::new(AtomicBool::new(false));
+    let wake = Arc::new(Notify::new());
+    let task = tokio::spawn(run_with_demand(
+        recorder.clone(),
+        shared.clone(),
+        url,
+        Duration::from_millis(20),
+        CrashConfig::default(),
+        demand(&open, &wake, Duration::from_millis(400)),
+    ));
+
+    // Verbindingsstatus, soort sessie en rijders komen er gewoon.
+    wait_until("verbonden", || {
+        matches!(shared.lock().unwrap().connection, Some(ConnectionState::Connected))
+    })
+    .await;
+    wait_until("soort sessie", || recorder.count("sessionType") == 1).await;
+    assert!(shared.lock().unwrap().field.is_some(), "rijderslijst voor de instellingen");
+
+    // In 1,1 s hooguit 4 verzoeken (op volle snelheid zouden het er ~50 zijn), geen CarData.
+    log.lock().unwrap().clear();
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let idle = asks_car_data(&log);
+    assert!((2..=4).contains(&idle.len()), "verzoeken zonder overlay: {}", idle.len());
+    assert!(idle.iter().all(|asked| !asked), "geen CarData zonder overlay");
+
+    // Overlay open: meteen (niet pas na 400 ms) weer snel en met CarData.
+    log.lock().unwrap().clear();
+    open.store(true, Ordering::SeqCst);
+    wake.notify_one();
+    let opened = Instant::now();
+    wait_until("snel met CarData", || asks_car_data(&log).iter().filter(|a| **a).count() >= 5).await;
+    assert!(opened.elapsed() < Duration::from_millis(400), "na {:?}", opened.elapsed());
+
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crash_is_still_detected_after_an_overlay_opens() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(crash_body(1, 200.0))));
+    let url = start_server(mode.clone()).await;
+    let recorder = Recorder::default();
+    let shared = SharedState::default();
+    let open = Arc::new(AtomicBool::new(false));
+    let wake = Arc::new(Notify::new());
+    let task = tokio::spawn(run_with_demand(
+        recorder.clone(),
+        shared.clone(),
+        url,
+        Duration::from_millis(20),
+        crash_config(60_000),
+        demand(&open, &wake, Duration::from_millis(100)),
+    ));
+
+    // Zonder overlay: een stilstaande auto geeft geen melding (geen CarData gevraagd).
+    let mut counter = 1;
+    drive(&mode, &mut counter, 200.0, 5).await;
+    drive(&mode, &mut counter, 0.0, 20).await;
+    assert_eq!(recorder.count("crashes"), 0);
+
+    // Crashvenster open: de detectie werkt weer zoals altijd.
+    open.store(true, Ordering::SeqCst);
+    wake.notify_one();
+    drive(&mode, &mut counter, 200.0, 10).await;
+    drive(&mode, &mut counter, 0.0, 20).await;
+    wait_until("crashmelding", || !shared.lock().unwrap().crashes.is_empty()).await;
+
     task.abort();
 }
