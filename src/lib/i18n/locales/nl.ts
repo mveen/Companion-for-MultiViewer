@@ -417,7 +417,7 @@ export const nl: Record<MessageKey, string> = {
   "about.conn.local": "Blijft op je Mac",
   "about.conn.https": "Versleuteld (HTTPS)",
   "about.conn.multiviewer.name": "MultiViewer op je Mac",
-  "about.conn.multiviewer.when": "Steeds zolang Companion draait, ongeveer vier keer per seconde.",
+  "about.conn.multiviewer.when": "Steeds zolang Companion draait: ongeveer vier keer per seconde zolang er een overlay zichtbaar is, anders eens per twee seconden.",
   "about.conn.multiviewer.sends": "Verzoeken om live timinggegevens. Om schermen synchroon te houden, of als je op een moment klikt, ook de opdracht om een speler naar een punt in de video te zetten.",
   "about.conn.multiviewer.why": "De lokale API van MultiViewer is de bron van alle timinggegevens en de enige manier om de spelers te besturen.",
   "about.conn.multiviewer.credit": "Timinggegevens van MultiViewer en Formule 1. Companion houdt ze alleen in het geheugen.",

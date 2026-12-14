@@ -115,7 +115,28 @@ fn overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), S
         "overlay-visibility",
         serde_json::json!({ "label": label, "visible": visible }),
     );
+    overlays_changed(&app);
     Ok(())
+}
+
+/// Seintje voor de verbinding met MultiViewer, die zonder zichtbare overlay
+/// rustiger aan doet (zie `client::Demand`).
+struct OverlayWake(std::sync::Arc<tokio::sync::Notify>);
+
+/// Na het tonen of verbergen van een overlay: de verbinding kijkt meteen opnieuw.
+pub(crate) fn overlays_changed(app: &AppHandle) {
+    if let Some(wake) = app.try_state::<OverlayWake>() {
+        wake.0.notify_one();
+    }
+}
+
+/// Of er minstens één overlay zichtbaar is.
+fn any_overlay_visible(app: &AppHandle) -> bool {
+    windows::OVERLAYS.iter().any(|label| {
+        app.get_webview_window(label)
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false)
+    })
 }
 
 /// Welke overlay-vensters nu zichtbaar zijn.
@@ -154,6 +175,7 @@ pub fn run() {
         // (capabilities/config.json). Adres en sleutel staan in tauri.conf.json.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(SharedState::default())
+        .manage(OverlayWake(std::sync::Arc::default()))
         .manage(Syncer::new(client::url(), sync::Timing::default()))
         .manage(placement::SavedGeometry::default())
         .manage(placement::Placing::default())
@@ -186,7 +208,13 @@ pub fn run() {
                 // Meting van de lopende rondetijd op het afvalbord.
                 lap_log::set_path(dir.join("laptimer.log"));
             }
-            tauri::async_runtime::spawn(client::run(sink, shared, syncer.track_hint()));
+            let visible_app = app.handle().clone();
+            let demand = client::Demand {
+                visible: Box::new(move || any_overlay_visible(&visible_app)),
+                wake: app.state::<OverlayWake>().0.clone(),
+                idle_interval: client::IDLE_INTERVAL,
+            };
+            tauri::async_runtime::spawn(client::run(sink, shared, syncer.track_hint(), demand));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 syncer
