@@ -4,6 +4,8 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
   import About from "../../lib/About.svelte";
+  import UpdateBar from "../../lib/UpdateBar.svelte";
+  import { updater } from "../../lib/updater.svelte";
   import { MOVE_ICON, TILE_ICONS } from "../../lib/configIcons";
   import { buildInfo, builtAtLabel, sourceLabel, versionLabel } from "../../lib/buildInfo";
   import { bulkTargets, runBulk, type BulkAction } from "../../lib/bulk";
@@ -226,11 +228,19 @@
     let stopVisibility: (() => void) | undefined;
     let stopSetups: (() => void) | undefined;
     let stopAbout: (() => void) | undefined;
+    let stopUpdates: (() => void) | undefined;
     // "About Companion" in the app menu shows this window with the About view.
     void listen("show-about", () => showView("about")).then((unlisten) => {
       if (alive) stopAbout = unlisten;
       else unlisten();
     });
+    // "Check for Updates…" in the app menu: always, also when the check at startup is off.
+    void listen("check-updates", () => void updater.look(true)).then((unlisten) => {
+      if (alive) stopUpdates = unlisten;
+      else unlisten();
+    });
+    // At startup: only a found update shows up; installing waits for the user.
+    if (settings.value.checkUpdates) void updater.look(false);
     // Cmd+W closes a window without the configuration window being involved.
     void listen("overlay-visibility", () => void refresh()).then((unlisten) => {
       if (alive) stopVisibility = unlisten;
@@ -258,6 +268,7 @@
       stopVisibility?.();
       stopSetups?.();
       stopAbout?.();
+      stopUpdates?.();
       clearTimeout(savedTimer);
       stopLive();
       stopSettings();
@@ -564,6 +575,8 @@
     </label>
   </header>
 
+  <UpdateBar />
+
   {#if view === "about"}
   <About onback={() => showView("settings")} />
   {:else}
@@ -851,7 +864,14 @@
       {#if buildDate}<span>{i18n.t("config.build.builtAt", { date: buildDate })}</span>{/if}
       {#if buildSource}<span>{buildSource}</span>{/if}
     </p>
-    <button class="link" onclick={() => showView("about")}>{i18n.t("about.open")}</button>
+    <div class="footer-actions">
+      <span class="updates-at-start" title={i18n.t("update.atStartupHint")}>
+        {@render toggle(settings.value.checkUpdates, "", () => settings.update({ checkUpdates: !settings.value.checkUpdates }), false, "updates-at-start")}
+        <span id="updates-at-start">{i18n.t("update.atStartup")}</span>
+      </span>
+      <button class="link" onclick={() => void updater.look(true)}>{i18n.t("update.checkNow")}</button>
+      <button class="link" onclick={() => showView("about")}>{i18n.t("about.open")}</button>
+    </div>
   </footer>
   {/if}
 </main>
@@ -1654,5 +1674,18 @@
   }
   .build span + span::before {
     content: " · ";
+  }
+  .footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+  }
+  .updates-at-start {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--c-soft);
   }
 </style>

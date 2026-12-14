@@ -4,36 +4,23 @@ import adapter from "@sveltejs/adapter-static";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
-// @ts-expect-error type error without @types/node package
-import { execFileSync } from "node:child_process";
-// @ts-expect-error type error without @types/node package
-import { readFileSync } from "node:fs";
 import { licencesPlugin } from "./tools/licences.mjs";
+import { appVersion, baseVersion, buildNumber, git } from "./tools/version.mjs";
 const host = process.env.TAURI_DEV_HOST;
-
-/** Output of a git command, or "" when git or the repository is missing. */
-function git(/** @type {string[]} */ ...args) {
-  try {
-    return String(execFileSync("git", args, { stdio: ["ignore", "pipe", "ignore"] })).trim();
-  } catch {
-    return "";
-  }
-}
 
 /**
  * Which build this is, shown in the config window (see src/lib/buildInfo.ts).
  * Collected anew on every build, so `npm run dmg` on another branch shows that branch.
  */
 function collectBuildInfo() {
-  const tauriConf = JSON.parse(readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8"));
   const branch = git("rev-parse", "--abbrev-ref", "HEAD");
-  const shallow = git("rev-parse", "--is-shallow-repository") === "true";
-  const count = Number.parseInt(git("rev-list", "--count", "HEAD"), 10);
+  const build = buildNumber();
   const commit = git("rev-parse", "--short=7", "HEAD");
   return {
-    version: String(tauriConf.version),
+    // The same version the app itself gets from tools/build.mjs: 0.1.<build>.
+    version: appVersion(baseVersion(), build),
     // A shallow clone only knows its last few commits, so its count means nothing.
-    build: !shallow && Number.isFinite(count) ? count : null,
+    build,
     branch: branch && branch !== "HEAD" ? branch : null,
     commit: commit || null,
     dirty: commit !== "" && git("status", "--porcelain", "--untracked-files=no") !== "",

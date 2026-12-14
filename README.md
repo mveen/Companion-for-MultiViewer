@@ -5,9 +5,10 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 
 > **Not affiliated with MultiViewer, Formula 1 or any related company.**
 > This is an independent hobby project. It reads data from the local
-> MultiViewer API on your own computer. The only other request it makes is one
-> download per circuit of the circuit layout (the number of marshal sectors) from
-> MultiViewer's own public API (`api.multiviewer.app`), with no personal data
+> MultiViewer API on your own computer. Besides that it downloads, once per
+> circuit, the circuit layout (the number of marshal sectors) from MultiViewer's
+> own public API (`api.multiviewer.app`), and at startup one small file that says
+> which version is the newest (from GitHub; can be switched off). No personal data
 > and no telemetry.
 > While the rain radar window is open, it also downloads radar images from
 > [LibreWXR](https://librewxr.net/) (CC BY 4.0; tiles with Italian radar CC BY-SA 4.0),
@@ -95,25 +96,54 @@ This is not a safety or forecast service.
 
 ## Install
 
-Build the installer on a Mac:
+Download [Companion-for-MultiViewer.dmg](https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg)
+(always the newest version; all versions are on
+[the downloads page](https://github.com/mveen/companion-for-multiviewer-releases/releases)),
+open it and drag **Companion for MultiViewer** to **Applications**.
+
+### First start
+
+The app is signed ad hoc, without a paid Apple developer account, and is not
+notarised by Apple. A downloaded copy is blocked the first time:
+
+1. Open the app once and close the warning with **Done**.
+2. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+3. Confirm. Later starts work normally.
+
+### Updates
+
+When Companion starts, it checks whether there is a newer version (switch this off
+at the bottom of the configuration window; **Check for Updates…** in the app menu
+always works). A new version is only downloaded and installed when you press
+**Install and restart**, and only when it is signed with the project's own key.
+Updates installed this way do not need the **Open Anyway** step again.
+
+### Build it yourself
 
 ```
 npm install
 npm run dmg
 ```
 
-The `.dmg` appears in `src-tauri/target/release/bundle/dmg/`. Open it and drag
-**Companion for MultiViewer** to **Applications**.
+The `.dmg` appears in `src-tauri/target/release/bundle/dmg/`. The version is
+`0.1.<build>`, where the build number is the number of commits (`tools/version.mjs`).
 
-### First start on another Mac
+## Publishing a version
 
-The app is signed ad hoc, without a paid Apple developer account. On the Mac
-that built it, it just opens. A copy that was downloaded or sent to another Mac
-is blocked the first time:
+On the Mac, on an up-to-date `main`:
 
-1. Open the app once and close the warning with **Done**.
-2. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
-3. Confirm. Later starts work normally.
+```
+npm run release:setup   # once: signing key and GitHub token
+npm run release         # builds, signs and publishes
+```
+
+`npm run release` builds the app, signs the update with the private key in
+`~/.tauri/companion-for-multiviewer.key` (its password is in the login keychain) and
+publishes the `.dmg`, the update archive and `latest.json` as a new release in the
+public repository `mveen/companion-for-multiviewer-releases`. The app reads
+`latest.json` from the newest release there. `npm run release -- --dry-run` builds
+without uploading. Keep a backup of the key file and its password in a password
+manager: without them, installed copies can never be updated again.
 
 ## Development
 

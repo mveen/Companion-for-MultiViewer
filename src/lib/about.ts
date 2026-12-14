@@ -9,6 +9,8 @@ import overlayCapability from "../../src-tauri/capabilities/default.json";
 
 export const APP_ID: string = tauriConf.identifier;
 export const SOURCE_URL = "https://github.com/mveen/Companion-for-MultiViewer";
+/** Public page with every published version (made by tools/release.mjs). */
+export const DOWNLOADS_URL = "https://github.com/mveen/companion-for-multiviewer-releases/releases";
 
 /** The Content Security Policy every window runs under, exactly as built into the app. */
 export const CSP: string = tauriConf.app.security.csp;
@@ -29,7 +31,12 @@ export function cspHosts(csp: string): string[] {
     .map((s) => new URL(s).host);
 }
 
-export type ConnectionKey = "multiviewer" | "circuits" | "librewxr" | "openmeteo" | "openfreemap" | "rainviewer";
+export type ConnectionKey = "multiviewer" | "circuits" | "updates" | "librewxr" | "openmeteo" | "openfreemap" | "rainviewer";
+
+/** Where the app looks for a newer version (latest.json), exactly as built in. */
+export const UPDATE_ENDPOINTS: string[] = tauriConf.plugins.updater.endpoints;
+/** GitHub sends release downloads on to this host. */
+export const UPDATE_REDIRECT_HOSTS = ["release-assets.githubusercontent.com"];
 
 export interface Connection {
   key: ConnectionKey;
@@ -43,6 +50,7 @@ export interface Connection {
 export const CONNECTIONS: Connection[] = [
   { key: "multiviewer", hosts: ["127.0.0.1:10101"], from: "app", transport: "local" },
   { key: "circuits", hosts: ["api.multiviewer.app"], from: "app", transport: "https" },
+  { key: "updates", hosts: [...new Set([...UPDATE_ENDPOINTS.map((u) => new URL(u).host), ...UPDATE_REDIRECT_HOSTS])], from: "app", transport: "https" },
   { key: "librewxr", hosts: ["api.librewxr.net"], from: "radar", transport: "https" },
   { key: "openmeteo", hosts: ["api.open-meteo.com"], from: "radar", transport: "https" },
   { key: "openfreemap", hosts: ["tiles.openfreemap.org"], from: "radar", transport: "https" },

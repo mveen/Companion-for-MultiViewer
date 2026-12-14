@@ -269,6 +269,15 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": false
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlFNUI5MTI3QjAzMkY0OTYKUldTVzlES3dKNUZibnVpUFgvSVhZb2J1K011SGRlaDVzOGhub3RrL2llcWZrb2FQaitpdVR0UGwK",
+      "endpoints": [
+        "https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/latest.json"
+      ]
+    }
   }
 }
