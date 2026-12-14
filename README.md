@@ -134,7 +134,7 @@ The `.dmg` appears in `src-tauri/target/release/bundle/dmg/`. The version is
 On the Mac, on an up-to-date `main`:
 
 ```
-npm run release:setup   # once: signing key and GitHub token
+npm run release:setup   # once: signing key, and checks that the GitHub CLI (gh) is signed in
 npm run release         # builds, signs and publishes
 ```
 
