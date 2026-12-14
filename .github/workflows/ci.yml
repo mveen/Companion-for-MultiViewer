@@ -1,5 +1,9 @@
-# Draait bij elke pull request en bij elke push naar main alle controles
-# van `npm run verify`: web-tests, svelte-check, build, Rust-tests en clippy.
+# Draait bij elke pull request en bij elke push naar main dezelfde controles als
+# `npm run verify`: web-tests, svelte-check, build, Rust-tests en clippy.
+#
+# Twee taken die tegelijk lopen, zodat de totale duur die van de langzaamste is:
+#   - web:  vitest, svelte-check en de build (geen Rust nodig)
+#   - rust: clippy en cargo test (met cache van de gecompileerde afhankelijkheden)
 #
 # Draait op Linux: dat telt 1x mee in de gratis GitHub-minuten van een privé-repo
 # (macOS telt 10x). De Mac-specifieke code (#[cfg(target_os = "macos")]) wordt
@@ -21,33 +25,67 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: npm run verify
+  web:
+    name: Web (vitest, svelte-check, build)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-
-      - name: Linux-bibliotheken voor Tauri
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
-
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      - run: npm run build
+
+  rust:
+    name: Rust (clippy, cargo test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Geen debug-informatie: sneller compileren en een kleinere cache.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v7
+
+      # Een Ubuntu-pakketserver blijft soms hangen (gezien: 15+ minuten). Daarom elke
+      # poging maximaal 2 minuten, en tot 3 pogingen.
+      - name: Linux-bibliotheken voor Tauri
+        timeout-minutes: 7
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          for try in 1 2 3; do
+            if sudo timeout 120 apt-get $APT update -q \
+              && sudo timeout 120 apt-get $APT install -y -q --no-install-recommends \
+                   libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev; then
+              exit 0
+            fi
+            echo "::warning::apt poging $try mislukt of te traag, opnieuw"
+            sleep 5
+          done
+          exit 1
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
 
-      # Bewaart de gecompileerde Rust-afhankelijkheden tussen runs (sneller, minder minuten).
+      # Bewaart de gecompileerde Rust-afhankelijkheden. Alleen main slaat de cache op;
+      # PR's gebruiken die van main (zo blijft de cache klein en altijd actueel).
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - run: npm ci
+      # Tauri wil bij het compileren de map met de webbuild zien. Die bouwt de web-taak
+      # al; voor de Rust-tests volstaat een lege map.
+      - run: mkdir -p build
 
-      - run: npm run verify
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --manifest-path src-tauri/Cargo.toml

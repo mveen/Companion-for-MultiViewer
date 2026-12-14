@@ -81,15 +81,20 @@ export function latestJson({ version, notes, date, url, signature }) {
 
 /**
  * Release notes from the merge commits since the previous version: the title of
- * each pull request (the line after "Merge pull request #n from …"), as a list.
+ * each pull request, as a list. `titleOf(n)` gives the pull request's current
+ * title on GitHub (so a title fixed after merging, e.g. translated into English,
+ * is used); without it, or when it gives nothing, the title as it was at the
+ * merge (the line after "Merge pull request #n from …").
+ * @param {string} log
+ * @param {(n: number) => string | null} [titleOf]
  */
-export function notesFromMerges(log) {
+export function notesFromMerges(log, titleOf = (_n) => null) {
   const titles = [];
   for (const entry of log.split("\u0000")) {
     const lines = entry.split("\n").map((l) => l.trim()).filter(Boolean);
     if (lines.length === 0) continue;
     const merge = /^Merge pull request #(\d+)/.exec(lines[0]);
-    if (merge) titles.push(`${lines[1] ?? lines[0]} (#${merge[1]})`);
+    if (merge) titles.push(`${titleOf(Number(merge[1])) || lines[1] || lines[0]} (#${merge[1]})`);
     else if (!/^Merge /.test(lines[0])) titles.push(lines[0]);
   }
   return titles.map((t) => `- ${t}`).join("\n");
@@ -146,6 +151,14 @@ export function setGh(fn) {
 }
 
 const SLUG = `${OWNER}/${REPO}`;
+/** The private source repository, where the pull requests are. */
+export const SOURCE_SLUG = `${OWNER}/Companion-for-MultiViewer`;
+
+/** A pull request's current title on GitHub, or null when gh cannot get it. */
+export function prTitle(number) {
+  const title = gh(["api", `repos/${SOURCE_SLUG}/pulls/${number}`, "--jq", ".title"], { allowFail: true });
+  return title ? title.trim() || null : null;
+}
 
 /** A secret from the macOS keychain, or "" when it is not there. */
 export function keychain(service) {
@@ -278,7 +291,7 @@ async function main() {
   const since = lastVersionTag();
   const log = since ? git("log", "--first-parent", "-z", "--format=%B", `${since}..HEAD`) : "";
   const notes =
-    notesAt >= 0 ? String(args[notesAt + 1] ?? "") : since ? notesFromMerges(log) : "First published version.";
+    notesAt >= 0 ? String(args[notesAt + 1] ?? "") : since ? notesFromMerges(log, prTitle) : "First published version.";
   const feed = latestJson({
     version,
     notes,
