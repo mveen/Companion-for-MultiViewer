@@ -34,7 +34,8 @@ type Shared = {
   moments: Moment[];
   quali: Quali | null;
   pits: PitBoard | null;
-  session_type?: unknown;
+  /** The core sends its fields in camelCase (serde rename_all). */
+  sessionType?: unknown;
   dataIssues?: unknown;
 };
 
@@ -137,7 +138,7 @@ class Live {
       this.quali ??= current.quali ?? null;
       if (this.moments.length === 0) this.moments = current.moments ?? [];
       this.pits ??= current.pits ?? null;
-      this.sessionType ??= current.session_type ?? null;
+      this.sessionType ??= current.sessionType ?? null;
       const sync = await invoke<SyncStatus>("sync_status");
       this.sync ??= sync;
     })();
