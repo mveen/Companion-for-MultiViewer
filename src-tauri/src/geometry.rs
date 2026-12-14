@@ -142,6 +142,19 @@ pub fn parse_saved(text: &str) -> BTreeMap<String, Rect> {
         .collect()
 }
 
+/// Leest de bewaarde grootte van het configuratievenster (`{"w":..,"h":..}`).
+/// Rommel of een onmogelijke maat geeft `None`: dan geldt de standaardmaat.
+pub fn parse_size(text: &str) -> Option<(f64, f64)> {
+    let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let w = value.get("w")?.as_f64()?;
+    let h = value.get("h")?.as_f64()?;
+    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 && w <= MAX_SIDE && h <= MAX_SIDE).then_some((w, h))
+}
+
+pub fn serialize_size(w: f64, h: f64) -> String {
+    serde_json::json!({ "w": w.round(), "h": h.round() }).to_string()
+}
+
 pub fn serialize_saved(saved: &BTreeMap<String, Rect>) -> String {
     serde_json::to_string_pretty(saved).unwrap_or_else(|_| "{}".to_string())
 }
@@ -296,6 +309,14 @@ mod tests {
         assert_eq!(r.y, 37.0);
         let narrow = fit_window(Rect::new(0.0, 0.0, 800.0, 600.0), 1100.0, 960.0, 28.0, 420.0, 420.0);
         assert_eq!((narrow.x, narrow.w, narrow.h), (0.0, 800.0, 572.0));
+    }
+
+    #[test]
+    fn the_settings_window_size_round_trips_and_rubbish_is_ignored() {
+        assert_eq!(parse_size(&serialize_size(1234.4, 876.6)), Some((1234.0, 877.0)));
+        for text in ["", "{", "{}", r#"{"w":0,"h":500}"#, r#"{"w":"a","h":500}"#, r#"{"w":1e9,"h":500}"#] {
+            assert_eq!(parse_size(text), None, "{text}");
+        }
     }
 
     #[test]

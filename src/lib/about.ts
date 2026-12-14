@@ -82,6 +82,7 @@ export const STORED: StoredItem[] = [
   { place: "support", name: "window-setups.json", text: "about.store.setups" },
   { place: "support", name: "always-on-top.json", text: "about.store.onTop" },
   { place: "support", name: "zoom.json", text: "about.store.zoom" },
+  { place: "support", name: "config-window.json", text: "about.store.configSize" },
   { place: "logs", name: "jumps.log", text: "about.store.jumps" },
   { place: "logs", name: "laptimer.log", text: "about.store.laptimer" },
   { place: "logs", name: "crash.log", text: "about.store.crash" },

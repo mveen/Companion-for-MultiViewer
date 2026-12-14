@@ -10,7 +10,7 @@ use crate::geometry::{self, Rect, MIN_HEIGHT, MIN_WIDTH};
 /// Absolute ondergrens bij het slepen (logische punten); een venster kiest zelf een hogere.
 const FLOOR_WIDTH: f64 = 100.0;
 const FLOOR_HEIGHT: f64 = 24.0;
-use crate::windows;
+use crate::{storage, windows};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -110,9 +110,33 @@ fn active_work_area(app: &AppHandle) -> Option<Rect> {
         .find(|area| area.overlap_area(&monitor) > 0.0)
 }
 
-/// Opent het configuratievenster midden op het actieve scherm, op zijn standaardmaat
-/// uit `tauri.conf.json` (groot genoeg om alles zonder scrollen te zien). Past dat
-/// niet op het scherm, dan wordt het zo groot als er ruimte is. Het staat in
+fn config_size_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("config-window.json"))
+}
+
+/// Bewaart de grootte van het configuratievenster, voor de volgende start. Niet als
+/// het venster schermvullend of geminimaliseerd is: dat is geen gekozen maat.
+pub fn save_config_size(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
+    if window.is_fullscreen().unwrap_or(false) || window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let Ok(rect) = current_rect(&window) else { return };
+    let Some(path) = config_size_file(app) else { return };
+    if let Err(e) = storage::write_atomic(&path, &geometry::serialize_size(rect.w, rect.h)) {
+        eprintln!("[companion] could not save the configuration window size: {e}");
+    }
+}
+
+fn saved_config_size(app: &AppHandle) -> Option<(f64, f64)> {
+    let text = std::fs::read_to_string(config_size_file(app)?).ok()?;
+    geometry::parse_size(&text)
+}
+
+/// Opent het configuratievenster midden op het actieve scherm, op de grootte van
+/// de vorige keer, of anders op zijn standaardmaat uit `tauri.conf.json` (groot
+/// genoeg om alles zonder scrollen te zien). Past dat niet op het scherm, dan wordt
+/// het zo groot als er ruimte is. Het staat in
 /// `tauri.conf.json` op onzichtbaar, zodat het niet eerst elders verschijnt. Wat er
 /// ook misgaat: het wordt altijd getoond.
 pub fn show_config(app: &AppHandle) {
@@ -122,7 +146,8 @@ pub fn show_config(app: &AppHandle) {
     if let (Some(area), Some(config)) = (area, config) {
         let min_w = config.min_width.unwrap_or(MIN_WIDTH);
         let min_h = config.min_height.unwrap_or(MIN_HEIGHT);
-        let target = geometry::fit_window(area, config.width, config.height, TITLE_BAR, min_w, min_h);
+        let (w, h) = saved_config_size(app).unwrap_or((config.width, config.height));
+        let target = geometry::fit_window(area, w, h, TITLE_BAR, min_w, min_h);
         if let Err(e) = window.set_size(LogicalSize::new(target.w, target.h)) {
             eprintln!("[companion] could not size the configuration window: {e}");
         }
@@ -348,6 +373,7 @@ pub fn end_placing(app: &AppHandle, label: &str) {
 
 /// Bij afsluiten: bewaar ook de vensters die nog niet waren vastgezet.
 pub fn save_all_placing(app: &AppHandle) {
+    save_config_size(app);
     let open: Vec<String> = placing_lock(&app.state::<Placing>()).iter().cloned().collect();
     for label in open {
         if let Err(e) = save_current(app, &label) {
