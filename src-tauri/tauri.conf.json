@@ -269,6 +269,15 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": false
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "PLACEHOLDER",
+      "endpoints": [
+        "https://codeberg.org/mveen/Companion-for-MultiViewer/releases/download/updater/latest.json"
+      ]
+    }
   }
 }

@@ -138,9 +138,20 @@ fn set_crash_display_seconds(seconds: u64) {
     crash::set_display_seconds(seconds);
 }
 
+/// Start de app opnieuw, na het installeren van een update. Eerst bewaren de
+/// vensters die nog niet zijn vastgezet hun plek, net als bij Stop.
+#[tauri::command]
+fn restart_app(app: AppHandle) {
+    placement::save_all_placing(&app);
+    app.restart();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Zoekt en installeert updates, alleen op verzoek van het configuratievenster
+        // (capabilities/config.json). Adres en sleutel staan in tauri.conf.json.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(SharedState::default())
         .manage(Syncer::new(client::url(), sync::Timing::default()))
         .manage(placement::SavedGeometry::default())
@@ -195,6 +206,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             current_state,
+            restart_app,
             set_crash_display_seconds,
             set_sync_config,
             sync_status,

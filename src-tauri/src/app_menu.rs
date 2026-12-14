@@ -5,6 +5,7 @@
 //! dat nog niet vastgezette vensters hun plek bewaren. Daarom regelen we beide zelf.
 //! "About" opent geen klein standaardvenster van macOS, maar de About-weergave in
 //! het configuratievenster: met verbindingen, opgeslagen gegevens en licenties.
+//! "Check for Updates…" zoekt een nieuwere versie, ook als dat bij de start uit staat.
 //! Het menu View zoomt het configuratievenster, met dezelfde toetsen als MultiViewer.
 
 use crate::{placement, windows, zoom};
@@ -12,6 +13,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager};
 
 const ABOUT: &str = "app-menu:about";
+const UPDATES: &str = "app-menu:check-updates";
 const CLOSE: &str = "app-menu:close";
 const QUIT: &str = "app-menu:quit";
 const ACTUAL_SIZE: &str = "app-menu:actual-size";
@@ -23,12 +25,14 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let quit = MenuItem::with_id(app, QUIT, format!("Quit {name}"), true, Some("CmdOrCtrl+Q"))?;
     let close = MenuItem::with_id(app, CLOSE, "Close Window", true, Some("CmdOrCtrl+W"))?;
     let about = MenuItem::with_id(app, ABOUT, about_text(&name), true, None::<&str>)?;
+    let updates = MenuItem::with_id(app, UPDATES, "Check for Updates\u{2026}", true, None::<&str>)?;
     let application = Submenu::with_items(
         app,
         &name,
         true,
         &[
             &about,
+            &updates,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::services(app, None)?,
             &PredefinedMenuItem::separator(app)?,
@@ -99,23 +103,25 @@ fn about_text(name: &str) -> String {
     format!("About {name}")
 }
 
-/// Haalt het configuratievenster naar voren en laat het de About-weergave tonen.
-fn show_about(app: &AppHandle) {
+/// Haalt het configuratievenster naar voren en laat het `event` afhandelen:
+/// de About-weergave tonen, of zoeken naar een update.
+fn show_config_with(app: &AppHandle, event: &str) {
     let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
     let _ = window.unminimize();
     if let Err(e) = window.show() {
         eprintln!("[companion] could not show the configuration window: {e}");
     }
     let _ = window.set_focus();
-    if let Err(e) = app.emit_to(windows::CONFIG, "show-about", ()) {
-        eprintln!("[companion] could not open the About view: {e}");
+    if let Err(e) = app.emit_to(windows::CONFIG, event, ()) {
+        eprintln!("[companion] could not send {event} to the configuration window: {e}");
     }
 }
 
-/// Voert About, zoomen, Cmd+W en Cmd+Q uit. Andere menuregels worden genegeerd.
+/// Voert About, updates zoeken, zoomen, Cmd+W en Cmd+Q uit. Andere menuregels worden genegeerd.
 pub fn handle(app: &AppHandle, id: &str) {
     match id {
-        ABOUT => show_about(app),
+        ABOUT => show_config_with(app, "show-about"),
+        UPDATES => show_config_with(app, "check-updates"),
         CLOSE => close_focused(app),
         ACTUAL_SIZE => zoom::change(app, zoom::Change::Reset),
         ZOOM_IN => zoom::change(app, zoom::Change::In),
@@ -139,7 +145,7 @@ mod tests {
 
     #[test]
     fn menu_ids_do_not_clash_with_the_window_menu() {
-        for id in [ABOUT, CLOSE, QUIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT] {
+        for id in [ABOUT, UPDATES, CLOSE, QUIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT] {
             assert!(id.starts_with("app-menu:"));
         }
     }

@@ -40,6 +40,8 @@ export type Settings = {
   appearance: Appearance;
   /** Open the matching window profile by itself when MultiViewer shows a new practice, qualifying or race session. */
   autoProfile: boolean;
+  /** Look for a newer version of Companion when it starts. Installing always waits for the user. */
+  checkUpdates: boolean;
 };
 
 export const APPEARANCES = ["auto", "dark", "light"] as const;
@@ -100,6 +102,7 @@ export const DEFAULT_SETTINGS: Settings = {
   textFollowsWindow: { ...FOLLOWS_WINDOW_DEFAULT },
   appearance: "auto",
   autoProfile: true,
+  checkUpdates: true,
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -168,6 +171,7 @@ export function normalizeSettings(raw: unknown): Settings {
     textFollowsWindow: normalizeFollows(input.textFollowsWindow),
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,
     autoProfile: typeof input.autoProfile === "boolean" ? input.autoProfile : DEFAULT_SETTINGS.autoProfile,
+    checkUpdates: typeof input.checkUpdates === "boolean" ? input.checkUpdates : DEFAULT_SETTINGS.checkUpdates,
   };
 }
 
