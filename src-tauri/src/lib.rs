@@ -16,6 +16,7 @@ pub mod profiles;
 pub mod timing;
 pub mod window_menu;
 pub mod windows;
+pub mod zoom;
 
 use client::{EventSink, Shared, SharedState};
 use serde_json::Value;
@@ -160,6 +161,7 @@ pub fn run() {
             placement::catch_clicks(app.handle());
             window_menu::restore(app.handle());
             profile_windows::restore(app.handle());
+            zoom::restore(app.handle());
             placement::show_config(app.handle());
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();

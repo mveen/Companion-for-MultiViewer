@@ -5,14 +5,18 @@
 //! dat nog niet vastgezette vensters hun plek bewaren. Daarom regelen we beide zelf.
 //! "About" opent geen klein standaardvenster van macOS, maar de About-weergave in
 //! het configuratievenster: met verbindingen, opgeslagen gegevens en licenties.
+//! Het menu View zoomt het configuratievenster, met dezelfde toetsen als MultiViewer.
 
-use crate::{placement, windows};
+use crate::{placement, windows, zoom};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager};
 
 const ABOUT: &str = "app-menu:about";
 const CLOSE: &str = "app-menu:close";
 const QUIT: &str = "app-menu:quit";
+const ACTUAL_SIZE: &str = "app-menu:actual-size";
+const ZOOM_IN: &str = "app-menu:zoom-in";
+const ZOOM_OUT: &str = "app-menu:zoom-out";
 
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let name = app.package_info().name.clone();
@@ -49,13 +53,24 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::select_all(app, None)?,
         ],
     )?;
+    // Zelfde volgorde en toetsen als het menu View van MultiViewer.
+    let view = Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[
+            &MenuItem::with_id(app, ACTUAL_SIZE, "Actual Size", true, Some("CmdOrCtrl+0"))?,
+            &MenuItem::with_id(app, ZOOM_IN, "Zoom In", true, Some("CmdOrCtrl+="))?,
+            &MenuItem::with_id(app, ZOOM_OUT, "Zoom Out", true, Some("CmdOrCtrl+-"))?,
+        ],
+    )?;
     let window = Submenu::with_items(
         app,
         "Window",
         true,
         &[&PredefinedMenuItem::minimize(app, None)?, &close],
     )?;
-    Menu::with_items(app, &[&application, &edit, &window])
+    Menu::with_items(app, &[&application, &edit, &view, &window])
 }
 
 /// Sluit het venster dat het toetsenbord heeft. Een overlay gaat dicht zoals met
@@ -97,11 +112,14 @@ fn show_about(app: &AppHandle) {
     }
 }
 
-/// Voert About, Cmd+W en Cmd+Q uit. Andere menuregels worden genegeerd.
+/// Voert About, zoomen, Cmd+W en Cmd+Q uit. Andere menuregels worden genegeerd.
 pub fn handle(app: &AppHandle, id: &str) {
     match id {
         ABOUT => show_about(app),
         CLOSE => close_focused(app),
+        ACTUAL_SIZE => zoom::change(app, zoom::Change::Reset),
+        ZOOM_IN => zoom::change(app, zoom::Change::In),
+        ZOOM_OUT => zoom::change(app, zoom::Change::Out),
         QUIT => {
             placement::save_all_placing(app);
             app.exit(0);
@@ -121,7 +139,7 @@ mod tests {
 
     #[test]
     fn menu_ids_do_not_clash_with_the_window_menu() {
-        for id in [ABOUT, CLOSE, QUIT] {
+        for id in [ABOUT, CLOSE, QUIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT] {
             assert!(id.starts_with("app-menu:"));
         }
     }

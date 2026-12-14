@@ -414,6 +414,7 @@ export const nl: Record<MessageKey, string> = {
   "about.store.positions": "Waar elk venster staat en hoe groot het is.",
   "about.store.setups": "Je vensteropstellingen met een naam.",
   "about.store.onTop": "Per venster of het bovenop blijft.",
+  "about.store.zoom": "Hoe groot het instellingenvenster wordt getoond (View > Zoom In / Zoom Out).",
   "about.store.jumps": "Wanneer Schermen synchroon houden de spelers verzette, en hoeveel.",
   "about.store.laptimer": "Metingen van de lopende rondetijd op het afvalbord, om de nauwkeurigheid te controleren.",
   "about.store.crash": "Als Companion zelf crasht: waar en waarom, zodat de fout te vinden is.",
