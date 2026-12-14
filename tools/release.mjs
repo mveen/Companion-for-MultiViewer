@@ -205,6 +205,11 @@ export function ensureRepository() {
     "--description", "Downloads of Companion for MultiViewer (Mac, Apple Silicon)"]);
 }
 
+/** The tag of the previous published version, or "" for the first. */
+function lastVersionTag() {
+  return git("describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^") || "";
+}
+
 /** Releases of the downloads repository, drafts included. */
 function releases() {
   return JSON.parse(gh(["api", `repos/${SLUG}/releases?per_page=100`]) || "[]");
