@@ -1,40 +1,97 @@
 # Companion for MultiViewer
 
-Small, always-on-top overlay windows for [MultiViewer for F1](https://multiviewer.app/),
-built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
+Small, always-on-top live windows for [MultiViewer for F1](https://multiviewer.app/):
+race control, crash alerts, battles, undercuts, the knockout board and more, on top
+of the video. Built natively for Apple Silicon with [Tauri 2](https://tauri.app/)
+and Svelte.
 
 **Download:** [Companion-for-MultiViewer.dmg](https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg)
 · [feature page](https://mveen.github.io/companion-for-multiviewer-releases/)
 · [all versions](https://github.com/mveen/companion-for-multiviewer-releases/releases)
 
 > **Not affiliated with MultiViewer, Formula 1 or any related company.**
-> This is an independent hobby project. It reads data from the local
-> MultiViewer API on your own computer. Besides that it downloads, once per
-> circuit, the circuit layout (the number of marshal sectors) from MultiViewer's
-> own public API (`api.multiviewer.app`), and at startup one small file that says
-> which version is the newest (from GitHub; can be switched off). No personal data
-> and no telemetry.
-> While the rain radar window is open, it also downloads radar images from
-> [LibreWXR](https://librewxr.net/) (CC BY 4.0; tiles with Italian radar CC BY-SA 4.0),
-> a rain forecast from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for
-> non-commercial use) and a background map from [OpenFreeMap](https://openfreemap.org/)
-> (© OpenStreetMap contributors). For Melbourne, Shanghai, Istanbul, Mexico City and
-> São Paulo it also downloads radar images from [RainViewer](https://www.rainviewer.com/)
-> (free for personal and educational use). Only the circuit's position is sent, never yours.
+> This is an independent hobby project.
+
+## Requirements
+
+- macOS on Apple Silicon
+- MultiViewer for F1 with Live Timing (or a replay) running
+
+## Install
+
+Download [Companion-for-MultiViewer.dmg](https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg)
+(always the newest version; all versions are on
+[the downloads page](https://github.com/mveen/companion-for-multiviewer-releases/releases)),
+open it and drag **Companion for MultiViewer** to **Applications**.
+
+### First start
+
+The app is signed ad hoc, without a paid Apple developer account, and is not
+notarised by Apple. A downloaded copy is blocked the first time:
+
+1. Open the app once and close the warning with **Done**.
+2. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+3. Confirm. Later starts work normally.
+
+### Updates
+
+When Companion starts, it checks whether there is a newer version (switch this off
+at the bottom of the settings window; **Check for Updates…** in the app menu
+always works). A new version is only downloaded and installed when you press
+**Install and restart**, and only when it is signed with the project's own key.
+Updates installed this way do not need the **Open Anyway** step again.
 
 ## Windows
 
-| Window | Status |
-| --- | --- |
-| Race control messages (incl. DRS, overtake and pit lane) | working |
-| Sector status (track status and session time left; flags and slippery surface per marshal sector) | working |
-| Crash detection (invisible until a car stops on track) | working |
-| Rain radar around the circuit (10 or 20 minutes back, 1 hour ahead, 3-hour rain outlook) | trial |
-| Moments: race control list; click a row to rewind all screens (replay only) | trial |
-| My driver (up to four): position, tyres, gaps, open penalties | trial |
-| Battle radar: fights now and fights coming, with adjustable rules | trial |
-| Knockout board: in qualifying, who is out, by how much, and who on a flying lap can still change that | trial |
-| Pit stops: every stop (pit lane time, tyres, positions) and who wins the undercut | trial |
+- **Race control message**: each new message from race control (including DRS,
+  overtake and pit lane), shown briefly over the video.
+- **Sector overview**: session time left, track status, and flags and slippery
+  surface per marshal sector.
+- **Crash detection**: invisible until a car stops on track, then flashes the
+  driver's name.
+- **Rain radar**: rain around the circuit, 10 or 20 minutes back and 1 hour ahead,
+  with a 3-hour rain outlook.
+- **Moments**: the race control list, filtered by incidents, penalties or your
+  drivers. In a replay, click a row to rewind every screen to just before it.
+- **My driver** (up to four windows): position, tyres, gaps and open penalties of
+  the driver you choose.
+- **Battle radar**: the fights now and the fights coming, with rules you can adjust.
+- **Knockout board**: in qualifying, who is out, by how much, and who on a flying
+  lap can still change that.
+- **Pit stops**: every stop (pit lane time, tyres, positions) and who wins the
+  undercut.
+
+### Pit stops
+
+**Stops** lists every stop of the race, newest first: the lap, the time from pit
+entry to pit exit, the tyres before and after, and the position before the stop and
+after the out lap. A time with **~** is measured by Companion itself (to within
+about a quarter of a second); without it, the time comes from F1. Stationary time
+only appears when F1 sends it.
+
+**Undercut** follows a car that pits within 5 s behind the car ahead: the gap per
+lap, and whether the undercut worked once the other car has pitted and finished its
+out lap. On the right, **If he pits now** shows where a chosen driver would rejoin.
+The pit loss it uses is measured in the race itself (from the gap to the leader
+before and after clean stops) as soon as there are two; until then it uses the
+value from the settings window. Stops under Safety Car or VSC do not count.
+
+### Rain radar
+
+The radar shows the weather **now**, so it does not match an old replay. It follows
+the circuit of the session, or one you pick in the settings window. Where there
+is no ground radar it says **Satellite estimate**; where only the past has real radar
+it says **Radar + estimate**.
+
+Below the map, **Rain outlook** shows the next three hours according to a weather
+model: rain per quarter, the chance of rain per hour, and how fine that model is for
+the circuit. Outside Europe's centre and North America the quarters are mostly spread
+out from hourly values, and where only a global model exists it says so. In a low
+window only the one-line summary remains.
+
+This is not a safety or forecast service.
+
+## Using the windows
 
 **Keep screens in sync** (on by default): every minute, shortly after you open
 or close a screen, and straight after you scrub the video, everything is synced to
@@ -45,8 +102,8 @@ follows the INTERNATIONAL screen, or else the first open screen. Nothing happens
 while the followed screen is paused.
 
 Click a window to unlock it, then move or resize it (in the Moments window, click
-its title bar); press Esc or Done to lock
-it. Open windows catch all clicks, also where they are invisible.
+its title bar); press Esc or Done to lock it.
+Open windows catch all clicks, also where they are invisible.
 
 **About Companion** (in the app menu, or the button at the bottom of the settings
 window) lists every connection the app makes, everything it stores on your Mac, its
@@ -87,67 +144,29 @@ below the tile). It also has:
 **Cmd+=**, **Cmd+-** and **Cmd+0** zoom the settings window in, out and back to
 normal. The window remembers its size.
 
-## Pit stops
+## Privacy
 
-**Stops** lists every stop of the race, newest first: the lap, the time from pit
-entry to pit exit, the tyres before and after, and the position before the stop and
-after the out lap. A time with **~** is measured by Companion itself (to within
-about a quarter of a second); without it, the time comes from F1. Stationary time
-only appears when F1 sends it.
+No account, no analytics, no telemetry and no personal data. Companion reads the
+local MultiViewer API on your own Mac. Besides that it only goes online for:
 
-**Undercut** follows a car that pits within 5 s behind the car ahead: the gap per
-lap, and whether the undercut worked once the other car has pitted and finished its
-out lap. On the right, **If he pits now** shows where a chosen driver would rejoin.
-The pit loss it uses is measured in the race itself (from the gap to the leader
-before and after clean stops) as soon as there are two; until then it uses the
-value from the settings window. Stops under Safety Car or VSC do not count.
+- the circuit layout (the number of marshal sectors), once per circuit, from
+  MultiViewer's own public API (`api.multiviewer.app`);
+- at startup, one small file that says which version is the newest (from GitHub;
+  can be switched off);
+- while the rain radar window is open: radar images from
+  [LibreWXR](https://librewxr.net/) (CC BY 4.0; tiles with Italian radar
+  CC BY-SA 4.0), a rain forecast from [Open-Meteo](https://open-meteo.com/)
+  (CC BY 4.0, free for non-commercial use) and a background map from
+  [OpenFreeMap](https://openfreemap.org/) (© OpenStreetMap contributors). For
+  Melbourne, Shanghai, Istanbul, Mexico City and São Paulo also radar images from
+  [RainViewer](https://www.rainviewer.com/) (free for personal and educational use).
+  Only the circuit's position is sent, never yours.
 
-## Rain radar
+The About view in the app lists every connection and everything it stores.
 
-The radar shows the weather **now**, so it does not match an old replay. It follows
-the circuit of the session, or one you pick in the settings window. Where there
-is no ground radar it says **Satellite estimate**; where only the past has real radar
-it says **Radar + estimate**.
+## Build it yourself
 
-Below the map, **Rain outlook** shows the next three hours according to a weather
-model: rain per quarter, the chance of rain per hour, and how fine that model is for
-the circuit. Outside Europe's centre and North America the quarters are mostly spread
-out from hourly values, and where only a global model exists it says so. In a low
-window only the one-line summary remains.
-
-This is not a safety or forecast service.
-
-## Requirements
-
-- macOS on Apple Silicon
-- MultiViewer for F1 with Live Timing (or a Replay) running
-- [Node.js](https://nodejs.org/) and [Rust](https://rustup.rs/), only to build the app
-
-## Install
-
-Download [Companion-for-MultiViewer.dmg](https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg)
-(always the newest version; all versions are on
-[the downloads page](https://github.com/mveen/companion-for-multiviewer-releases/releases)),
-open it and drag **Companion for MultiViewer** to **Applications**.
-
-### First start
-
-The app is signed ad hoc, without a paid Apple developer account, and is not
-notarised by Apple. A downloaded copy is blocked the first time:
-
-1. Open the app once and close the warning with **Done**.
-2. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
-3. Confirm. Later starts work normally.
-
-### Updates
-
-When Companion starts, it checks whether there is a newer version (switch this off
-at the bottom of the settings window; **Check for Updates…** in the app menu
-always works). A new version is only downloaded and installed when you press
-**Install and restart**, and only when it is signed with the project's own key.
-Updates installed this way do not need the **Open Anyway** step again.
-
-### Build it yourself
+Needs [Node.js](https://nodejs.org/) and [Rust](https://rustup.rs/).
 
 ```
 npm install
