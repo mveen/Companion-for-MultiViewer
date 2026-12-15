@@ -26,8 +26,8 @@ open it and drag **Companion for MultiViewer** to **Applications**.
 
 ### First start
 
-The app is signed ad hoc, without a paid Apple developer account, and is not
-notarised by Apple. A downloaded copy is blocked the first time:
+The app is not signed with a paid Apple developer account and not notarised by
+Apple, so macOS blocks a downloaded copy the first time:
 
 1. Open the app once and close the warning with **Done**.
 2. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
@@ -49,13 +49,15 @@ Updates installed this way do not need the **Open Anyway** step again.
   surface per marshal sector.
 - **Crash detection**: invisible until a car stops on track, then flashes the
   driver's name.
-- **Rain radar**: rain around the circuit, 10 or 20 minutes back and 1 hour ahead,
-  with a 3-hour rain outlook.
+- **Rain radar**: rain around the circuit over the last 10 minutes and the
+  next hour, with a 3-hour rain outlook.
 - **Moments**: the race control list, filtered by incidents, penalties or your
   drivers. In a replay, click a row to rewind every screen to just before it.
-- **My driver** (up to four windows): position, tyres, gaps and open penalties of
-  the driver you choose.
-- **Battle radar**: the fights now and the fights coming, with rules you can adjust.
+- **My driver** (up to four windows): for the driver you choose, position, tyres,
+  the gaps ahead and behind and how fast they change, penalties not yet served,
+  and race control messages about that car.
+- **Battle radar**: the fights now and the fights coming, with rules you can
+  adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying
   lap can still change that.
 - **Pit stops**: every stop (pit lane time, tyres, positions) and who wins the
@@ -74,20 +76,25 @@ lap, and whether the undercut worked once the other car has pitted and finished 
 out lap. On the right, **If he pits now** shows where a chosen driver would rejoin.
 The pit loss it uses is measured in the race itself (from the gap to the leader
 before and after clean stops) as soon as there are two; until then it uses the
-value from the settings window. Stops under Safety Car or VSC do not count.
+value from the settings window. Stops under a Safety Car, VSC or red flag do not
+count towards it.
 
 ### Rain radar
 
 The radar shows the weather **now**, so it does not match an old replay. It follows
-the circuit of the session, or one you pick in the settings window. Where there
-is no ground radar it says **Satellite estimate**; where only the past has real radar
-it says **Radar + estimate**.
+the circuit of the session, or one you pick in the settings window, at 25, 50 or
+150 km around it. It covers the last 10 minutes and the next hour.
+
+Where there is no ground radar it says **Satellite estimate**. At Melbourne,
+Shanghai, Istanbul, Mexico City and São Paulo the past comes from real radar (the
+last 20 minutes) and only the hour ahead is estimated; it then says
+**Radar + estimate**.
 
 Below the map, **Rain outlook** shows the next three hours according to a weather
-model: rain per quarter, the chance of rain per hour, and how fine that model is for
-the circuit. Outside Europe's centre and North America the quarters are mostly spread
-out from hourly values, and where only a global model exists it says so. In a low
-window only the one-line summary remains.
+model: rain per quarter of an hour, the chance of rain per hour, and how detailed
+the model is at that circuit. Where the model only has hourly values (most places
+outside central Europe and North America), the quarters are worked out from those,
+and the window says so. In a low window only the one-line summary remains.
 
 This is not a safety or forecast service.
 
@@ -95,15 +102,16 @@ This is not a safety or forecast service.
 
 **Keep screens in sync** (on by default): every minute, shortly after you open
 or close a screen, and straight after you scrub the video, everything is synced to
-the screen titled **F1 LIVE** (changeable in the settings window): the other
-MultiViewer players, MultiViewer's Live Timing and so all Companion windows. This
+the video screen titled **F1 LIVE** (changeable in the settings window): the other
+video screens, MultiViewer's Live Timing, and with it every Companion window. This
 also works with only one video screen open. When that screen is closed, everything
 follows the INTERNATIONAL screen, or else the first open screen. Nothing happens
 while the followed screen is paused.
 
-Click a window to unlock it, then move or resize it (in the Moments window, click
-its title bar); press Esc or Done to lock it.
-Open windows catch all clicks, also where they are invisible.
+Click a window to unlock it, then drag it or its edges (in the Moments window,
+click its title bar first); press Esc or Done to lock it again. A window also
+catches clicks where it is transparent, so a click there does not reach the video
+behind it.
 
 **About Companion** (in the app menu, or the button at the bottom of the settings
 window) lists every connection the app makes, everything it stores on your Mac, its
@@ -190,12 +198,14 @@ npm run release         # builds, signs and publishes
 `npm run release` builds the app, signs the update with the private key in
 `~/.tauri/companion-for-multiviewer.key` (its password is in the login keychain) and
 publishes the `.dmg`, the update archive and `latest.json` as a new release in the
-public repository `mveen/companion-for-multiviewer-releases`. The release notes
-(**What's new** in the app's update bar and on the downloads page) are the titles of
-the pull requests merged since the previous release, so write those in British
-English. Publishing is always done by hand; nothing is released automatically. The app reads
+public repository `mveen/companion-for-multiviewer-releases`. The app reads
 `latest.json` from the newest release there. `npm run release -- --dry-run` builds
-without uploading. Keep a backup of the key file and its password in a password
+without uploading. Publishing is always done by hand; nothing is released
+automatically.
+
+The release notes (**What's new** in the app's update bar and on the downloads
+page) are the titles of the pull requests merged since the previous release, so
+write those in British English. Keep a backup of the key file and its password in a password
 manager: without them, installed copies can never be updated again.
 
 ## Development
