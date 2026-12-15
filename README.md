@@ -3,6 +3,10 @@
 Small, always-on-top overlay windows for [MultiViewer for F1](https://multiviewer.app/),
 built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 
+**Download:** [Companion-for-MultiViewer.dmg](https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg)
+· [feature page](https://mveen.github.io/companion-for-multiviewer-releases/)
+· [all versions](https://github.com/mveen/companion-for-multiviewer-releases/releases)
+
 > **Not affiliated with MultiViewer, Formula 1 or any related company.**
 > This is an independent hobby project. It reads data from the local
 > MultiViewer API on your own computer. Besides that it downloads, once per
@@ -34,7 +38,7 @@ built natively for Apple Silicon with [Tauri 2](https://tauri.app/) and Svelte.
 
 **Keep screens in sync** (on by default): every minute, shortly after you open
 or close a screen, and straight after you scrub the video, everything is synced to
-the screen titled **F1 LIVE** (changeable in the configuration window): the other
+the screen titled **F1 LIVE** (changeable in the settings window): the other
 MultiViewer players, MultiViewer's Live Timing and so all Companion windows. This
 also works with only one video screen open. When that screen is closed, everything
 follows the INTERNATIONAL screen, or else the first open screen. Nothing happens
@@ -44,20 +48,44 @@ Click a window to unlock it, then move or resize it (in the Moments window, clic
 its title bar); press Esc or Done to lock
 it. Open windows catch all clicks, also where they are invisible.
 
-**About Companion** (in the app menu, or the button at the bottom of the configuration
+**About Companion** (in the app menu, or the button at the bottom of the settings
 window) lists every connection the app makes, everything it stores on your Mac, its
 security measures and all open-source packages in it with their licences. That package
 list is made anew on every build (`tools/licences.mjs`), so it always matches the app.
 
-**Cmd+W** closes the active window (closing the configuration window quits the
+**Cmd+W** closes the active window (closing the settings window quits the
 app) and **Cmd+Q** quits.
 
-Right-click a window for **Reload** and **Always on top**. Every window, the
-settings window included, is on top by default; your choice is remembered per
-window. When on top, the settings window stays above the overlays.
+Right-click a window for **Reload** and **Always on top**; in a My driver window
+also for **Switch driver**. Every window, the settings window included, is on top
+by default; your choice is remembered per window. When on top, the settings window
+stays above the overlays.
 
-The configuration window opens on the screen where your mouse pointer is. So does
+The settings window opens on the screen where your mouse pointer is. So does
 a window you have never placed; placed windows return to where you left them.
+
+## Settings window
+
+The settings window shows every window as a tile with a switch to show or hide
+it; click a tile to see its settings in the panel on the right (in a narrow window,
+below the tile). It also has:
+
+- **Appearance** of the settings window: Auto (follows macOS), Light or Dark.
+- **Language**: English (British English, 24-hour clock) or Dutch.
+- **Text size**: per window, text either grows with the window or keeps one fixed
+  size for all such windows, so a smaller window scrolls instead of shrinking the text.
+- **Setups**: save the windows that are open now, with their place and size, under
+  a name of your own. A setup can be marked to open by itself when MultiViewer shows
+  a new practice, qualifying or race session (sprint included), with the screens that
+  are connected now.
+- **Export settings** and **Import settings** (at the bottom): all settings, window
+  positions and setups in one file, as a backup or to move to another Mac. Importing
+  asks for confirmation first. Logs are not included.
+- A notice when MultiViewer sends data that Companion does not recognise, for
+  example after a MultiViewer update.
+
+**Cmd+=**, **Cmd+-** and **Cmd+0** zoom the settings window in, out and back to
+normal. The window remembers its size.
 
 ## Pit stops
 
@@ -72,12 +100,12 @@ lap, and whether the undercut worked once the other car has pitted and finished 
 out lap. On the right, **If he pits now** shows where a chosen driver would rejoin.
 The pit loss it uses is measured in the race itself (from the gap to the leader
 before and after clean stops) as soon as there are two; until then it uses the
-value from the configuration window. Stops under Safety Car or VSC do not count.
+value from the settings window. Stops under Safety Car or VSC do not count.
 
 ## Rain radar
 
 The radar shows the weather **now**, so it does not match an old replay. It follows
-the circuit of the session, or one you pick in the configuration window. Where there
+the circuit of the session, or one you pick in the settings window. Where there
 is no ground radar it says **Satellite estimate**; where only the past has real radar
 it says **Radar + estimate**.
 
@@ -114,7 +142,7 @@ notarised by Apple. A downloaded copy is blocked the first time:
 ### Updates
 
 When Companion starts, it checks whether there is a newer version (switch this off
-at the bottom of the configuration window; **Check for Updates…** in the app menu
+at the bottom of the settings window; **Check for Updates…** in the app menu
 always works). A new version is only downloaded and installed when you press
 **Install and restart**, and only when it is signed with the project's own key.
 Updates installed this way do not need the **Open Anyway** step again.
@@ -127,7 +155,9 @@ npm run dmg
 ```
 
 The `.dmg` appears in `src-tauri/target/release/bundle/dmg/`. The version is
-`0.1.<build>`, where the build number is the number of commits (`tools/version.mjs`).
+`0.1.<build>`, where the build number is the number of commits on `main`
+(`tools/version.mjs`). The settings window shows the version, build number and
+build date.
 
 ## Publishing a version
 
@@ -141,7 +171,10 @@ npm run release         # builds, signs and publishes
 `npm run release` builds the app, signs the update with the private key in
 `~/.tauri/companion-for-multiviewer.key` (its password is in the login keychain) and
 publishes the `.dmg`, the update archive and `latest.json` as a new release in the
-public repository `mveen/companion-for-multiviewer-releases`. The app reads
+public repository `mveen/companion-for-multiviewer-releases`. The release notes
+(**What's new** in the app's update bar and on the downloads page) are the titles of
+the pull requests merged since the previous release, so write those in British
+English. Publishing is always done by hand; nothing is released automatically. The app reads
 `latest.json` from the newest release there. `npm run release -- --dry-run` builds
 without uploading. Keep a backup of the key file and its password in a password
 manager: without them, installed copies can never be updated again.
@@ -156,7 +189,16 @@ npm run verify                                   # everything, run before mergin
 npm run tauri dev                                # run the app
 ```
 
-Without MultiViewer you can use the fake server: `node tools/mock-multiviewer.mjs`.
+Without MultiViewer you can use the fake server: `node tools/mock-multiviewer.mjs`
+(`MODE=quali node tools/mock-multiviewer.mjs` for qualifying).
+
+Every pull request and every push to `main` runs the same checks as
+`npm run verify` on GitHub Actions (`.github/workflows/ci.yml`). Every Monday,
+`npm audit` and `cargo audit` look for known vulnerabilities in the dependencies
+(`audit.yml`). The Mac-specific code is only compiled by `npm run dmg` on a Mac.
+
+The app writes logs (`jumps.log`, `laptimer.log`, `crash.log`) to
+`~/Library/Logs/com.mveen.companion-for-multiviewer/`.
 
 To analyse a missed or false crash alert, record what MultiViewer reports while
 the moment plays: `node tools/record-session.mjs` (stop with Ctrl+C). The
@@ -178,8 +220,13 @@ COMPANION_RECORDINGS=~/Downloads npm run contract  # recorded sessions still giv
 when MultiViewer sends data Companion does not recognise (after 10 seconds),
 instead of letting windows go quiet.
 
-The UI is English by default and ready for more languages (`src/lib/i18n`).
+The UI is in English (default) and Dutch; texts are in `src/lib/i18n/locales`.
+English is the source language, and every other language must have exactly the
+same keys (checked by the tests).
 
-## License
+When Companion gets a new connection or stores something new, also update the
+About texts in `src/lib/about.ts` and the locales: `about.test.ts` fails otherwise.
+
+## Licence
 
 [MIT](LICENSE)
