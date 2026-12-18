@@ -80,7 +80,7 @@
   }
   // Safety Car calculator: only while a Safety Car or VSC is out in a race.
   const phase = $derived(field?.race ? neutralPhase(live.snapshot) : null);
-  const scLoss = $derived(phase ? neutralLoss(pitLoss(live.pits, settings.value.pitLoss).seconds, phase, settings.value) : 0);
+  const scLoss = $derived(phase ? neutralLoss(pitLoss(live.pits, settings.value.pitLoss, live.circuit).seconds, phase, settings.value) : 0);
   const scLadder = $derived(phase ? gapLadder(field, live.pits, number, scLoss) : null);
 
   const penalties = $derived(connected ? openPenalties(live.moments, number) : []);

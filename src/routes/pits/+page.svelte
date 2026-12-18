@@ -134,7 +134,7 @@
   }
 
   const pitDriver = $derived(settings.value.pitDriver || settings.value.drivers.find(Boolean) || "");
-  const loss = $derived(pitLoss(board, settings.value.pitLoss));
+  const loss = $derived(pitLoss(board, settings.value.pitLoss, live.circuit));
   /** What a stop costs right now: less under a Safety Car or VSC. */
   const lossNow = $derived(phase ? neutralLoss(loss.seconds, phase, settings.value) : loss.seconds);
   const me = $derived(field?.cars.find((c) => c.number === pitDriver) ?? null);
@@ -171,9 +171,11 @@
   });
 
   const lossText = $derived(
-    loss.measured
+    loss.source === "measured"
       ? i18n.t("pits.lossMeasured", { s: seconds(loss.seconds), n: board?.loss.stops ?? 0 })
-      : i18n.t("pits.lossSetting", { s: seconds(loss.seconds) }),
+      : loss.source === "circuit" && loss.circuit
+        ? i18n.t("pits.lossCircuit", { s: seconds(loss.seconds), n: loss.circuit.stops, from: loss.circuit.from, to: loss.circuit.to })
+        : i18n.t("pits.lossSetting", { s: seconds(loss.seconds) }),
   );
 
   const lapText = $derived(

@@ -76,8 +76,11 @@ only appears when F1 sends it.
 lap, and whether the undercut worked once the other car has pitted and finished its
 out lap. On the right, **If he pits now** shows where a chosen driver would rejoin.
 The pit loss it uses is measured in the race itself (from the gap to the leader
-before and after clean stops) as soon as there are two; until then it uses the
-value from the settings window. Stops under a Safety Car, VSC or red flag do not
+before and after clean stops) as soon as there are two. Until then it uses the usual
+pit loss at that circuit, measured from clean stops in past races (built into the
+app from [TracingInsights RaceData](https://github.com/TracingInsights/RaceData),
+public domain); only at a circuit it does not know does it use the value from the
+settings window. Stops under a Safety Car, VSC or red flag do not
 count towards it. Under a Safety Car or VSC it uses the lower cost of a stop at that
 moment (see below).
 
@@ -86,7 +89,7 @@ Car or Virtual Safety Car is out in a race. It goes away again when race control
 says "Safety Car in this lap" or F1 reports "VSC ending". For every car it shows
 where he would rejoin if he pitted now, the car he would come out ahead of, and the
 verdict: **Free stop**, **Free · tight** (less than 1.5 s to spare) or the number
-of places it costs and to whom. A stop then costs a share of the normal pit loss:
+of places it costs and to whom. A stop then costs a share of the normal pit loss (as above):
 55 % under the Safety Car and 65 % under the VSC by default, both adjustable in the
 settings window. It assumes nobody else stops. Behind the Safety Car the field
 closes up lap by lap, so a free stop can disappear; under the VSC the gaps stay
