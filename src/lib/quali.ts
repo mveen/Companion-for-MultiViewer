@@ -27,6 +27,8 @@ export type Quali = {
   part: number | null;
   through: number | null;
   cars: QualiCar[];
+  /** Cars knocked out in an earlier part, by position (the Potential window shows them dimmed). */
+  out?: QualiCar[];
   /** The player is paused: lap times do not run on. */
   paused?: boolean;
   /** Free practice: no parts and no knockout board, only for the Potential window. */

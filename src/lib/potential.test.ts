@@ -74,6 +74,24 @@ describe("buildPotential", () => {
     expect(p.fastestLap).toBeNull();
   });
 
+  it("lists cars knocked out earlier below the others, without rank, fastest or state", () => {
+    const p = buildPotential({
+      ...quali([car(1, 87.3, [28.1, 30.0, 29.1], { phase: "outLap" }), car(2, 87.4, [28.0, 30.1, 29.2])]),
+      out: [car(11, 87.8, [27.9, 30.3, null], { knockedOut: true, phase: "pit" })],
+    });
+    expect(p.rows.map((r) => [r.car.number, r.out, r.rank])).toEqual([
+      ["1", false, 1],
+      ["2", false, 2],
+      ["11", true, null],
+    ]);
+    expect(p.rows[2].toFastest).toEqual([-0.1, 0.3, null]);
+    expect(p.rows[2].now).toEqual({ kind: "none" });
+    // The theoretical pole and holders only count cars still in.
+    expect(p.holders.map((h) => h?.number)).toEqual(["2", "1", "1"]);
+    expect(p.theoretical).toBe(87.1);
+    expect(p.fastestLap).toBe(87.3);
+  });
+
   it("tells what the car is doing", () => {
     const p = buildPotential(quali([car(1, 87.3, [28, 30, 29], { phase: "outLap" })]));
     expect(p.rows[0].now).toEqual({ kind: "outLap" });

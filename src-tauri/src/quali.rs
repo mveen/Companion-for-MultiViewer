@@ -61,6 +61,8 @@ pub struct Quali {
     pub through: Option<u32>,
     /// Op positie gesorteerd, zonder de auto's die eerder al afvielen.
     pub cars: Vec<QualiCar>,
+    /// De auto's die in een eerder deel afvielen, op positie (Potential toont ze gedimd).
+    pub out: Vec<QualiCar>,
     /// De speler staat stil: de rondetijden lopen dan niet door.
     pub paused: bool,
     /// Vrije training: geen delen en geen afvalbord, alleen voor Potential.
@@ -356,14 +358,14 @@ impl QualiTracker {
             });
         }
         let all = cars.len();
-        cars.retain(|c| !c.knocked_out);
         cars.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.number.cmp(&b.number)));
+        let (out, cars): (Vec<_>, Vec<_>) = cars.into_iter().partition(|c| c.knocked_out);
         let paused = state.pointer("/liveTimingClock/paused").and_then(Value::as_bool).unwrap_or(false);
         if practice {
             // Het rondetijdenlogboek is voor het afvalbord.
             self.log.clear();
         }
-        Some(Quali { part, through: part.and_then(|p| through(timing, p, all)), cars, paused, practice })
+        Some(Quali { part, through: part.and_then(|p| through(timing, p, all)), cars, out, paused, practice })
     }
 }
 
@@ -461,6 +463,7 @@ mod tests {
             .unwrap();
         assert_eq!((q.part, q.through), (Some(2), Some(10)));
         assert_eq!(q.cars.iter().map(|c| c.number.as_str()).collect::<Vec<_>>(), ["23", "44"]);
+        assert_eq!(q.out.iter().map(|c| c.number.as_str()).collect::<Vec<_>>(), ["10"]);
         assert_eq!(q.cars[0].best, None, "Q1-tijd telt niet in Q2");
         assert_eq!(q.cars[1].best, Some(87.702));
         assert_eq!(q.cars[1].name, "HAMILTON");

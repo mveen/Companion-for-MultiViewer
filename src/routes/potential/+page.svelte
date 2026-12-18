@@ -75,8 +75,11 @@
           </tr>
         </thead>
         <tbody>
-          {#each potential.rows as row (row.car.number)}
-            <tr>
+          {#each potential.rows as row, i (row.car.number)}
+            {#if row.out && !potential.rows[i - 1]?.out}
+              <tr class="divider"><td colspan="7">{i18n.t("potential.knockedOut")}</td></tr>
+            {/if}
+            <tr class:out={row.out}>
               <td class="pos">{row.rank ?? "–"}</td>
               <td class="driver">
                 <b style="color: {row.car.colour ? readableColour(row.car.colour) : 'inherit'}">{row.car.name}</b>
@@ -90,10 +93,10 @@
                     {@const own = row.car.bestSectors[i]}
                     <span
                       class="chip"
-                      class:fastest={gap === 0}
+                      class:fastest={gap === 0 && !row.out}
                       class:none={gap === null}
                       title={own === null ? undefined : i18n.t("potential.sectorTitle", { n: i + 1, time: lapTime(own) })}
-                      >{gap === null ? "–" : gap === 0 ? i18n.t("potential.fastest") : signed(gap)}</span
+                      >{gap === null ? "–" : gap === 0 && !row.out ? i18n.t("potential.fastest") : signed(gap)}</span
                     >
                   {/each}
                 </span>
@@ -203,6 +206,17 @@
   }
   .chip.none {
     color: var(--text-muted);
+  }
+  /* Knocked out in an earlier part: still listed, but clearly no longer in it (as MultiViewer does). */
+  tr.out td {
+    opacity: 0.4;
+  }
+  tr.divider td {
+    padding: 0.5em 0.9em 0.2em;
+    color: var(--text-muted);
+    font-size: 0.75em;
+    font-weight: 500;
+    text-transform: uppercase;
   }
   .state {
     font-size: 0.85em;
