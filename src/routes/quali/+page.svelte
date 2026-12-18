@@ -12,7 +12,8 @@
   const MIN = { width: 420, height: 160 };
 
   const connected = $derived(live.connection?.kind === "connected");
-  const quali = $derived(connected ? live.quali : null);
+  // In practice the core sends the cars for the Potential window only.
+  const quali = $derived(connected && live.quali?.practice !== true ? live.quali : null);
   const board = $derived(quali && quali.part !== null ? buildBoard(quali, settings.value.qualiRows) : null);
   // No knockout (Q3, or fewer cars than places): everyone against pole.
   const pole = $derived(board !== null && !board.knockout);

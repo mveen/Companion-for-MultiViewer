@@ -60,6 +60,9 @@ Updates installed this way do not need the **Open Anyway** step again.
   adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying
   lap can still change that.
+- **Potential**: in qualifying and practice, each driver's ideal lap (their best
+  three sectors added up), how much faster that is than their best lap, how far
+  each sector is from the fastest, and the theoretical pole.
 - **Pit stops**: every stop (pit lane time, tyres, positions) and who wins the
   undercut.
 
