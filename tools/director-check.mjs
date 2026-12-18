@@ -56,7 +56,11 @@ async function schema() {
 
 // Open een onboard van `tla` op de plek van `old`, wacht tot hij speelt, sync, sluit de oude.
 async function swap(old, tla, lead, fields) {
-  const before = new Set((await players()).map((p) => p.id));
+  const start = await players();
+  const before = new Set(start.map((p) => p.id));
+  const tOld = timeOf(start.find((p) => p.id === old.id));
+  const tLead = timeOf(start.find((p) => p.id === lead.id));
+  const offsetOld = tOld === null || tLead === null ? null : tOld - tLead;
   const input = {
     contentId: old.streamData.contentId,
     driverTla: tla,
@@ -95,13 +99,26 @@ async function swap(old, tla, lead, fields) {
     const b = timeOf(all.find((p) => p.id === lead.id));
     return a === null || b === null ? null : a - b;
   };
-  const g1 = await gap();
-  console.log(`  verschil met ${nameOf(lead)} voor sync: ${g1 === null ? "?" : g1.toFixed(2) + " s"}`);
+  const f = (x) => (x === null ? "?" : `${x >= 0 ? "+" : ""}${x.toFixed(2)} s`);
+  // Zo ver liep de oude onboard voor of achter op het hoofdbeeld, terwijl alles gelijk stond.
+  const want = offsetOld;
+  const g0 = await gap();
+  console.log(`  oude onboard t.o.v. ${nameOf(lead)}: ${f(want)}; nieuwe na laden: ${f(g0)}`);
+  if (fresh.state?.live) {
+    console.log("  live beeld: spoelen kan niet, alleen sync");
+  } else if (g0 !== null && want !== null) {
+    // Alleen de nieuwe speler spoelen: de andere schermen haperen dan niet.
+    const t = Date.now();
+    await gql("mutation($id: ID!, $by: Float) { playerSeekTo(id: $id, relative: $by) }", { id: fresh.id, by: want - g0 });
+    await sleep(2000);
+    const g1 = await gap();
+    console.log(`  alleen nieuwe gespoeld (${s(Date.now() - t - 2000)}): nu ${f(g1)}, afwijking ${f(g1 === null ? null : g1 - want)}`);
+  }
   const tSync = Date.now();
   await gql("mutation($id: ID!) { playerSync(id: $id) }", { id: lead.id });
   await sleep(3000);
   const g2 = await gap();
-  console.log(`  verschil na sync (3 s gewacht): ${g2 === null ? "?" : g2.toFixed(2) + " s"} (sync ${s(Date.now() - tSync - 3000)})`);
+  console.log(`  na sync van alles (${s(Date.now() - tSync - 3000)}): ${f(g2)}, afwijking t.o.v. oude onboard ${f(g2 === null || want === null ? null : g2 - want)}`);
 
   const now = (await players()).find((p) => p.id === fresh.id);
   console.log(`  geluid: oud ${old.state.muted ? "uit" : "aan"} ${old.state.volume}, nieuw ${now?.state.muted ? "uit" : "aan"} ${now?.state.volume}`);
