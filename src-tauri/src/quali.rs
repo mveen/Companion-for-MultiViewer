@@ -2,6 +2,8 @@
 //! en per auto wat hij nu doet (pits, opwarmronde, ronde onderweg) met de
 //! sectortijden van de lopende ronde. De regels (afvalstreep, marges, schatting)
 //! staan in `src/lib/quali.ts`; hier alleen de gegevens.
+//! Ook in de vrije training, voor het venster Potential (ideale ronde): daar
+//! zonder deel en zonder afvalstreep (`practice`).
 //! Zonder Tauri en netwerk, dus met `cargo test` te controleren.
 
 use serde::Serialize;
@@ -35,6 +37,8 @@ pub struct QualiCar {
     pub position: u32,
     /// Beste rondetijd in dit deel, in seconden.
     pub best: Option<f64>,
+    /// Beste rondetijd in de hele sessie (alle delen), in seconden.
+    pub session_best: Option<f64>,
     pub knocked_out: bool,
     pub phase: Phase,
     /// Deze ronde volgt direct op een opwarmronde.
@@ -59,6 +63,8 @@ pub struct Quali {
     pub cars: Vec<QualiCar>,
     /// De speler staat stil: de rondetijden lopen dan niet door.
     pub paused: bool,
+    /// Vrije training: geen delen en geen afvalbord, alleen voor Potential.
+    pub practice: bool,
 }
 
 fn text(value: Option<&Value>) -> &str {
@@ -109,6 +115,14 @@ pub fn is_qualifying(state: &Value) -> bool {
     let kind = text(info.and_then(|i| i.get("Type"))).to_lowercase();
     let name = text(info.and_then(|i| i.get("Name"))).to_lowercase();
     kind.contains("qualifying") || name.contains("qualifying") || name.contains("shootout")
+}
+
+/// Een vrije training ("Practice 1" enz.).
+pub fn is_practice(state: &Value) -> bool {
+    let info = state.get("SessionInfo");
+    let kind = text(info.and_then(|i| i.get("Type"))).to_lowercase();
+    let name = text(info.and_then(|i| i.get("Name"))).to_lowercase();
+    kind.contains("practice") || name.contains("practice")
 }
 
 /// Zoveel auto's gaan door na dit deel. Uit `NoEntries` (bv. [22, 16, 10]);
@@ -192,9 +206,10 @@ impl QualiTracker {
         std::mem::take(&mut self.log)
     }
 
-    /// `None` buiten de kwalificatie. `track`: de baantijd nu (ms sinds 1970), als bekend.
+    /// `None` buiten de kwalificatie en de vrije training. `track`: de baantijd nu (ms sinds 1970), als bekend.
     pub fn update(&mut self, state: &Value, track: Option<i64>) -> Option<Quali> {
-        if !is_qualifying(state) {
+        let practice = !is_qualifying(state) && is_practice(state);
+        if !practice && !is_qualifying(state) {
             self.reset();
             return None;
         }
@@ -209,7 +224,7 @@ impl QualiTracker {
         let lines = timing.and_then(|t| t.get("Lines")).and_then(Value::as_object);
         let drivers = state.get("DriverList");
         let stats = state.pointer("/TimingStats/Lines");
-        let part = number(timing.and_then(|t| t.get("SessionPart"))).filter(|p| (1..=3).contains(p));
+        let part = number(timing.and_then(|t| t.get("SessionPart"))).filter(|p| !practice && (1..=3).contains(p));
         let mut cars = Vec::new();
         for (num, line) in lines.into_iter().flatten() {
             let Some(position) = number(line.get("Position")) else { continue };
@@ -313,6 +328,10 @@ impl QualiTracker {
                     }),
                 None => lap_seconds(text(line.pointer("/BestLapTime/Value"))),
             };
+            // Over alle delen: de algemene beste tijd en die per deel.
+            let session_best = (0..3)
+                .filter_map(|i| item(line.get("BestLapTimes"), i).and_then(|b| lap_seconds(text(b.get("Value")))))
+                .fold(lap_seconds(text(line.pointer("/BestLapTime/Value"))), |a, b| min(a, Some(b)));
             cars.push(QualiCar {
                 number: num.clone(),
                 name: if last.is_empty() { tla.clone() } else { last },
@@ -324,6 +343,7 @@ impl QualiTracker {
                 },
                 position,
                 best,
+                session_best,
                 knocked_out: flag(line.get("KnockedOut")),
                 phase,
                 after_out_lap: p.after_out_lap && phase == Phase::Lap,
@@ -339,7 +359,11 @@ impl QualiTracker {
         cars.retain(|c| !c.knocked_out);
         cars.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.number.cmp(&b.number)));
         let paused = state.pointer("/liveTimingClock/paused").and_then(Value::as_bool).unwrap_or(false);
-        Some(Quali { part, through: part.and_then(|p| through(timing, p, all)), cars, paused })
+        if practice {
+            // Het rondetijdenlogboek is voor het afvalbord.
+            self.log.clear();
+        }
+        Some(Quali { part, through: part.and_then(|p| through(timing, p, all)), cars, paused, practice })
     }
 }
 
@@ -389,6 +413,38 @@ mod tests {
         s["SessionInfo"]["Type"] = json!("Qualifying");
         s["SessionInfo"]["Name"] = json!("Sprint Qualifying");
         assert!(t.update_at(None, &s).is_some());
+    }
+
+    #[test]
+    fn practice_gives_cars_without_a_part_and_without_a_laptimer_log() {
+        let mut t = QualiTracker::default();
+        let mut l = line(1, 6, ["", "", ""], ["", "", ""]);
+        l["BestLapTime"] = json!({ "Value": "1:29.100" });
+        let mut s = state(2, json!({ "23": l }));
+        s["SessionInfo"] = json!({ "Type": "Practice", "Name": "Practice 2", "StartDate": "2026-03-06T04:00:00" });
+        let q = t.update_at(None, &s).unwrap();
+        assert!(q.practice);
+        assert_eq!((q.part, q.through), (None, None));
+        assert_eq!(q.cars[0].best, Some(89.1));
+        assert_eq!(q.cars[0].session_best, Some(89.1));
+        assert!(t.take_log().is_empty());
+        let mut s = state(1, json!({}));
+        assert!(!t.update_at(None, &s).unwrap().practice);
+        s["SessionInfo"]["Type"] = json!("Race");
+        s["SessionInfo"]["Name"] = json!("Sprint");
+        assert_eq!(t.update_at(None, &s), None);
+    }
+
+    #[test]
+    fn the_session_best_counts_every_part() {
+        let mut t = QualiTracker::default();
+        let mut l = line(1, 8, ["1:28.500", "1:27.702", ""], ["", "", ""]);
+        l["BestLapTime"] = json!({ "Value": "1:28.500" });
+        let q = t.update_at(None, &state(2, json!({ "44": l }))).unwrap();
+        assert_eq!(q.cars[0].best, Some(87.702));
+        assert_eq!(q.cars[0].session_best, Some(87.702));
+        let q = t.update_at(None, &state(2, json!({ "44": line(1, 8, ["", "", ""], ["", "", ""]) }))).unwrap();
+        assert_eq!(q.cars[0].session_best, None);
     }
 
     #[test]

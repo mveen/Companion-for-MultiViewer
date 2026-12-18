@@ -42,7 +42,7 @@
   import { followsWindow, TEXT_SIZE_MAX, TEXT_SIZE_MIN } from "../../lib/textSize";
   import { DRIVER_SLOTS } from "../../lib/settings";
 
-  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali", "pits"] as const;
+  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali", "potential", "pits"] as const;
   type CardLabel = (typeof WINDOWS)[number];
   type WindowLabel = CardLabel | `driver${number}`;
   const RULES = Object.keys(DEFAULT_SETTINGS.battle) as (keyof BattleRules)[];

@@ -10,6 +10,8 @@ export type QualiCar = {
   position: number;
   /** Best lap in this part, in seconds. */
   best: number | null;
+  /** Best lap of the whole session (all parts), in seconds. */
+  sessionBest?: number | null;
   knockedOut: boolean;
   phase: QualiPhase;
   /** This lap follows an out lap: most likely a push lap. */
@@ -27,6 +29,8 @@ export type Quali = {
   cars: QualiCar[];
   /** The player is paused: lap times do not run on. */
   paused?: boolean;
+  /** Free practice: no parts and no knockout board, only for the Potential window. */
+  practice?: boolean;
 };
 
 /**
