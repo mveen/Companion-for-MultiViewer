@@ -34,6 +34,15 @@ export type Settings = {
   pitLoss: number;
   /** Racing number for "if he pits now"; empty = the first "my driver". */
   pitDriver: string;
+  /** Under the Safety Car a stop costs this share of the normal pit loss, in per cent. */
+  scLossShare: number;
+  /** The same under the Virtual Safety Car. */
+  vscLossShare: number;
+  /**
+   * Pit loss the user typed in, per F1 circuit key (as the broadcast shows it before
+   * the race). Goes above everything Companion measures or knows.
+   */
+  pitLossOwn: Record<string, OwnPitLoss>;
   /** Fixed text size in px, for windows whose text does not follow the window size. */
   textSize: number;
   /** Per kind of window (see textSize.ts): true = the text grows and shrinks with the window. */
@@ -51,6 +60,27 @@ export type Settings = {
   /** Skipping a red flag or jumping to the session start lands this many seconds before it. */
   skipLeadIn: number;
 };
+
+export type OwnPitLoss = { normal: number | null; vsc: number | null };
+export const OWN_LOSS_MIN = 3;
+export const OWN_LOSS_MAX = 60;
+
+function ownLoss(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < OWN_LOSS_MIN || value > OWN_LOSS_MAX) return null;
+  return Math.round(value * 10) / 10;
+}
+
+function ownLosses(raw: unknown): Record<string, OwnPitLoss> {
+  const out: Record<string, OwnPitLoss> = {};
+  if (typeof raw !== "object" || raw === null) return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{1,4}$/.test(key) || typeof value !== "object" || value === null) continue;
+    const v = value as Record<string, unknown>;
+    const entry = { normal: ownLoss(v.normal), vsc: ownLoss(v.vsc) };
+    if (entry.normal !== null || entry.vsc !== null) out[key] = entry;
+  }
+  return out;
+}
 
 export const APPEARANCES = ["auto", "dark", "light"] as const;
 export type Appearance = (typeof APPEARANCES)[number];
@@ -76,6 +106,10 @@ export const QUALI_ROWS_MAX = 11;
 export const PIT_LOSS_MIN = 10;
 export const PIT_LOSS_MAX = 40;
 export const PIT_LOSS_STEP = 0.5;
+/** Limits of `scLossShare` and `vscLossShare`, in per cent. */
+export const LOSS_SHARE_MIN = 30;
+export const LOSS_SHARE_MAX = 90;
+export const LOSS_SHARE_STEP = 5;
 
 export const DISPLAY_SECONDS_MIN = 1;
 export const DISPLAY_SECONDS_MAX = 30;
@@ -106,6 +140,9 @@ export const DEFAULT_SETTINGS: Settings = {
   qualiRows: 4,
   pitLoss: 21,
   pitDriver: "",
+  scLossShare: 55,
+  vscLossShare: 70,
+  pitLossOwn: {},
   textSize: TEXT_SIZE_DEFAULT,
   textFollowsWindow: { ...FOLLOWS_WINDOW_DEFAULT },
   appearance: "auto",
@@ -115,6 +152,11 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcuts: { ...DEFAULT_SHORTCUTS },
   skipLeadIn: LEAD_IN_DEFAULT,
 };
+
+function lossShare(value: unknown, fallback: number): number {
+  const n = clampInt(value, LOSS_SHARE_MIN, LOSS_SHARE_MAX, fallback);
+  return Math.round(n / LOSS_SHARE_STEP) * LOSS_SHARE_STEP;
+}
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
@@ -178,6 +220,9 @@ export function normalizeSettings(raw: unknown): Settings {
         ? Math.round(Math.min(PIT_LOSS_MAX, Math.max(PIT_LOSS_MIN, input.pitLoss)) / PIT_LOSS_STEP) * PIT_LOSS_STEP
         : DEFAULT_SETTINGS.pitLoss,
     pitDriver: typeof input.pitDriver === "string" && /^\d{1,3}$/.test(input.pitDriver) ? input.pitDriver : "",
+    scLossShare: lossShare(input.scLossShare, DEFAULT_SETTINGS.scLossShare),
+    vscLossShare: lossShare(input.vscLossShare, DEFAULT_SETTINGS.vscLossShare),
+    pitLossOwn: ownLosses(input.pitLossOwn),
     textSize: normalizeTextSize(input.textSize),
     textFollowsWindow: normalizeFollows(input.textFollowsWindow),
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,

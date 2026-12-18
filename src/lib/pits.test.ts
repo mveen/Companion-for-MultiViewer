@@ -85,9 +85,25 @@ describe("stopNotes", () => {
 
 describe("pitLoss", () => {
   it("uses the measured loss when there is one, else the setting", () => {
-    expect(pitLoss(board([], 22.4), 21)).toEqual({ seconds: 22.4, measured: true });
-    expect(pitLoss(board([]), 21)).toEqual({ seconds: 21, measured: false });
-    expect(pitLoss(null, 19.5)).toEqual({ seconds: 19.5, measured: false });
+    expect(pitLoss(board([], 22.4), 21)).toEqual({ seconds: 22.4, source: "measured" });
+    expect(pitLoss(board([]), 21)).toEqual({ seconds: 21, source: "setting" });
+    expect(pitLoss(null, 19.5)).toEqual({ seconds: 19.5, source: "setting" });
+  });
+
+  it("uses the circuit's usual loss from past races before the setting", () => {
+    // Spa (key 7) has a short pit lane, Imola (key 6) a long one.
+    const spa = pitLoss(board([]), 21, 7);
+    expect(spa.source).toBe("circuit");
+    expect(spa.seconds).toBeGreaterThan(15);
+    expect(spa.seconds).toBeLessThan(21);
+    expect(pitLoss(board([]), 21, 6).seconds).toBeGreaterThan(25);
+    expect(spa.circuit?.stops).toBeGreaterThanOrEqual(10);
+    // Measured in this race wins; an unknown circuit falls back to the setting.
+    expect(pitLoss(board([], 22.4), 21, 7)).toMatchObject({ seconds: 22.4, source: "measured" });
+    // The user's own value (from the broadcast) goes above everything.
+    expect(pitLoss(board([], 22.4), 21, 7, 19.5)).toMatchObject({ seconds: 19.5, source: "own" });
+    expect(pitLoss(null, 21, null, 19.5)).toEqual({ seconds: 19.5, source: "own" });
+    expect(pitLoss(board([]), 21, 99999)).toEqual({ seconds: 21, source: "setting" });
   });
 });
 
