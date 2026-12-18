@@ -65,6 +65,10 @@ Updates installed this way do not need the **Open Anyway** step again.
   each sector is from the fastest, and the theoretical pole.
 - **Pit stops**: every stop (pit lane time, tyres, positions) and who wins the
   undercut.
+- **Crossover**: in a wet or drying race, the best recent lap on slicks against
+  the best on intermediates (or intermediates against wets), per driver whether a
+  switch pays back the pit loss before the finish, and who gambled first and how
+  many places that gained. When watching live it also shows the rain outlook.
 
 ### Pit stops
 

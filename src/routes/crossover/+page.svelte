@@ -1,0 +1,343 @@
+<script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
+  import { onMount, untrack } from "svelte";
+  import { buildCrossover, type CrossRow, type Gamble, type Kind } from "../../lib/crossover";
+  import { formatClock } from "../../lib/i18n/format";
+  import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { live } from "../../lib/live.svelte";
+  import Panel from "../../lib/Panel.svelte";
+  import { pitLoss } from "../../lib/pits";
+  import { lapTime } from "../../lib/quali";
+  import { browserDeps } from "../../lib/radar/browser";
+  import { chosenCircuit } from "../../lib/radar/circuits";
+  import { viewAt } from "../../lib/radar/outlook";
+  import { createOutlookFeed, type OutlookState } from "../../lib/radar/outlookFeed";
+  import { readableColour } from "../../lib/rcm";
+  import { settings } from "../../lib/settings.svelte";
+  import Tyre from "../../lib/Tyre.svelte";
+  import { waitingKey } from "../../lib/windowData";
+
+  const MIN = { width: 440, height: 200 };
+
+  const connected = $derived(live.connection?.kind === "connected");
+  const field = $derived(connected ? live.field : null);
+  const loss = $derived(pitLoss(live.pits, settings.value.pitLoss));
+  const cross = $derived(field?.race ? buildCrossover(field, live.pits?.stops ?? [], loss.seconds) : null);
+
+  const message = $derived.by(() => {
+    const key = waitingKey(live.connection, field !== null);
+    if (key) return i18n.t(key);
+    if (!field?.race) return i18n.t("panel.raceOnly");
+    return "";
+  });
+
+  /** The type nearly everyone is on, for the "all cars on …" line. */
+  const onlyKind = $derived.by((): Kind | null => {
+    if (!cross || cross.pair) return null;
+    const kinds = (Object.keys(cross.counts) as Kind[]).filter((k) => cross.counts[k] > 0);
+    return kinds.length === 1 ? kinds[0] : null;
+  });
+
+  const lapText = $derived(
+    field?.race && field.lap !== null && field.totalLaps !== null ? i18n.t("driver.lap", { lap: field.lap, total: field.totalLaps }) : "",
+  );
+
+  // Rain outlook: only while watching live, because it is today's weather, not the replay's.
+  let open = $state(false);
+  let outlook = $state.raw<OutlookState>({ outlook: null, fetchedAt: null, failed: false });
+  let now = $state(Date.now());
+  const forecast = createOutlookFeed(
+    { fetchJson: browserDeps.fetchJson, schedule: browserDeps.schedule, now: () => Date.now() },
+    (next) => {
+      now = Date.now();
+      outlook = next;
+    },
+  );
+  const watchingLive = $derived(live.sync?.live === true);
+  const circuit = $derived(chosenCircuit(settings.value.radarCircuit, live.circuit));
+  $effect(() => {
+    const target = open && watchingLive && cross?.pair ? circuit : null;
+    untrack(() => forecast.setTarget(target));
+  });
+  const rainText = $derived.by(() => {
+    if (!watchingLive || !outlook.outlook) return "";
+    const view = viewAt(outlook.outlook, now);
+    if (!view) return "";
+    if (view.raining) return i18n.t("outlook.rainNow");
+    if (view.rainFrom !== null) return i18n.t("outlook.rainFrom", { time: formatClock(view.rainFrom * 1000, i18n.locale) });
+    return i18n.t("outlook.dry", { time: formatClock(view.until * 1000, i18n.locale) });
+  });
+
+  onMount(() => {
+    let alive = true;
+    let unlisten: (() => void) | undefined;
+    void listen<{ label: string; visible: boolean }>("overlay-visibility", (e) => {
+      if (e.payload.label === "crossover") open = e.payload.visible;
+    }).then((fn) => {
+      if (alive) unlisten = fn;
+      else fn();
+    });
+    void invoke<Record<string, boolean>>("overlay_visibility")
+      .then((v) => (open = v.crossover === true))
+      .catch(() => {});
+    const tick = setInterval(() => (now = Date.now()), 30_000);
+    return () => {
+      alive = false;
+      unlisten?.();
+      clearInterval(tick);
+      forecast.setTarget(null);
+    };
+  });
+
+  const colour = (c: string) => (c ? readableColour(c) : "inherit");
+  const seconds = (s: number) => s.toFixed(1);
+  /** "+1.4" or "−0.6": tenths are what matters lap to lap. */
+  const signedTenths = (s: number) => (Number(s.toFixed(1)) < 0 ? `−${Math.abs(s).toFixed(1)}` : `+${Math.abs(s).toFixed(1)}`);
+
+  function verdict(): string {
+    if (!cross || cross.gap === null || !cross.pair) return i18n.t("crossover.waiting");
+    const faster = cross.gap < 0 ? cross.pair[1] : cross.pair[0];
+    const head = i18n.t(`crossover.faster.${faster}`);
+    if (cross.payback === null) return `${head} · ${i18n.t("crossover.tooClose")}`;
+    if (cross.lapsLeft !== null && cross.payback > cross.lapsLeft) return `${head} · ${i18n.t("crossover.tooLate")}`;
+    return `${head} · ${i18n.t("crossover.payback", { n: cross.payback })}`;
+  }
+
+  function places(g: Gamble): string {
+    if (g.gained === null) return "";
+    if (g.gained === 0) return i18n.t("crossover.held");
+    if (g.gained > 0) return g.gained === 1 ? i18n.t("crossover.gainedOne") : i18n.t("crossover.gained", { n: g.gained });
+    return g.gained === -1 ? i18n.t("crossover.lostOne") : i18n.t("crossover.lost", { n: -g.gained });
+  }
+
+  function lastLapText(row: CrossRow): string {
+    if (row.car.inPit) return i18n.t("crossover.inPit");
+    return row.lastLap === null ? i18n.t("crossover.noLapYet") : lapTime(row.lastLap);
+  }
+</script>
+
+<Panel label="crossover" name={i18n.t("window.crossover")} min={MIN} right={lapText} scale={[46, 24]}>
+  {#if message || !cross}
+    <p class="empty">{message}</p>
+  {:else}
+    {#if cross.pair}
+      <div class="cards">
+        {#each cross.best as best, i (i)}
+          {@const kind = cross.pair[i]}
+          <div class="card">
+            <span class="label">{i18n.t(`crossover.best.${kind}`)}</span>
+            <b class="big" class:good={best !== null && cross.gap !== null && (i === 0 ? cross.gap > 0 : cross.gap < 0)}
+              >{best ? lapTime(best.time) : "–"}</b
+            >
+            <span class="who">
+              {#if best}<Tyre compound={best.car.compound} /> {best.car.name || best.car.tla}{:else}{i18n.t("crossover.noLapYet")}{/if}
+            </span>
+          </div>
+        {/each}
+        <div class="card">
+          <span class="label">{i18n.t("crossover.difference")}</span>
+          <b class="big" class:good={cross.payback !== null}>{cross.gap === null ? "–" : `${seconds(Math.abs(cross.gap))} s`}</b>
+          <span class="who">{verdict()}</span>
+        </div>
+      </div>
+    {:else if onlyKind}
+      <p class="calm">{i18n.t("crossover.sameTyres", { kind: i18n.t(`crossover.kind.${onlyKind}`) })}</p>
+    {/if}
+
+    {#if cross.gamble}
+      {@const g = cross.gamble}
+      <p class="gamble">
+        <b>{i18n.t("crossover.gamble", { name: g.stop.name || g.stop.tla, lap: g.stop.lap })}</b>
+        <Tyre compound={g.stop.compoundBefore} /> <span class="muted">→</span> <Tyre compound={g.stop.compoundAfter} />
+        {#if places(g)}<span class={g.gained !== null && g.gained > 0 ? "good" : g.gained !== null && g.gained < 0 ? "warn" : "muted"}>· {places(g)}</span>{/if}
+      </p>
+    {/if}
+
+    {#if cross.pair}
+      <div class="fit">
+        <table>
+          <thead>
+            <tr>
+              <th class="pos">{i18n.t("crossover.pos")}</th>
+              <th class="driver">{i18n.t("crossover.driver")}</th>
+              <th>{i18n.t("crossover.tyre")}</th>
+              <th class="num last">{i18n.t("crossover.lastLap")}</th>
+              <th class="num">{i18n.t("crossover.vsOther")}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each cross.rows as row (row.car.number)}
+              <tr>
+                <td class="pos">{row.car.position}</td>
+                <td class="driver"><b class="name" style="color: {colour(row.car.colour)}">{row.car.name || row.car.tla || row.car.number}</b></td>
+                <td>{#if row.car.compound}<Tyre compound={row.car.compound} />{/if}</td>
+                <td class="num last" class:muted={row.lastLap === null}>{lastLapText(row)}</td>
+                <td class="num {row.difference === null ? 'muted' : row.difference >= 0.05 ? 'warn' : row.difference <= -0.05 ? 'good' : ''}">
+                  {row.difference === null ? "–" : signedTenths(row.difference)}
+                </td>
+                <td>
+                  <span class="chips">
+                    {#if row.box}<span class="chip box" title={i18n.t("crossover.boxTitle", { n: row.payback ?? 0 })}>{i18n.t("crossover.box")}</span>{/if}
+                    {#if row.gambledFirst}<span class="chip first">{i18n.t("crossover.gambled")}</span>{/if}
+                  </span>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <footer>
+        {#if rainText}<span class="rain">{rainText}</span> · {/if}{i18n.t("crossover.note", { s: seconds(loss.seconds) })}
+      </footer>
+    {/if}
+  {/if}
+</Panel>
+
+<style>
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.6em;
+    padding: 0.7em 0.9em 0.3em;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15em;
+    min-width: 0;
+    padding: 0.5em 0.7em;
+    border-radius: var(--corner);
+    background: var(--panel-raised);
+  }
+  .label {
+    color: var(--text-muted);
+    font-size: 0.75em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .big {
+    font-family: var(--font-display);
+    font-size: 1.45em;
+    font-variant-numeric: tabular-nums;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    color: var(--text-soft);
+    font-size: 0.8em;
+  }
+  .calm {
+    margin: 0;
+    padding: 0.8em 0.9em 0.4em;
+    color: var(--text-soft);
+  }
+  .gamble {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35em;
+    margin: 0;
+    padding: 0.5em 0.9em;
+    font-size: 0.9em;
+  }
+  /* A narrower window drops the lap time first: the difference and the advice matter most. In em, so it follows the text size. */
+  .fit {
+    container-type: inline-size;
+  }
+  @container (max-width: 44em) {
+    .last {
+      display: none;
+    }
+  }
+  /* Then the "gambled first" tag: the line above the table already names him. */
+  @container (max-width: 38em) {
+    .chip.first {
+      display: none;
+    }
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    padding: 0.5em 0.5em 0.2em;
+    color: var(--text-muted);
+    font-size: 0.75em;
+    font-weight: 500;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  td {
+    padding: 0.35em 0.5em;
+    border-top: 1px solid var(--hairline);
+    white-space: nowrap;
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: 0.9em;
+  }
+  .pos {
+    width: 2.5em;
+    color: var(--text-muted);
+  }
+  /* The name takes the room that is left and is cut off with "…" before anything else is. */
+  .driver {
+    width: 100%;
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .name {
+    font-family: var(--font-display);
+    font-weight: 700;
+  }
+  .num {
+    text-align: right;
+  }
+  .muted {
+    color: var(--text-muted);
+  }
+  /* Green as the faster tyre, yellow as a warning: the other tyre is faster than him. */
+  .good {
+    color: #5be584;
+  }
+  .warn {
+    color: var(--alert-yellow);
+  }
+  .chips {
+    display: flex;
+    gap: 0.35em;
+  }
+  .chip {
+    padding: 0.15em 0.5em;
+    border-radius: var(--corner);
+    font-size: 0.75em;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .chip.box {
+    background: var(--alert-yellow);
+    color: var(--ink);
+  }
+  .chip.first {
+    background: var(--flag-green);
+    color: var(--ink);
+  }
+  footer {
+    margin-top: auto;
+    padding: 0.4em 0.9em;
+    border-top: 1px solid var(--hairline);
+    color: var(--text-muted);
+    font-size: 0.75em;
+    white-space: normal;
+  }
+  .rain {
+    color: var(--text-soft);
+    font-weight: 700;
+  }
+</style>
