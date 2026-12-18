@@ -4,6 +4,9 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
   import About from "../../lib/About.svelte";
+  import Shortcuts from "../../lib/Shortcuts.svelte";
+  import type { Registration, ShortcutAction } from "../../lib/shortcuts";
+  import type { MessageKey } from "../../lib/i18n/core";
   import UpdateBar from "../../lib/UpdateBar.svelte";
   import { updater } from "../../lib/updater.svelte";
   import { FOOTER_ICONS, MOVE_ICON, TILE_ICONS } from "../../lib/configIcons";
@@ -42,7 +45,7 @@
   import { followsWindow, TEXT_SIZE_MAX, TEXT_SIZE_MIN } from "../../lib/textSize";
   import { DRIVER_SLOTS } from "../../lib/settings";
 
-  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali", "pits", "tyres"] as const;
+  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali", "potential", "pits", "tyres"] as const;
   type CardLabel = (typeof WINDOWS)[number];
   type WindowLabel = CardLabel | `driver${number}`;
   const RULES = Object.keys(DEFAULT_SETTINGS.battle) as (keyof BattleRules)[];
@@ -66,7 +69,44 @@
   let justSaved = $state("");
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
   /** The settings, or the About view (from the button below or the app menu). */
-  let view = $state<"settings" | "about">("settings");
+  let view = $state<"settings" | "about" | "shortcuts">("settings");
+
+  // ---- Global keyboard shortcuts (shortcuts.ts, shortcuts.rs) ----
+  /** Per action: did the app manage to register it? */
+  let registration = $state<Partial<Record<ShortcutAction, Registration>>>({});
+  /** While keys are being recorded the app lets go of all shortcuts, so the keys reach the page. */
+  let recordingKeys = $state(false);
+  /** The last action from a shortcut or the Playback menu. */
+  let lastShortcut = $state<{ text: string; tone: "ok" | "warn" | "busy" } | null>(null);
+  /** Only a change in the keys or the lead-in registers again (not every other setting). */
+  const shortcutConfig = $derived(JSON.stringify([recordingKeys ? {} : settings.value.shortcuts, settings.value.skipLeadIn]));
+  $effect(() => {
+    const [shortcuts, leadIn] = JSON.parse(shortcutConfig) as [Record<string, string>, number];
+    const recording = recordingKeys;
+    void invoke<Partial<Record<ShortcutAction, Registration>>>("set_shortcuts", { shortcuts, leadIn })
+      .then((r) => {
+        if (!recording) registration = r;
+      })
+      .catch(() => {});
+  });
+
+  type ShortcutEvent = { action: ShortcutAction; state: "running" | "done" | "failed"; detail?: string | null; error?: string };
+  const SHORTCUT_ERRORS = ["noRedFlag", "live", "noPlayers", "noReturn", "noOverlays", "notFound", "cancelled", "busy", "timingDidNotFollow", "noClock"];
+  function describeShortcut(e: ShortcutEvent): { text: string; tone: "ok" | "warn" | "busy" } {
+    const name = i18n.t(`shortcuts.action.${e.action}` as MessageKey);
+    if (e.state === "running") return { text: i18n.t("shortcuts.last.running", { name }), tone: "busy" };
+    if (e.state === "failed") {
+      const code = e.error ?? "";
+      const reason = SHORTCUT_ERRORS.includes(code)
+        ? i18n.t(`shortcuts.error.${code}` as MessageKey)
+        : i18n.t("shortcuts.error.other", { detail: code });
+      return { text: i18n.t("shortcuts.last.failed", { name, reason }), tone: "warn" };
+    }
+    if (e.detail && ["paused", "resumed", "hidden", "shown", "cancelling"].includes(e.detail)) {
+      return { text: i18n.t(`shortcuts.last.${e.detail}` as MessageKey), tone: "ok" };
+    }
+    return { text: i18n.t("shortcuts.last.done", { name }), tone: "ok" };
+  }
 
   // ---- Export and import of all settings (backup.ts, backup.rs) ----
   /** Carries the "imported" line over the reload that follows an import. Not kept after the app closes. */
@@ -137,7 +177,7 @@
     }
   }
 
-  function showView(next: "settings" | "about") {
+  function showView(next: "settings" | "about" | "shortcuts") {
     view = next;
     window.scrollTo({ top: 0 });
   }
@@ -301,6 +341,18 @@
     let stopUpdates: (() => void) | undefined;
     let stopExport: (() => void) | undefined;
     let stopImport: (() => void) | undefined;
+    let stopShortcuts: (() => void) | undefined;
+    let stopShortcut: (() => void) | undefined;
+    // Playback > Keyboard Shortcuts… in the app menu.
+    void listen("show-shortcuts", () => showView("shortcuts")).then((unlisten) => {
+      if (alive) stopShortcuts = unlisten;
+      else unlisten();
+    });
+    // What a shortcut (or the Playback menu) just did.
+    void listen<ShortcutEvent>("shortcut", (e) => (lastShortcut = describeShortcut(e.payload))).then((unlisten) => {
+      if (alive) stopShortcut = unlisten;
+      else unlisten();
+    });
     // "About Companion" in the app menu shows this window with the About view.
     void listen("show-about", () => showView("about")).then((unlisten) => {
       if (alive) stopAbout = unlisten;
@@ -355,6 +407,8 @@
       stopUpdates?.();
       stopExport?.();
       stopImport?.();
+      stopShortcuts?.();
+      stopShortcut?.();
       clearTimeout(savedTimer);
       stopLive();
       stopSettings();
@@ -671,6 +725,8 @@
 
   {#if view === "about"}
   <About onback={() => showView("settings")} />
+  {:else if view === "shortcuts"}
+  <Shortcuts onback={() => showView("settings")} {registration} last={lastShortcut} onrecording={(on) => (recordingKeys = on)} />
   {:else}
   <p class="bar {bar.tone}" role="status">
     <span class="dot"></span>
@@ -966,6 +1022,7 @@
       <button class="link" onclick={() => void updater.look(true)}>{@render icon(FOOTER_ICONS.updates, 17)}{i18n.t("update.checkNow")}</button>
       <button class="link" disabled={busy} title={i18n.t("backup.exportHint")} onclick={exportSettings}>{@render icon(FOOTER_ICONS.exportSettings, 17)}{i18n.t("backup.export")}</button>
       <button class="link" disabled={busy} title={i18n.t("backup.importHint")} onclick={importSettings}>{@render icon(FOOTER_ICONS.importSettings, 17)}{i18n.t("backup.import")}</button>
+      <button class="link" onclick={() => showView("shortcuts")}>{@render icon(FOOTER_ICONS.shortcuts, 17)}{i18n.t("shortcuts.open")}</button>
       <button class="link" onclick={() => showView("about")}>{@render icon(FOOTER_ICONS.about, 17)}{i18n.t("about.open")}</button>
     </div>
   </footer>

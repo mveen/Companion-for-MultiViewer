@@ -32,6 +32,9 @@ tauri-plugin-updater = "2.14"
 # Het standaardvenster van macOS om een plek of bestand te kiezen (instellingen
 # exporteren en importeren). Alleen vanuit Rust gebruikt.
 tauri-plugin-dialog = "2"
+# Sneltoetsen die ook werken als een ander programma voorop staat (alles pauzeren,
+# spoelen, rode vlag overslaan). Op macOS via RegisterEventHotKey: geen extra toestemming nodig.
+tauri-plugin-global-shortcut = "2"
 
 # Om het configuratievenster een laag boven de overlay-vensters te zetten (macOS).
 [target.'cfg(target_os = "macos")'.dependencies]

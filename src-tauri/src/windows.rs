@@ -2,9 +2,9 @@
 
 /// Labels van de overlay-vensters (zoals in `tauri.conf.json`).
 /// Het configuratievenster (`config`) hoort hier bewust niet bij.
-pub const OVERLAYS: [&str; 13] = [
-    "racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali", "pits", "tyres", "driver1", "driver2",
-    "driver3", "driver4",
+pub const OVERLAYS: [&str; 14] = [
+    "racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali", "potential", "pits", "tyres", "driver1",
+    "driver2", "driver3", "driver4",
 ];
 
 /// Label van het configuratievenster.
@@ -17,7 +17,7 @@ pub fn is_overlay(label: &str) -> bool {
 /// Vensters met een plaatsmodus: bij het openen zijn ze zichtbaar, sleepbaar en
 /// aanpasbaar totdat je ze vastzet (Esc of Klaar). Een klik op een vergrendeld
 /// venster ontgrendelt het weer. Alle overlay-vensters werken zo: één bediening voor allemaal.
-pub const PLACEABLE: [&str; 13] = OVERLAYS;
+pub const PLACEABLE: [&str; 14] = OVERLAYS;
 
 pub fn is_placeable(label: &str) -> bool {
     PLACEABLE.contains(&label)
@@ -33,6 +33,7 @@ pub fn min_size(label: &str) -> (f64, f64) {
         "moments" => (300.0, 220.0),
         "battles" => (420.0, 120.0),
         "quali" => (420.0, 160.0),
+        "potential" => (520.0, 180.0),
         "pits" => (360.0, 200.0),
         "tyres" => (420.0, 160.0),
         "driver1" | "driver2" | "driver3" | "driver4" => (260.0, 280.0),
@@ -73,6 +74,7 @@ mod tests {
             ("moments", include_str!("../../src/routes/moments/+page.svelte")),
             ("battles", include_str!("../../src/routes/battles/+page.svelte")),
             ("quali", include_str!("../../src/routes/quali/+page.svelte")),
+            ("potential", include_str!("../../src/routes/potential/+page.svelte")),
             ("pits", include_str!("../../src/routes/pits/+page.svelte")),
             ("tyres", include_str!("../../src/routes/tyres/+page.svelte")),
             ("driver1", include_str!("../../src/routes/driver/+page.svelte")),

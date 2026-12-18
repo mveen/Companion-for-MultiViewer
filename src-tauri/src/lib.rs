@@ -12,6 +12,7 @@ pub mod openf1;
 pub mod panic_log;
 pub mod placement;
 pub mod quali;
+pub mod shortcuts;
 pub mod storage;
 pub mod sync;
 pub mod pits;
@@ -123,6 +124,21 @@ fn overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), S
     Ok(())
 }
 
+/// Toont een overlay weer op zijn plek, zonder plaatsmodus: voor de sneltoets die
+/// overlays verbergt en terugzet. Bewust anders dan `overlay_visible(true)`, dat een
+/// venster opent om het te plaatsen.
+pub(crate) fn show_overlay_quietly(app: &AppHandle, label: &str) -> Result<(), String> {
+    if !windows::is_overlay(label) {
+        return Err(format!("unknown overlay window: {label}"));
+    }
+    placement::ensure_window(app, label)?;
+    let window = app.get_webview_window(label).ok_or_else(|| format!("window not found: {label}"))?;
+    window.show().map_err(|e| e.to_string())?;
+    let _ = app.emit("overlay-visibility", serde_json::json!({ "label": label, "visible": true }));
+    overlays_changed(app);
+    Ok(())
+}
+
 /// Seintje voor de verbinding met MultiViewer, die zonder zichtbare overlay
 /// rustiger aan doet (zie `client::Demand`).
 struct OverlayWake(std::sync::Arc<tokio::sync::Notify>);
@@ -181,6 +197,9 @@ pub fn run() {
         // Alleen het venster van macOS om een plek of bestand te kiezen, bij exporteren
         // en importeren; aangeroepen vanuit Rust (backup.rs), niet vanuit de pagina's.
         .plugin(tauri_plugin_dialog::init())
+        // Globale sneltoetsen (shortcuts.rs); welke toetsen, zegt het configuratievenster.
+        .plugin(shortcuts::plugin())
+        .manage(shortcuts::Shortcuts::default())
         .manage(SharedState::default())
         .manage(OverlayWake(std::sync::Arc::default()))
         .manage(Syncer::new(client::url(), sync::Timing::default()))
@@ -243,6 +262,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             current_state,
             restart_app,
+            shortcuts::set_shortcuts,
             set_crash_display_seconds,
             set_sync_config,
             sync_status,

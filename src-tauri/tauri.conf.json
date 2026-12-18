@@ -156,6 +156,25 @@
         "resizable": true
       },
       {
+        "label": "potential",
+        "title": "Potential",
+        "url": "/potential",
+        "create": false,
+        "x": 660,
+        "y": 420,
+        "width": 720,
+        "height": 400,
+        "minWidth": 520,
+        "minHeight": 180,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
         "label": "pits",
         "title": "Pit stops",
         "url": "/pits",

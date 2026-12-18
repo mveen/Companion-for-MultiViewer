@@ -51,7 +51,7 @@ class Live {
   circuit = $state<number | null>(null);
   field = $state.raw<Field | null>(null);
   moments = $state.raw<Moment[]>([]);
-  /** Only during qualifying. */
+  /** During qualifying, and in practice for the Potential window (`practice`). */
   quali = $state.raw<Quali | null>(null);
   pits = $state.raw<PitBoard | null>(null);
   /** Tyre wear per driver (tyres.rs). */

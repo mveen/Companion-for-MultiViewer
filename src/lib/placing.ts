@@ -10,6 +10,7 @@ export const PLACEABLE = [
   "moments",
   "battles",
   "quali",
+  "potential",
   "pits",
   "tyres",
   "driver1",
