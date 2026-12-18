@@ -3,6 +3,8 @@
 //            MODE=nosession node tools/mock-multiviewer.mjs        (MultiViewer draait, maar geen sessie)
 //            PORT=10102 node tools/mock-multiviewer.mjs
 //            MODE=race node tools/mock-multiviewer.mjs             (groene race met rondes, gaten en straffen)
+//            MODE=race NEUTRAL=sc node tools/mock-multiviewer.mjs  (idem, met Safety Car: 20 s na de start uit,
+//                                                                 "SAFETY CAR IN THIS LAP" na 45 s, groen na 60 s; NEUTRAL=vsc: VSC, "ending" na 45 s)
 //            MODE=quali node tools/mock-multiviewer.mjs            (Q2: runs van pits, opwarmronde, snelle ronde, uitloopronde)
 //            LIVE=1 ...                                            (spelers tonen live beeld)
 //            REPLAY=1 MODE=race ...                                (de sessie ligt in het verleden: Companion vraagt OpenF1)
@@ -194,19 +196,40 @@ function raceState() {
     Apps[c.n] = { Stints: c.stints };
   });
   const at = (s) => new Date(raceStart + s * 1000).toISOString().slice(0, 19);
+  // NEUTRAL=sc of vsc: een Safety Car of VSC tijdens de race (zie bovenaan).
+  const NEUTRAL = process.env.NEUTRAL;
+  const sc = NEUTRAL === "sc";
+  const neutralMessages = NEUTRAL === "sc" || NEUTRAL === "vsc"
+    ? [
+        { Utc: at(20), Lap: 10 + Math.floor(20 / lapS), Category: "SafetyCar", Message: sc ? "SAFETY CAR DEPLOYED" : "VIRTUAL SAFETY CAR DEPLOYED" },
+        { Utc: at(45), Lap: 10 + Math.floor(45 / lapS), Category: "SafetyCar", Message: sc ? "SAFETY CAR IN THIS LAP" : "VIRTUAL SAFETY CAR ENDING" },
+        { Utc: at(60), Lap: 10 + Math.floor(60 / lapS), Category: "Flag", Flag: "GREEN", Message: "TRACK CLEAR" },
+      ]
+    : [];
+  const TrackStatus =
+    !neutralMessages.length || t < 20 || t >= 60
+      ? { Status: "1", Message: "AllClear" }
+      : sc
+        ? { Status: "4", Message: "SCDeployed" }
+        : t < 45
+          ? { Status: "6", Message: "VSCDeployed" }
+          : { Status: "7", Message: "VSCEnding" };
   const Messages = [
+    ...neutralMessages,
     { Utc: at(-300), Lap: 5, Category: "Other", SubCategory: "CarStopped", Message: "CAR 27 (HUL) STOPPED AT TURN 4" },
     { Utc: at(-280), Lap: 5, Category: "SafetyCar", Message: "VIRTUAL SAFETY CAR DEPLOYED" },
     { Utc: at(-120), Lap: 8, Category: "Other", SubCategory: "IncidentUnderInvestigation", Message: "FIA STEWARDS: TURN 1 INCIDENT INVOLVING CARS 43 (COL) AND 5 (BOR) UNDER INVESTIGATION - CAUSING A COLLISION" },
     { Utc: at(-60), Lap: 9, Category: "Other", SubCategory: "TimePenalty", Message: "FIA STEWARDS: 5 SECOND TIME PENALTY FOR CAR 43 (COL) - CAUSING A COLLISION" },
     { Utc: at(-20), Lap: 10, Category: "Other", SubCategory: "LapTimeDeleted", Message: "CAR 1 (VER) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 9" },
-  ].filter((m) => Date.parse(m.Utc + "Z") <= trackTime());
+  ]
+    .filter((m) => Date.parse(m.Utc + "Z") <= trackTime())
+    .sort((a, b) => a.Utc.localeCompare(b.Utc));
   return {
     ExtrapolatedClock: { Utc: new Date(raceStart).toISOString(), Remaining: "01:30:00", Extrapolating: true },
     // Zoals bij F1: de hartslag komt elke ~15 s, dus hij loopt wat achter.
     // Zoals in echte MultiViewer gezien: de hartslag staat 15 uur naast de klok.
     Heartbeat: { Utc: new Date(Math.floor(trackTime() / 15000) * 15000 - 15 * 3600 * 1000).toISOString() },
-    TrackStatus: { Status: "1", Message: "AllClear" },
+    TrackStatus,
     SessionStatus: { Status: "Started" },
     SessionInfo: {
       Type: "Race",
