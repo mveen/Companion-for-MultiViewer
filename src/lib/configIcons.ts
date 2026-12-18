@@ -15,6 +15,7 @@ import updates from "@tabler/icons/outline/cloud-download.svg?raw";
 import exportSettings from "@tabler/icons/outline/download.svg?raw";
 import importSettings from "@tabler/icons/outline/upload.svg?raw";
 import about from "@tabler/icons/outline/info-square-rounded.svg?raw";
+import shortcuts from "@tabler/icons/outline/keyboard.svg?raw";
 
 /** Tabler starts each icon with an empty square that only keeps its size. */
 const SIZE_SQUARE = "M0 0h24v24H0z";
@@ -47,5 +48,6 @@ export const FOOTER_ICONS = {
   updates: iconPath(updates),
   exportSettings: iconPath(exportSettings),
   importSettings: iconPath(importSettings),
+  shortcuts: iconPath(shortcuts),
   about: iconPath(about),
 } as const;
