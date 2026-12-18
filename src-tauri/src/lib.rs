@@ -4,6 +4,7 @@ pub mod client;
 pub mod contract;
 pub mod crash;
 pub mod lap_log;
+pub mod laps;
 pub mod geometry;
 pub mod model;
 pub mod on_top;
