@@ -4,6 +4,7 @@
 import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
+import { LEAD_IN_DEFAULT, LEAD_IN_MAX, LEAD_IN_MIN, normalizeShortcuts, DEFAULT_SHORTCUTS, type ShortcutKeys } from "./shortcuts";
 import { FOLLOWS_WINDOW_DEFAULT, normalizeFollows, normalizeTextSize, TEXT_SIZE_DEFAULT } from "./textSize";
 
 export type Settings = {
@@ -42,6 +43,10 @@ export type Settings = {
   autoProfile: boolean;
   /** Look for a newer version of Companion when it starts. Installing always waits for the user. */
   checkUpdates: boolean;
+  /** Global keyboard shortcuts per action ("Control+Alt+KeyR"); "" = off. */
+  shortcuts: ShortcutKeys;
+  /** Skipping a red flag or jumping to the session start lands this many seconds before it. */
+  skipLeadIn: number;
 };
 
 export const APPEARANCES = ["auto", "dark", "light"] as const;
@@ -103,6 +108,8 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: "auto",
   autoProfile: true,
   checkUpdates: true,
+  shortcuts: { ...DEFAULT_SHORTCUTS },
+  skipLeadIn: LEAD_IN_DEFAULT,
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -172,6 +179,8 @@ export function normalizeSettings(raw: unknown): Settings {
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,
     autoProfile: typeof input.autoProfile === "boolean" ? input.autoProfile : DEFAULT_SETTINGS.autoProfile,
     checkUpdates: typeof input.checkUpdates === "boolean" ? input.checkUpdates : DEFAULT_SETTINGS.checkUpdates,
+    shortcuts: normalizeShortcuts(input.shortcuts),
+    skipLeadIn: clampInt(input.skipLeadIn, LEAD_IN_MIN, LEAD_IN_MAX, DEFAULT_SETTINGS.skipLeadIn),
   };
 }
 

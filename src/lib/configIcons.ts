@@ -8,6 +8,7 @@ import radar from "@tabler/icons/outline/cloud-rain.svg?raw";
 import moments from "@tabler/icons/outline/history.svg?raw";
 import battles from "@tabler/icons/outline/vs.svg?raw";
 import quali from "@tabler/icons/outline/user-minus.svg?raw";
+import potential from "@tabler/icons/outline/gauge.svg?raw";
 import driver from "@tabler/icons/outline/helmet.svg?raw";
 import pits from "lucide-static/icons/timer-reset.svg?raw";
 import move from "@tabler/icons/outline/arrows-move.svg?raw";
@@ -15,6 +16,7 @@ import updates from "@tabler/icons/outline/cloud-download.svg?raw";
 import exportSettings from "@tabler/icons/outline/download.svg?raw";
 import importSettings from "@tabler/icons/outline/upload.svg?raw";
 import about from "@tabler/icons/outline/info-square-rounded.svg?raw";
+import shortcuts from "@tabler/icons/outline/keyboard.svg?raw";
 
 /** Tabler starts each icon with an empty square that only keeps its size. */
 const SIZE_SQUARE = "M0 0h24v24H0z";
@@ -35,6 +37,7 @@ export const TILE_ICONS = {
   moments: iconPath(moments),
   battles: iconPath(battles),
   quali: iconPath(quali),
+  potential: iconPath(potential),
   pits: iconPath(pits),
   driver: iconPath(driver),
 } as const;
@@ -47,5 +50,6 @@ export const FOOTER_ICONS = {
   updates: iconPath(updates),
   exportSettings: iconPath(exportSettings),
   importSettings: iconPath(importSettings),
+  shortcuts: iconPath(shortcuts),
   about: iconPath(about),
 } as const;
