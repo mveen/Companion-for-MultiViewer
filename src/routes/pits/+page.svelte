@@ -8,10 +8,11 @@
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import Strategy from "./Strategy.svelte";
 
   const MIN = { width: 360, height: 200 };
   const TAB_KEY = "companion.pitsTab";
-  const TABS = ["stops", "undercut"] as const;
+  const TABS = ["stops", "undercut", "strategy"] as const;
   type Tab = (typeof TABS)[number];
 
   function savedTab(): Tab {
@@ -129,6 +130,11 @@
     return projection ? "" : i18n.t("pits.noGap");
   });
 
+  const strategyWaiting = $derived.by(() => {
+    const key = waitingKey(live.connection, !!field && field.cars.length > 0);
+    return key ? i18n.t(key) : "";
+  });
+
   const lossText = $derived(
     loss.measured
       ? i18n.t("pits.lossMeasured", { s: seconds(loss.seconds), n: board?.loss.stops ?? 0 })
@@ -193,6 +199,16 @@
       </div>
     {/if}
     <footer>{i18n.t("pits.note")}</footer>
+  {:else if tab === "strategy"}
+    <Strategy
+      {field}
+      {board}
+      loss={loss.seconds}
+      {lossText}
+      defaultDriver={pitDriver}
+      {neutral}
+      waiting={strategyWaiting}
+    />
   {:else}
     <div class="undercut">
       <section class="duel">

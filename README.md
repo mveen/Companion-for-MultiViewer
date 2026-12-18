@@ -60,8 +60,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying
   lap can still change that.
-- **Pit stops**: every stop (pit lane time, tyres, positions) and who wins the
-  undercut.
+- **Pit stops**: every stop (pit lane time, tyres, positions), who wins the
+  undercut, and where every car would rejoin if it pitted now.
 
 ### Pit stops
 
@@ -78,6 +78,17 @@ The pit loss it uses is measured in the race itself (from the gap to the leader
 before and after clean stops) as soon as there are two; until then it uses the
 value from the settings window. Stops under a Safety Car, VSC or red flag do not
 count towards it.
+
+**Strategy** does the same for every car at once. A table shows, in race order,
+where each car would rejoin, how many places that costs, which cars it would come
+out between, and how much room it has: **Traffic** (less than 1.0 s behind a car),
+**Close** (within 2.0 s), **Clear air**, or **Free stop** (no places lost). Above
+the table, a strip shows every car by its gap to the leader. Click a car (in the
+strip or the table) and a dashed box shows where it would rejoin. Drag that box
+between two other cars, or move it with the arrow keys, to see what it would take
+to come out there: how many seconds it must gain on the car behind first, or the
+pit loss it would need and whether a Virtual Safety Car would be enough. In a narrow
+window only the table is shown.
 
 ### Rain radar
 
