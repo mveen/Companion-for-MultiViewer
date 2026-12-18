@@ -1,7 +1,7 @@
 # Companion for MultiViewer
 
 Small, always-on-top live windows for [MultiViewer for F1](https://multiviewer.app/):
-race control, crash alerts, battles, undercuts, the knockout board and more, on top
+race control, crash alerts, battles, undercuts, tyre wear, the knockout board and more, on top
 of the video. Built natively for Apple Silicon with [Tauri 2](https://tauri.app/)
 and Svelte.
 
@@ -53,8 +53,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   next hour, with a 3-hour rain outlook.
 - **Moments**: the race control list, filtered by incidents, penalties or your
   drivers. In a replay, click a row to rewind every screen to just before it.
-- **My driver** (up to four windows): for the driver you choose, position, tyres,
-  the gaps ahead and behind and how fast they change, penalties not yet served,
+- **My driver** (up to four windows): for the driver you choose, position, tyres
+  and how fast they wear, the gaps ahead and behind and how fast they change, penalties not yet served,
   and race control messages about that car.
 - **Battle radar**: the fights now and the fights coming, with rules you can
   adjust in the settings window.
@@ -62,6 +62,9 @@ Updates installed this way do not need the **Open Anyway** step again.
   lap can still change that.
 - **Pit stops**: every stop (pit lane time, tyres, positions) and who wins the
   undercut.
+- **Tyre wear**: per driver how much time each lap costs on the current set, a
+  **CLIFF?** warning when the lap times suddenly climb, and in a race whether the
+  driver has used two dry compounds yet.
 
 ### Pit stops
 
@@ -78,6 +81,24 @@ The pit loss it uses is measured in the race itself (from the gap to the leader
 before and after clean stops) as soon as there are two; until then it uses the
 value from the settings window. Stops under a Safety Car, VSC or red flag do not
 count towards it.
+
+### Tyre wear
+
+**Loss per lap** is how much slower each lap gets on the current set, worked out
+from the clean laps of this stint and corrected for fuel (a lighter car is about
+0.04 s per lap faster; an estimate). Laps behind the Safety Car or VSC, in and out
+laps, and laps less than a second behind another car are left out. A number appears
+after four clean laps. **Rising** means the last five laps got slower faster than
+the rest of the stint; **CLIFF?** means the last three laps in a row got at
+least 0.4 s per lap slower, clearly faster than earlier in the stint. **Two compounds** shows, in a race (not a sprint), whether the
+driver has used two different dry compounds; after intermediates or wets the rule
+no longer applies.
+
+MultiViewer only sends the last lap time, so Companion collects the laps while you
+watch. Rewinding keeps them: going back to where you were shows everything again.
+After a jump forward the laps in between are missing; in a replay (at least an hour
+after the session) Companion then fetches them once from
+[OpenF1](https://openf1.org/).
 
 ### Rain radar
 
@@ -161,6 +182,9 @@ local MultiViewer API on your own Mac. Besides that it only goes online for:
   MultiViewer's own public API (`api.multiviewer.app`);
 - at startup, one small file that says which version is the newest (from GitHub;
   can be switched off);
+- in a replay, when lap times are missing after a jump forward: the lap times of
+  that session from [OpenF1](https://openf1.org/) (`api.openf1.org`; open source,
+  free for non-commercial use). Only the session number is sent;
 - while the rain radar window is open: radar images from
   [LibreWXR](https://librewxr.net/) (CC BY 4.0; tiles with Italian radar
   CC BY-SA 4.0), a rain forecast from [Open-Meteo](https://open-meteo.com/)
@@ -219,7 +243,9 @@ npm run tauri dev                                # run the app
 ```
 
 Without MultiViewer you can use the fake server: `node tools/mock-multiviewer.mjs`
-(`MODE=quali node tools/mock-multiviewer.mjs` for qualifying).
+(`MODE=race` for a race with pit stops and tyre wear, `MODE=quali` for qualifying;
+add `REPLAY=1` to make the race look like a replay, so Companion asks OpenF1 for
+missing laps).
 
 Every pull request and every push to `main` runs the same checks as
 `npm run verify` on GitHub Actions (`.github/workflows/ci.yml`). Every Monday,

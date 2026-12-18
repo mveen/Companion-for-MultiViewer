@@ -175,6 +175,25 @@
         "resizable": true
       },
       {
+        "label": "tyres",
+        "title": "Tyre wear",
+        "url": "/tyres",
+        "create": false,
+        "x": 560,
+        "y": 160,
+        "width": 720,
+        "height": 420,
+        "minWidth": 420,
+        "minHeight": 160,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
         "label": "driver1",
         "title": "My driver 1",
         "url": "/driver",

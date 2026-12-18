@@ -15,6 +15,9 @@ use crate::profiles::{session_type, SessionType};
 use crate::quali::{Quali, QualiTracker};
 use crate::pits::{PitBoard, PitLog};
 use crate::timing::{Field, LapTracker, Moment, MomentLog, parse_field};
+use crate::laps::{LapMemory, LapRecord};
+use crate::openf1;
+use crate::tyres::{self, TyreBoard};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -159,6 +162,8 @@ pub struct Shared {
     /// Alleen tijdens de kwalificatie.
     pub quali: Option<Quali>,
     pub pits: Option<PitBoard>,
+    /// Bandenslijtage per coureur (venster "Tyre wear" en "My driver").
+    pub tyres: Option<TyreBoard>,
     /// Soort sessie (voor het automatisch openen van een vensterprofiel). Blijft staan
     /// als de sessie stopt, zodat het profiel niet opnieuw opent bij dezelfde sessie.
     pub session_type: Option<SessionType>,
@@ -292,6 +297,75 @@ fn set_pits<S: EventSink>(sink: &S, shared: &SharedState, pits: PitBoard) {
         sink.emit("pits", to_json(&pits));
         state.pits = Some(pits);
     }
+}
+
+fn set_tyres<S: EventSink>(sink: &S, shared: &SharedState, tyres: Option<TyreBoard>) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.tyres != tyres {
+        sink.emit("tyres", to_json(&tyres));
+        state.tyres = tyres;
+    }
+}
+
+/// Na een mislukte of lege vraag aan het archief pas na deze tijd opnieuw.
+const ARCHIVE_RETRY: Duration = Duration::from_secs(10 * 60);
+
+/// Ontbrekende ronden uit het archief van OpenF1 (alleen bij replays), op de achtergrond.
+#[derive(Default)]
+struct Archive {
+    /// Sessie waarvoor het archief al gelezen is.
+    done: Option<String>,
+    in_flight: bool,
+    last_attempt: Option<(String, Instant)>,
+    /// Klaar om in het rondegeheugen te zetten: sessie en ronden.
+    ready: Option<(String, Vec<(String, LapRecord)>)>,
+}
+
+type SharedArchive = Arc<Mutex<Archive>>;
+
+/// Adres van OpenF1: `COMPANION_OPENF1_URL` of het standaardadres.
+fn openf1_base_url() -> String {
+    std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| openf1::DEFAULT_URL.to_string())
+}
+
+/// Vraagt het archief als er ronden ontbreken, het een replay is en de sessie nog
+/// niet gelezen is. Zet klaarstaande ronden in het geheugen.
+fn fill_from_archive(archive: &SharedArchive, http: &reqwest::Client, base: &str, state: &Value, memory: &mut LapMemory, active: bool) {
+    let Some(session) = memory.session().map(str::to_string) else { return };
+    let mut a = archive.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((for_session, records)) = a.ready.take() {
+        memory.merge_archive(&for_session, records);
+    }
+    if !active || a.in_flight || a.done.as_deref() == Some(session.as_str()) || !memory.has_gaps() {
+        return;
+    }
+    if !openf1::archive_ready(state, epoch_ms() as i64) {
+        return;
+    }
+    if let Some((last, at)) = &a.last_attempt
+        && *last == session
+        && at.elapsed() < ARCHIVE_RETRY
+    {
+        return;
+    }
+    let Some(wanted) = openf1::session_ref(state) else { return };
+    a.in_flight = true;
+    a.last_attempt = Some((session.clone(), Instant::now()));
+    drop(a);
+    let (archive, http, base) = (archive.clone(), http.clone(), base.to_string());
+    tokio::spawn(async move {
+        let result = openf1::fetch(&http, &base, &wanted).await;
+        let mut a = archive.lock().unwrap_or_else(|e| e.into_inner());
+        a.in_flight = false;
+        match result {
+            Ok(records) if !records.is_empty() => {
+                a.done = Some(session.clone());
+                a.ready = Some((session, records));
+            }
+            Ok(_) => eprintln!("[companion] OpenF1 has no laps for this session yet"),
+            Err(reason) => eprintln!("[companion] cannot get laps from OpenF1: {reason}"),
+        }
+    });
 }
 
 /// Zo vaak gaat het veld hooguit naar de vensters (gaten veranderen voortdurend).
@@ -498,6 +572,14 @@ async fn run_inner<S: EventSink>(
     let mut pit_log = PitLog::default();
     let mut pit_topics = PitTopics::default();
     let mut pits_sent: Option<Instant> = None;
+    // Ronden van deze sessie; blijft bij sprongen in de tijd (zie `laps`).
+    let mut lap_memory = LapMemory::default();
+    let archive: SharedArchive = Arc::default();
+    let archive_http = reqwest::Client::builder()
+        .timeout(openf1::TIMEOUT)
+        .build()
+        .expect("http-client voor OpenF1 kon niet worden aangemaakt");
+    let archive_url = openf1_base_url();
     let mut contract_watch = contract::Watch::default();
     // Na een sprong door Companion beginnen alle vensters opnieuw.
     let mut jumps_seen = hint.as_ref().map_or(0, TrackHint::jumps);
@@ -536,6 +618,7 @@ async fn run_inner<S: EventSink>(
                                 | TrackState::VirtualSafetyCar
                                 | TrackState::VirtualSafetyCarEnding
                         );
+                        let track_state = snapshot.track;
                         set_connection(&sink, &shared, ConnectionState::Connected);
                         set_snapshot(&sink, &shared, Some(snapshot));
                         let jumps = hint.as_ref().map_or(0, TrackHint::jumps);
@@ -572,6 +655,8 @@ async fn run_inner<S: EventSink>(
                         let crashes = if active { detector.update(&state, now_ms) } else { Vec::new() };
                         let mut field = parse_field(&state);
                         laps.update(&mut field, neutralised);
+                        lap_memory.update(&state, track_state);
+                        fill_from_archive(&archive, &archive_http, &archive_url, &state, &mut lap_memory, active);
                         // Liefst de beeldtijd van de leider: de klok kan na een sprong blijven hangen.
                         let track = hint.as_ref().and_then(TrackHint::now).or_else(|| {
                             state.get("liveTimingClock").and_then(|c| crate::sync::track_now(c, epoch_ms()))
@@ -580,6 +665,8 @@ async fn run_inner<S: EventSink>(
                         let qualifying = quali.update(&state, track);
                         crate::lap_log::write(&quali.take_log());
                         if field_sent.is_none_or(|at| at.elapsed() >= FIELD_EVERY) {
+                            let board = tyres::board(&state, &field, &lap_memory, tyres::FUEL_S_PER_LAP);
+                            set_tyres(&sink, &shared, Some(board));
                             set_field(&sink, &shared, Some(field));
                             set_quali(&sink, &shared, qualifying);
                             field_sent = Some(Instant::now());
@@ -616,6 +703,7 @@ async fn run_inner<S: EventSink>(
                         // De momentenlijst blijft: bij dezelfde sessie is ze nog geldig.
                         laps.reset();
                         set_field(&sink, &shared, None);
+                        set_tyres(&sink, &shared, None);
                         quali.reset();
                         set_quali(&sink, &shared, None);
                     }
@@ -682,7 +770,7 @@ mod issue_tests {
         let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
         assert_eq!(keys, ["circuit", "connection", "crashes", "dataIssues", "field", "moments",
-                          "pits", "quali", "remaining", "sectors", "sessionType", "snapshot"]);
+                          "pits", "quali", "remaining", "sectors", "sessionType", "snapshot", "tyres"]);
         assert_eq!(value["sessionType"]["kind"], "race");
         let page = include_str!("../../src/lib/live.svelte.ts");
         for key in keys {

@@ -8,6 +8,7 @@ import type { Quali } from "./quali";
 import type { MessageKind } from "./rcmIcons";
 import { normalizeCrashes, type Crash } from "./crash";
 import type { PitBoard } from "./pits";
+import type { TyreBoard } from "./tyres";
 import type { SectorOverview } from "./sectors";
 import type { TrackState } from "./tone";
 
@@ -34,6 +35,7 @@ type Shared = {
   moments: Moment[];
   quali: Quali | null;
   pits: PitBoard | null;
+  tyres: TyreBoard | null;
   /** The core sends its fields in camelCase (serde rename_all). */
   sessionType?: unknown;
   dataIssues?: unknown;
@@ -52,6 +54,8 @@ class Live {
   /** Only during qualifying. */
   quali = $state.raw<Quali | null>(null);
   pits = $state.raw<PitBoard | null>(null);
+  /** Tyre wear per driver (tyres.rs). */
+  tyres = $state.raw<TyreBoard | null>(null);
   sync = $state.raw<SyncStatus | null>(null);
   /** Which kind of session MultiViewer shows, and which one exactly (see configView.readSessionType). */
   sessionType = $state.raw<unknown>(null);
@@ -104,6 +108,9 @@ class Live {
         listen<PitBoard>("pits", (e) => {
           this.pits = e.payload;
         }),
+        listen<TyreBoard | null>("tyres", (e) => {
+          this.tyres = e.payload;
+        }),
         listen<unknown>("sessionType", (e) => {
           this.sessionType = e.payload;
         }),
@@ -138,6 +145,7 @@ class Live {
       this.quali ??= current.quali ?? null;
       if (this.moments.length === 0) this.moments = current.moments ?? [];
       this.pits ??= current.pits ?? null;
+      this.tyres ??= current.tyres ?? null;
       this.sessionType ??= current.sessionType ?? null;
       const sync = await invoke<SyncStatus>("sync_status");
       this.sync ??= sync;
