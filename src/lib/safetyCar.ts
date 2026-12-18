@@ -3,7 +3,9 @@
 // This works out, per car, where he would rejoin if he pitted now and whether
 // that stop is "free" (no places lost). Pure logic, so it can be tested.
 import type { Field } from "./race";
-import type { PitBoard } from "./pits";
+import { pitLoss, type Loss, type PitBoard } from "./pits";
+import { PIT_LOSS_BY_CIRCUIT } from "./pitLossHistory";
+import type { Settings } from "./settings";
 import type { Snapshot } from "./live.svelte";
 
 export type NeutralPhase = "safetyCar" | "virtualSafetyCar";
@@ -25,6 +27,47 @@ export function neutralPhase(snapshot: Snapshot | null | undefined): NeutralPhas
 export function neutralLoss(normal: number, phase: NeutralPhase, shares: { scLossShare: number; vscLossShare: number }): number {
   const share = phase === "safetyCar" ? shares.scLossShare : shares.vscLossShare;
   return Math.round(normal * share) / 100;
+}
+
+export type NeutralSource = "own" | "circuit" | "share";
+export type StopCost = {
+  /** The normal pit loss and where it comes from. */
+  normal: Loss;
+  /** What a stop costs right now (the normal loss when nothing is neutralised). */
+  now: number;
+  /** Where `now` comes from, only under a Safety Car or VSC. */
+  nowSource: NeutralSource | null;
+  /** Stops at this circuit that the VSC value was measured from. */
+  nowStops: number;
+};
+
+/** A circuit's own VSC loss is used from this many stops measured there. */
+export const MIN_VSC_STOPS = 4;
+
+/**
+ * What a stop costs now. Normal: see `pitLoss`. Under the VSC: the user's own value,
+ * else the loss measured under the VSC at this circuit in past races, else a share
+ * of the normal loss. Under the Safety Car always a share: there the loss depends
+ * too much on where the Safety Car picks up the field.
+ */
+export function stopCost(
+  board: PitBoard | null,
+  settings: Pick<Settings, "pitLoss" | "pitLossOwn" | "scLossShare" | "vscLossShare">,
+  circuit: number | null,
+  phase: NeutralPhase | null,
+): StopCost {
+  const own = circuit === null ? undefined : settings.pitLossOwn[String(circuit)];
+  const normal = pitLoss(board, settings.pitLoss, circuit, own?.normal ?? null);
+  if (!phase) return { normal, now: normal.seconds, nowSource: null, nowStops: 0 };
+  if (phase === "virtualSafetyCar") {
+    if (own?.vsc) return { normal, now: own.vsc, nowSource: "own", nowStops: 0 };
+    const vsc = circuit === null ? undefined : PIT_LOSS_BY_CIRCUIT[circuit]?.vsc;
+    if (vsc && vsc.stops >= MIN_VSC_STOPS) {
+      // Stored as the time saved against a normal stop, so it also follows the user's own normal value.
+      return { normal, now: Math.max(1, Math.round((normal.seconds - vsc.gain) * 10) / 10), nowSource: "circuit", nowStops: vsc.stops };
+    }
+  }
+  return { normal, now: neutralLoss(normal.seconds, phase, settings), nowSource: "share", nowStops: 0 };
 }
 
 export type Verdict = "free" | "tight" | "costs" | "inPit" | "unknown";

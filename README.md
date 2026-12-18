@@ -83,20 +83,31 @@ before and after clean stops) as soon as there are two. Until then it uses the u
 pit loss at that circuit, measured from clean stops in past races (built into the
 app from [TracingInsights RaceData](https://github.com/TracingInsights/RaceData),
 public domain); only at a circuit it does not know does it use the value from the
-settings window. Stops under a Safety Car, VSC or red flag do not
-count towards it. Under a Safety Car or VSC it uses the lower cost of a stop at that
+settings window. Your own value from the broadcast (see below) goes above all of
+this. Stops under a Safety Car, VSC or red flag do not count towards it. Under a Safety Car or VSC it uses the lower cost of a stop at that
 moment (see below).
 
-**Safety Car** appears as a third tab, and opens by itself, as soon as the Safety
+**Safety Car** appears as an extra tab, and opens by itself, as soon as the Safety
 Car or Virtual Safety Car is out in a race. It goes away again when race control
 says "Safety Car in this lap" or F1 reports "VSC ending". For every car it shows
 where he would rejoin if he pitted now, the car he would come out ahead of, and the
 verdict: **Free stop**, **Free · tight** (less than 1.5 s to spare) or the number
-of places it costs and to whom. A stop then costs a share of the normal pit loss (as above):
-55 % under the Safety Car and 65 % under the VSC by default, both adjustable in the
-settings window. It assumes nobody else stops. Behind the Safety Car the field
-closes up lap by lap, so a free stop can disappear; under the VSC the gaps stay
-about the same.
+of places it costs and to whom. It assumes nobody else stops. Behind the Safety Car
+the field closes up lap by lap, so a free stop can disappear; under the VSC the gaps
+stay about the same.
+
+What a stop costs then:
+
+- **Your own values** first. The broadcast shows the pit loss and the pit loss under
+  the VSC before the race; click **Enter broadcast values** under the pit loss line
+  to type them in. They are kept per circuit and go above everything else.
+- **Under the VSC**, at circuits where it was measured often enough: the time a stop
+  under the VSC saved there in 2023–2026 (from [OpenF1](https://openf1.org), the
+  change in gap to the leader against the cars that did not stop).
+- Otherwise a share of the normal pit loss: 55 % under the Safety Car and 70 % under
+  the VSC by default, both adjustable in the settings window. Under the Safety Car
+  it is always a share, because the loss depends on where the Safety Car picks up
+  the field.
 
 In the same period, each **My driver** window shows a bar under the driver's name:
 the gap in seconds, a yellow zone for what a stop costs now, and the cars inside

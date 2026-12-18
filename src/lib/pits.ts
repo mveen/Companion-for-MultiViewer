@@ -93,17 +93,19 @@ export function stopNotes(stops: PitStop[], duels: Duel[]): Map<string, StopNote
   return notes;
 }
 
-export type LossSource = "measured" | "circuit" | "setting";
+export type LossSource = "own" | "measured" | "circuit" | "setting";
 export type Loss = { seconds: number; source: LossSource; circuit?: CircuitPitLoss };
 
 /**
- * The pit loss to use: measured in this race when there is enough, else the usual
- * loss at this circuit from past races, else the setting.
+ * The normal pit loss to use: the user's own value for this circuit, else measured
+ * in this race when there is enough, else the usual loss at this circuit from past
+ * races, else the setting.
  */
-export function pitLoss(board: PitBoard | null, setting: number, circuit: number | null = null): Loss {
-  const measured = board?.loss.seconds;
-  if (typeof measured === "number" && measured > 0) return { seconds: measured, source: "measured" };
+export function pitLoss(board: PitBoard | null, setting: number, circuit: number | null = null, own: number | null = null): Loss {
   const known = circuit === null ? undefined : PIT_LOSS_BY_CIRCUIT[circuit];
+  if (own !== null && own > 0) return { seconds: own, source: "own", circuit: known };
+  const measured = board?.loss.seconds;
+  if (typeof measured === "number" && measured > 0) return { seconds: measured, source: "measured", circuit: known };
   if (known) return { seconds: known.seconds, source: "circuit", circuit: known };
   return { seconds: setting, source: "setting" };
 }

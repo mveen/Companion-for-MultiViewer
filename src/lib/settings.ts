@@ -37,6 +37,11 @@ export type Settings = {
   scLossShare: number;
   /** The same under the Virtual Safety Car. */
   vscLossShare: number;
+  /**
+   * Pit loss the user typed in, per F1 circuit key (as the broadcast shows it before
+   * the race). Goes above everything Companion measures or knows.
+   */
+  pitLossOwn: Record<string, OwnPitLoss>;
   /** Fixed text size in px, for windows whose text does not follow the window size. */
   textSize: number;
   /** Per kind of window (see textSize.ts): true = the text grows and shrinks with the window. */
@@ -52,6 +57,27 @@ export type Settings = {
   /** Skipping a red flag or jumping to the session start lands this many seconds before it. */
   skipLeadIn: number;
 };
+
+export type OwnPitLoss = { normal: number | null; vsc: number | null };
+export const OWN_LOSS_MIN = 3;
+export const OWN_LOSS_MAX = 60;
+
+function ownLoss(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < OWN_LOSS_MIN || value > OWN_LOSS_MAX) return null;
+  return Math.round(value * 10) / 10;
+}
+
+function ownLosses(raw: unknown): Record<string, OwnPitLoss> {
+  const out: Record<string, OwnPitLoss> = {};
+  if (typeof raw !== "object" || raw === null) return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{1,4}$/.test(key) || typeof value !== "object" || value === null) continue;
+    const v = value as Record<string, unknown>;
+    const entry = { normal: ownLoss(v.normal), vsc: ownLoss(v.vsc) };
+    if (entry.normal !== null || entry.vsc !== null) out[key] = entry;
+  }
+  return out;
+}
 
 export const APPEARANCES = ["auto", "dark", "light"] as const;
 export type Appearance = (typeof APPEARANCES)[number];
@@ -112,7 +138,8 @@ export const DEFAULT_SETTINGS: Settings = {
   pitLoss: 21,
   pitDriver: "",
   scLossShare: 55,
-  vscLossShare: 65,
+  vscLossShare: 70,
+  pitLossOwn: {},
   textSize: TEXT_SIZE_DEFAULT,
   textFollowsWindow: { ...FOLLOWS_WINDOW_DEFAULT },
   appearance: "auto",
@@ -191,6 +218,7 @@ export function normalizeSettings(raw: unknown): Settings {
     pitDriver: typeof input.pitDriver === "string" && /^\d{1,3}$/.test(input.pitDriver) ? input.pitDriver : "",
     scLossShare: lossShare(input.scLossShare, DEFAULT_SETTINGS.scLossShare),
     vscLossShare: lossShare(input.vscLossShare, DEFAULT_SETTINGS.vscLossShare),
+    pitLossOwn: ownLosses(input.pitLossOwn),
     textSize: normalizeTextSize(input.textSize),
     textFollowsWindow: normalizeFollows(input.textFollowsWindow),
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,

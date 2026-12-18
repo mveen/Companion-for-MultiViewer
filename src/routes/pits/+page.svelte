@@ -2,10 +2,11 @@
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { defaultDuel, DUEL_MAX_GAP, pitLoss, rejoin, stopNotes, type Duel, type PitStop, type StopNote } from "../../lib/pits";
+  import { defaultDuel, DUEL_MAX_GAP, rejoin, stopNotes, type Duel, type PitStop, type StopNote } from "../../lib/pits";
   import { seconds } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
-  import { freeStops, neutralLoss, neutralPhase, type FreeStop } from "../../lib/safetyCar";
+  import { freeStops, neutralPhase, stopCost, type FreeStop } from "../../lib/safetyCar";
+  import PitLossLine from "./PitLossLine.svelte";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
@@ -134,9 +135,17 @@
   }
 
   const pitDriver = $derived(settings.value.pitDriver || settings.value.drivers.find(Boolean) || "");
-  const loss = $derived(pitLoss(board, settings.value.pitLoss, live.circuit));
+  const cost = $derived(stopCost(board, settings.value, live.circuit, phase));
+  const loss = $derived(cost.normal);
   /** What a stop costs right now: less under a Safety Car or VSC. */
-  const lossNow = $derived(phase ? neutralLoss(loss.seconds, phase, settings.value) : loss.seconds);
+  const lossNow = $derived(cost.now);
+  const nowSource = $derived(
+    cost.nowSource === "own"
+      ? i18n.t("sc.source.own")
+      : cost.nowSource === "circuit"
+        ? i18n.t("sc.source.circuit", { n: cost.nowStops })
+        : i18n.t("sc.source.share", { p: phase === "safetyCar" ? settings.value.scLossShare : settings.value.vscLossShare }),
+  );
   const me = $derived(field?.cars.find((c) => c.number === pitDriver) ?? null);
   const projection = $derived(rejoin(field, board, pitDriver, lossNow));
 
@@ -170,14 +179,6 @@
     return projection ? "" : i18n.t("pits.noGap");
   });
 
-  const lossText = $derived(
-    loss.source === "measured"
-      ? i18n.t("pits.lossMeasured", { s: seconds(loss.seconds), n: board?.loss.stops ?? 0 })
-      : loss.source === "circuit" && loss.circuit
-        ? i18n.t("pits.lossCircuit", { s: seconds(loss.seconds), n: loss.circuit.stops, from: loss.circuit.from, to: loss.circuit.to })
-        : i18n.t("pits.lossSetting", { s: seconds(loss.seconds) }),
-  );
-
   const lapText = $derived(
     field?.race && field.lap !== null && field.totalLaps !== null
       ? i18n.t("driver.lap", { lap: field.lap, total: field.totalLaps })
@@ -197,7 +198,7 @@
   {#if current === "safetyCar" && phase}
     <div class="scbar">
       <b>{i18n.t(`sc.bar.${phase}`, { s: seconds(lossNow) })}</b>
-      <span>{i18n.t("sc.normally", { s: seconds(loss.seconds) })}</span>
+      <span>{nowSource} · {i18n.t("sc.normally", { s: seconds(loss.seconds) })}</span>
     </div>
     <div class="scroll" data-no-unlock>
       <table>
@@ -235,7 +236,10 @@
         </tbody>
       </table>
     </div>
-    <footer>{i18n.t(`sc.note.${phase}`)} {i18n.t("sc.lossNote", { sc: settings.value.scLossShare, vsc: settings.value.vscLossShare })}</footer>
+    <footer>
+      <PitLossLine {cost} circuit={live.circuit} measuredStops={board?.loss.stops ?? 0} />
+      {i18n.t(`sc.note.${phase}`)}
+    </footer>
   {:else if current === "stops"}
     {#if stops.length === 0}
       <p class="empty">{waiting || i18n.t("pits.none")}</p>
@@ -347,7 +351,7 @@
           </div>
           {#if neutral}<small class="warn">{i18n.t("pits.neutralNow")}</small>{/if}
         {/if}
-        <small class="muted">{lossText}</small>
+        <PitLossLine {cost} circuit={live.circuit} measuredStops={board?.loss.stops ?? 0} />
       </section>
     </div>
   {/if}

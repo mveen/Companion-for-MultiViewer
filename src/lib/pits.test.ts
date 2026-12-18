@@ -99,7 +99,10 @@ describe("pitLoss", () => {
     expect(pitLoss(board([]), 21, 6).seconds).toBeGreaterThan(25);
     expect(spa.circuit?.stops).toBeGreaterThanOrEqual(10);
     // Measured in this race wins; an unknown circuit falls back to the setting.
-    expect(pitLoss(board([], 22.4), 21, 7)).toEqual({ seconds: 22.4, source: "measured" });
+    expect(pitLoss(board([], 22.4), 21, 7)).toMatchObject({ seconds: 22.4, source: "measured" });
+    // The user's own value (from the broadcast) goes above everything.
+    expect(pitLoss(board([], 22.4), 21, 7, 19.5)).toMatchObject({ seconds: 19.5, source: "own" });
+    expect(pitLoss(null, 21, null, 19.5)).toEqual({ seconds: 19.5, source: "own" });
     expect(pitLoss(board([]), 21, 99999)).toEqual({ seconds: 21, source: "setting" });
   });
 });
