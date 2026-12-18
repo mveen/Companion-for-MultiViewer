@@ -149,6 +149,11 @@
     };
   });
 
+  const lapText = $derived(
+    live.field?.race && live.field.lap !== null && live.field.totalLaps !== null
+      ? i18n.t("driver.lap", { lap: live.field.lap, total: live.field.totalLaps })
+      : "",
+  );
   const waiting = $derived(waitingKey(live.connection, true));
   const left = $derived(shot ? Math.max(0, Math.ceil((MIN_SHOT_MS - (now - shot.since)) / 1000)) : 0);
   const progress = $derived(shot ? Math.min(1, (now - shot.since) / MIN_SHOT_MS) : 0);
@@ -173,7 +178,7 @@
   const tint = (c: string) => (c ? readableColour(c) : "inherit");
 </script>
 
-<Panel label="director" name={i18n.t("window.director")} min={MIN} right={screen?.tla ?? ""} interactive scale={[30, 40]}>
+<Panel label="director" name={i18n.t("window.director")} min={MIN} right={lapText} interactive scale={[30, 40]}>
   <div class="director" data-no-unlock>
     {#if waiting}
       <p class="empty">{i18n.t(waiting)}</p>
