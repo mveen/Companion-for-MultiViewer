@@ -38,6 +38,9 @@
     QUALI_ROWS_MIN,
     PIT_LOSS_MAX,
     PIT_LOSS_MIN,
+    LOSS_SHARE_MIN,
+    LOSS_SHARE_MAX,
+    LOSS_SHARE_STEP,
     PIT_LOSS_STEP,
   } from "../../lib/settings";
   import type { BattleRules } from "../../lib/race";
@@ -994,6 +997,8 @@
             </details>
           {:else if tile === "pits"}
             {@render stepRow("s-pitloss", i18n.t("config.pitLoss"), settings.value.pitLoss, PIT_LOSS_MIN, PIT_LOSS_MAX, (n) => Number.isFinite(n) && settings.update({ pitLoss: n }), PIT_LOSS_STEP)}
+            {@render stepRow("s-scshare", i18n.t("config.scLossShare"), settings.value.scLossShare, LOSS_SHARE_MIN, LOSS_SHARE_MAX, (n) => Number.isFinite(n) && settings.update({ scLossShare: n }), LOSS_SHARE_STEP)}
+            {@render stepRow("s-vscshare", i18n.t("config.vscLossShare"), settings.value.vscLossShare, LOSS_SHARE_MIN, LOSS_SHARE_MAX, (n) => Number.isFinite(n) && settings.update({ vscLossShare: n }), LOSS_SHARE_STEP)}
             <div class="row">
               <span id="s-pitdriver">{i18n.t("config.pitDriver")}</span>
               {@render pickDriver(settings.value.pitDriver, "s-pitdriver", (n) => settings.update({ pitDriver: n }), i18n.t("config.pitDriverAuto"))}

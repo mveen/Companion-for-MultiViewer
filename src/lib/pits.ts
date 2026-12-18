@@ -1,5 +1,6 @@
 // Pure logic for the pit stop board. The core measures the stops and the
 // undercut duels; this decides what each row says and where a car would rejoin.
+import { PIT_LOSS_BY_CIRCUIT, type CircuitPitLoss } from "./pitLossHistory";
 import type { Field } from "./race";
 
 export type Stage = "inLane" | "outLap" | "done";
@@ -92,10 +93,21 @@ export function stopNotes(stops: PitStop[], duels: Duel[]): Map<string, StopNote
   return notes;
 }
 
-/** The pit loss to use: measured in this race when there is enough, else the setting. */
-export function pitLoss(board: PitBoard | null, setting: number): { seconds: number; measured: boolean } {
+export type LossSource = "own" | "measured" | "circuit" | "setting";
+export type Loss = { seconds: number; source: LossSource; circuit?: CircuitPitLoss };
+
+/**
+ * The normal pit loss to use: the user's own value for this circuit, else measured
+ * in this race when there is enough, else the usual loss at this circuit from past
+ * races, else the setting.
+ */
+export function pitLoss(board: PitBoard | null, setting: number, circuit: number | null = null, own: number | null = null): Loss {
+  const known = circuit === null ? undefined : PIT_LOSS_BY_CIRCUIT[circuit];
+  if (own !== null && own > 0) return { seconds: own, source: "own", circuit: known };
   const measured = board?.loss.seconds;
-  return typeof measured === "number" && measured > 0 ? { seconds: measured, measured: true } : { seconds: setting, measured: false };
+  if (typeof measured === "number" && measured > 0) return { seconds: measured, source: "measured", circuit: known };
+  if (known) return { seconds: known.seconds, source: "circuit", circuit: known };
+  return { seconds: setting, source: "setting" };
 }
 
 export type Rejoin = {
