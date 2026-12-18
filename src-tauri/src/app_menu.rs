@@ -90,7 +90,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let known = app.try_state::<Shortcuts>();
     let mut actions = Vec::new();
     for (i, action) in Action::ALL.into_iter().enumerate() {
-        if i == 3 || i == 6 {
+        if i == 3 || i == 6 || i == 7 {
             actions.push(Box::new(PredefinedMenuItem::separator(app)?) as Box<dyn tauri::menu::IsMenuItem<tauri::Wry>>);
         }
         let key = known.as_ref().and_then(|s| s.text_for(action));

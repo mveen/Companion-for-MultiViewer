@@ -11,6 +11,7 @@ import type { PitBoard } from "./pits";
 import type { TyreBoard } from "./tyres";
 import type { SectorOverview } from "./sectors";
 import type { TrackState } from "./tone";
+import { NO_AWAY, normalizeAway, type AwayStatus } from "./missed";
 
 export type Snapshot = {
   track: TrackState;
@@ -63,6 +64,8 @@ class Live {
   /** Tyre wear per driver (tyres.rs). */
   tyres = $state.raw<TyreBoard | null>(null);
   sync = $state.raw<SyncStatus | null>(null);
+  /** "Step away" / "I'm back" (see missed.ts). */
+  away = $state.raw<AwayStatus>(NO_AWAY);
   /** Which kind of session MultiViewer shows, and which one exactly (see configView.readSessionType). */
   sessionType = $state.raw<unknown>(null);
   /** What MultiViewer no longer delivers as expected (raw; see configView.readDataIssues). */
@@ -126,6 +129,9 @@ class Live {
         listen<SyncStatus>("sync", (e) => {
           this.sync = e.payload;
         }),
+        listen<unknown>("away", (e) => {
+          this.away = normalizeAway(e.payload);
+        }),
         listen<unknown>("crashes", (e) => {
           this.crashes = normalizeCrashes(e.payload);
         }),
@@ -155,6 +161,8 @@ class Live {
       this.sessionType ??= current.sessionType ?? null;
       const sync = await invoke<SyncStatus>("sync_status");
       this.sync ??= sync;
+      const away = await invoke<unknown>("away_status");
+      if (this.away.state === "off") this.away = normalizeAway(away);
     })();
 
     return () => {

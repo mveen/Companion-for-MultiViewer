@@ -1,4 +1,5 @@
 pub mod app_menu;
+pub mod away;
 pub mod backup;
 pub mod client;
 pub mod contract;
@@ -10,6 +11,7 @@ pub mod model;
 pub mod on_top;
 pub mod openf1;
 pub mod panic_log;
+pub mod passes;
 pub mod placement;
 pub mod quali;
 pub mod shortcuts;
@@ -43,6 +45,18 @@ impl EventSink for TauriSink {
 #[tauri::command]
 fn current_state(state: tauri::State<'_, SharedState>) -> Shared {
     state.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Of je "even weg" bent, en zo ja sinds wanneer (voor een venster dat net opent).
+#[tauri::command]
+fn away_status(away: tauri::State<'_, away::Away>) -> away::AwayStatus {
+    away.status()
+}
+
+/// De knop "Even weg" / "Terug" in de vensters: hetzelfde als de sneltoets.
+#[tauri::command]
+fn toggle_away(app: AppHandle) {
+    shortcuts::run(&app, shortcuts::Action::Away);
 }
 
 /// Instellingen voor het automatisch gelijkzetten.
@@ -200,6 +214,7 @@ pub fn run() {
         // Globale sneltoetsen (shortcuts.rs); welke toetsen, zegt het configuratievenster.
         .plugin(shortcuts::plugin())
         .manage(shortcuts::Shortcuts::default())
+        .manage(away::Away::default())
         .manage(SharedState::default())
         .manage(OverlayWake(std::sync::Arc::default()))
         .manage(Syncer::new(client::url(), sync::Timing::default()))
@@ -261,6 +276,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             current_state,
+            away_status,
+            toggle_away,
             restart_app,
             shortcuts::set_shortcuts,
             set_crash_display_seconds,

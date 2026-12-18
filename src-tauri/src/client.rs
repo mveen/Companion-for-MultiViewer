@@ -566,6 +566,7 @@ async fn run_inner<S: EventSink>(
     let mut failing_since: Option<Instant> = None;
     let mut laps = LapTracker::default();
     let mut moments = MomentLog::default();
+    let mut passes = crate::passes::PassTracker::default();
     let mut field_sent: Option<Instant> = None;
     let mut quali = QualiTracker::default();
     let mut working_query = 0;
@@ -628,6 +629,7 @@ async fn run_inner<S: EventSink>(
                             tracker.reset();
                             detector.reset();
                             laps.reset();
+                            passes.reset();
                             quali.reset();
                             pit_log.reset();
                             set_crashes(&sink, &shared, Vec::new());
@@ -661,6 +663,8 @@ async fn run_inner<S: EventSink>(
                         let track = hint.as_ref().and_then(TrackHint::now).or_else(|| {
                             state.get("liveTimingClock").and_then(|c| crate::sync::track_now(c, epoch_ms()))
                         });
+                        crate::away::note_track(track);
+                        let overtakes = passes.update(&field, neutralised, track);
                         // Elke meting, want de afvalbord-tracker moet elke sectortijd zien.
                         let qualifying = quali.update(&state, track);
                         crate::lap_log::write(&quali.take_log());
@@ -672,6 +676,9 @@ async fn run_inner<S: EventSink>(
                             field_sent = Some(Instant::now());
                         }
                         moments.update(&state, &crashes, track);
+                        for pass in overtakes {
+                            moments.add(pass);
+                        }
                         // Alleen tot het getoonde moment, zodat terugspoelen klopt.
                         set_moments(&sink, &shared, &moments.visible(&state, track));
                         if active {
@@ -702,6 +709,7 @@ async fn run_inner<S: EventSink>(
                         set_crashes(&sink, &shared, Vec::new());
                         // De momentenlijst blijft: bij dezelfde sessie is ze nog geldig.
                         laps.reset();
+                        passes.reset();
                         set_field(&sink, &shared, None);
                         set_tyres(&sink, &shared, None);
                         quali.reset();
