@@ -36,6 +36,60 @@ const FOLLOW_MS: i64 = 5_000;
 const SYNC_TRIES: u32 = 3;
 /// Zo lang na een sprong door Companion kijken we niet of je zelf spoelde.
 const QUIET_AFTER_SEEK: Duration = Duration::from_secs(10);
+/// Zoeken (rode vlag overslaan, naar de start): eerste stap, grootste stap, hoe ver
+/// hooguit, en hoe precies het moment gevonden wordt.
+const SEARCH_FIRST_STEP_MS: i64 = 2 * 60_000;
+const SEARCH_MAX_STEP_MS: i64 = 16 * 60_000;
+const SEARCH_MAX_MS: i64 = 4 * 3_600_000;
+const SEARCH_PRECISION_MS: i64 = 4_000;
+/// Een zoekstap is "aangekomen" als de klok van de live timing zo dicht bij het doel staat.
+const PROBE_FOLLOW_MS: i64 = 8_000;
+const STATE_QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus } liveTimingClock { paused systemTime trackTime } }";
+
+/// Waarnaar `Syncer::skip` zoekt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Skip {
+    /// Het einde van de rode vlag.
+    RedFlag,
+    /// Het begin van de sessie.
+    SessionStart,
+}
+
+impl Skip {
+    fn describe(self) -> &'static str {
+        match self {
+            Skip::RedFlag => "skip red flag",
+            Skip::SessionStart => "jump to session start",
+        }
+    }
+
+    /// Is het gezochte moment op deze stand al voorbij?
+    pub fn reached(self, state: &Value) -> bool {
+        match self {
+            Skip::RedFlag => !is_red(state),
+            Skip::SessionStart => matches!(
+                status_text(state, "/SessionStatus/Status").as_deref(),
+                Some("Started" | "Aborted" | "Finished" | "Finalised" | "Ends")
+            ),
+        }
+    }
+}
+
+/// Een status als tekst; MultiViewer geeft soms een getal.
+fn status_text(state: &Value, pointer: &str) -> Option<String> {
+    match state.pointer(pointer)? {
+        Value::String(s) => Some(s.trim().to_string()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// Rode vlag: baanstatus 5, of de sessie is onderbroken.
+pub fn is_red(state: &Value) -> bool {
+    status_text(state, "/TrackStatus/Status").as_deref() == Some("5")
+        || status_text(state, "/SessionStatus/Status").as_deref() == Some("Aborted")
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct Timing {
@@ -184,6 +238,17 @@ fn opt<T>(v: Option<T>, f: impl Fn(T) -> String) -> String {
     v.map_or_else(|| "?".to_string(), f)
 }
 
+/// Waar een sprong heen gaat.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Target {
+    /// Naar deze baantijd (ms).
+    At(i64),
+    /// Terug naar waar je was vóór de eerste sprong.
+    Return,
+    /// Zoveel seconden verder (negatief: terug). Verandert het terugkeerpunt niet.
+    By(f64),
+}
+
 struct Inner {
     status: SyncStatus,
     /// Beeldtijd (s) van de leidende speler vóór de eerste sprong.
@@ -210,6 +275,12 @@ pub struct Syncer {
     /// Tot dit moment komen er spelers bij of gaan er weg zonder alles opnieuw gelijk te
     /// zetten: de regisseur wisselt een onboard en zet die zelf gelijk.
     quiet_until: Arc<Mutex<Option<Instant>>>,
+    /// Spoelstappen (ms) die nog moeten gebeuren: snel achter elkaar drukken telt op.
+    pending_step: Arc<std::sync::atomic::AtomicI64>,
+    /// Er loopt een zoektocht (rode vlag overslaan, naar de start).
+    searching: Arc<std::sync::atomic::AtomicBool>,
+    /// Verzoek om die zoektocht te stoppen.
+    cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
 fn epoch_ms() -> u64 {
@@ -274,6 +345,9 @@ impl Syncer {
             log_path: Arc::default(),
             busy: Arc::default(),
             quiet_until: Arc::default(),
+            pending_step: Arc::default(),
+            searching: Arc::default(),
+            cancel: Arc::default(),
         }
     }
 
@@ -634,11 +708,16 @@ impl Syncer {
         result
     }
 
-    async fn seek(&self, target_ms: Option<i64>, from_return: bool, label: Option<JumpLabel>) -> Result<(), String> {
+    async fn seek(&self, target: Target, label: Option<JumpLabel>) -> Result<(), String> {
         let _busy = self.busy.lock().await;
+        self.seek_logged(target, label).await
+    }
+
+    /// Een sprong met logboek; de aanroeper heeft `busy` al.
+    async fn seek_logged(&self, target: Target, label: Option<JumpLabel>) -> Result<(), String> {
         let started = Instant::now();
         self.trace.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        let result = self.seek_inner(target_ms, from_return, label).await;
+        let result = self.seek_inner(target, label).await;
         if let Err(e) = &result {
             self.note(format!("  ERROR: {e}"));
         }
@@ -647,18 +726,19 @@ impl Syncer {
         result
     }
 
-    async fn seek_inner(&self, target_ms: Option<i64>, from_return: bool, label: Option<JumpLabel>) -> Result<(), String> {
+    async fn seek_inner(&self, target: Target, label: Option<JumpLabel>) -> Result<(), String> {
         let stamp = chrono_like_now();
-        match (&label, target_ms) {
-            (Some(l), Some(t)) => self.note(format!(
+        match (&label, target) {
+            (Some(l), Target::At(t)) => self.note(format!(
                 "=== {stamp} jump to \"{}\" (lap {}, {}) target {}",
                 l.text,
                 opt(l.lap, |v| v.to_string()),
                 l.tag.clone().unwrap_or_default(),
                 utc_clock(t)
             )),
-            (None, Some(t)) => self.note(format!("=== {stamp} jump, target {}", utc_clock(t))),
-            (_, None) => self.note(format!("=== {stamp} back to where I was")),
+            (None, Target::At(t)) => self.note(format!("=== {stamp} jump, target {}", utc_clock(t))),
+            (_, Target::By(s)) => self.note(format!("=== {stamp} step {s:+.0} s")),
+            (_, Target::Return) => self.note(format!("=== {stamp} back to where I was")),
         }
         let (players, clock) = self.look().await?;
         let lead = self.seek_lead(&players).ok_or("noPlayers")?.clone();
@@ -671,12 +751,13 @@ impl Syncer {
         if lead.live {
             return Err("live".to_string());
         }
-        let seconds = match target_ms {
-            Some(target) => {
+        let seconds = match target {
+            Target::At(target) => {
                 let now = self.where_now(&lead, &clock).await?;
                 (target - now) as f64 / 1000.0
             }
-            None => {
+            Target::By(seconds) => seconds,
+            Target::Return => {
                 let (player, time) = self.inner().return_to.clone().ok_or("noReturn")?;
                 let now = lead.time.ok_or("noClock")?;
                 if player != lead.id {
@@ -698,10 +779,12 @@ impl Syncer {
             let mut inner = self.inner();
             inner.last_seek = Some(Instant::now());
             *self.hint.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            if from_return {
-                inner.return_to = None;
-            } else if inner.return_to.is_none() {
-                inner.return_to = lead.time.map(|t| (lead.id.clone(), t));
+            match target {
+                Target::Return => inner.return_to = None,
+                Target::At(_) if inner.return_to.is_none() => {
+                    inner.return_to = lead.time.map(|t| (lead.id.clone(), t));
+                }
+                _ => {}
             }
             inner.status.can_return = inner.return_to.is_some();
         }
@@ -710,6 +793,10 @@ impl Syncer {
         self.sync_after_seek(&lead).await?;
         // De Companion-vensters beginnen opnieuw vanaf het nieuwe moment.
         self.jumps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let target_ms = match target {
+            Target::At(t) => Some(t),
+            _ => None,
+        };
         self.report_landing(&lead, target_ms, seek_at).await;
         Ok(())
     }
@@ -742,12 +829,241 @@ impl Syncer {
 
     /// Zoals `jump`, met de melding erbij voor het logboek.
     pub async fn jump_with(&self, at_ms: i64, before: u32, label: Option<JumpLabel>) -> Result<(), String> {
-        self.seek(Some(at_ms - i64::from(before.min(600)) * 1000), false, label).await
+        self.seek(Target::At(at_ms - i64::from(before.min(600)) * 1000), label).await
     }
 
     /// Terug naar waar je was vóór de eerste sprong.
     pub async fn back(&self) -> Result<(), String> {
-        self.seek(None, true, None).await
+        self.seek(Target::Return, None).await
+    }
+
+    /// Alle schermen `seconds` verder (negatief: terug). Snel achter elkaar drukken telt
+    /// op tot één sprong, zodat drie keer drukken niet drie keer laden kost.
+    pub async fn step(&self, seconds: f64) -> Result<(), String> {
+        use std::sync::atomic::Ordering::SeqCst;
+        self.pending_step.fetch_add((seconds * 1000.0).round() as i64, SeqCst);
+        let _busy = self.busy.lock().await;
+        let ms = self.pending_step.swap(0, SeqCst);
+        if ms == 0 {
+            // Al meegenomen door een eerdere druk die nog op zijn beurt wachtte.
+            return Ok(());
+        }
+        self.seek_logged(Target::By(ms as f64 / 1000.0), None).await
+    }
+
+    /// Pauzeert alle schermen, of laat ze allemaal weer lopen: wat de leidende speler
+    /// nu niet doet. Daarna gelijkzetten, zodat alles op hetzelfde beeld staat (zoals
+    /// Shift+Spatie in MultiViewer). Geeft terug of alles nu op pauze staat.
+    pub async fn pause_all(&self) -> Result<bool, String> {
+        let _busy = self.busy.lock().await;
+        let (players, _) = self.look().await?;
+        let lead = self.seek_lead(&players).ok_or("noPlayers")?.clone();
+        let pause = !lead.paused;
+        let query = "mutation Pause($id: ID!, $paused: Boolean) { playerSetPaused(id: $id, paused: $paused) }";
+        let mut first_error = None;
+        for p in &players {
+            if let Err(e) = self.post(json!({ "query": query, "variables": { "id": p.id, "paused": pause } })).await {
+                first_error.get_or_insert(e);
+            }
+        }
+        self.note(format!(
+            "--- {} {} {} screens{}",
+            chrono_like_now(),
+            if pause { "paused" } else { "resumed" },
+            players.len(),
+            first_error.as_ref().map_or(String::new(), |e| format!("; ERROR: {e}"))
+        ));
+        if let Some(e) = first_error {
+            self.flush_trace();
+            return Err(e);
+        }
+        let synced = self.sync_to(&lead.id).await;
+        self.flush_trace();
+        // Status (Paused/Ready) meteen bijwerken voor de vensters.
+        let _ = self.look().await;
+        synced.map(|()| pause)
+    }
+
+    /// Loopt er een zoektocht? Dan stopt die bij de volgende stap.
+    pub fn cancel_search(&self) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        let running = self.searching.load(SeqCst);
+        if running {
+            self.cancel.store(true, SeqCst);
+        }
+        running
+    }
+
+    /// Rode vlag overslaan of naar de start van de sessie: zoekt het moment waarop de
+    /// rode vlag eindigt (of de sessie begint) en springt dan `lead_in` seconden ervoor.
+    ///
+    /// Companion ziet alleen de gegevens tot het huidige moment, niet de toekomst. Daarom
+    /// kijkt het met steeds grotere stappen vooruit (of terug) en zoekt dan het precieze
+    /// moment door te halveren. Elke stap verzet het beeld en de live timing.
+    pub async fn skip(&self, kind: Skip, lead_in: u32) -> Result<(), String> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.searching.swap(true, SeqCst) {
+            return Err("busy".to_string());
+        }
+        self.cancel.store(false, SeqCst);
+        let result = {
+            let _busy = self.busy.lock().await;
+            let started = Instant::now();
+            self.trace.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            let result = self.skip_inner(kind, lead_in).await;
+            if let Err(e) = &result {
+                self.note(format!("  ERROR: {e}"));
+            }
+            self.note(format!("  done in {:.1} s", started.elapsed().as_secs_f64()));
+            self.flush_trace();
+            result
+        };
+        self.searching.store(false, SeqCst);
+        self.cancel.store(false, SeqCst);
+        result
+    }
+
+    async fn skip_inner(&self, kind: Skip, lead_in: u32) -> Result<(), String> {
+        self.note(format!("=== {} {}", chrono_like_now(), kind.describe()));
+        let (players, clock) = self.look().await?;
+        let lead = self.seek_lead(&players).ok_or("noPlayers")?.clone();
+        if lead.live {
+            return Err("live".to_string());
+        }
+        // Eerst weten waar we zijn (leert zo nodig de verschuiving).
+        let start = self.where_now(&lead, &clock).await?;
+        let state = self.timing_state().await?;
+        let past = kind.reached(&state);
+        if kind == Skip::RedFlag && !is_red(&state) {
+            return Err("noRedFlag".to_string());
+        }
+        // Het terugkeerpunt is waar je was, niet een van de zoekstappen.
+        {
+            let mut inner = self.inner();
+            if inner.return_to.is_none() {
+                inner.return_to = lead.time.map(|t| (lead.id.clone(), t));
+            }
+            inner.status.can_return = inner.return_to.is_some();
+        }
+        let data_start = self.timing_start().await;
+        let found = self.search(kind, start, past, data_start).await;
+        let target = match found {
+            Ok(t) => t,
+            Err(e) => {
+                // Mislukt of gestopt: terug naar waar je was.
+                self.note(format!("  search stopped ({e}): back to {}", utc_clock(start)));
+                let _ = self.seek_inner(Target::At(start), None).await;
+                return Err(e);
+            }
+        };
+        let label = JumpLabel { text: kind.describe().to_string(), lap: None, tag: None };
+        let land = target - i64::from(lead_in.min(600)) * 1000;
+        self.note(format!("  found {}: landing {} s before it", utc_clock(target), lead_in.min(600)));
+        self.seek_inner(Target::At(land), Some(label)).await
+    }
+
+    /// Zoekt het moment waarop `kind` bereikt wordt. `past`: dat is nu al zo (dan terug zoeken).
+    async fn search(&self, kind: Skip, start: i64, past: bool, data_start: Option<i64>) -> Result<i64, String> {
+        // (voor, na): op `before` nog niet, op `after` wel bereikt.
+        let (mut before, mut after) = if past {
+            let mut after = start;
+            let mut step = SEARCH_FIRST_STEP_MS;
+            loop {
+                let mut probe = after - step;
+                if let Some(first) = data_start {
+                    if after <= first {
+                        // Al vanaf het begin van de gegevens bezig: daar beginnen.
+                        return Ok(first);
+                    }
+                    probe = probe.max(first);
+                }
+                if start - probe > SEARCH_MAX_MS {
+                    return Err("notFound".to_string());
+                }
+                let state = self.probe(probe).await?;
+                if !kind.reached(&state) {
+                    break (probe, after);
+                }
+                after = probe;
+                step = (step * 2).min(SEARCH_MAX_STEP_MS);
+            }
+        } else {
+            let mut before = start;
+            let mut step = SEARCH_FIRST_STEP_MS;
+            loop {
+                let probe = before + step;
+                if probe - start > SEARCH_MAX_MS {
+                    return Err("notFound".to_string());
+                }
+                let state = self.probe(probe).await?;
+                if kind.reached(&state) {
+                    break (before, probe);
+                }
+                before = probe;
+                step = (step * 2).min(SEARCH_MAX_STEP_MS);
+            }
+        };
+        while after - before > SEARCH_PRECISION_MS {
+            let mid = before + (after - before) / 2;
+            if kind.reached(&self.probe(mid).await?) {
+                after = mid;
+            } else {
+                before = mid;
+            }
+        }
+        Ok(after)
+    }
+
+    /// Eén zoekstap: het beeld naar baantijd `at`, de live timing erachteraan, en dan de
+    /// stand daar lezen. Lichter dan een gewone sprong: niet opnieuw meten, alleen wachten
+    /// tot de klok van de live timing er is.
+    async fn probe(&self, at: i64) -> Result<Value, String> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.cancel.load(SeqCst) {
+            return Err("cancelled".to_string());
+        }
+        let (players, _) = self.look().await?;
+        let lead = self.seek_lead(&players).ok_or("noPlayers")?.clone();
+        let m = self.mapped(&lead).ok_or("noClock")?;
+        let time = lead.time.ok_or("noClock")?;
+        let seconds = (at as f64 - (m.offset + time * 1000.0)) / 1000.0;
+        let query = "mutation Seek($id: ID!, $relative: Float) { playerSeekTo(id: $id, relative: $relative) }";
+        self.post(json!({ "query": query, "variables": { "id": lead.id, "relative": seconds } })).await?;
+        {
+            let mut inner = self.inner();
+            inner.last_seek = Some(Instant::now());
+            *self.hint.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+        self.wait_for_video(&lead.id, Some((time + seconds).max(0.0))).await;
+        for attempt in 1..=SYNC_TRIES {
+            self.sync_to(&lead.id).await?;
+            let deadline = Instant::now() + self.timing.video_max;
+            while Instant::now() < deadline {
+                tokio::time::sleep(self.timing.poll).await;
+                let body = self.post(json!({ "query": STATE_QUERY })).await?;
+                let clock = body.pointer("/data/liveTimingClock").cloned().unwrap_or(Value::Null);
+                let Some(now) = track_now(&clock, epoch_ms()) else { continue };
+                // Het beeld loopt door tijdens het laden: een paar seconden verschil mag.
+                if (now - at).abs() <= PROBE_FOLLOW_MS {
+                    let state = body.pointer("/data/f1LiveTimingState").cloned().unwrap_or(Value::Null);
+                    self.note(format!(
+                        "  probe {}: track {}, session {}",
+                        utc_clock(at),
+                        status_text(&state, "/TrackStatus/Status").unwrap_or_else(|| "?".into()),
+                        status_text(&state, "/SessionStatus/Status").unwrap_or_else(|| "?".into())
+                    ));
+                    return Ok(state);
+                }
+            }
+            self.note(format!("  probe {}: live timing did not follow (try {attempt})", utc_clock(at)));
+        }
+        Err("timingDidNotFollow".to_string())
+    }
+
+    /// De stand van de live timing nu.
+    async fn timing_state(&self) -> Result<Value, String> {
+        let body = self.post(json!({ "query": STATE_QUERY })).await?;
+        Ok(body.pointer("/data/f1LiveTimingState").cloned().unwrap_or(Value::Null))
     }
 
     /// De achtergrondtaak. `changed` krijgt elke nieuwe status.
@@ -843,6 +1159,22 @@ pub(crate) fn chrono_like_now() -> String {
 #[cfg(test)]
 mod log_tests {
     use super::*;
+
+    #[test]
+    fn red_flag_and_session_start_are_read_from_the_status() {
+        let state = |track: Value, session: &str| json!({ "TrackStatus": { "Status": track }, "SessionStatus": { "Status": session } });
+        assert!(is_red(&state(json!("5"), "Started")));
+        assert!(is_red(&state(json!(5), "Started")));
+        assert!(is_red(&state(json!("1"), "Aborted")));
+        assert!(!is_red(&state(json!("4"), "Started")));
+        assert!(!is_red(&Value::Null));
+        assert!(Skip::RedFlag.reached(&state(json!("4"), "Started")));
+        assert!(!Skip::RedFlag.reached(&state(json!("5"), "Aborted")));
+        assert!(!Skip::SessionStart.reached(&state(json!("1"), "Inactive")));
+        assert!(Skip::SessionStart.reached(&state(json!("1"), "Started")));
+        assert!(Skip::SessionStart.reached(&state(json!("5"), "Aborted")));
+        assert!(!Skip::SessionStart.reached(&Value::Null));
+    }
 
     #[test]
     fn times_are_readable() {

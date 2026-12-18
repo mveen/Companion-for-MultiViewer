@@ -8,6 +8,7 @@
 //! "Check for Updates…" zoekt een nieuwere versie, ook als dat bij de start uit staat.
 //! Het menu View zoomt het configuratievenster, met dezelfde toetsen als MultiViewer.
 
+use crate::shortcuts::{Action, Shortcuts};
 use crate::{placement, windows, zoom};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager};
@@ -21,6 +22,9 @@ const ZOOM_IN: &str = "app-menu:zoom-in";
 const ZOOM_OUT: &str = "app-menu:zoom-out";
 const EXPORT: &str = "app-menu:export-settings";
 const IMPORT: &str = "app-menu:import-settings";
+const SHORTCUTS: &str = "app-menu:shortcuts";
+/// Menuregels voor de sneltoetsacties: dit voorvoegsel plus de sleutel van de actie.
+const PLAYBACK: &str = "app-menu:playback:";
 
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let name = app.package_info().name.clone();
@@ -80,13 +84,48 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, ZOOM_OUT, "Zoom Out", true, Some("CmdOrCtrl+-"))?,
         ],
     )?;
+    // De acties van de sneltoetsen, ook met de muis te kiezen. De toets staat erbij als
+    // hij werkt; de globale sneltoets vangt de druk zelf af (`shortcuts::run` voorkomt
+    // dat één druk twee keer telt).
+    let known = app.try_state::<Shortcuts>();
+    let mut actions = Vec::new();
+    for (i, action) in Action::ALL.into_iter().enumerate() {
+        if i == 3 || i == 6 {
+            actions.push(Box::new(PredefinedMenuItem::separator(app)?) as Box<dyn tauri::menu::IsMenuItem<tauri::Wry>>);
+        }
+        let key = known.as_ref().and_then(|s| s.text_for(action));
+        let id = format!("{PLAYBACK}{}", action.key());
+        // Een toets die het menu niet kent, mag het menu niet breken: dan zonder toets.
+        let item = MenuItem::with_id(app, &id, action.menu_text(), true, key.as_deref())
+            .or_else(|_| MenuItem::with_id(app, &id, action.menu_text(), true, None::<&str>))?;
+        actions.push(Box::new(item));
+    }
+    actions.push(Box::new(PredefinedMenuItem::separator(app)?));
+    actions.push(Box::new(MenuItem::with_id(app, SHORTCUTS, "Keyboard Shortcuts\u{2026}", true, None::<&str>)?));
+    let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = actions.iter().map(|b| b.as_ref()).collect();
+    let playback = Submenu::with_items(app, "Playback", true, &refs)?;
     let window = Submenu::with_items(
         app,
         "Window",
         true,
         &[&PredefinedMenuItem::minimize(app, None)?, &close],
     )?;
-    Menu::with_items(app, &[&application, &file, &edit, &view, &window])
+    Menu::with_items(app, &[&application, &file, &edit, &view, &playback, &window])
+}
+
+/// Bouwt het menu opnieuw, na het wijzigen van de sneltoetsen.
+pub fn refresh(app: &AppHandle) {
+    if !cfg!(target_os = "macos") {
+        return;
+    }
+    match build(app) {
+        Ok(menu) => {
+            if let Err(e) = app.set_menu(menu) {
+                eprintln!("[companion] could not update the menu: {e}");
+            }
+        }
+        Err(e) => eprintln!("[companion] could not build the menu: {e}"),
+    }
 }
 
 /// Sluit het venster dat het toetsenbord heeft. Een overlay gaat dicht zoals met
@@ -136,6 +175,7 @@ pub fn handle(app: &AppHandle, id: &str) {
         UPDATES => show_config_with(app, "check-updates"),
         EXPORT => show_config_with(app, "export-settings"),
         IMPORT => show_config_with(app, "import-settings"),
+        SHORTCUTS => show_config_with(app, "show-shortcuts"),
         CLOSE => close_focused(app),
         ACTUAL_SIZE => zoom::change(app, zoom::Change::Reset),
         ZOOM_IN => zoom::change(app, zoom::Change::In),
@@ -144,7 +184,11 @@ pub fn handle(app: &AppHandle, id: &str) {
             placement::save_all_placing(app);
             app.exit(0);
         }
-        _ => {}
+        _ => {
+            if let Some(action) = id.strip_prefix(PLAYBACK).and_then(Action::from_key) {
+                crate::shortcuts::run(app, action);
+            }
+        }
     }
 }
 
@@ -159,7 +203,7 @@ mod tests {
 
     #[test]
     fn menu_ids_do_not_clash_with_the_window_menu() {
-        for id in [ABOUT, UPDATES, CLOSE, QUIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, EXPORT, IMPORT] {
+        for id in [ABOUT, UPDATES, CLOSE, QUIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, EXPORT, IMPORT, SHORTCUTS, PLAYBACK] {
             assert!(id.starts_with("app-menu:"));
         }
     }

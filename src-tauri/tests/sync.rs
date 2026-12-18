@@ -1,6 +1,6 @@
 //! Gelijkzetten en terugspoelen tegen een nagebootste MultiViewer.
 
-use companion_for_multiviewer_lib::sync::{SyncState, Syncer, Timing};
+use companion_for_multiviewer_lib::sync::{Skip, SyncState, Syncer, Timing};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -37,6 +37,12 @@ struct Mock {
     ignore_syncs: u32,
     /// Begin van de live timing-gegevens (ms); `None` = niet meegeven.
     timing_start: Option<i64>,
+    /// Rode vlag van .. tot (baantijd, ms): dan geeft de mock baan- en sessiestatus mee.
+    red: Option<(i64, i64)>,
+    /// Begin van de sessie (baantijd, ms); daarvoor is de sessie "Inactive".
+    session_start: Option<i64>,
+    /// Alle spelers staan op pauze (via playerSetPaused).
+    paused: bool,
 }
 
 /// Baantijd (ms) die bij een beeldtijd hoort.
@@ -90,7 +96,26 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                 let answer = {
                     let mut m = mock.lock().unwrap();
                     if query.starts_with("mutation") {
-                        let name = if query.contains("playerSeekTo") { "seek" } else { "sync" };
+                        let name = if query.contains("playerSeekTo") {
+                            "seek"
+                        } else if query.contains("playerSetPaused") {
+                            "pause"
+                        } else {
+                            "sync"
+                        };
+                        if name == "pause" {
+                            let pause = body["variables"]["paused"].as_bool().unwrap_or(false);
+                            if pause != m.paused {
+                                // Het beeld staat stil op waar het nu is (of loopt weer vanaf daar).
+                                m.time = m.current();
+                                m.time_at = if pause { None } else { Some(Instant::now()) };
+                            }
+                            m.paused = pause;
+                            let id = body["variables"]["id"].clone();
+                            for p in m.players.iter_mut().filter(|p| p["id"] == id) {
+                                p["state"]["paused"] = json!(pause);
+                            }
+                        }
                         m.mutations.push((name.to_string(), body["variables"].clone()));
                         if name == "seek"
                             && let (Some(t), Some(by)) = (m.current(), body["variables"]["relative"].as_f64())
@@ -99,7 +124,7 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                             m.old_time = Some(t);
                             m.loading = m.load_queries;
                             m.time = Some(next);
-                            m.time_at = Some(Instant::now());
+                            m.time_at = if m.paused { None } else { Some(Instant::now()) };
                             if !m.stale_clock && !m.clock_on_sync {
                                 m.clock = None;
                             }
@@ -139,7 +164,16 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                         let clock = m.clock.unwrap_or_else(|| track_of(t));
                         let sys = if m.clock.is_some() { m.clock_sys.unwrap_or_else(epoch_ms) } else { epoch_ms() };
                         let start = m.timing_start.map(|s| s.to_string());
-                        json!({ "data": { "players": players, "liveTimingClock": { "paused": false, "systemTime": sys.to_string(), "trackTime": clock.to_string(), "liveTimingStartTime": start } } })
+                        // Stand van de live timing op de baantijd van de klok.
+                        let at = if m.paused || m.clock.is_none() { clock } else { clock + (epoch_ms() - sys) };
+                        let red = m.red.is_some_and(|(from, to)| at >= from && at < to);
+                        let session = match m.session_start {
+                            Some(s) if at < s => "Inactive",
+                            _ if red => "Aborted",
+                            _ => "Started",
+                        };
+                        let state = json!({ "TrackStatus": { "Status": if red { "5" } else { "1" } }, "SessionStatus": { "Status": session } });
+                        json!({ "data": { "players": players, "f1LiveTimingState": state, "liveTimingClock": { "paused": m.paused, "systemTime": sys.to_string(), "trackTime": clock.to_string(), "liveTimingStartTime": start } } })
                     } else {
                         // Baantijd staat stil op 1 000 000 ms.
                         json!({ "data": { "players": m.players, "liveTimingClock": { "paused": true, "systemTime": "0", "trackTime": "1000000" } } })
@@ -549,4 +583,108 @@ async fn a_new_screen_from_the_director_does_not_resync_everything() {
         task.abort();
         assert_eq!(syncs(&mock).len(), if quiet { 1 } else { 2 }, "quiet: {quiet}");
     }
+}
+
+/// Een opname met beeld en live timing die bij een sync meegaat, zoals echte MultiViewer.
+async fn replay(at: f64, set: impl FnOnce(&mut Mock)) -> (Arc<Mutex<Mock>>, Syncer) {
+    let mock = Arc::new(Mutex::new(Mock {
+        players: vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)],
+        time: Some(at),
+        time_at: Some(Instant::now()),
+        clock_on_sync: true,
+        ..Mock::default()
+    }));
+    set(&mut mock.lock().unwrap());
+    let url = server(mock.clone()).await;
+    (mock, Syncer::new(url, fast()))
+}
+
+fn video(mock: &Arc<Mutex<Mock>>) -> f64 {
+    mock.lock().unwrap().current().unwrap()
+}
+
+fn count(mock: &Arc<Mutex<Mock>>, name: &str) -> usize {
+    mock.lock().unwrap().mutations.iter().filter(|m| m.0 == name).count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pause_all_pauses_every_screen_and_then_resumes_them() {
+    let (mock, syncer) = replay(3_000.0, |_| {}).await;
+    assert!(syncer.pause_all().await.unwrap(), "alles op pauze");
+    assert_eq!(count(&mock, "pause"), 2);
+    assert!(mock.lock().unwrap().players.iter().all(|p| p["state"]["paused"] == json!(true)));
+    assert_eq!(syncer.status().state, SyncState::Paused);
+    assert!(!syncer.pause_all().await.unwrap(), "alles loopt weer");
+    assert_eq!(count(&mock, "pause"), 4);
+    assert!(mock.lock().unwrap().players.iter().all(|p| p["state"]["paused"] == json!(false)));
+    // Na elke keer gelijkzetten, zoals Shift+Spatie in MultiViewer.
+    assert_eq!(syncs(&mock).len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn steps_add_up_and_do_not_change_the_return_point() {
+    let (mock, syncer) = replay(3_000.0, |_| {}).await;
+    let (a, b, c) = tokio::join!(syncer.step(-10.0), syncer.step(-10.0), syncer.step(-10.0));
+    a.unwrap();
+    b.unwrap();
+    c.unwrap();
+    let t = video(&mock);
+    assert!((t - 2_970.0).abs() < 2.0, "{t}");
+    // Drie keer drukken: hooguit twee sprongen (de eerste, en de rest samen).
+    assert!(count(&mock, "seek") <= 2, "{}", count(&mock, "seek"));
+    syncer.step(10.0).await.unwrap();
+    assert!((video(&mock) - 2_980.0).abs() < 2.0);
+    assert!(!syncer.status().can_return);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn skipping_a_red_flag_lands_just_before_it_ends() {
+    // Rode vlag van beeld 3 000 s tot 4 900 s (ruim een half uur).
+    let (mock, syncer) = replay(3_100.0, |m| m.red = Some((track_of(3_000.0), track_of(4_900.0)))).await;
+    syncer.skip(Skip::RedFlag, 30).await.unwrap();
+    let t = video(&mock);
+    assert!((t - 4_870.0).abs() < 6.0, "landed at {t}");
+    // Terug naar waar je was: vóór het zoeken, niet een zoekstap.
+    assert!(syncer.status().can_return);
+    syncer.back().await.unwrap();
+    assert!((video(&mock) - 3_100.0).abs() < 3.0, "{}", video(&mock));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_red_flag_nothing_moves() {
+    let (mock, syncer) = replay(3_100.0, |m| m.red = Some((track_of(5_000.0), track_of(6_000.0)))).await;
+    assert_eq!(syncer.skip(Skip::RedFlag, 30).await, Err("noRedFlag".to_string()));
+    assert_eq!(count(&mock, "seek"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn jumping_to_the_start_works_from_before_and_after_it() {
+    // Voorbeschouwing: de sessie begint op beeld 1 800 s.
+    let (mock, syncer) = replay(200.0, |m| m.session_start = Some(track_of(1_800.0))).await;
+    syncer.skip(Skip::SessionStart, 30).await.unwrap();
+    let t = video(&mock);
+    assert!((t - 1_770.0).abs() < 6.0, "forward: {t}");
+    // Al ver in de sessie: terug zoeken.
+    let (mock, syncer) = replay(5_000.0, |m| m.session_start = Some(track_of(1_800.0))).await;
+    syncer.skip(Skip::SessionStart, 0).await.unwrap();
+    let t = video(&mock);
+    assert!((t - 1_800.0).abs() < 6.0, "back: {t}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_press_stops_the_search_and_returns() {
+    let (mock, syncer) = replay(3_100.0, |m| m.red = Some((track_of(3_000.0), track_of(9_000.0)))).await;
+    let s = syncer.clone();
+    let search = tokio::spawn(async move { s.skip(Skip::RedFlag, 30).await });
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    assert!(syncer.cancel_search());
+    assert_eq!(search.await.unwrap(), Err("cancelled".to_string()));
+    assert!((video(&mock) - 3_100.0).abs() < 3.0, "{}", video(&mock));
+    assert!(!syncer.cancel_search(), "niets meer om te stoppen");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn live_video_cannot_skip() {
+    let (_mock, syncer) = setup(vec![player("2", "F1 LIVE", true, false)]).await;
+    assert_eq!(syncer.skip(Skip::RedFlag, 30).await, Err("live".to_string()));
 }

@@ -60,6 +60,9 @@ Updates installed this way do not need the **Open Anyway** step again.
   adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying
   lap can still change that.
+- **Potential**: in qualifying and practice, each driver's ideal lap (their best
+  three sectors added up), how much faster that is than their best lap, how far
+  each sector is from the fastest, and the theoretical pole.
 - **Pit stops**: every stop (pit lane time, tyres, positions) and who wins the
   undercut.
 - **Director**: puts one MultiViewer onboard on the most exciting moment by
@@ -133,6 +136,30 @@ also works with only one video screen open. When that screen is closed, everythi
 follows the INTERNATIONAL screen, or else the first open screen. Nothing happens
 while the followed screen is paused.
 
+### Keyboard shortcuts
+
+These work everywhere, also while MultiViewer or another app is in front, and act on
+all MultiViewer screens at once (Companion follows):
+
+| Keys | What it does |
+| --- | --- |
+| ⌃⌥ Space | Pause or resume all screens, then put them on the same picture |
+| ⌃⌥R | Skip a red flag: lands 30 seconds (adjustable) before the restart (replays only) |
+| ⌃⌥G | Jump to the start of the session (replays only) |
+| ⌃⌥← / ⌃⌥→ | All screens 10 seconds back or forward; press quickly several times to go further |
+| ⌃⌥B | Return to where you were before your first jump or skip |
+| ⌃⌥O | Hide all open overlays; press again to bring the same ones back |
+
+⌃ is Control, ⌥ is Option. Change or switch off each key under **Shortcuts** at the
+bottom of the settings window; it also says whether each key works, or whether another
+app already uses it. The same actions are in the **Playback** menu. When a shortcut
+cannot do its job (for example, no red flag right now) macOS plays its alert sound.
+
+MultiViewer does not tell other apps when a red flag ends or a session starts (its
+own *Skip red flag* button is not in its API), so Companion looks ahead in the
+recording in growing steps and then narrows down the exact moment. The screens jump
+around for a few seconds while it searches; press the key again to stop and return.
+
 Click a window to unlock it, then drag it or its edges (in the Moments window,
 click its title bar first); press Esc or Done to lock it again. A window also
 catches clicks where it is transparent, so a click there does not reach the video
@@ -171,6 +198,8 @@ below the tile). It also has:
 - **Export settings** and **Import settings** (at the bottom): all settings, window
   positions and setups in one file, as a backup or to move to another Mac. Importing
   asks for confirmation first. Logs are not included.
+- **Shortcuts** (at the bottom): change, switch off or reset each keyboard shortcut,
+  and how many seconds before the restart a skip lands.
 - A notice when MultiViewer sends data that Companion does not recognise, for
   example after a MultiViewer update.
 
@@ -194,6 +223,10 @@ local MultiViewer API on your own Mac. Besides that it only goes online for:
   Melbourne, Shanghai, Istanbul, Mexico City and São Paulo also radar images from
   [RainViewer](https://www.rainviewer.com/) (free for personal and educational use).
   Only the circuit's position is sent, never yours.
+
+Keyboard shortcuts use the hot-key service of macOS: Companion only hears its own key
+combinations, never anything else you type, and needs no Accessibility or Input
+Monitoring permission.
 
 The About view in the app lists every connection and everything it stores.
 

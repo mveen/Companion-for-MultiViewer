@@ -5,6 +5,7 @@ import { DEFAULT_TRIGGERS, normalizeTriggers, type Triggers } from "./director";
 import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
+import { LEAD_IN_DEFAULT, LEAD_IN_MAX, LEAD_IN_MIN, normalizeShortcuts, DEFAULT_SHORTCUTS, type ShortcutKeys } from "./shortcuts";
 import { FOLLOWS_WINDOW_DEFAULT, normalizeFollows, normalizeTextSize, TEXT_SIZE_DEFAULT } from "./textSize";
 
 export type Settings = {
@@ -45,6 +46,10 @@ export type Settings = {
   checkUpdates: boolean;
   /** Director: which kinds of moments it switches the onboard for. */
   directorTriggers: Triggers;
+  /** Global keyboard shortcuts per action ("Control+Alt+KeyR"); "" = off. */
+  shortcuts: ShortcutKeys;
+  /** Skipping a red flag or jumping to the session start lands this many seconds before it. */
+  skipLeadIn: number;
 };
 
 export const APPEARANCES = ["auto", "dark", "light"] as const;
@@ -107,6 +112,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoProfile: true,
   checkUpdates: true,
   directorTriggers: { ...DEFAULT_TRIGGERS },
+  shortcuts: { ...DEFAULT_SHORTCUTS },
+  skipLeadIn: LEAD_IN_DEFAULT,
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -177,6 +184,8 @@ export function normalizeSettings(raw: unknown): Settings {
     autoProfile: typeof input.autoProfile === "boolean" ? input.autoProfile : DEFAULT_SETTINGS.autoProfile,
     checkUpdates: typeof input.checkUpdates === "boolean" ? input.checkUpdates : DEFAULT_SETTINGS.checkUpdates,
     directorTriggers: normalizeTriggers(input.directorTriggers),
+    shortcuts: normalizeShortcuts(input.shortcuts),
+    skipLeadIn: clampInt(input.skipLeadIn, LEAD_IN_MIN, LEAD_IN_MAX, DEFAULT_SETTINGS.skipLeadIn),
   };
 }
 
