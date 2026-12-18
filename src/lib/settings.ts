@@ -32,6 +32,10 @@ export type Settings = {
   pitLoss: number;
   /** Racing number for "if he pits now"; empty = the first "my driver". */
   pitDriver: string;
+  /** Under the Safety Car a stop costs this share of the normal pit loss, in per cent. */
+  scLossShare: number;
+  /** The same under the Virtual Safety Car. */
+  vscLossShare: number;
   /** Fixed text size in px, for windows whose text does not follow the window size. */
   textSize: number;
   /** Per kind of window (see textSize.ts): true = the text grows and shrinks with the window. */
@@ -68,6 +72,10 @@ export const QUALI_ROWS_MAX = 11;
 export const PIT_LOSS_MIN = 10;
 export const PIT_LOSS_MAX = 40;
 export const PIT_LOSS_STEP = 0.5;
+/** Limits of `scLossShare` and `vscLossShare`, in per cent. */
+export const LOSS_SHARE_MIN = 30;
+export const LOSS_SHARE_MAX = 90;
+export const LOSS_SHARE_STEP = 5;
 
 export const DISPLAY_SECONDS_MIN = 1;
 export const DISPLAY_SECONDS_MAX = 30;
@@ -98,12 +106,19 @@ export const DEFAULT_SETTINGS: Settings = {
   qualiRows: 4,
   pitLoss: 21,
   pitDriver: "",
+  scLossShare: 55,
+  vscLossShare: 65,
   textSize: TEXT_SIZE_DEFAULT,
   textFollowsWindow: { ...FOLLOWS_WINDOW_DEFAULT },
   appearance: "auto",
   autoProfile: true,
   checkUpdates: true,
 };
+
+function lossShare(value: unknown, fallback: number): number {
+  const n = clampInt(value, LOSS_SHARE_MIN, LOSS_SHARE_MAX, fallback);
+  return Math.round(n / LOSS_SHARE_STEP) * LOSS_SHARE_STEP;
+}
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
@@ -167,6 +182,8 @@ export function normalizeSettings(raw: unknown): Settings {
         ? Math.round(Math.min(PIT_LOSS_MAX, Math.max(PIT_LOSS_MIN, input.pitLoss)) / PIT_LOSS_STEP) * PIT_LOSS_STEP
         : DEFAULT_SETTINGS.pitLoss,
     pitDriver: typeof input.pitDriver === "string" && /^\d{1,3}$/.test(input.pitDriver) ? input.pitDriver : "",
+    scLossShare: lossShare(input.scLossShare, DEFAULT_SETTINGS.scLossShare),
+    vscLossShare: lossShare(input.vscLossShare, DEFAULT_SETTINGS.vscLossShare),
     textSize: normalizeTextSize(input.textSize),
     textFollowsWindow: normalizeFollows(input.textFollowsWindow),
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,

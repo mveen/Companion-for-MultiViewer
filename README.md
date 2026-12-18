@@ -55,13 +55,14 @@ Updates installed this way do not need the **Open Anyway** step again.
   drivers. In a replay, click a row to rewind every screen to just before it.
 - **My driver** (up to four windows): for the driver you choose, position, tyres,
   the gaps ahead and behind and how fast they change, penalties not yet served,
-  and race control messages about that car.
+  and race control messages about that car. Under a Safety Car or VSC it also
+  shows whether a stop now would cost him places.
 - **Battle radar**: the fights now and the fights coming, with rules you can
   adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying
   lap can still change that.
-- **Pit stops**: every stop (pit lane time, tyres, positions) and who wins the
-  undercut.
+- **Pit stops**: every stop (pit lane time, tyres, positions), who wins the
+  undercut, and under a Safety Car or VSC who can make a "free" stop.
 
 ### Pit stops
 
@@ -77,7 +78,23 @@ out lap. On the right, **If he pits now** shows where a chosen driver would rejo
 The pit loss it uses is measured in the race itself (from the gap to the leader
 before and after clean stops) as soon as there are two; until then it uses the
 value from the settings window. Stops under a Safety Car, VSC or red flag do not
-count towards it.
+count towards it. Under a Safety Car or VSC it uses the lower cost of a stop at that
+moment (see below).
+
+**Safety Car** appears as a third tab, and opens by itself, as soon as the Safety
+Car or Virtual Safety Car is out in a race. It goes away again when race control
+says "Safety Car in this lap" or F1 reports "VSC ending". For every car it shows
+where he would rejoin if he pitted now, the car he would come out ahead of, and the
+verdict: **Free stop**, **Free · tight** (less than 1.5 s to spare) or the number
+of places it costs and to whom. A stop then costs a share of the normal pit loss:
+55 % under the Safety Car and 65 % under the VSC by default, both adjustable in the
+settings window. It assumes nobody else stops. Behind the Safety Car the field
+closes up lap by lap, so a free stop can disappear; under the VSC the gaps stay
+about the same.
+
+In the same period, each **My driver** window shows a bar under the driver's name:
+the gap in seconds, a yellow zone for what a stop costs now, and the cars inside
+that zone, which would get past him if he pitted.
 
 ### Rain radar
 

@@ -11,7 +11,13 @@ import type { PitBoard } from "./pits";
 import type { SectorOverview } from "./sectors";
 import type { TrackState } from "./tone";
 
-export type Snapshot = { track: TrackState; trackMessage: string; session: string };
+export type Snapshot = {
+  track: TrackState;
+  trackMessage: string;
+  session: string;
+  /** Safety Car, and race control said "SAFETY CAR IN THIS LAP". */
+  safetyCarEnding?: boolean;
+};
 export type Connection =
   | { kind: "waitingForSession" | "connected" }
   | { kind: "disconnected"; reason: string };

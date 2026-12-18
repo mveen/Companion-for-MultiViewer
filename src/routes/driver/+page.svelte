@@ -5,6 +5,9 @@
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
+  import { pitLoss } from "../../lib/pits";
+  import SafetyCarLadder from "../../lib/SafetyCarLadder.svelte";
+  import { ladder as gapLadder, neutralLoss, neutralPhase } from "../../lib/safetyCar";
   import { closingRate, openPenalties, seconds, type Penalty } from "../../lib/race";
   import { readableColour, splitMessage } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
@@ -75,6 +78,11 @@
     if (p.kind === "seconds") return i18n.t("driver.penaltySeconds", { n: p.seconds });
     return i18n.t(p.kind === "driveThrough" ? "driver.driveThrough" : "driver.stopGo");
   }
+  // Safety Car calculator: only while a Safety Car or VSC is out in a race.
+  const phase = $derived(field?.race ? neutralPhase(live.snapshot) : null);
+  const scLoss = $derived(phase ? neutralLoss(pitLoss(live.pits, settings.value.pitLoss).seconds, phase, settings.value) : 0);
+  const scLadder = $derived(phase ? gapLadder(field, live.pits, number, scLoss) : null);
+
   const penalties = $derived(connected ? openPenalties(live.moments, number) : []);
   const messages = $derived(
     connected
@@ -101,6 +109,8 @@
         {#if car.tyreAge !== null}<small>{i18n.t("driver.tyreAge", { n: car.tyreAge })}</small>{/if}
       </div>
     </section>
+
+    {#if phase && scLadder}<SafetyCarLadder ladder={scLadder} {phase} loss={scLoss} />{/if}
 
     {#if car.out}<p class="badge">{i18n.t("driver.out")}</p>
     {:else if car.inPit}<p class="badge">{i18n.t("driver.inPit")}</p>{/if}

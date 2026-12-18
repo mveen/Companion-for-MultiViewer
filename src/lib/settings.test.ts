@@ -11,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", scLossShare: 50, vscLossShare: 70, textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -109,6 +109,12 @@ describe("pit stop settings", () => {
     expect(normalizeSettings({ pitLoss: "22" }).pitLoss).toBe(21);
     expect(normalizeSettings({ pitDriver: "44" }).pitDriver).toBe("44");
     expect(normalizeSettings({ pitDriver: "x" }).pitDriver).toBe("");
+    expect(normalizeSettings({}).scLossShare).toBe(55);
+    expect(normalizeSettings({}).vscLossShare).toBe(65);
+    expect(normalizeSettings({ scLossShare: 10 }).scLossShare).toBe(30);
+    expect(normalizeSettings({ vscLossShare: 99 }).vscLossShare).toBe(90);
+    expect(normalizeSettings({ scLossShare: 52 }).scLossShare).toBe(50);
+    expect(normalizeSettings({ vscLossShare: "60" }).vscLossShare).toBe(65);
   });
 });
 

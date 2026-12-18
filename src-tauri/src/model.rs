@@ -39,6 +39,9 @@ pub struct Snapshot {
     pub track: TrackState,
     pub track_message: String,
     pub session: String,
+    /// Safety Car en de wedstrijdleiding meldde "SAFETY CAR IN THIS LAP": hij komt
+    /// deze ronde binnen. F1's baanstatus blijft dan nog "4", alleen het bericht zegt het.
+    pub safety_car_ending: bool,
 }
 
 /// Een bericht van de wedstrijdleiding.
@@ -161,11 +164,24 @@ pub fn parse_snapshot(state: &Value) -> Option<Snapshot> {
         .unwrap_or("")
         .to_string();
 
+    let safety_car_ending = track_state == TrackState::SafetyCar && safety_car_in_this_lap(state);
     Some(Snapshot {
         track: track_state,
         track_message,
         session: session_status,
+        safety_car_ending,
     })
+}
+
+/// Is het laatste bericht over de (echte) Safety Car "SAFETY CAR IN THIS LAP"?
+/// Berichten over de VSC tellen niet mee ("VIRTUAL SAFETY CAR …", sinds 2026 "VSC …").
+pub fn safety_car_in_this_lap(state: &Value) -> bool {
+    messages(state)
+        .iter()
+        .rev()
+        .map(|m| m.message.to_uppercase())
+        .find(|m| m.contains("SAFETY CAR") && !m.contains("VIRTUAL"))
+        .is_some_and(|m| m.contains("IN THIS LAP"))
 }
 
 fn as_u32(value: Option<&Value>) -> Option<u32> {
@@ -741,15 +757,43 @@ mod tests {
     }
 
     #[test]
+    fn safety_car_ending_comes_from_the_race_control_message() {
+        let with = |status: &str, messages: Value| {
+            parse_snapshot(&json!({
+                "TrackStatus": { "Status": status },
+                "SessionStatus": { "Status": "Started" },
+                "RaceControlMessages": { "Messages": messages },
+            }))
+            .unwrap()
+            .safety_car_ending
+        };
+        let deployed = json!({ "Utc": "2026-08-30T15:20:00", "Category": "SafetyCar", "Message": "SAFETY CAR DEPLOYED" });
+        let in_lap = json!({ "Utc": "2026-08-30T15:24:00", "Category": "SafetyCar", "Message": "SAFETY CAR IN THIS LAP" });
+        let overtake = json!({ "Utc": "2026-08-30T15:23:00", "Category": "Other", "Message": "LAPPED CARS MAY NOW OVERTAKE" });
+        assert!(!with("4", json!([deployed])));
+        assert!(with("4", json!([deployed, overtake, in_lap])));
+        // Echte F1-data levert berichten soms als genummerd object.
+        assert!(with("4", json!({ "0": deployed, "1": in_lap })));
+        // Een nieuwe Safety Car later in de race begint opnieuw.
+        let again = json!({ "Utc": "2026-08-30T15:50:00", "Category": "SafetyCar", "Message": "SAFETY CAR DEPLOYED" });
+        assert!(!with("4", json!([deployed, in_lap, again])));
+        // Alleen onder de Safety Car zelf; een VSC-bericht telt niet.
+        assert!(!with("1", json!([deployed, in_lap])));
+        let vsc = json!({ "Utc": "2026-08-30T15:30:00", "Category": "SafetyCar", "Message": "VIRTUAL SAFETY CAR ENDING" });
+        assert!(with("4", json!([deployed, in_lap, vsc])));
+    }
+
+    #[test]
     fn serializes_for_the_frontend() {
         let snap = Snapshot {
             track: TrackState::VirtualSafetyCar,
             track_message: "VSCDeployed".into(),
             session: "Started".into(),
+            safety_car_ending: false,
         };
         assert_eq!(
             serde_json::to_value(&snap).unwrap(),
-            json!({ "track": "virtualSafetyCar", "trackMessage": "VSCDeployed", "session": "Started" })
+            json!({ "track": "virtualSafetyCar", "trackMessage": "VSCDeployed", "session": "Started", "safetyCarEnding": false })
         );
         assert_eq!(
             serde_json::to_value(ConnectionState::Connected).unwrap(),
