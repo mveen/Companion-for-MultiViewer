@@ -3,6 +3,8 @@
   // between two cars) above a table with every car's rejoin place.
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { PitBoard } from "../../lib/pits";
+  import type { StopCost } from "../../lib/safetyCar";
+  import PitLossLine from "./PitLossLine.svelte";
   import { seconds, type Field } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
   import { slotFor, strategyRows, stripCars, type Air } from "../../lib/strategy";
@@ -12,15 +14,21 @@
     field,
     board,
     loss,
-    lossText,
+    vscLoss,
+    cost,
+    circuit,
     defaultDriver,
     neutral,
     waiting,
   }: {
     field: Field | null;
     board: PitBoard | null;
+    /** What a stop costs now (less under a Safety Car or VSC). */
     loss: number;
-    lossText: string;
+    /** What a stop would cost under a VSC; null while a Safety Car or VSC is out. */
+    vscLoss: number | null;
+    cost: StopCost;
+    circuit: number | null;
     defaultDriver: string;
     neutral: boolean;
     waiting: string;
@@ -78,7 +86,7 @@
   });
   const ghostGap = $derived(target ?? projected);
   const answer = $derived(
-    selected && target !== null ? slotFor(field, board, selected.car.number, loss, target) : null,
+    selected && target !== null ? slotFor(field, board, selected.car.number, loss, target, vscLoss) : null,
   );
   const ghostTop = LANES * LANE + 1.2;
   const height = ghostTop + LANE + 0.2;
@@ -229,7 +237,7 @@
           {:else}
             <p class="muted">{selected.car.inPit ? i18n.t("pits.inPitNow") : i18n.t("pits.noGap")}</p>
           {/if}
-          {#if neutral}<small class="warn">{i18n.t("pits.neutralNow")}</small>{/if}
+          {#if neutral}<small class="warn">{i18n.t("strategy.neutralLoss", { s: seconds(loss) })}</small>{/if}
         </div>
         {#if showStrip}<div>
           {#if !answer}
@@ -248,7 +256,9 @@
                 <b class="bad">{i18n.t("strategy.short", { s: seconds(answer.need) })}</b>
                 {i18n.t("strategy.mustGain", { tla, s: seconds(answer.need), other: answer.back.tla })}
                 {i18n.t("strategy.orLoss", { s: seconds(Math.max(0, answer.maxLoss)) })}
-                {i18n.t(answer.underVsc ? "strategy.underVsc" : "strategy.notUnderVsc")}
+                {#if answer.underVsc !== null && vscLoss !== null}
+                  {answer.underVsc ? i18n.t("strategy.underVsc", { s: seconds(vscLoss) }) : i18n.t("strategy.notUnderVsc")}
+                {:else}.{/if}
               </div>
               <div class="muted">
                 {answer.between < 2
@@ -338,7 +348,10 @@
         {/each}
       </tbody>
     </table>
-    <footer>{lossText}. {i18n.t("strategy.note")}{showStrip ? "" : ` ${i18n.t("strategy.tableHint")}`}</footer>
+    <footer>
+      <PitLossLine {cost} {circuit} measuredStops={board?.loss.stops ?? 0} />
+      <span>{i18n.t("strategy.note")}{showStrip ? "" : ` ${i18n.t("strategy.tableHint")}`}</span>
+    </footer>
   </div>
 {/if}
 
@@ -605,6 +618,9 @@
     color: var(--text-muted);
   }
   footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3em;
     padding: 0.5em 0 0.2em;
     color: var(--text-muted);
     font-size: 0.75em;

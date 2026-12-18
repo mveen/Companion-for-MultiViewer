@@ -1,0 +1,87 @@
+{
+  "source": "OpenF1 (openf1.org)",
+  "years": [
+    2023,
+    2024,
+    2025,
+    2026
+  ],
+  "shares": {
+    "vsc": 80,
+    "sc": 77,
+    "vscStops": 33,
+    "scStops": 155
+  },
+  "circuits": {
+    "2": {
+      "name": "Silverstone",
+      "gain": 9,
+      "stops": 1,
+      "normal": 18.8,
+      "vsc": 9.8
+    },
+    "6": {
+      "name": "Imola",
+      "gain": 6.8,
+      "stops": 4,
+      "normal": 27.1,
+      "vsc": 20.4
+    },
+    "9": {
+      "name": "Austin",
+      "gain": 6.7,
+      "stops": 1,
+      "normal": 20.9,
+      "vsc": 14.2
+    },
+    "10": {
+      "name": "Melbourne",
+      "gain": 7.4,
+      "stops": 8,
+      "normal": 20.6,
+      "vsc": 13.3
+    },
+    "12": {
+      "name": "Kuala Lumpur",
+      "gain": 4.6,
+      "stops": 6,
+      "normal": 26.4,
+      "vsc": 21.8
+    },
+    "15": {
+      "name": "Catalunya",
+      "gain": 4,
+      "stops": 1,
+      "normal": 21.6,
+      "vsc": 17.6
+    },
+    "19": {
+      "name": "Spielberg",
+      "gain": 6.6,
+      "stops": 3,
+      "normal": 20.2,
+      "vsc": 13.6
+    },
+    "49": {
+      "name": "Shanghai",
+      "gain": 3.4,
+      "stops": 3,
+      "normal": 22.7,
+      "vsc": 19.3
+    },
+    "151": {
+      "name": "Miami",
+      "gain": 3.2,
+      "stops": 1,
+      "normal": 19.1,
+      "vsc": 15.9
+    },
+    "152": {
+      "name": "Las Vegas",
+      "gain": 4.7,
+      "stops": 2,
+      "normal": 21.2,
+      "vsc": 16.5
+    }
+  }
+}

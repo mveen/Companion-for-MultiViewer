@@ -2,9 +2,11 @@
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { defaultDuel, DUEL_MAX_GAP, pitLoss, rejoin, stopNotes, type Duel, type PitStop, type StopNote } from "../../lib/pits";
+  import { defaultDuel, DUEL_MAX_GAP, rejoin, stopNotes, type Duel, type PitStop, type StopNote } from "../../lib/pits";
   import { seconds } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
+  import { freeStops, neutralPhase, stopCost, type FreeStop } from "../../lib/safetyCar";
+  import PitLossLine from "./PitLossLine.svelte";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
@@ -24,7 +26,16 @@
   }
 
   let tab = $state<Tab>(savedTab());
-  function choose(next: Tab) {
+  // The Safety Car tab only exists while the calculator applies: it opens by itself
+  // when a Safety Car or VSC starts and goes away again when it ends.
+  let onSafetyCar = $state(false);
+  let wasNeutral = false;
+  function choose(next: Tab | "safetyCar") {
+    if (next === "safetyCar") {
+      onSafetyCar = true;
+      return;
+    }
+    onSafetyCar = false;
     tab = next;
     try {
       localStorage.setItem(TAB_KEY, next);
@@ -39,6 +50,15 @@
   const neutral = $derived(
     ["safetyCar", "red", "virtualSafetyCar", "virtualSafetyCarEnding"].includes(live.snapshot?.track ?? ""),
   );
+  const phase = $derived(field?.race ? neutralPhase(live.snapshot) : null);
+  $effect(() => {
+    const now = phase !== null;
+    if (now && !wasNeutral) onSafetyCar = true;
+    if (!now) onSafetyCar = false;
+    wasNeutral = now;
+  });
+  const shownTabs = $derived(phase ? [...TABS, "safetyCar" as const] : [...TABS]);
+  const current = $derived(onSafetyCar && phase ? "safetyCar" : tab);
 
   // ---- Stops (10A) ----
   const stops = $derived([...(board?.stops ?? [])].reverse());
@@ -116,9 +136,39 @@
   }
 
   const pitDriver = $derived(settings.value.pitDriver || settings.value.drivers.find(Boolean) || "");
-  const loss = $derived(pitLoss(board, settings.value.pitLoss));
+  const cost = $derived(stopCost(board, settings.value, live.circuit, phase));
+  const loss = $derived(cost.normal);
+  /** What a stop costs right now: less under a Safety Car or VSC. */
+  const lossNow = $derived(cost.now);
+  const nowSource = $derived(
+    cost.nowSource === "own"
+      ? i18n.t("sc.source.own")
+      : cost.nowSource === "circuit"
+        ? i18n.t("sc.source.circuit", { n: cost.nowStops })
+        : i18n.t("sc.source.share", { p: phase === "safetyCar" ? settings.value.scLossShare : settings.value.vscLossShare }),
+  );
   const me = $derived(field?.cars.find((c) => c.number === pitDriver) ?? null);
-  const projection = $derived(rejoin(field, board, pitDriver, loss.seconds));
+  const projection = $derived(rejoin(field, board, pitDriver, lossNow));
+
+  // ---- Safety Car ----
+  const scRows = $derived(phase ? freeStops(field, board, lossNow) : []);
+  /** Who would get past: at most three names, so the row stays one line. */
+  const passers = (r: FreeStop) =>
+    r.passedBy.length > 3 ? `${r.passedBy.slice(0, 3).map(name).join(", ")} …` : r.passedBy.map(name).join(", ");
+  function verdictText(r: FreeStop) {
+    switch (r.verdict) {
+      case "free":
+        return i18n.t("sc.free");
+      case "tight":
+        return i18n.t("sc.tight");
+      case "costs":
+        return i18n.t("sc.costs", { n: r.passedBy.length });
+      case "inPit":
+        return i18n.t("sc.inPit");
+      default:
+        return i18n.t("sc.unknown");
+    }
+  }
   const projectionNote = $derived.by(() => {
     if (!pitDriver) return i18n.t("pits.chooseDriver");
     const key = waitingKey(live.connection, !!field && field.cars.length > 0);
@@ -134,12 +184,8 @@
     const key = waitingKey(live.connection, !!field && field.cars.length > 0);
     return key ? i18n.t(key) : "";
   });
-
-  const lossText = $derived(
-    loss.measured
-      ? i18n.t("pits.lossMeasured", { s: seconds(loss.seconds), n: board?.loss.stops ?? 0 })
-      : i18n.t("pits.lossSetting", { s: seconds(loss.seconds) }),
-  );
+  /** What a stop would cost under a VSC, for "possible under a VSC"; null while one is out already. */
+  const vscLoss = $derived(phase ? null : stopCost(board, settings.value, live.circuit, "virtualSafetyCar").now);
 
   const lapText = $derived(
     field?.race && field.lap !== null && field.totalLaps !== null
@@ -152,12 +198,57 @@
 
 <Panel label="pits" name={i18n.t("window.pits")} min={MIN} right={lapText} scale={[46, 20]} interactive>
   <nav data-no-unlock>
-    {#each TABS as t (t)}
-      <button class:on={tab === t} aria-pressed={tab === t} onclick={() => choose(t)}>{i18n.t(`pits.tab.${t}`)}</button>
+    {#each shownTabs as t (t)}
+      <button class:on={current === t} class:sc={t === "safetyCar"} aria-pressed={current === t} onclick={() => choose(t)}>{i18n.t(`pits.tab.${t}`)}</button>
     {/each}
   </nav>
 
-  {#if tab === "stops"}
+  {#if current === "safetyCar" && phase}
+    <div class="scbar">
+      <b>{i18n.t(`sc.bar.${phase}`, { s: seconds(lossNow) })}</b>
+      <span>{nowSource} · {i18n.t("sc.normally", { s: seconds(loss.seconds) })}</span>
+    </div>
+    <div class="scroll" data-no-unlock>
+      <table>
+        <thead>
+          <tr>
+            <th>{i18n.t("sc.pos")}</th>
+            <th>{i18n.t("pits.driver")}</th>
+            <th>{i18n.t("pits.tyres")}</th>
+            <th>{i18n.t("sc.rejoins")}</th>
+            <th>{i18n.t("sc.behindAfter")}</th>
+            <th class="wide">{i18n.t("sc.verdict")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each scRows as r (r.number)}
+            <tr class:mine={settings.value.drivers.includes(r.number)}>
+              <td>P{r.position}</td>
+              <td><b class="name" style="color: {colour(r.colour)}">{name(r)}</b></td>
+              <td>
+                <span class="tyres">
+                  {#if r.compound}<Tyre compound={r.compound} />{/if}
+                  {#if r.tyreAge !== null}<span class="muted">{i18n.t("sc.laps", { n: r.tyreAge })}</span>{/if}
+                </span>
+              </td>
+              <td><b>{r.rejoin === null ? "–" : `P${r.rejoin}`}</b></td>
+              <td>
+                {#if r.behind}<b style="color: {colour(r.behind.colour)}">{name(r.behind)}</b> <span class="muted">+{seconds(r.behind.margin)} s</span>{:else}<span class="muted">–</span>{/if}
+              </td>
+              <td class="wide">
+                <span class="scv {r.verdict}">{verdictText(r)}</span>
+                {#if r.verdict === "costs"}<span class="muted passers">{passers(r)}</span>{/if}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    <footer>
+      <PitLossLine {cost} circuit={live.circuit} measuredStops={board?.loss.stops ?? 0} />
+      {i18n.t(`sc.note.${phase}`)}
+    </footer>
+  {:else if current === "stops"}
     {#if stops.length === 0}
       <p class="empty">{waiting || i18n.t("pits.none")}</p>
     {:else}
@@ -183,10 +274,12 @@
                   {lane(s)}
                   {#if s.stationary !== null}<small>{i18n.t("pits.stationary", { s: seconds(s.stationary) })}</small>{/if}
                 </td>
-                <td class="tyres">
-                  <Tyre compound={s.compoundBefore} />
-                  <span class="muted">→</span>
-                  {#if s.compoundAfter}<Tyre compound={s.compoundAfter} />{:else}<span class="muted">…</span>{/if}
+                <td>
+                  <span class="tyres">
+                    <Tyre compound={s.compoundBefore} />
+                    <span class="muted">→</span>
+                    {#if s.compoundAfter}<Tyre compound={s.compoundAfter} />{:else}<span class="muted">…</span>{/if}
+                  </span>
                 </td>
                 <td class="pos">
                   {position(s.positionBefore)} → {#if s.stage === "done"}{position(s.positionAfter)}{:else}<span class="muted">{i18n.t("pits.outLap")}</span>{/if}
@@ -199,12 +292,14 @@
       </div>
     {/if}
     <footer>{i18n.t("pits.note")}</footer>
-  {:else if tab === "strategy"}
+  {:else if current === "strategy"}
     <Strategy
       {field}
       {board}
-      loss={loss.seconds}
-      {lossText}
+      loss={lossNow}
+      {vscLoss}
+      {cost}
+      circuit={live.circuit}
       defaultDriver={pitDriver}
       {neutral}
       waiting={strategyWaiting}
@@ -276,7 +371,7 @@
           </div>
           {#if neutral}<small class="warn">{i18n.t("pits.neutralNow")}</small>{/if}
         {/if}
-        <small class="muted">{lossText}</small>
+        <PitLossLine {cost} circuit={live.circuit} measuredStops={board?.loss.stops ?? 0} />
       </section>
     </div>
   {/if}
@@ -319,6 +414,50 @@
   nav button.on {
     border-color: #4f7fd6;
     background: var(--message-blue);
+  }
+  nav button.sc:not(.on) {
+    border-color: var(--alert-yellow);
+  }
+  .scbar {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1em;
+    padding: 0.35em 0.9em;
+    background: var(--alert-yellow);
+    color: var(--ink);
+    font-size: 0.85em;
+  }
+  tr.mine td {
+    background: var(--panel-raised);
+  }
+  tr.mine td:first-child {
+    box-shadow: inset 3px 0 0 var(--alert-yellow);
+  }
+  .scv {
+    display: inline-block;
+    padding: 0.1em 0.5em;
+    border-radius: var(--corner);
+    font-weight: 700;
+    font-size: 0.9em;
+  }
+  .scv.free {
+    background: #1f5e37;
+    color: #b8f5c9;
+  }
+  .scv.tight {
+    background: #5e4c13;
+    color: #ffe9a0;
+  }
+  .scv.costs {
+    background: #6b2a1c;
+    color: #ffc9b8;
+  }
+  .scv.inPit,
+  .scv.unknown {
+    color: var(--text-muted);
+    font-weight: 400;
   }
   .scroll {
     flex: 1;
@@ -373,8 +512,13 @@
     font-weight: 400;
     color: var(--text-muted);
   }
+  .passers {
+    margin-left: 0.4em;
+    font-size: 0.9em;
+  }
   .tyres {
-    display: flex;
+    display: inline-flex;
+    vertical-align: middle;
     align-items: center;
     gap: 0.3em;
   }

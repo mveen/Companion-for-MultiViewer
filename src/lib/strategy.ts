@@ -10,8 +10,6 @@ export const TRAFFIC_GAP = 1.0;
 export const CLOSE_GAP = 2.0;
 /** Margin used when it asks "what does it take to rejoin ahead of him". */
 export const SAFE_MARGIN = 0.5;
-/** A Virtual Safety Car costs roughly this share of a green-flag pit loss. */
-export const VSC_SHARE = 0.6;
 
 export type Air = "free" | "traffic" | "close" | "clear";
 export type StrategyRow = {
@@ -85,13 +83,14 @@ export type Slot =
   /** He rejoins in this slot now. */
   | { kind: "fits"; front: Other; back: Other; behindFront: number; aheadOfBack: number }
   /** He rejoins behind the slot: what he needs first. */
-  | { kind: "short"; front: Other; back: Other; need: number; maxLoss: number; underVsc: boolean };
+  | { kind: "short"; front: Other; back: Other; need: number; maxLoss: number; underVsc: boolean | null };
 export type SlotAnswer = Slot & { between: number };
 
 /**
  * What it takes for `number` to rejoin between the two cars around `target`
- * (a gap to the leader). Null when there is no car on both sides, or his own
- * gap is unknown.
+ * (a gap to the leader). `vscLoss` is what a stop would cost under a Virtual
+ * Safety Car (null = do not say, for example while one is out already). Null
+ * when there is no car on both sides, or his own gap is unknown.
  */
 export function slotFor(
   field: Field | null,
@@ -99,6 +98,7 @@ export function slotFor(
   number: string,
   loss: number,
   target: number,
+  vscLoss: number | null = null,
 ): SlotAnswer | null {
   if (!field || !board) return null;
   const gaps = new Map(board.leaderGaps.map((g) => [g.number, g.gap]));
@@ -128,5 +128,5 @@ export function slotFor(
     };
   const need = round(projected - back.gap + SAFE_MARGIN);
   const maxLoss = round(loss - need);
-  return { kind: "short", front, back, need, maxLoss, underVsc: maxLoss > 0 && maxLoss >= loss * VSC_SHARE, between };
+  return { kind: "short", front, back, need, maxLoss, underVsc: vscLoss === null ? null : maxLoss > 0 && maxLoss >= vscLoss, between };
 }

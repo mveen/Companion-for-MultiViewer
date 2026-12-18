@@ -106,12 +106,14 @@ describe("slotFor", () => {
   const b = board(gaps);
   it("says how much is missing when he rejoins behind the slot", () => {
     // A rejoins at 21; slot between C (+10) and D (+20): needs 21 - 20 + 0.5 = 1.5 s.
-    const s = slotFor(f, b, "A", 21, 15);
+    const s = slotFor(f, b, "A", 21, 15, 14);
     expect(s).toMatchObject({ kind: "short", need: 1.5, maxLoss: 19.5, underVsc: true, between: 10 });
     expect(s?.front.number).toBe("C");
     expect(s?.back.number).toBe("D");
-    // Between B (+3) and C (+10): needs 11.5 s, a loss of 9.5 s is not even a VSC.
-    expect(slotFor(f, b, "A", 21, 5)).toMatchObject({ kind: "short", need: 11.5, underVsc: false });
+    // Between B (+3) and C (+10): needs 11.5 s, a loss of 9.5 s is less than a VSC stop (14 s).
+    expect(slotFor(f, b, "A", 21, 5, 14)).toMatchObject({ kind: "short", need: 11.5, underVsc: false });
+    // Without a VSC value it says nothing about a VSC.
+    expect(slotFor(f, b, "A", 21, 5)).toMatchObject({ kind: "short", underVsc: null });
   });
   it("says it fits, and how close, when he rejoins in the slot", () => {
     expect(slotFor(f, b, "A", 21, 22)).toMatchObject({ kind: "fits", behindFront: 1, aheadOfBack: 4.5 });

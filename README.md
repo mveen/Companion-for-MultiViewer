@@ -53,9 +53,13 @@ Updates installed this way do not need the **Open Anyway** step again.
   next hour, with a 3-hour rain outlook.
 - **Moments**: the race control list, filtered by incidents, penalties or your
   drivers. In a replay, click a row to rewind every screen to just before it.
+  After you have stepped away, **What I missed** lists everything since then.
+- **What I missed**: invisible until you come back from stepping away (see below),
+  then one line over the video with what you missed, which opens into the full list.
 - **My driver** (up to four windows): for the driver you choose, position, tyres,
   the gaps ahead and behind and how fast they change, penalties not yet served,
-  and race control messages about that car.
+  and race control messages about that car. Under a Safety Car or VSC it also
+  shows whether a stop now would cost him places.
 - **Battle radar**: the fights now and the fights coming, with rules you can
   adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying
@@ -64,7 +68,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   three sectors added up), how much faster that is than their best lap, how far
   each sector is from the fastest, and the theoretical pole.
 - **Pit stops**: every stop (pit lane time, tyres, positions), who wins the
-  undercut, and where every car would rejoin if it pitted now.
+  undercut, under a Safety Car or VSC who can make a "free" stop, and where every
+  car would rejoin if it pitted now.
 
 ### Pit stops
 
@@ -78,9 +83,39 @@ only appears when F1 sends it.
 lap, and whether the undercut worked once the other car has pitted and finished its
 out lap. On the right, **If he pits now** shows where a chosen driver would rejoin.
 The pit loss it uses is measured in the race itself (from the gap to the leader
-before and after clean stops) as soon as there are two; until then it uses the
-value from the settings window. Stops under a Safety Car, VSC or red flag do not
-count towards it.
+before and after clean stops) as soon as there are two. Until then it uses the usual
+pit loss at that circuit, measured from clean stops in past races (built into the
+app from [TracingInsights RaceData](https://github.com/TracingInsights/RaceData),
+public domain); only at a circuit it does not know does it use the value from the
+settings window. Your own value from the broadcast (see below) goes above all of
+this. Stops under a Safety Car, VSC or red flag do not count towards it. Under a Safety Car or VSC it uses the lower cost of a stop at that
+moment (see below).
+
+**Safety Car** appears as an extra tab, and opens by itself, as soon as the Safety
+Car or Virtual Safety Car is out in a race. It goes away again when race control
+says "Safety Car in this lap" or F1 reports "VSC ending". For every car it shows
+where he would rejoin if he pitted now, the car he would come out ahead of, and the
+verdict: **Free stop**, **Free · tight** (less than 1.5 s to spare) or the number
+of places it costs and to whom. It assumes nobody else stops. Behind the Safety Car
+the field closes up lap by lap, so a free stop can disappear; under the VSC the gaps
+stay about the same.
+
+What a stop costs then:
+
+- **Your own values** first. The broadcast shows the pit loss and the pit loss under
+  the VSC before the race; click **Enter broadcast values** under the pit loss line
+  to type them in. They are kept per circuit and go above everything else.
+- **Under the VSC**, at circuits where it was measured often enough: the time a stop
+  under the VSC saved there in 2023–2026 (from [OpenF1](https://openf1.org), the
+  change in gap to the leader against the cars that did not stop).
+- Otherwise a share of the normal pit loss: 55 % under the Safety Car and 70 % under
+  the VSC by default, both adjustable in the settings window. Under the Safety Car
+  it is always a share, because the loss depends on where the Safety Car picks up
+  the field.
+
+In the same period, each **My driver** window shows a bar under the driver's name:
+the gap in seconds, a yellow zone for what a stop costs now, and the cars inside
+that zone, which would get past him if he pitted.
 
 **Strategy** does the same for every car at once. A table shows, in race order,
 where each car would rejoin, how many places that costs, which cars it would come
@@ -122,6 +157,22 @@ also works with only one video screen open. When that screen is closed, everythi
 follows the INTERNATIONAL screen, or else the first open screen. Nothing happens
 while the followed screen is paused.
 
+### Stepping away
+
+The doorbell rings, the phone goes: press ⌃⌥A (or **Step away** in Moments) before
+you leave the room, and the same key again when you are back. Companion then shows
+what happened in between, in the order it happened: overtakes, pit stops, race
+control messages, penalties, Safety Cars and flags, cars that stopped on track, and
+who gained or lost places. **What I missed** puts it in one line over the video for
+30 seconds (longer while you read it); in Moments it stays under **What I missed**
+until you step away again. In a replay, click a row to watch it.
+
+Overtakes are not sent by F1: Companion sees them in the running order. A change of
+places counts only when it happened on track, so not through a pit stop, a car
+retiring, or under a Safety Car, VSC or red flag. Checked against two races of 2026
+(São Paulo and Qatar), 98% of the overtakes Companion found were also found
+independently by OpenF1.
+
 ### Keyboard shortcuts
 
 These work everywhere, also while MultiViewer or another app is in front, and act on
@@ -135,6 +186,7 @@ all MultiViewer screens at once (Companion follows):
 | ⌃⌥← / ⌃⌥→ | All screens 10 seconds back or forward; press quickly several times to go further |
 | ⌃⌥B | Return to where you were before your first jump or skip |
 | ⌃⌥O | Hide all open overlays; press again to bring the same ones back |
+| ⌃⌥A | Step away, and again when you are back: see what you missed |
 
 ⌃ is Control, ⌥ is Option. Change or switch off each key under **Shortcuts** at the
 bottom of the settings window; it also says whether each key works, or whether another

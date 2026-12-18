@@ -6,6 +6,7 @@
   import About from "../../lib/About.svelte";
   import Shortcuts from "../../lib/Shortcuts.svelte";
   import type { Registration, ShortcutAction } from "../../lib/shortcuts";
+  import { shortcutLabel } from "../../lib/shortcuts";
   import type { MessageKey } from "../../lib/i18n/core";
   import UpdateBar from "../../lib/UpdateBar.svelte";
   import { updater } from "../../lib/updater.svelte";
@@ -38,6 +39,9 @@
     QUALI_ROWS_MIN,
     PIT_LOSS_MAX,
     PIT_LOSS_MIN,
+    LOSS_SHARE_MIN,
+    LOSS_SHARE_MAX,
+    LOSS_SHARE_STEP,
     PIT_LOSS_STEP,
   } from "../../lib/settings";
   import type { BattleRules } from "../../lib/race";
@@ -45,7 +49,7 @@
   import { followsWindow, TEXT_SIZE_MAX, TEXT_SIZE_MIN } from "../../lib/textSize";
   import { DRIVER_SLOTS } from "../../lib/settings";
 
-  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali", "potential", "pits"] as const;
+  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits"] as const;
   type CardLabel = (typeof WINDOWS)[number];
   type WindowLabel = CardLabel | `driver${number}`;
   const RULES = Object.keys(DEFAULT_SETTINGS.battle) as (keyof BattleRules)[];
@@ -102,7 +106,7 @@
         : i18n.t("shortcuts.error.other", { detail: code });
       return { text: i18n.t("shortcuts.last.failed", { name, reason }), tone: "warn" };
     }
-    if (e.detail && ["paused", "resumed", "hidden", "shown", "cancelling"].includes(e.detail)) {
+    if (e.detail && ["paused", "resumed", "hidden", "shown", "cancelling", "away", "back"].includes(e.detail)) {
       return { text: i18n.t(`shortcuts.last.${e.detail}` as MessageKey), tone: "ok" };
     }
     return { text: i18n.t("shortcuts.last.done", { name }), tone: "ok" };
@@ -979,6 +983,11 @@
             </div>
           {:else if tile === "moments"}
             {@render stepRow("s-jump", i18n.t("config.jumpSeconds"), settings.value.jumpSeconds, JUMP_SECONDS_MIN, JUMP_SECONDS_MAX, (n) => Number.isFinite(n) && settings.update({ jumpSeconds: n }), 5)}
+          {:else if tile === "missed"}
+            <div class="row">
+              <span>{i18n.t("shortcuts.action.away")}</span>
+              <button class="ghost" onclick={() => showView("shortcuts")}>{shortcutLabel(settings.value.shortcuts.away) || i18n.t("shortcuts.off")}</button>
+            </div>
           {:else if tile === "quali"}
             {@render stepRow("s-quali", i18n.t("config.qualiRows"), settings.value.qualiRows, QUALI_ROWS_MIN, QUALI_ROWS_MAX, (n) => Number.isFinite(n) && settings.update({ qualiRows: n }))}
           {:else if tile === "battles"}
@@ -994,6 +1003,8 @@
             </details>
           {:else if tile === "pits"}
             {@render stepRow("s-pitloss", i18n.t("config.pitLoss"), settings.value.pitLoss, PIT_LOSS_MIN, PIT_LOSS_MAX, (n) => Number.isFinite(n) && settings.update({ pitLoss: n }), PIT_LOSS_STEP)}
+            {@render stepRow("s-scshare", i18n.t("config.scLossShare"), settings.value.scLossShare, LOSS_SHARE_MIN, LOSS_SHARE_MAX, (n) => Number.isFinite(n) && settings.update({ scLossShare: n }), LOSS_SHARE_STEP)}
+            {@render stepRow("s-vscshare", i18n.t("config.vscLossShare"), settings.value.vscLossShare, LOSS_SHARE_MIN, LOSS_SHARE_MAX, (n) => Number.isFinite(n) && settings.update({ vscLossShare: n }), LOSS_SHARE_STEP)}
             <div class="row">
               <span id="s-pitdriver">{i18n.t("config.pitDriver")}</span>
               {@render pickDriver(settings.value.pitDriver, "s-pitdriver", (n) => settings.update({ pitDriver: n }), i18n.t("config.pitDriverAuto"))}
