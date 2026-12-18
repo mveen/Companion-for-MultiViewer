@@ -53,6 +53,9 @@ Updates installed this way do not need the **Open Anyway** step again.
   next hour, with a 3-hour rain outlook.
 - **Moments**: the race control list, filtered by incidents, penalties or your
   drivers. In a replay, click a row to rewind every screen to just before it.
+  After you have stepped away, **What I missed** lists everything since then.
+- **What I missed**: invisible until you come back from stepping away (see below),
+  then one line over the video with what you missed, which opens into the full list.
 - **My driver** (up to four windows): for the driver you choose, position, tyres,
   the gaps ahead and behind and how fast they change, penalties not yet served,
   and race control messages about that car.
@@ -111,6 +114,22 @@ also works with only one video screen open. When that screen is closed, everythi
 follows the INTERNATIONAL screen, or else the first open screen. Nothing happens
 while the followed screen is paused.
 
+### Stepping away
+
+The doorbell rings, the phone goes: press ⌃⌥A (or **Step away** in Moments) before
+you leave the room, and the same key again when you are back. Companion then shows
+what happened in between, in the order it happened: overtakes, pit stops, race
+control messages, penalties, Safety Cars and flags, cars that stopped on track, and
+who gained or lost places. **What I missed** puts it in one line over the video for
+30 seconds (longer while you read it); in Moments it stays under **What I missed**
+until you step away again. In a replay, click a row to watch it.
+
+Overtakes are not sent by F1: Companion sees them in the running order. A change of
+places counts only when it happened on track, so not through a pit stop, a car
+retiring, or under a Safety Car, VSC or red flag. Checked against two races of 2026
+(São Paulo and Qatar), 98% of the overtakes Companion found were also found
+independently by OpenF1.
+
 ### Keyboard shortcuts
 
 These work everywhere, also while MultiViewer or another app is in front, and act on
@@ -124,6 +143,7 @@ all MultiViewer screens at once (Companion follows):
 | ⌃⌥← / ⌃⌥→ | All screens 10 seconds back or forward; press quickly several times to go further |
 | ⌃⌥B | Return to where you were before your first jump or skip |
 | ⌃⌥O | Hide all open overlays; press again to bring the same ones back |
+| ⌃⌥A | Step away, and again when you are back: see what you missed |
 
 ⌃ is Control, ⌥ is Option. Change or switch off each key under **Shortcuts** at the
 bottom of the settings window; it also says whether each key works, or whether another
