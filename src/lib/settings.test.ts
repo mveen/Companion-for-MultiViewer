@@ -11,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false, directorTriggers: { stopped: false, overtake: true, quali: false, battle: true, pit: true } };
     expect(normalizeSettings(s)).toEqual(s);
   });
 

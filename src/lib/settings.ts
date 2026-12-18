@@ -1,6 +1,7 @@
 // Settings the user can change in the configuration window.
 // Pure functions (no Svelte, no browser) so they are covered by settings.test.ts.
 
+import { DEFAULT_TRIGGERS, normalizeTriggers, type Triggers } from "./director";
 import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
@@ -42,6 +43,8 @@ export type Settings = {
   autoProfile: boolean;
   /** Look for a newer version of Companion when it starts. Installing always waits for the user. */
   checkUpdates: boolean;
+  /** Director: which kinds of moments it switches the onboard for. */
+  directorTriggers: Triggers;
 };
 
 export const APPEARANCES = ["auto", "dark", "light"] as const;
@@ -103,6 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: "auto",
   autoProfile: true,
   checkUpdates: true,
+  directorTriggers: { ...DEFAULT_TRIGGERS },
 };
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -172,6 +176,7 @@ export function normalizeSettings(raw: unknown): Settings {
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,
     autoProfile: typeof input.autoProfile === "boolean" ? input.autoProfile : DEFAULT_SETTINGS.autoProfile,
     checkUpdates: typeof input.checkUpdates === "boolean" ? input.checkUpdates : DEFAULT_SETTINGS.checkUpdates,
+    directorTriggers: normalizeTriggers(input.directorTriggers),
   };
 }
 

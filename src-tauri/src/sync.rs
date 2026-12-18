@@ -207,6 +207,9 @@ pub struct Syncer {
     log_path: Arc<Mutex<Option<std::path::PathBuf>>>,
     /// Er loopt maar één actie tegelijk op de spelers.
     busy: Arc<tokio::sync::Mutex<()>>,
+    /// Tot dit moment komen er spelers bij of gaan er weg zonder alles opnieuw gelijk te
+    /// zetten: de regisseur wisselt een onboard en zet die zelf gelijk.
+    quiet_until: Arc<Mutex<Option<Instant>>>,
 }
 
 fn epoch_ms() -> u64 {
@@ -270,7 +273,17 @@ impl Syncer {
             trace: Arc::default(),
             log_path: Arc::default(),
             busy: Arc::default(),
+            quiet_until: Arc::default(),
         }
+    }
+
+    /// De komende `period` geen nieuwe gelijkzetting omdat er spelers bij kwamen of weggingen.
+    pub fn quiet_for(&self, period: Duration) {
+        *self.quiet_until.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + period);
+    }
+
+    fn quiet(&self) -> bool {
+        self.quiet_until.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|until| Instant::now() < until)
     }
 
     /// Schrijf het sprong-logboek naar dit bestand.
@@ -779,7 +792,9 @@ impl Syncer {
                 let ids: BTreeSet<String> = players.iter().map(|p| p.id.clone()).collect();
                 if ids != known {
                     known = ids;
-                    due = Instant::now() + self.timing.settle;
+                    if !self.quiet() {
+                        due = Instant::now() + self.timing.settle;
+                    }
                 }
                 let state = self.status().state;
                 if enabled && matches!(state, SyncState::Ready | SyncState::Failed) && Instant::now() >= due {

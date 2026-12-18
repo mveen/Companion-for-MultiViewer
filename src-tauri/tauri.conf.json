@@ -175,6 +175,25 @@
         "resizable": true
       },
       {
+        "label": "director",
+        "title": "Director",
+        "url": "/director",
+        "create": false,
+        "x": 1180,
+        "y": 380,
+        "width": 440,
+        "height": 520,
+        "minWidth": 360,
+        "minHeight": 300,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
         "label": "driver1",
         "title": "My driver 1",
         "url": "/driver",

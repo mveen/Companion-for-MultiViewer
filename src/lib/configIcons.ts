@@ -10,6 +10,7 @@ import battles from "@tabler/icons/outline/vs.svg?raw";
 import quali from "@tabler/icons/outline/user-minus.svg?raw";
 import driver from "@tabler/icons/outline/helmet.svg?raw";
 import pits from "lucide-static/icons/timer-reset.svg?raw";
+import director from "@tabler/icons/outline/camera-rotate.svg?raw";
 import move from "@tabler/icons/outline/arrows-move.svg?raw";
 import updates from "@tabler/icons/outline/cloud-download.svg?raw";
 import exportSettings from "@tabler/icons/outline/download.svg?raw";
@@ -36,6 +37,7 @@ export const TILE_ICONS = {
   battles: iconPath(battles),
   quali: iconPath(quali),
   pits: iconPath(pits),
+  director: iconPath(director),
   driver: iconPath(driver),
 } as const;
 

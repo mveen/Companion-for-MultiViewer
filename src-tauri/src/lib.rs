@@ -3,6 +3,7 @@ pub mod backup;
 pub mod client;
 pub mod contract;
 pub mod crash;
+pub mod director;
 pub mod lap_log;
 pub mod geometry;
 pub mod model;
@@ -155,6 +156,28 @@ fn overlay_visibility(app: AppHandle) -> HashMap<String, bool> {
         .collect()
 }
 
+/// De open onboards in MultiViewer, en welke het regisseurscherm is.
+#[tauri::command]
+async fn director_screens(director: tauri::State<'_, director::Director>) -> Result<Vec<director::Screen>, String> {
+    director.screens().await
+}
+
+/// Maakt deze onboard het regisseurscherm.
+#[tauri::command]
+fn director_choose(director: tauri::State<'_, director::Director>, id: String) {
+    director.choose(id);
+}
+
+/// Zet de onboard van deze coureur op het regisseurscherm.
+#[tauri::command]
+async fn director_cut(
+    director: tauri::State<'_, director::Director>,
+    syncer: tauri::State<'_, Syncer>,
+    tla: String,
+) -> Result<director::Cut, String> {
+    director.cut(&syncer, &tla).await
+}
+
 /// De duur van de crashmelding uit de instellingen; geldt voor nieuwe meldingen.
 #[tauri::command]
 fn set_crash_display_seconds(seconds: u64) {
@@ -181,6 +204,7 @@ pub fn run() {
         .manage(SharedState::default())
         .manage(OverlayWake(std::sync::Arc::default()))
         .manage(Syncer::new(client::url(), sync::Timing::default()))
+        .manage(director::Director::new(client::url()))
         .manage(placement::SavedGeometry::default())
         .manage(placement::Placing::default())
         .manage(window_menu::OnTop::default())
@@ -246,6 +270,9 @@ pub fn run() {
             sync_now,
             jump_to,
             jump_back,
+            director_screens,
+            director_choose,
+            director_cut,
             set_overlay_visible,
             overlay_visibility,
             placement::overlay_placed,
