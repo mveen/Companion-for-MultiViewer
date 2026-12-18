@@ -65,6 +65,8 @@ pub enum MomentTag {
     Check,
     Penalty,
     Served,
+    /// Door de app zelf gezien: een auto gaat op de baan een andere voorbij.
+    Overtake,
     Other,
 }
 
@@ -81,6 +83,9 @@ pub struct Moment {
     /// Door de app zelf gezien (stilstaande auto), niet door de wedstrijdleiding gemeld.
     pub detected: bool,
     pub drivers: Vec<DriverTag>,
+    /// Bij een inhaalactie: de plek die de inhaler won.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<u32>,
 }
 
 fn text(value: Option<&Value>) -> &str {
@@ -301,6 +306,7 @@ impl MomentLog {
                 drivers: drivers_in(&m.message, drivers),
                 text: m.message,
                 detected: false,
+                position: None,
             });
             changed = true;
         }
@@ -328,6 +334,7 @@ impl MomentLog {
                     tla: c.tla.clone(),
                     colour: c.color.clone(),
                 }],
+                position: None,
             });
             changed = true;
         }
@@ -335,6 +342,17 @@ impl MomentLog {
             self.moments.sort_by_key(|m| m.at);
         }
         changed
+    }
+
+    /// Voegt een zelf gezien moment toe (een inhaalactie). Een moment dat er al is,
+    /// bijvoorbeeld na terugspoelen opnieuw gezien, telt niet nog eens.
+    pub fn add(&mut self, moment: Moment) -> bool {
+        if !self.ids.insert(moment.id.clone()) {
+            return false;
+        }
+        self.moments.push(moment);
+        self.moments.sort_by_key(|m| m.at);
+        true
     }
 
     /// Oudste eerst.

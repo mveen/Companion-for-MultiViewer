@@ -99,6 +99,25 @@
         "resizable": true
       },
       {
+        "label": "missed",
+        "title": "What I missed",
+        "url": "/missed",
+        "create": false,
+        "x": 400,
+        "y": 60,
+        "width": 720,
+        "height": 380,
+        "minWidth": 320,
+        "minHeight": 60,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
         "label": "moments",
         "title": "Moments",
         "url": "/moments",

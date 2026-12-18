@@ -11,9 +11,9 @@ const mixed = { visible: { racecontrol: true, sectors: true }, placing: ["sector
 
 describe("bulkTargets", () => {
   it("opens only what is closed", () => {
-    expect(bulkTargets("open", none)).toEqual(["racecontrol", "sectors", "crash", "radar", "moments", "battles", "quali", "potential", "pits", "director", "driver1", "driver2", "driver3", "driver4"]);
-    expect(bulkTargets("open", mixed)).toEqual(["crash", "radar", "moments", "battles", "quali", "potential", "pits", "director", "driver1", "driver2", "driver3", "driver4"]);
-    expect(bulkTargets("open", mixed, ["driver1", "driver2", "driver3", "driver4"])).toEqual(["crash", "radar", "moments", "battles", "quali", "potential", "pits", "director"]);
+    expect(bulkTargets("open", none)).toEqual(["racecontrol", "sectors", "crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "director", "driver1", "driver2", "driver3", "driver4"]);
+    expect(bulkTargets("open", mixed)).toEqual(["crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "director", "driver1", "driver2", "driver3", "driver4"]);
+    expect(bulkTargets("open", mixed, ["driver1", "driver2", "driver3", "driver4"])).toEqual(["crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "director"]);
     expect(bulkTargets("open", all)).toEqual([]);
   });
 
