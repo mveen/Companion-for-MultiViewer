@@ -1,0 +1,306 @@
+//! Inhaalacties op de baan, voor "wat heb ik gemist". F1 stuurt geen inhaalacties:
+//! we zien ze aan de volgorde van het veld. Een plaatswissel telt alleen als hij op de
+//! baan gebeurde: niet door een pitstop, een uitvaller of onder Safety Car, VSC of rode
+//! vlag. Zonder Tauri en netwerk, dus met `cargo test` te controleren.
+
+use crate::model::DriverTag;
+use crate::timing::{Car, Field, Moment, MomentTag};
+use std::collections::{BTreeMap, HashMap};
+
+/// Zo vaak achter elkaar moet een nieuwe volgorde gezien zijn voordat hij telt: een
+/// enkele haperende meting geeft zo geen nep-inhaalacties.
+const CONFIRM: u8 = 2;
+/// Veranderen er meer auto's tegelijk van plek, dan is er gesprongen in de beelden
+/// (terugspoelen, vooruit slepen) of klopt de meting niet: dan geen inhaalacties.
+const MAX_CHANGED: usize = 6;
+
+#[derive(Debug, Clone, PartialEq)]
+struct Order {
+    lap: Option<u32>,
+    /// Startnummer → plek, alleen auto's die nog rijden.
+    places: BTreeMap<String, u32>,
+}
+
+impl Order {
+    fn of(field: &Field) -> Order {
+        Order {
+            lap: field.lap,
+            places: field.cars.iter().filter(|c| !c.out).map(|c| (c.number.clone(), c.position)).collect(),
+        }
+    }
+}
+
+/// Houdt de volgorde bij en meldt elke inhaalactie één keer.
+#[derive(Default)]
+pub struct PassTracker {
+    stable: Option<Order>,
+    pending: Option<(Order, u8)>,
+    /// Per auto de ronde (`NumberOfLaps`) waarin hij voor het laatst in de pits was.
+    pit_lap: HashMap<String, u32>,
+}
+
+impl PassTracker {
+    pub fn reset(&mut self) {
+        *self = PassTracker::default();
+    }
+
+    /// `neutralised`: Safety Car, VSC of rode vlag. `track`: getoonde baantijd (ms sinds
+    /// 1970); zonder klok geen inhaalacties, want dan kun je er niet naartoe springen.
+    pub fn update(&mut self, field: &Field, neutralised: bool, track: Option<i64>) -> Vec<Moment> {
+        if !field.race || field.cars.is_empty() {
+            self.reset();
+            return Vec::new();
+        }
+        for car in field.cars.iter().filter(|c| c.in_pit) {
+            self.pit_lap.insert(car.number.clone(), car.laps);
+        }
+        let order = Order::of(field);
+        let Some(stable) = &self.stable else {
+            self.stable = Some(order);
+            return Vec::new();
+        };
+        if *stable == order || stable.places == order.places {
+            self.stable = Some(order);
+            self.pending = None;
+            return Vec::new();
+        }
+        let seen = match &mut self.pending {
+            Some((o, n)) if o.places == order.places => {
+                *n = n.saturating_add(1);
+                *n
+            }
+            _ => {
+                self.pending = Some((order.clone(), 1));
+                1
+            }
+        };
+        if seen < CONFIRM {
+            return Vec::new();
+        }
+        let before = self.stable.replace(order.clone()).unwrap_or_else(|| order.clone());
+        self.pending = None;
+
+        let changed = order.places.iter().filter(|(n, p)| before.places.get(*n) != Some(p)).count();
+        let jumped = match (before.lap, order.lap) {
+            (Some(a), Some(b)) => b < a || b > a + 1,
+            _ => false,
+        };
+        let Some(at) = track else { return Vec::new() };
+        // Bij de start schuift het hele veld tegelijk; dat is echt, geen sprong.
+        let start = before.lap.unwrap_or(0) <= 1 && order.lap.unwrap_or(0) <= 1;
+        if neutralised || jumped || (changed > MAX_CHANGED && !start) {
+            return Vec::new();
+        }
+        let cars: HashMap<&str, &Car> = field.cars.iter().map(|c| (c.number.as_str(), c)).collect();
+        let pitting = |c: &Car| c.in_pit || self.pit_lap.get(&c.number).is_some_and(|l| l + 1 >= c.laps);
+        let mut passes = Vec::new();
+        for (a, &now_a) in &order.places {
+            let Some(&was_a) = before.places.get(a) else { continue };
+            let Some(car_a) = cars.get(a.as_str()) else { continue };
+            for (b, &now_b) in &order.places {
+                let Some(&was_b) = before.places.get(b) else { continue };
+                // A stond achter B en staat er nu voor.
+                if !(was_b < was_a && now_b > now_a) {
+                    continue;
+                }
+                let Some(car_b) = cars.get(b.as_str()) else { continue };
+                if pitting(car_a) || pitting(car_b) {
+                    continue;
+                }
+                passes.push(pass(car_a, car_b, now_a, field.lap, at));
+            }
+        }
+        passes.sort_by_key(|m| m.position);
+        passes
+    }
+}
+
+fn tag(car: &Car) -> DriverTag {
+    DriverTag { number: car.number.clone(), tla: car.tla.clone(), colour: car.colour.clone() }
+}
+
+fn pass(a: &Car, b: &Car, position: u32, lap: Option<u32>, at: i64) -> Moment {
+    let lap_id = lap.map_or_else(String::new, |l| l.to_string());
+    Moment {
+        // Na terugspoelen dezelfde inhaalactie in dezelfde ronde: dan is het dezelfde.
+        id: format!("pass|{lap_id}|{}|{}", a.number, b.number),
+        at,
+        lap,
+        tag: MomentTag::Overtake,
+        text: format!("{} passes {} for P{position}", a.tla, b.tla),
+        detected: true,
+        drivers: vec![tag(a), tag(b)],
+        position: Some(position),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn car(number: &str, position: u32, laps: u32) -> Car {
+        Car {
+            number: number.into(),
+            tla: format!("T{number}"),
+            name: String::new(),
+            team: String::new(),
+            colour: "#ffffff".into(),
+            position,
+            gap: None,
+            laps,
+            in_pit: false,
+            out: false,
+            compound: String::new(),
+            tyre_age: None,
+            last_lap: None,
+            history: Vec::new(),
+        }
+    }
+
+    fn field(lap: u32, cars: Vec<Car>) -> Field {
+        Field { race: true, lap: Some(lap), total_laps: Some(50), cars }
+    }
+
+    /// Dezelfde meting een paar keer, zoals elke 250 ms.
+    fn feed(t: &mut PassTracker, f: &Field, neutralised: bool) -> Vec<Moment> {
+        (0..3).flat_map(|_| t.update(f, neutralised, Some(1_000))).collect()
+    }
+
+    fn start() -> Vec<Car> {
+        vec![car("1", 1, 10), car("4", 2, 10), car("16", 3, 10), car("44", 4, 10)]
+    }
+
+    #[test]
+    fn a_swap_on_track_is_one_overtake() {
+        let mut t = PassTracker::default();
+        feed(&mut t, &field(10, start()), false);
+        let mut cars = start();
+        cars[2].position = 4;
+        cars[3].position = 3;
+        let passes = feed(&mut t, &field(10, cars), false);
+        assert_eq!(passes.len(), 1);
+        let p = &passes[0];
+        assert_eq!(p.tag, MomentTag::Overtake);
+        assert_eq!(p.drivers.iter().map(|d| d.number.as_str()).collect::<Vec<_>>(), ["44", "16"]);
+        assert_eq!(p.position, Some(3));
+        assert_eq!(p.lap, Some(10));
+        assert_eq!(p.text, "T44 passes T16 for P3");
+    }
+
+    #[test]
+    fn a_single_odd_reading_is_ignored() {
+        let mut t = PassTracker::default();
+        feed(&mut t, &field(10, start()), false);
+        let mut cars = start();
+        cars[0].position = 2;
+        cars[1].position = 1;
+        assert!(t.update(&field(10, cars), false, Some(1_000)).is_empty());
+        assert!(feed(&mut t, &field(10, start()), false).is_empty());
+    }
+
+    #[test]
+    fn losing_places_by_pitting_is_no_overtake() {
+        let mut t = PassTracker::default();
+        let mut cars = start();
+        cars[0].in_pit = true;
+        feed(&mut t, &field(10, cars), false);
+        // Uit de pits, een ronde later: 1 is twee plekken gezakt.
+        let mut cars = start();
+        cars[0].laps = 11;
+        cars[0].position = 3;
+        cars[1].position = 1;
+        cars[2].position = 2;
+        assert!(feed(&mut t, &field(11, cars.clone()), false).is_empty());
+        // Twee ronden later gaat 1 er op de baan weer voorbij: dat telt wel.
+        let mut later: Vec<Car> = cars.iter().cloned().map(|mut c| {
+            c.laps = 13;
+            c
+        }).collect();
+        feed(&mut t, &field(13, later.clone()), false);
+        later[0].position = 2;
+        later[2].position = 3;
+        let passes = feed(&mut t, &field(13, later), false);
+        assert_eq!(passes.len(), 1);
+        assert_eq!(passes[0].drivers[0].number, "1");
+    }
+
+    #[test]
+    fn no_overtakes_under_safety_car_or_after_a_jump() {
+        let mut t = PassTracker::default();
+        feed(&mut t, &field(10, start()), false);
+        let mut cars = start();
+        cars[2].position = 4;
+        cars[3].position = 3;
+        assert!(feed(&mut t, &field(10, cars.clone()), true).is_empty());
+        // Teruggespoeld naar ronde 5, met een andere volgorde.
+        let mut back = start();
+        back[0].position = 4;
+        back[3].position = 1;
+        assert!(feed(&mut t, &field(5, back), false).is_empty());
+    }
+
+    #[test]
+    fn a_retirement_moves_cars_up_without_overtakes() {
+        let mut t = PassTracker::default();
+        feed(&mut t, &field(10, start()), false);
+        let mut cars = start();
+        cars[0].out = true;
+        cars[0].position = 4;
+        cars[1].position = 1;
+        cars[2].position = 2;
+        cars[3].position = 3;
+        assert!(feed(&mut t, &field(10, cars), false).is_empty());
+    }
+
+    #[test]
+    fn passing_two_cars_at_once_gives_two_overtakes() {
+        let mut t = PassTracker::default();
+        feed(&mut t, &field(10, start()), false);
+        let mut cars = start();
+        cars[3].position = 2;
+        cars[1].position = 3;
+        cars[2].position = 4;
+        let passes = feed(&mut t, &field(10, cars), false);
+        let pairs: Vec<(String, String)> =
+            passes.iter().map(|p| (p.drivers[0].number.clone(), p.drivers[1].number.clone())).collect();
+        assert_eq!(pairs.len(), 2);
+        assert!(pairs.contains(&("44".into(), "4".into())));
+        assert!(pairs.contains(&("44".into(), "16".into())));
+    }
+
+    #[test]
+    fn the_whole_field_reshuffling_at_the_start_counts() {
+        let grid: Vec<Car> = (1..=8).map(|i| car(&i.to_string(), i, 0)).collect();
+        let mut t = PassTracker::default();
+        feed(&mut t, &field(1, grid.clone()), false);
+        // Na de eerste bocht: de volgorde helemaal omgedraaid.
+        let turned: Vec<Car> = grid.iter().cloned().map(|mut c| {
+            c.position = 9 - c.position;
+            c
+        }).collect();
+        assert_eq!(feed(&mut t, &field(1, turned.clone()), false).len(), 28);
+        // Later in de race is zo'n omwenteling een sprong in de beelden.
+        let mut t = PassTracker::default();
+        let mid: Vec<Car> = grid.iter().cloned().map(|mut c| {
+            c.laps = 20;
+            c
+        }).collect();
+        feed(&mut t, &field(21, mid.clone()), false);
+        let flipped: Vec<Car> = mid.into_iter().map(|mut c| {
+            c.position = 9 - c.position;
+            c
+        }).collect();
+        assert!(feed(&mut t, &field(21, flipped), false).is_empty());
+    }
+
+    #[test]
+    fn not_in_qualifying() {
+        let mut t = PassTracker::default();
+        let mut f = field(10, start());
+        f.race = false;
+        feed(&mut t, &f, false);
+        f.cars[2].position = 4;
+        f.cars[3].position = 3;
+        assert!(feed(&mut t, &f, false).is_empty());
+    }
+}

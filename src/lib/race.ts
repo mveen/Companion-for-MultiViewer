@@ -31,7 +31,7 @@ export type Car = {
 };
 export type Field = { race: boolean; lap: number | null; totalLaps: number | null; cars: Car[] };
 
-export type MomentTag = "stop" | "flag" | "safetyCar" | "check" | "penalty" | "served" | "other";
+export type MomentTag = "stop" | "flag" | "safetyCar" | "check" | "penalty" | "served" | "overtake" | "other";
 export type Moment = {
   id: string;
   at: number;
@@ -40,6 +40,8 @@ export type Moment = {
   text: string;
   detected: boolean;
   drivers: DriverTag[];
+  /** Overtakes only: the place the overtaking car won. */
+  position?: number;
 };
 
 export type SyncState = "offline" | "noPlayers" | "paused" | "ready" | "failed";
@@ -197,9 +199,10 @@ export function openPenalties(moments: readonly Moment[], number: string): Penal
 export type MomentFilter = "all" | "incidents" | "penalties" | "mine";
 export const MOMENT_FILTERS: readonly MomentFilter[] = ["all", "incidents", "penalties", "mine"];
 
-/** Newest first. */
+/** Newest first. Overtakes (seen by Companion itself) only show in "What I missed". */
 export function filterMoments(moments: readonly Moment[], filter: MomentFilter, mine: readonly string[]): Moment[] {
   const keep = (m: Moment) => {
+    if (m.tag === "overtake") return false;
     if (filter === "incidents") return m.tag === "stop" || m.tag === "flag" || m.tag === "safetyCar" || m.tag === "check";
     if (filter === "penalties") return m.tag === "penalty" || m.tag === "served";
     if (filter === "mine") return m.drivers.some((d) => mine.includes(d.number));

@@ -8,6 +8,7 @@ export const PLACEABLE = [
   "crash",
   "radar",
   "moments",
+  "missed",
   "battles",
   "quali",
   "potential",

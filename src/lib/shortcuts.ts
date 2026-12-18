@@ -12,6 +12,7 @@ export const SHORTCUT_ACTIONS = [
   "forward",
   "return",
   "toggleOverlays",
+  "away",
 ] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 export type ShortcutKeys = Record<ShortcutAction, string>;
@@ -25,6 +26,7 @@ export const DEFAULT_SHORTCUTS: ShortcutKeys = {
   forward: "Control+Alt+ArrowRight",
   return: "Control+Alt+KeyB",
   toggleOverlays: "Control+Alt+KeyO",
+  away: "Control+Alt+KeyA",
 };
 
 /** Seconds before the end of a red flag (or the session start) where a skip lands. */

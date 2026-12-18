@@ -6,6 +6,7 @@ import sectors from "@tabler/icons/outline/progress-alert.svg?raw";
 import crash from "@tabler/icons/outline/alert-triangle.svg?raw";
 import radar from "@tabler/icons/outline/cloud-rain.svg?raw";
 import moments from "@tabler/icons/outline/history.svg?raw";
+import missed from "@tabler/icons/outline/door-exit.svg?raw";
 import battles from "@tabler/icons/outline/vs.svg?raw";
 import quali from "@tabler/icons/outline/user-minus.svg?raw";
 import potential from "@tabler/icons/outline/gauge.svg?raw";
@@ -36,6 +37,7 @@ export const TILE_ICONS = {
   crash: iconPath(crash),
   radar: iconPath(radar),
   moments: iconPath(moments),
+  missed: iconPath(missed),
   battles: iconPath(battles),
   quali: iconPath(quali),
   potential: iconPath(potential),

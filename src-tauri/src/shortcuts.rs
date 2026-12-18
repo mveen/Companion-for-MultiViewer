@@ -26,13 +26,14 @@ pub enum Action {
     Forward,
     Return,
     ToggleOverlays,
+    Away,
 }
 
 /// Zoveel seconden per druk op terug of vooruit.
 pub const STEP_SECONDS: f64 = 10.0;
 
 impl Action {
-    pub const ALL: [Action; 7] = [
+    pub const ALL: [Action; 8] = [
         Action::PauseAll,
         Action::SkipRedFlag,
         Action::SessionStart,
@@ -40,6 +41,7 @@ impl Action {
         Action::Forward,
         Action::Return,
         Action::ToggleOverlays,
+        Action::Away,
     ];
 
     pub fn key(self) -> &'static str {
@@ -51,6 +53,7 @@ impl Action {
             Action::Forward => "forward",
             Action::Return => "return",
             Action::ToggleOverlays => "toggleOverlays",
+            Action::Away => "away",
         }
     }
 
@@ -68,6 +71,7 @@ impl Action {
             Action::Forward => "Forward 10 Seconds",
             Action::Return => "Return to Where I Was",
             Action::ToggleOverlays => "Hide or Show Overlays",
+            Action::Away => "Step Away or I'm Back",
         }
     }
 }
@@ -237,6 +241,7 @@ pub fn run(app: &AppHandle, action: Action) {
                 }
             }
             Action::ToggleOverlays => toggle_overlays(&app).map(Some),
+            Action::Away => Ok(Some(toggle_away(&app))),
         };
         let _ = app.emit("sync", syncer.status());
         let payload = match &result {
@@ -279,6 +284,27 @@ fn toggle_overlays(app: &AppHandle) -> Result<&'static str, String> {
     Ok("shown")
 }
 
+/// Markeert "even weg", of sluit die periode af. De tijd is de getoonde baantijd:
+/// liefst die van de leidende speler, anders de laatst geziene, anders de klok.
+fn toggle_away(app: &AppHandle) -> &'static str {
+    let wall = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64);
+    let track = app.state::<Syncer>().track_hint().now().or_else(crate::away::last_track).unwrap_or(wall);
+    let shared = app.state::<crate::client::SharedState>().lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let seen = crate::away::Seen {
+        field: shared.field.as_ref(),
+        moments: &shared.moments,
+        stops: shared.pits.as_ref().map_or(&[][..], |p| &p.stops),
+    };
+    let status = app.state::<crate::away::Away>().toggle(track, wall, seen);
+    let _ = app.emit("away", &status);
+    match status.state {
+        crate::away::AwayState::Back => "back",
+        _ => "away",
+    }
+}
+
 /// Het waarschuwingsgeluid van macOS.
 fn beep() {
     #[cfg(target_os = "macos")]
@@ -310,8 +336,9 @@ mod tests {
             ("forward", "Control+Alt+ArrowRight"),
             ("return", "Control+Alt+KeyB"),
             ("toggleOverlays", "Control+Alt+KeyO"),
+            ("away", "Control+Alt+KeyA"),
         ]));
-        assert_eq!(keep.len(), 7);
+        assert_eq!(keep.len(), 8);
         assert!(result.values().all(|r| *r == Registration::Ok), "{result:?}");
     }
 
