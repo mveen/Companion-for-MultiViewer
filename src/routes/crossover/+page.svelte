@@ -22,7 +22,15 @@
 
   const connected = $derived(live.connection?.kind === "connected");
   const field = $derived(connected ? live.field : null);
-  const loss = $derived(pitLoss(live.pits, settings.value.pitLoss));
+  // The same normal pit loss as the Pit stops window: own value, measured, circuit or setting.
+  const loss = $derived(
+    pitLoss(
+      live.pits,
+      settings.value.pitLoss,
+      live.circuit,
+      live.circuit === null ? null : (settings.value.pitLossOwn[String(live.circuit)]?.normal ?? null),
+    ),
+  );
   const cross = $derived(field?.race ? buildCrossover(field, live.pits?.stops ?? [], loss.seconds) : null);
 
   const message = $derived.by(() => {
