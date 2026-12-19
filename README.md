@@ -69,6 +69,10 @@ Updates installed this way do not need the **Open Anyway** step again.
   each sector is from the fastest, and the theoretical pole.
 - **Pit stops**: every stop (pit lane time, tyres, positions), who wins the
   undercut, and under a Safety Car or VSC who can make a "free" stop.
+- **Crossover**: in a wet or drying race, the best recent lap on slicks against
+  the best on intermediates (or intermediates against wets), per driver whether a
+  switch pays back the pit loss before the finish, and who gambled first and how
+  many places that gained. When watching live it also shows the rain outlook.
 - **Director**: puts one MultiViewer onboard on the most exciting moment by
   itself: a car stopped on track, an overtake, a flying lap that changes the
   knockout board, a battle, or a pit stop. You choose which of these count.

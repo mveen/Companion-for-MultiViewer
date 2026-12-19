@@ -185,6 +185,7 @@ mod tests {
                     out: false,
                     compound: String::new(),
                     tyre_age: None,
+                    last_lap: None,
                     history: Vec::new(),
                 })
                 .collect(),

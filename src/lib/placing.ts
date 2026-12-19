@@ -13,6 +13,7 @@ export const PLACEABLE = [
   "quali",
   "potential",
   "pits",
+  "crossover",
   "director",
   "driver1",
   "driver2",
