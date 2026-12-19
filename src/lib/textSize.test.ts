@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixedLayoutFor } from "./sectors";
 import {
+  FOLLOWS_WINDOW_DEFAULT,
   followsWindow,
   normalizeFollows,
   normalizeTextSize,
@@ -51,7 +52,7 @@ describe("text size", () => {
     expect(normalizeFollows({ driver: "yes", "Bad Key": true, __proto__x: true })).toEqual(normalizeFollows(null));
     expect(normalizeFollows([true])).toEqual(normalizeFollows(null));
     const many = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`w${"a".repeat(i % 19)}${String.fromCharCode(97 + (i % 26))}x`, true]));
-    expect(Object.keys(normalizeFollows(many)).length).toBeLessThanOrEqual(7 + 20);
+    expect(Object.keys(normalizeFollows(many)).length).toBeLessThanOrEqual(Object.keys(FOLLOWS_WINDOW_DEFAULT).length + 20);
   });
 });
 

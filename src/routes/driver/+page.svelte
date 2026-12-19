@@ -11,6 +11,7 @@
   import { readableColour, splitMessage } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
+  import { lossText, rateText, rowFor } from "../../lib/tyres";
   import { waitingKey } from "../../lib/windowData";
   import { buildDriverMenu, pickedDriver, setDriverMenu } from "../../lib/windowMenu";
 
@@ -77,6 +78,11 @@
     if (p.kind === "seconds") return i18n.t("driver.penaltySeconds", { n: p.seconds });
     return i18n.t(p.kind === "driveThrough" ? "driver.driveThrough" : "driver.stopGo");
   }
+  const wear = $derived(connected ? rowFor(live.tyres, number) : null);
+  const ruleText = $derived(
+    wear?.rule === "needed" ? i18n.t("tyres.ruleNeeded") : wear?.rule === "wet" ? i18n.t("tyres.ruleWet") : "",
+  );
+
   // Safety Car calculator: only while a Safety Car or VSC is out in a race.
   const phase = $derived(field?.race ? neutralPhase(live.snapshot) : null);
   const scLoss = $derived(phase ? stopCost(live.pits, settings.value, live.circuit, phase).now : 0);
@@ -108,6 +114,23 @@
         {#if car.tyreAge !== null}<small>{i18n.t("driver.tyreAge", { n: car.tyreAge })}</small>{/if}
       </div>
     </section>
+
+    {#if wear && !car.out}
+      <section class="wear">
+        <span class="side">{i18n.t("driver.tyreWear")}</span>
+        {#if wear.loss === null}
+          <span class="muted">{i18n.t("driver.tyreCollecting")}</span>
+        {:else}
+          <strong>{i18n.t("driver.tyreLoss", { s: lossText(wear.loss) })}</strong>
+        {/if}
+        {#if wear.trend === "cliff"}
+          <small class="cliff">{i18n.t("tyres.cliff")} {rateText(wear.trendRate ?? 0)} s</small>
+        {:else if wear.trend === "rising"}
+          <small class="bad">{i18n.t("tyres.rising", { s: rateText(wear.trendRate ?? 0) })}</small>
+        {/if}
+        {#if ruleText}<small class="muted">{ruleText}</small>{/if}
+      </section>
+    {/if}
 
     {#if phase && scLadder}<SafetyCarLadder ladder={scLadder} {phase} loss={scLoss} />{/if}
 
@@ -250,6 +273,34 @@
     background: var(--alert-yellow);
     color: var(--ink);
     font-weight: 700;
+  }
+  .wear {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2em 0.6em;
+    padding: 0.5em 0.8em;
+    border-bottom: 1px solid var(--hairline);
+    font-variant-numeric: tabular-nums;
+  }
+  .wear .side {
+    width: 5.5em;
+  }
+  .wear small {
+    font-size: 0.8em;
+  }
+  .wear .cliff {
+    padding: 0 0.4em;
+    border-radius: var(--corner);
+    background: var(--alert-yellow);
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .wear .bad {
+    color: #ff8a7a;
+  }
+  .muted {
+    color: var(--text-muted);
   }
   h3 {
     padding: 0.6em 0.9em 0.2em;

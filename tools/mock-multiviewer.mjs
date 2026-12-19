@@ -8,6 +8,7 @@
 //                                                                 "SAFETY CAR IN THIS LAP" na 45 s, groen na 60 s; NEUTRAL=vsc: VSC, "ending" na 45 s)
 //            MODE=quali node tools/mock-multiviewer.mjs            (Q2: runs van pits, opwarmronde, snelle ronde, uitloopronde)
 //            LIVE=1 ...                                            (spelers tonen live beeld)
+//            REPLAY=1 MODE=race ...                                (de sessie ligt in het verleden: Companion vraagt OpenF1)
 // De berichtvorm is overgenomen van een echte MultiViewer-replay.
 import http from "node:http";
 
@@ -104,7 +105,7 @@ const grid = [
   ["5", "BOR", "Gabriel", "Bortoleto", "Audi", "52E252"],
 ];
 // Gap to the car ahead at the first lap and the change per lap.
-const gaps = [[0, 0], [4.0, 0], [3.4, -0.4], [0.7, 0], [0.9, 0.0], [2.9, -0.35], [6.0, 0.1], [2.2, -0.1], [8.0, 0]];
+const gaps = [[0, 0], [4.0, 0], [3.4, -0.2], [0.7, 0], [0.9, 0.0], [2.9, -0.35], [6.0, 0.1], [2.2, -0.1], [8.0, 0]];
 let raceStart = Date.now();
 let offsetMs = 0;
 /// SLOW_SYNC=1 bootst echte MultiViewer na: na een sprong laadt het beeld 2 s, en de
@@ -143,6 +144,17 @@ function lapSeconds(i, done, onNew) {
 const fmtLap = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0")}`;
 /** Fresh tyres: this much faster per lap, for at most 3 laps. */
 const FRESH_GAIN = 0.8;
+/** Tyre wear (tyre wear window): seconds per lap per lap of tyre age, per compound. */
+const WEAR = { SOFT: 0.12, MEDIUM: 0.07, HARD: 0.04 };
+/** VER's softs fall off a cliff at this age: then 0.6 s per lap more. */
+const CLIFF_AGE = 15;
+/** The lap time of the lap just finished: base, wear, fuel (0.04 s per lap lighter) and a little noise. */
+function lapTime(i, n, lap, compound, age, inPit) {
+  const wear = (WEAR[compound] ?? 0.05) * age;
+  const cliff = n === "1" && compound === "SOFT" && age > CLIFF_AGE ? 0.6 * (age - CLIFF_AGE) : 0;
+  const t = 78 + i * 0.15 + wear + cliff - 0.04 * (lap - 10) + Math.sin(Number(n) * lap) * 0.08 + (inPit ? 20 : 0);
+  return t;
+}
 function raceState() {
   const elapsed = Math.max(0, trackTime() - raceStart);
   const t = elapsed / 1000;
@@ -161,7 +173,7 @@ function raceState() {
     let gtl = behind;
     let inPit = false;
     let onNew = false;
-    const base = { Compound: ["MEDIUM", "HARD", "SOFT"][i % 3], TotalLaps: 5 + i + done };
+    const base = { Compound: ["MEDIUM", "HARD", "SOFT"][i % 3], New: "true", StartLaps: 0, TotalLaps: 5 + i + done };
     let stints = [base];
     const plan = PIT_PLAN[n];
     if (plan && t >= plan.at) {
@@ -173,12 +185,15 @@ function raceState() {
         const fresh = Math.min(3, (t - out) / lapS);
         gtl += plan.loss - FRESH_GAIN * fresh;
         const lapsOnNew = Math.floor((t - out) / lapS);
-        stints = [{ ...base, TotalLaps: 5 + i + Math.floor(plan.at / lapS) }, { Compound: plan.compound, New: "true", TotalLaps: lapsOnNew }];
+        stints = [{ ...base, TotalLaps: 5 + i + Math.floor(plan.at / lapS) }, { Compound: plan.compound, New: "true", StartLaps: 0, TotalLaps: lapsOnNew }];
         onNew = true;
         if (plan.official) PitTimes[n] = { RacingNumber: n, Duration: (plan.lane + 0.04).toFixed(3), Lap: String(10 + Math.floor(plan.at / lapS) + 1) };
       }
     }
-    return { n, gtl, inPit, stints, last: lapSeconds(i, done, onNew) };
+    const now = stints[stints.length - 1];
+    // WET=1: lap times from the rain model (Crossover window), otherwise tyre wear.
+    const last = WET ? lapSeconds(i, done, onNew) : lapTime(i, n, lap, now.Compound, now.TotalLaps, inPit);
+    return { n, gtl, inPit, stints, last };
   });
   cars.sort((a, b) => a.gtl - b.gtl);
   cars.forEach((c, i) => {
@@ -187,9 +202,10 @@ function raceState() {
       Position: String(i + 1),
       NumberOfLaps: lap,
       InPit: c.inPit,
-      LastLapTime: { Value: fmtLap(c.last) },
       GapToLeader: i ? `+${(c.gtl - cars[0].gtl).toFixed(3)}` : `LAP ${lap}`,
       IntervalToPositionAhead: { Value: i ? `+${gap.toFixed(3)}` : `LAP ${lap}` },
+      LastLapTime: { Value: fmtLap(c.last) },
+      Sectors: [0.33, 0.34, 0.33].map((f) => ({ Value: (c.last * f).toFixed(3) })),
     };
     Apps[c.n] = { Stints: c.stints };
   });
@@ -229,7 +245,16 @@ function raceState() {
     Heartbeat: { Utc: new Date(Math.floor(trackTime() / 15000) * 15000 - 15 * 3600 * 1000).toISOString() },
     TrackStatus,
     SessionStatus: { Status: "Started" },
-    SessionInfo: { Type: "Race", Name: "Race", StartDate: "2026-08-30T15:00:00", Meeting: { Circuit: { Key: CIRCUIT } } },
+    SessionInfo: {
+      Type: "Race",
+      Name: "Race",
+      Key: 11353,
+      Path: "2026/2026-08-30_Mock_Grand_Prix/2026-08-30_Race/",
+      StartDate: "2026-08-30T15:00:00",
+      EndDate: process.env.REPLAY === "1" ? "2026-08-30T17:00:00" : "2099-01-01T17:00:00",
+      GmtOffset: "02:00:00",
+      Meeting: { Circuit: { Key: CIRCUIT } },
+    },
     RaceControlMessages: { Messages },
     LapCount: { CurrentLap: lap, TotalLaps: 72 },
     DriverList,
