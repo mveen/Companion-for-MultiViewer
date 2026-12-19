@@ -33,8 +33,16 @@ const QUERIES = {
     "{ players { id type state { paused live currentTime interpolatedCurrentTime } streamData { title } driverData { tla } } }",
 };
 
-// Mutaties die Companion gebruikt, met hun argumenten (alleen via het schema bekeken).
-const MUTATIONS = { playerSync: ["id"], playerSeekTo: ["id", "relative"] };
+// Opdrachten die Companion gebruikt, met hun argumenten (alleen via het schema bekeken).
+const MUTATIONS = {
+  playerSync: ["id"],
+  playerSeekTo: ["id", "relative"],
+  // De regisseur (director.rs) wisselt een onboard hiermee.
+  playerCreate: ["input"],
+  playerDelete: ["id"],
+  playerSetMuted: ["id", "muted"],
+  playerSetVolume: ["id", "volume"],
+};
 
 // Kent niet elke MultiViewer; Companion werkt dan zonder (alleen dat onderdeel blijft leeg).
 const OPTIONAL = new Set(["pitstraattijden (pitstopbord)", "stilstandtijden (pitstopbord)"]);

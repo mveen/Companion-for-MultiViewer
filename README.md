@@ -74,6 +74,9 @@ Updates installed this way do not need the **Open Anyway** step again.
   the best on intermediates (or intermediates against wets), per driver whether a
   switch pays back the pit loss before the finish, and who gambled first and how
   many places that gained. When watching live it also shows the rain outlook.
+- **Director**: puts one MultiViewer onboard on the most exciting moment by
+  itself: a car stopped on track, an overtake, a flying lap that changes the
+  knockout board, a battle, or a pit stop. You choose which of these count.
 
 ### Pit stops
 
@@ -131,6 +134,28 @@ between two other cars, or move it with the arrow keys, to see what it would tak
 to come out there: how many seconds it must gain on the car behind first, or the
 pit loss it would need and whether a Virtual Safety Car would be enough. In a narrow
 window only the table is shown.
+
+### Director
+
+Open one onboard in MultiViewer and then the Director window: that onboard becomes
+the director screen (with more onboards open, pick which one in the window). The
+director switches it to the car with the best reason, in this order: a car stopped
+on track (from the crash detection or a "car stopped" message from race control),
+an overtake that just happened, a flying lap that gets a car through the cut-off
+(or on for pole in Q3), a battle within the gap from the battle radar settings, and
+a pit stop of a top-10 car (off by default). Incident messages are not used: they
+usually come laps later.
+
+A shot stays at least 20 seconds; only a stopped car may cut in after 5 seconds,
+and it is shown once, for 20 seconds, because its onboard often shows a still
+picture. **Hold this shot** stops all switching until you release it, **Next**
+switches right away, **Pause** stops the director. Drivers already on another
+onboard screen are skipped. While the video is paused, nothing switches.
+
+MultiViewer cannot change the driver of an open onboard, so a switch opens the new
+onboard in exactly the same place, waits until it plays, moves only that player in
+time to match the old one (the other screens do not stutter), copies the sound
+setting and then closes the old one. A switch takes a few seconds.
 
 ### Rain radar
 
@@ -340,6 +365,7 @@ an update changed something Companion uses:
 
 ```
 node tools/mv-check.mjs                          # with MultiViewer open: queries, sync/seek controls, player type
+node tools/director-check.mjs --switch           # with a replay and one onboard open: can the director switch it?
 COMPANION_RECORDINGS=~/Downloads npm run contract  # recorded sessions still give what Companion expects
 ```
 

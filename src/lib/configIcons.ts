@@ -13,6 +13,7 @@ import potential from "@tabler/icons/outline/gauge.svg?raw";
 import crossover from "@tabler/icons/outline/droplet-half-2.svg?raw";
 import driver from "@tabler/icons/outline/helmet.svg?raw";
 import pits from "lucide-static/icons/timer-reset.svg?raw";
+import director from "@tabler/icons/outline/camera-rotate.svg?raw";
 import move from "@tabler/icons/outline/arrows-move.svg?raw";
 import updates from "@tabler/icons/outline/cloud-download.svg?raw";
 import exportSettings from "@tabler/icons/outline/download.svg?raw";
@@ -43,6 +44,7 @@ export const TILE_ICONS = {
   potential: iconPath(potential),
   pits: iconPath(pits),
   crossover: iconPath(crossover),
+  director: iconPath(director),
   driver: iconPath(driver),
 } as const;
 
