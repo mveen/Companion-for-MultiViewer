@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultDuel, pitLoss, rejoin, stopNotes, type Duel, type PitBoard, type PitStop } from "./pits";
+import { currentStop, defaultDuel, pitLoss, rejoin, rejoinAfterEntry, stopNotes, type Duel, type PitBoard, type PitStop } from "./pits";
 import type { Car, Field } from "./race";
 
 function stop(id: string, pitLane: number | null, extra: Partial<PitStop> = {}): PitStop {
@@ -133,6 +133,61 @@ describe("rejoin", () => {
     expect(rejoin(field(cars), board(gaps), "23", 21)).toBeNull();
     expect(rejoin(field(cars), board(gaps), "", 21)).toBeNull();
     expect(rejoin(null, board(gaps), "16", 21)).toBeNull();
+  });
+});
+
+describe("currentStop", () => {
+  const b = (stops: PitStop[], now: number | null = null): PitBoard => ({ ...board([]), stops, now });
+
+  it("finds the running stop of one driver, counts it and runs the clock in the pit lane", () => {
+    const first = stop("a", 21, { number: "44", lap: 12 });
+    const second = stop("b", null, { number: "44", lap: 30, stage: "inLane", at: 1_000_000 });
+    const other = stop("c", null, { number: "16", lap: 30, stage: "inLane", at: 990_000 });
+    const own = currentStop(b([first, other, second], 1_018_400), "44");
+    expect(own?.stop.id).toBe("b");
+    expect(own?.count).toBe(2);
+    expect(own?.elapsed).toBeCloseTo(18.4);
+  });
+
+  it("keeps the out lap without a clock, and gives nothing once the stop is done", () => {
+    const out = currentStop(b([stop("a", 22.6, { number: "44", stage: "outLap" })]), "44");
+    expect(out?.stop.stage).toBe("outLap");
+    expect(out?.elapsed).toBeNull();
+    expect(currentStop(b([stop("a", 22.6, { number: "44" })]), "44")).toBeNull();
+    expect(currentStop(b([]), "44")).toBeNull();
+    expect(currentStop(null, "44")).toBeNull();
+  });
+
+  it("has no clock when the track time is unknown or from before the stop (rewound)", () => {
+    const s = stop("a", null, { number: "44", stage: "inLane", at: 1_000_000 });
+    expect(currentStop(b([s]), "44")?.elapsed).toBeNull();
+    expect(currentStop(b([s], 999_000), "44")?.elapsed).toBeNull();
+  });
+
+  it("does not count a pit lane start as a stop", () => {
+    const start = stop("a", null, { number: "44", lap: 1, pitLaneStart: true, stage: "outLap" });
+    expect(currentStop(b([start]), "44")).toBeNull();
+    const real = stop("b", null, { number: "44", lap: 20, stage: "inLane" });
+    expect(currentStop(b([start, real]), "44")?.count).toBe(1);
+  });
+});
+
+describe("rejoinAfterEntry", () => {
+  const cars = [car("1"), car("16", { inPit: true }), car("44"), car("81"), car("63")];
+  // In the pit lane his own gap already grew; the stop kept the gap from before.
+  const gaps: [string, number | null][] = [["1", 0], ["16", 14], ["44", 7], ["81", 26], ["63", 29.5]];
+
+  it("uses the gap from before pit entry plus the loss", () => {
+    const r = rejoinAfterEntry(field(cars), board(gaps), stop("x", null, { number: "16", stage: "inLane", gapBefore: 5 }), 21);
+    expect(r?.position).toBe(3);
+    expect(r?.ahead?.tla).toBe("T44");
+    expect(r?.behind?.tla).toBe("T81");
+  });
+
+  it("gives nothing without the gap from before", () => {
+    expect(rejoinAfterEntry(field(cars), board(gaps), stop("x", null, { number: "16", gapBefore: null }), 21)).toBeNull();
+    expect(rejoinAfterEntry(field(cars), board(gaps), stop("x", null, { number: "16" }), 21)).toBeNull();
+    expect(rejoinAfterEntry(null, board(gaps), stop("x", null, { number: "16", gapBefore: 5 }), 21)).toBeNull();
   });
 });
 

@@ -59,7 +59,10 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **My driver** (up to four windows): for the driver you choose, position, tyres
   and how fast they wear, the gaps ahead and behind and how fast they change,
   penalties not yet served, and race control messages about that car. Under a
-  Safety Car or VSC it also shows whether a stop now would cost places.
+  Safety Car or VSC it also shows whether a stop now would cost places. During a
+  pit stop the title bar says **Pit**, then **Out lap**; in a race a block shows
+  the time in the pit lane, where the car went in and where it should rejoin,
+  and on the out lap the result: places and tyres before and after.
 - **Battle radar**: the fights now and the fights coming, with rules you can
   adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying

@@ -7,6 +7,7 @@
   import Panel from "../../lib/Panel.svelte";
   import SafetyCarLadder from "../../lib/SafetyCarLadder.svelte";
   import { ladder as gapLadder, neutralPhase, stopCost } from "../../lib/safetyCar";
+  import { currentStop, rejoinAfterEntry, type Rejoin } from "../../lib/pits";
   import { closingRate, openPenalties, seconds, type Penalty } from "../../lib/race";
   import { readableColour, splitMessage } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
@@ -71,8 +72,9 @@
   const skip = $derived(settings.value.battle.skipAfter);
   const aheadRate = $derived(car && ahead ? closingRate(car, ahead.number, skip)?.rate : undefined);
   const behindRate = $derived(car && behind ? closingRate(behind, car.number, skip)?.rate : undefined);
-  const threatened = $derived(!!behind && behind.gap !== null && behind.gap <= settings.value.battle.nowGap);
-  const hunting = $derived(!!car && car.gap !== null && car.gap <= settings.value.battle.nowGap);
+  // In the pits the gaps change by the second and mean little: no "in overtake range" then.
+  const threatened = $derived(!car?.inPit && !!behind && behind.gap !== null && behind.gap <= settings.value.battle.nowGap);
+  const hunting = $derived(!!car && !car.inPit && car.gap !== null && car.gap <= settings.value.battle.nowGap);
 
   function penaltyText(p: Penalty) {
     if (p.kind === "seconds") return i18n.t("driver.penaltySeconds", { n: p.seconds });
@@ -88,6 +90,33 @@
   const scLoss = $derived(phase ? stopCost(live.pits, settings.value, live.circuit, phase).now : 0);
   const scLadder = $derived(phase ? gapLadder(field, live.pits, number, scLoss) : null);
 
+  // The stop he is making now: a label in the title bar, and in a race a block with
+  // the stopwatch, where he went in and where he is expected to rejoin.
+  const own = $derived(connected && car && !car.out ? currentStop(live.pits, number) : null);
+  const inLane = $derived(own?.stop.stage === "inLane");
+  const badge = $derived(
+    own
+      ? { text: i18n.t(inLane ? "driver.pitBadge" : "driver.outLapBadge"), outline: !inLane }
+      : car?.inPit && !car.out
+        ? { text: i18n.t("driver.pitBadge") }
+        : null,
+  );
+  const pitCost = $derived(own && inLane && field?.race ? stopCost(live.pits, settings.value, live.circuit, phase).now : 0);
+  const expected = $derived(own && inLane && field?.race ? rejoinAfterEntry(field, live.pits, own.stop, pitCost) : null);
+  function rejoinText(r: Rejoin) {
+    const where = i18n.t("driver.rejoinsAround", { p: r.position });
+    if (r.ahead && r.behind) return `${where}, ${i18n.t("driver.between", { a: r.ahead.tla, b: r.behind.tla })}`;
+    if (r.ahead) return `${where}, ${i18n.t("driver.behindCar", { a: r.ahead.tla })}`;
+    if (r.behind) return `${where}, ${i18n.t("driver.aheadOfCar", { b: r.behind.tla })}`;
+    return where;
+  }
+  const laneTime = $derived.by(() => {
+    if (!own) return "";
+    if (inLane) return own.elapsed === null ? "" : `${Math.floor(own.elapsed)} s`;
+    const t = own.stop.pitLane;
+    return t === null ? "" : `${own.stop.official ? "" : "~"}${seconds(t)} s`;
+  });
+
   const penalties = $derived(connected ? openPenalties(live.moments, number) : []);
   const messages = $derived(
     connected
@@ -99,7 +128,7 @@
   );
 </script>
 
-<Panel {label} name={i18n.t("window.driver")} min={MIN} right={lapText} scale={[27, 38]}>
+<Panel {label} name={i18n.t("window.driver")} {badge} min={MIN} right={lapText} scale={[27, 38]}>
   {#if waiting || !car || !field}
     <p class="empty">{waiting}</p>
   {:else}
@@ -135,6 +164,29 @@
     {#if phase && scLadder}<SafetyCarLadder ladder={scLadder} {phase} loss={scLoss} />{/if}
 
     {#if car.out}<p class="badge">{i18n.t("driver.out")}</p>
+    {:else if own && field.race}
+      <section class="pit">
+        <div class="top">
+          <b>{i18n.t(inLane ? "driver.pitLane" : "driver.outLap", { n: own.count })}</b>
+          {#if laneTime}<strong>{laneTime}</strong>{/if}
+        </div>
+        {#if inLane}
+          <p>
+            {#if own.stop.positionBefore !== null}{i18n.t("driver.inAt", { p: own.stop.positionBefore })}{/if}
+            {#if expected}{#if own.stop.positionBefore !== null}<span class="arrow">→</span>{/if}{rejoinText(expected)}{/if}
+          </p>
+        {:else}
+          <p class="change">
+            {#if own.stop.positionBefore !== null}<span>P{own.stop.positionBefore} <span class="arrow">→</span> P{car.position}</span>{/if}
+            {#if own.stop.compoundBefore && own.stop.compoundAfter}
+              <span class="tyres"
+                ><Tyre compound={own.stop.compoundBefore} /><span class="arrow">→</span><Tyre compound={own.stop.compoundAfter} />
+                {#if own.stop.newAfter}<small class="new">{i18n.t("driver.newTyres")}</small>{/if}</span
+              >
+            {/if}
+          </p>
+        {/if}
+      </section>
     {:else if car.inPit}<p class="badge">{i18n.t("driver.inPit")}</p>{/if}
     {#each penalties as penalty, i (i)}
       <p class="badge penalty"><b>{penaltyText(penalty)}</b> {i18n.t("driver.notServed")}</p>
@@ -227,6 +279,59 @@
     padding: 0.35em 0.6em;
     border-radius: var(--corner);
     background: var(--panel-raised);
+  }
+  .pit {
+    margin: 0.5em 0.8em 0;
+    padding: 0.5em 0.7em;
+    border-left: 3px solid var(--pit-orange);
+    background: color-mix(in srgb, var(--pit-orange) 18%, var(--panel));
+  }
+  .pit .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.6em;
+  }
+  .pit .top b {
+    color: var(--pit-orange);
+    font-size: 0.85em;
+    text-transform: uppercase;
+  }
+  .pit .top strong {
+    font-size: 1.3em;
+    font-variant-numeric: tabular-nums;
+  }
+  .pit p {
+    margin-top: 0.2em;
+    color: var(--text-soft);
+    font-size: 0.85em;
+  }
+  .pit .change {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3em 0.9em;
+  }
+  .pit .tyres {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+  .pit .arrow {
+    margin: 0 0.3em;
+    color: var(--text-muted);
+  }
+  .pit .tyres .arrow {
+    margin: 0;
+  }
+  .pit .new {
+    padding: 0 0.35em;
+    border-radius: var(--corner);
+    background: #1f5e37;
+    color: #b8f5c9;
+    font-size: 0.8em;
+    font-weight: 700;
+    text-transform: uppercase;
   }
   .badge.penalty {
     background: var(--flag-red);

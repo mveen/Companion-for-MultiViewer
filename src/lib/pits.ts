@@ -24,6 +24,8 @@ export type PitStop = {
   newAfter: boolean | null;
   positionBefore: number | null;
   positionAfter: number | null;
+  /** Gap to the leader just before pit entry. */
+  gapBefore?: number | null;
   neutralised: boolean;
   stage: Stage;
   loss: number | null;
@@ -47,6 +49,8 @@ export type PitBoard = {
   duels: Duel[];
   loss: { seconds: number | null; stops: number };
   leaderGaps: { number: string; gap: number | null }[];
+  /** Track time (ms, player clock) of this board, only while a car is in the pit lane. */
+  now?: number | null;
 };
 
 /** Same as `DUEL_MAX_GAP` in the core: an undercut starts within this gap. */
@@ -124,11 +128,15 @@ export type Rejoin = {
  */
 export function rejoin(field: Field | null, board: PitBoard | null, number: string, loss: number): Rejoin | null {
   if (!field || !board || !number) return null;
-  const gaps = new Map(board.leaderGaps.map((g) => [g.number, g.gap]));
   const me = field.cars.find((c) => c.number === number);
-  const mine = gaps.get(number);
+  const mine = board.leaderGaps.find((g) => g.number === number)?.gap;
   if (!me || me.out || me.inPit || mine === null || mine === undefined) return null;
-  const projected = mine + loss;
+  return rejoinFrom(field, board, number, mine + loss);
+}
+
+/** Where `number` comes out with `projected` seconds to the leader, against the cars on track. */
+export function rejoinFrom(field: Field, board: PitBoard, number: string, projected: number): Rejoin {
+  const gaps = new Map(board.leaderGaps.map((g) => [g.number, g.gap]));
   const others = field.cars
     .filter((c) => c.number !== number && !c.out)
     .map((c) => ({ car: c, gap: gaps.get(c.number) ?? null }))
@@ -144,6 +152,35 @@ export function rejoin(field: Field | null, board: PitBoard | null, number: stri
     ahead: a ? { number: a.car.number, tla: a.car.tla, colour: a.car.colour, margin: round(projected - a.gap!) } : null,
     behind: b ? { number: b.car.number, tla: b.car.tla, colour: b.car.colour, margin: round(b.gap! - projected) } : null,
   };
+}
+
+/** The stop one driver is making right now (in the pit lane or on the out lap). */
+export type OwnStop = {
+  stop: PitStop;
+  /** 1 for the first stop of the session. */
+  count: number;
+  /** Seconds since pit entry, while in the pit lane and the clock is known. */
+  elapsed: number | null;
+};
+
+export function currentStop(board: PitBoard | null, number: string): OwnStop | null {
+  if (!board || !number) return null;
+  const own = board.stops.filter((s) => s.number === number && !s.pitLaneStart);
+  const stop = own.at(-1);
+  if (!stop || stop.stage === "done") return null;
+  const clock = board.now ?? null;
+  const elapsed =
+    stop.stage === "inLane" && clock !== null && stop.at !== null && clock >= stop.at ? (clock - stop.at) / 1000 : null;
+  return { stop, count: own.length, elapsed };
+}
+
+/**
+ * Where a car in the pit lane is expected to rejoin: its gap to the leader just
+ * before it came in plus the pit loss. Null when that gap is unknown.
+ */
+export function rejoinAfterEntry(field: Field | null, board: PitBoard | null, stop: PitStop, loss: number): Rejoin | null {
+  if (!field || !board || stop.gapBefore === null || stop.gapBefore === undefined) return null;
+  return rejoinFrom(field, board, stop.number, stop.gapBefore + loss);
 }
 
 /** The duel to show first: a running one, else the newest. */
