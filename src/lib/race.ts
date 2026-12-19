@@ -2,7 +2,16 @@
 // The core sends the field and the gap per lap; every rule lives here.
 import type { DriverTag } from "./rcm";
 
-export type LapGap = { lap: number; gap: number | null; ahead: string; disturbed: boolean };
+export type LapGap = {
+  lap: number;
+  gap: number | null;
+  ahead: string;
+  disturbed: boolean;
+  /** Official lap time in seconds, when F1 sent a new one. */
+  time?: number | null;
+  /** The tyre this lap was driven on. */
+  compound?: string;
+};
 export type Car = {
   number: string;
   tla: string;
@@ -16,6 +25,8 @@ export type Car = {
   out: boolean;
   compound: string;
   tyreAge: number | null;
+  /** Last official lap time in seconds. */
+  lastLap?: number | null;
   history: LapGap[];
 };
 export type Field = { race: boolean; lap: number | null; totalLaps: number | null; cars: Car[] };

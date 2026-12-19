@@ -72,6 +72,10 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Tyre wear**: per driver how much time each lap costs on the current set, a
   **CLIFF?** warning when the lap times suddenly climb, and in a race whether the
   driver has used two dry compounds yet.
+- **Crossover**: in a wet or drying race, the best recent lap on slicks against
+  the best on intermediates (or intermediates against wets), per driver whether a
+  switch pays back the pit loss before the finish, and who gambled first and how
+  many places that gained. When watching live it also shows the rain outlook.
 
 ### Pit stops
 

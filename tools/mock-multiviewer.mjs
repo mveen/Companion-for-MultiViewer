@@ -3,6 +3,7 @@
 //            MODE=nosession node tools/mock-multiviewer.mjs        (MultiViewer draait, maar geen sessie)
 //            PORT=10102 node tools/mock-multiviewer.mjs
 //            MODE=race node tools/mock-multiviewer.mjs             (groene race met rondes, gaten en straffen)
+//            MODE=race WET=1 node tools/mock-multiviewer.mjs      (race die nat wordt: slicks steeds trager, wie stopt krijgt inters)
 //            MODE=race NEUTRAL=sc node tools/mock-multiviewer.mjs  (idem, met Safety Car: 20 s na de start uit,
 //                                                                 "SAFETY CAR IN THIS LAP" na 45 s, groen na 60 s; NEUTRAL=vsc: VSC, "ending" na 45 s)
 //            MODE=quali node tools/mock-multiviewer.mjs            (Q2: runs van pits, opwarmronde, snelle ronde, uitloopronde)
@@ -130,6 +131,17 @@ const PIT_PLAN = {
   "16": { at: 14, lane: 7.3, loss: 21.5, compound: "HARD", official: true },
   "63": { at: 26, lane: 9.5, loss: 23.0, compound: "MEDIUM" },
 };
+/// WET=1: the track turns wet. Lap times on slicks get slower every lap; the cars
+/// in PIT_PLAN switch to intermediates, which stay fast (for the Crossover window).
+const WET = process.env.WET === "1";
+if (WET) for (const plan of Object.values(PIT_PLAN)) plan.compound = "INTERMEDIATE";
+/** Last lap time in seconds: on slicks slower every lap once it rains, on inters steady. */
+function lapSeconds(i, done, onNew) {
+  const base = 90 + i * 0.15;
+  if (!WET) return base;
+  return onNew ? base + 3.5 : base + Math.max(0, done - 1) * 0.9;
+}
+const fmtLap = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0")}`;
 /** Fresh tyres: this much faster per lap, for at most 3 laps. */
 const FRESH_GAIN = 0.8;
 /** Tyre wear (tyre wear window): seconds per lap per lap of tyre age, per compound. */
@@ -143,7 +155,6 @@ function lapTime(i, n, lap, compound, age, inPit) {
   const t = 78 + i * 0.15 + wear + cliff - 0.04 * (lap - 10) + Math.sin(Number(n) * lap) * 0.08 + (inPit ? 20 : 0);
   return t;
 }
-const fmtLap = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, "0")}`;
 function raceState() {
   const elapsed = Math.max(0, trackTime() - raceStart);
   const t = elapsed / 1000;
@@ -161,6 +172,7 @@ function raceState() {
     behind += i ? Math.max(0.2, start + change * Math.min(done, 8)) : 0;
     let gtl = behind;
     let inPit = false;
+    let onNew = false;
     const base = { Compound: ["MEDIUM", "HARD", "SOFT"][i % 3], New: "true", StartLaps: 0, TotalLaps: 5 + i + done };
     let stints = [base];
     const plan = PIT_PLAN[n];
@@ -174,11 +186,13 @@ function raceState() {
         gtl += plan.loss - FRESH_GAIN * fresh;
         const lapsOnNew = Math.floor((t - out) / lapS);
         stints = [{ ...base, TotalLaps: 5 + i + Math.floor(plan.at / lapS) }, { Compound: plan.compound, New: "true", StartLaps: 0, TotalLaps: lapsOnNew }];
+        onNew = true;
         if (plan.official) PitTimes[n] = { RacingNumber: n, Duration: (plan.lane + 0.04).toFixed(3), Lap: String(10 + Math.floor(plan.at / lapS) + 1) };
       }
     }
     const now = stints[stints.length - 1];
-    const last = lapTime(i, n, lap, now.Compound, now.TotalLaps, inPit);
+    // WET=1: lap times from the rain model (Crossover window), otherwise tyre wear.
+    const last = WET ? lapSeconds(i, done, onNew) : lapTime(i, n, lap, now.Compound, now.TotalLaps, inPit);
     return { n, gtl, inPit, stints, last };
   });
   cars.sort((a, b) => a.gtl - b.gtl);

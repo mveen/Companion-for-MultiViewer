@@ -14,6 +14,7 @@ export const PLACEABLE = [
   "potential",
   "pits",
   "tyres",
+  "crossover",
   "driver1",
   "driver2",
   "driver3",

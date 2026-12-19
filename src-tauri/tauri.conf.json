@@ -232,6 +232,25 @@
         "resizable": true
       },
       {
+        "label": "crossover",
+        "title": "Crossover",
+        "url": "/crossover",
+        "create": false,
+        "x": 560,
+        "y": 480,
+        "width": 620,
+        "height": 420,
+        "minWidth": 440,
+        "minHeight": 200,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
         "label": "driver1",
         "title": "My driver 1",
         "url": "/driver",

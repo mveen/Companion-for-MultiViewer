@@ -10,6 +10,7 @@ import missed from "@tabler/icons/outline/door-exit.svg?raw";
 import battles from "@tabler/icons/outline/vs.svg?raw";
 import quali from "@tabler/icons/outline/user-minus.svg?raw";
 import potential from "@tabler/icons/outline/gauge.svg?raw";
+import crossover from "@tabler/icons/outline/droplet-half-2.svg?raw";
 import driver from "@tabler/icons/outline/helmet.svg?raw";
 import pits from "lucide-static/icons/timer-reset.svg?raw";
 import tyres from "@tabler/icons/outline/wheel.svg?raw";
@@ -43,6 +44,7 @@ export const TILE_ICONS = {
   potential: iconPath(potential),
   pits: iconPath(pits),
   tyres: iconPath(tyres),
+  crossover: iconPath(crossover),
   driver: iconPath(driver),
 } as const;
 
