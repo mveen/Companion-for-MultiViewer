@@ -68,7 +68,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   three sectors added up), how much faster that is than their best lap, how far
   each sector is from the fastest, and the theoretical pole.
 - **Pit stops**: every stop (pit lane time, tyres, positions), who wins the
-  undercut, and under a Safety Car or VSC who can make a "free" stop.
+  undercut, under a Safety Car or VSC who can make a "free" stop, and where every
+  car would rejoin if it pitted now.
 - **Tyre wear**: per driver how much time each lap costs on the current set, a
   **CLIFF?** warning when the lap times suddenly climb, and in a race whether the
   driver has used two dry compounds yet.
@@ -123,6 +124,17 @@ In the same period, each **My driver** window shows a bar under the driver's nam
 the gap in seconds, a yellow zone for what a stop costs now, and the cars inside
 that zone, which would get past him if he pitted.
 
+**Strategy** does the same for every car at once. A table shows, in race order,
+where each car would rejoin, how many places that costs, which cars it would come
+out between, and how much room it has: **Traffic** (less than 1.0 s behind a car),
+**Close** (within 2.0 s), **Clear air**, or **Free stop** (no places lost). Above
+the table, a strip shows every car by its gap to the leader. Click a car (in the
+strip or the table) and a dashed box shows where it would rejoin. Drag that box
+between two other cars, or move it with the arrow keys, to see what it would take
+to come out there: how many seconds it must gain on the car behind first, or the
+pit loss it would need and whether a Virtual Safety Car would be enough. In a narrow
+window only the table is shown.
+
 ### Tyre wear
 
 **Loss per lap** is how much slower each lap gets on the current set, worked out
@@ -131,9 +143,9 @@ from the clean laps of this stint and corrected for fuel (a lighter car is about
 laps, and laps less than a second behind another car are left out. A number appears
 after four clean laps. **Rising** means the last five laps got slower faster than
 the rest of the stint; **CLIFF?** means the last three laps in a row got at
-least 0.4 s per lap slower, clearly faster than earlier in the stint. **Two compounds** shows, in a race (not a sprint), whether the
-driver has used two different dry compounds; after intermediates or wets the rule
-no longer applies.
+least 0.4 s per lap slower, clearly faster than earlier in the stint.
+**Two compounds** shows, in a race (not a sprint), whether the driver has used two
+different dry compounds; after intermediates or wets the rule no longer applies.
 
 MultiViewer only sends the last lap time, so Companion collects the laps while you
 watch. Rewinding keeps them: going back to where you were shows everything again.
