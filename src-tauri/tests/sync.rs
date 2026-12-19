@@ -563,6 +563,28 @@ async fn after_scrubbing_the_live_timing_follows_within_seconds() {
     assert_eq!(syncs(&mock).len(), 3, "opnieuw gesynct toen de eerste niet aankwam");
 }
 
+/// De regisseur wisselt een onboard en zet die zelf gelijk: dan niet alle schermen opnieuw.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_screen_from_the_director_does_not_resync_everything() {
+    for quiet in [false, true] {
+        let players = vec![player("1", "F1 LIVE", false, false), player("2", "VER", false, false)];
+        let mock = Arc::new(Mutex::new(Mock { players, ..Mock::default() }));
+        let timing = Timing { every: Duration::from_secs(10), settle: Duration::from_millis(60), ..fast() };
+        let syncer = Syncer::new(server(mock.clone()).await, timing);
+        let s = syncer.clone();
+        let task = tokio::spawn(async move { s.run(|_| {}).await });
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert_eq!(syncs(&mock).len(), 1, "the first sync after start");
+        if quiet {
+            syncer.quiet_for(Duration::from_secs(5));
+        }
+        mock.lock().unwrap().players.push(player("3", "LEC", false, false));
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        task.abort();
+        assert_eq!(syncs(&mock).len(), if quiet { 1 } else { 2 }, "quiet: {quiet}");
+    }
+}
+
 /// Een opname met beeld en live timing die bij een sync meegaat, zoals echte MultiViewer.
 async fn replay(at: f64, set: impl FnOnce(&mut Mock)) -> (Arc<Mutex<Mock>>, Syncer) {
     let mock = Arc::new(Mutex::new(Mock {
