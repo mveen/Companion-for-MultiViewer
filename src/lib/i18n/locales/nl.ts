@@ -249,6 +249,8 @@ export const nl: Record<MessageKey, string> = {
   "missed.penalties": "{n} straffen",
   "missed.stopped.one": "1 auto stilgevallen",
   "missed.stopped": "{n} auto's stilgevallen",
+  "missed.messages.one": "1 bericht van de wedstrijdleiding",
+  "missed.messages": "{n} berichten van de wedstrijdleiding",
   "missed.safetyCar": "Safety Car",
   "missed.redFlag": "rode vlag",
   "missed.quiet": "er gebeurde niets",

@@ -3,6 +3,7 @@ import { translate } from "./i18n/core";
 import type { MessageKey, Params } from "./i18n/core";
 import {
   NO_AWAY,
+  autoCloseSeconds,
   isRecent,
   missedRows,
   normalizeAway,
@@ -127,13 +128,15 @@ describe("missed", () => {
     ];
     const rows = missedRows(back, moments, [stop("a", 13 * MIN, 33)]);
     const sum = summarise(back, rows);
-    expect(sum).toEqual({ minutes: 12, overtakes: 2, stops: 1, penalties: 1, safetyCar: true, redFlag: true, stopped: 0 });
+    expect(sum).toEqual({ minutes: 12, overtakes: 2, stops: 1, penalties: 1, safetyCar: true, redFlag: true, stopped: 0, total: 6 });
     const { gained } = placeChanges(back, rows);
     expect(summaryLine(sum, gained, t)).toBe("2 overtakes · 1 stop · 1 penalty · red flag · Safety Car · biggest gain T44 ▲2");
     expect(titleLine(back, sum, t)).toBe("Away 12 min · lap 31 → 38");
     expect(titleLine({ ...back, sinceLap: null }, sum, t)).toBe("Away 12 min");
     const quiet = summarise(back, []);
     expect(summaryLine(quiet, [], t)).toBe("nothing happened");
+    const flags = missedRows(back, [moment("y1", 11 * MIN, "flag", "YELLOW IN TRACK SECTOR 7"), moment("y2", 12 * MIN, "other", "DRS ENABLED")], []);
+    expect(summaryLine(summarise(back, flags), [], t)).toBe("2 race control messages");
   });
 
   it("writes overtakes and stops in words, names in team colour", () => {
@@ -151,6 +154,10 @@ describe("missed", () => {
     expect(rowText(unknown, t)).toBe("RUS pits");
     const pen = missedRows(back, [moment("pen", 15 * MIN, "penalty", "5 SECOND TIME PENALTY FOR CAR 30 (LAW) - CAUSING A COLLISION")], [])[0];
     expect(rowText(pen, t)).toBe("5 SECOND TIME PENALTY FOR CAR 30 (LAW) – CAUSING A COLLISION");
+  });
+
+  it("closes by itself sooner when less happened", () => {
+    expect([0, 1, 4, 5, 30].map(autoCloseSeconds)).toEqual([3, 5, 5, 10, 10]);
   });
 
   it("knows whether something just happened", () => {

@@ -8,8 +8,8 @@
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import {
-    BANNER_SECONDS,
     MARKED_SECONDS,
+    autoCloseSeconds,
     isRecent,
     missedRows,
     placeChanges,
@@ -34,23 +34,16 @@
   let mode = $state<Mode>("hidden");
   let open = $state(false);
   let hovering = $state(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Changes with every note or summary shown, so the countdown ring starts afresh. */
+  let shown = $state(0);
   let seenMark: number | null = null;
   let seenBack: number | null = null;
 
-  function hideAfter(seconds: number) {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      // Not while you are reading the list or have the mouse on it.
-      if (open || hovering) return hideAfter(5);
-      mode = "hidden";
-    }, seconds * 1000);
-  }
-
   function close() {
-    clearTimeout(timer);
     mode = "hidden";
     open = false;
+    // The line is gone, so the mouse can no longer leave it.
+    hovering = false;
   }
 
   onMount(() => {
@@ -58,7 +51,6 @@
     const stopLive = live.start();
     const stopSettings = settings.start();
     return () => {
-      clearTimeout(timer);
       stopPlacing();
       stopLive();
       stopSettings();
@@ -76,14 +68,16 @@
       if (isRecent(away.markedAt, now, MARKED_SECONDS)) {
         mode = "marked";
         open = false;
-        hideAfter(MARKED_SECONDS);
+        hovering = false;
+        shown++;
       }
     } else if (away.state === "back" && away.backAt !== null && away.backAt !== seenBack) {
       seenBack = away.backAt;
-      if (isRecent(away.backAt, now, BANNER_SECONDS)) {
+      if (isRecent(away.backAt, now, autoCloseSeconds(missedRows(away).length))) {
         mode = "back";
         open = false;
-        hideAfter(BANNER_SECONDS);
+        hovering = false;
+        shown++;
       }
     } else if (away.state === "off") {
       mode = "hidden";
@@ -91,6 +85,11 @@
   });
 
   const rows = $derived(missedRows(away));
+  // The ring around ✕ fills up; when it is full, the line closes. It waits while the
+  // list is open or the mouse moves over the line (a mouse that was already resting
+  // where the line appears does not count, or it would never close).
+  const seconds = $derived(mode === "marked" ? MARKED_SECONDS : autoCloseSeconds(rows.length));
+  const waiting = $derived(open || hovering);
   const sum = $derived(summarise(away, rows));
   const changes = $derived(placeChanges(away, rows));
   const key = $derived(shortcutLabel(settings.value.shortcuts.away));
@@ -135,6 +134,26 @@
   const rowTime = (r: MissedRow) => (r.lap !== null ? i18n.t("raceControl.lap", { lap: r.lap }) : formatClock(r.at, i18n.locale));
 </script>
 
+{#snippet closeButton()}
+  <button class="icon" aria-label={i18n.t("missed.close")} title={i18n.t("missed.close")} onclick={close}>
+    {#key shown}
+      <svg class="ring" class:hidden={open} viewBox="0 0 36 36" aria-hidden="true">
+        <circle class="track" cx="18" cy="18" r="16" />
+        <circle
+          class="fill"
+          class:waiting
+          cx="18"
+          cy="18"
+          r="16"
+          style="animation-duration: {seconds}s"
+          onanimationend={() => !open && close()}
+        />
+      </svg>
+    {/key}
+    <span class="x">✕</span>
+  </button>
+{/snippet}
+
 <main class="missed" data-tauri-drag-region style={fixed ? `font-size: ${fixed}px` : undefined}>
   {#if place.placing}
     <div class="bar">
@@ -145,13 +164,13 @@
       </div>
     </div>
   {:else if mode === "marked"}
-    <div class="bar" data-no-unlock>
+    <div class="bar" data-no-unlock role="status" onpointermove={() => (hovering = true)} onpointerleave={() => (hovering = false)}>
       <span class="stripe yellow"></span>
       <div class="text"><div class="title">{marked}</div></div>
-      <button class="icon" aria-label={i18n.t("missed.close")} title={i18n.t("missed.close")} onclick={close}>✕</button>
+      {@render closeButton()}
     </div>
   {:else if mode === "back"}
-    <div class="panel" data-no-unlock role="region" aria-label={i18n.t("window.missed")} onpointerenter={() => (hovering = true)} onpointerleave={() => (hovering = false)}>
+    <div class="panel" data-no-unlock role="region" aria-label={i18n.t("window.missed")} onpointermove={() => (hovering = true)} onpointerleave={() => (hovering = false)}>
       <div class="bar">
         <span class="stripe"></span>
         <div class="text">
@@ -161,7 +180,7 @@
         {#if rows.length > 0}
           <button class="action" class:on={open} aria-expanded={open} onclick={() => (open = !open)}>{open ? i18n.t("missed.showLess") : i18n.t("missed.showAll")}</button>
         {/if}
-        <button class="icon" aria-label={i18n.t("missed.close")} title={i18n.t("missed.close")} onclick={close}>✕</button>
+        {@render closeButton()}
       </div>
       {#if open}
         <ol class="list">
@@ -271,14 +290,57 @@
     background: transparent;
     border-color: var(--hairline);
   }
+  /* ✕ inside a ring that fills up until the line closes by itself. */
   .icon {
+    position: relative;
     flex: none;
-    padding: 0.3em 0.55em;
-    border: 1px solid var(--hairline);
-    border-radius: var(--corner);
+    width: 2.2em;
+    height: 2.2em;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
     background: transparent;
-    color: var(--text-muted);
+    color: var(--text-soft);
     font-size: 0.85em;
+  }
+  .icon:hover {
+    color: var(--text);
+  }
+  .x {
+    position: relative;
+  }
+  .ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+  .ring.hidden {
+    visibility: hidden;
+  }
+  .ring circle {
+    fill: none;
+    stroke-width: 2.5;
+  }
+  .track {
+    stroke: var(--hairline);
+  }
+  .fill {
+    stroke: var(--text-soft);
+    stroke-dasharray: 100.53;
+    stroke-dashoffset: 100.53;
+    animation-name: fill-up;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+  .fill.waiting {
+    animation-play-state: paused;
+  }
+  @keyframes fill-up {
+    to {
+      stroke-dashoffset: 0;
+    }
   }
   .list {
     flex: 1;

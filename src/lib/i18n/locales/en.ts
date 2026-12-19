@@ -250,6 +250,8 @@ export const en = {
   "missed.penalties": "{n} penalties",
   "missed.stopped.one": "1 car stopped",
   "missed.stopped": "{n} cars stopped",
+  "missed.messages.one": "1 race control message",
+  "missed.messages": "{n} race control messages",
   "missed.safetyCar": "Safety Car",
   "missed.redFlag": "red flag",
   "missed.quiet": "nothing happened",
