@@ -10,10 +10,11 @@
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import Strategy from "./Strategy.svelte";
 
   const MIN = { width: 360, height: 200 };
   const TAB_KEY = "companion.pitsTab";
-  const TABS = ["stops", "undercut"] as const;
+  const TABS = ["stops", "undercut", "strategy"] as const;
   type Tab = (typeof TABS)[number];
 
   function savedTab(): Tab {
@@ -179,6 +180,13 @@
     return projection ? "" : i18n.t("pits.noGap");
   });
 
+  const strategyWaiting = $derived.by(() => {
+    const key = waitingKey(live.connection, !!field && field.cars.length > 0);
+    return key ? i18n.t(key) : "";
+  });
+  /** What a stop would cost under a VSC, for "possible under a VSC"; null while one is out already. */
+  const vscLoss = $derived(phase ? null : stopCost(board, settings.value, live.circuit, "virtualSafetyCar").now);
+
   const lapText = $derived(
     field?.race && field.lap !== null && field.totalLaps !== null
       ? i18n.t("driver.lap", { lap: field.lap, total: field.totalLaps })
@@ -284,6 +292,18 @@
       </div>
     {/if}
     <footer>{i18n.t("pits.note")}</footer>
+  {:else if current === "strategy"}
+    <Strategy
+      {field}
+      {board}
+      loss={lossNow}
+      {vscLoss}
+      {cost}
+      circuit={live.circuit}
+      defaultDriver={pitDriver}
+      {neutral}
+      waiting={strategyWaiting}
+    />
   {:else}
     <div class="undercut">
       <section class="duel">
