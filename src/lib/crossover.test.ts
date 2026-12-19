@@ -194,6 +194,12 @@ describe("buildCrossover", () => {
     expect(x.best[1]).toBeNull();
     expect(x.gap).toBeCloseTo(-2.1);
     expect(x.gapEstimate).toBe(true);
+    // Per sector at the top: only S2 can be compared yet.
+    expect(x.sectorBest?.[0].map((b) => b?.car.number)).toEqual(["1", "1", "1"]);
+    expect(x.sectorBest?.[1].map((b) => b?.time ?? null)).toEqual([null, 36.5, null]);
+    expect(x.sectorGap[0]).toBeNull();
+    expect(x.sectorGap[1]).toBeCloseTo(-0.7);
+    expect(x.sectorGap[2]).toBeNull();
     // The slick runners already hear it: their own laps are full, the inter side is an estimate.
     const v = x.rows.find((r) => r.car.number === "1")!;
     expect(v.difference).toBeCloseTo(2.1);
@@ -231,6 +237,8 @@ describe("buildCrossover", () => {
     const x = buildCrossover(field([ver, nor, pia]), [], 21.5);
     expect(x.pair).toBeNull();
     expect(x.gap).toBeNull();
+    expect(x.sectorBest).toBeNull();
+    expect(x.sectorGap).toEqual([null, null, null]);
     expect(x.rows.every((r) => r.difference === null && !r.box)).toBe(true);
     expect(x.rows[0].lap).toBeCloseTo(111.2);
   });

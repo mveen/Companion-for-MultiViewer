@@ -111,6 +111,28 @@
     return `${head} · ${i18n.t("crossover.payback", { n: cross.payback })}`;
   }
 
+  /** Which sectors both tyre types have done, e.g. "S2" or "S1 + S2". */
+  const comparedSectors = $derived(
+    (cross?.sectorGap ?? [])
+      .map((g, i) => (g === null ? "" : `S${i + 1}`))
+      .filter(Boolean)
+      .join(" + "),
+  );
+
+  /** In a tyre card: green where this tyre type is faster in that sector, yellow where slower. */
+  function sideTone(side: number, sector: number): string {
+    const g = cross?.sectorGap[sector] ?? null;
+    if (g === null) return "";
+    return tone(side === 0 ? -g : g);
+  }
+
+  /** In the difference card: green where the sector agrees with the faster tyre overall, yellow where it does not. */
+  function gapTone(sector: number): string {
+    const g = cross?.sectorGap[sector] ?? null;
+    if (g === null || !cross || cross.gap === null) return "";
+    return tone(Math.sign(cross.gap) === Math.sign(g) || Math.abs(g) < 0.05 ? -Math.abs(g) : Math.abs(g));
+  }
+
   function places(g: Gamble): string {
     if (g.gained === null) return "";
     if (g.gained === 0) return i18n.t("crossover.held");
@@ -136,6 +158,18 @@
   const tone = (vs: number | null) => (vs === null ? "" : vs <= -0.05 ? "good" : vs >= 0.05 ? "warn" : "");
 </script>
 
+{#snippet sectorRow(value: (n: number) => number | null, toneOf: (n: number) => string, who: (n: number) => string | undefined, signed = false)}
+  <span class="secrow">
+    {#each [0, 1, 2] as n (n)}
+      {@const v = value(n)}
+      <span class="seccell" title={who(n)}>
+        <span class="label">S{n + 1}</span>
+        <b class="{v === null ? 'muted' : toneOf(n)}">{v === null ? "–" : signed ? signedTenths(v) : v.toFixed(1)}</b>
+      </span>
+    {/each}
+  </span>
+{/snippet}
+
 <Panel label="crossover" name={i18n.t("window.crossover")} min={MIN} right={lapText} scale={[46, 24]}>
   {#if message || !cross}
     <p class="empty">{message}</p>
@@ -152,12 +186,14 @@
             <span class="who">
               {#if best}<Tyre compound={best.car.compound} /> {best.car.name || best.car.tla}{:else}{i18n.t("crossover.noLapYet")}{/if}
             </span>
+            {@render sectorRow((n) => cross.sectorBest?.[i][n]?.time ?? null, (n) => sideTone(i, n), (n) => cross.sectorBest?.[i][n]?.car.name)}
           </div>
         {/each}
         <div class="card">
           <span class="label">{i18n.t("crossover.difference")}</span>
           <b class="big" class:good={cross.payback !== null}>{cross.gap === null ? "–" : `${cross.gapEstimate ? "~" : ""}${seconds(Math.abs(cross.gap))} s`}</b>
-          <span class="who">{verdict()}{#if cross.gapEstimate}{` · ${i18n.t("crossover.estimate")}`}{/if}</span>
+          <span class="who">{verdict()}{#if cross.gapEstimate}{` · ${i18n.t("crossover.fromSectors", { list: comparedSectors })}`}{/if}</span>
+          {@render sectorRow((n) => cross.sectorGap[n], (n) => gapTone(n), () => undefined, true)}
         </div>
       </div>
     {:else if onlyKind}
@@ -258,6 +294,21 @@
     gap: 0.35em;
     color: var(--text-soft);
     font-size: 0.8em;
+  }
+  /* Three equal columns that shrink with the card instead of running out of it. */
+  .secrow {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 4.2em));
+    gap: 0.4em;
+    margin-top: 0.35em;
+    font-size: 0.9em;
+  }
+  .seccell {
+    display: flex;
+    flex-direction: column;
+  }
+  .seccell b {
+    font-variant-numeric: tabular-nums;
   }
   .calm {
     margin: 0;
