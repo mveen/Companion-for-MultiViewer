@@ -196,6 +196,8 @@ function raceState() {
     return { n, gtl, inPit, stints, last };
   });
   cars.sort((a, b) => a.gtl - b.gtl);
+  /** How far into the current lap (0..1). */
+  const part = (elapsed % LAP_MS) / LAP_MS;
   cars.forEach((c, i) => {
     const gap = i ? c.gtl - cars[i - 1].gtl : 0;
     Lines[c.n] = {
@@ -205,7 +207,8 @@ function raceState() {
       GapToLeader: i ? `+${(c.gtl - cars[0].gtl).toFixed(3)}` : `LAP ${lap}`,
       IntervalToPositionAhead: { Value: i ? `+${gap.toFixed(3)}` : `LAP ${lap}` },
       LastLapTime: { Value: fmtLap(c.last) },
-      Sectors: [0.33, 0.34, 0.33].map((f) => ({ Value: (c.last * f).toFixed(3) })),
+      // As F1 sends them: S1 and S2 of the lap in progress once driven, S3 of the lap just finished.
+      Sectors: [0.33, 0.34, 0.33].map((f, k) => ({ Value: k === 2 || part >= (k + 1) / 3 ? (c.last * f).toFixed(3) : "" })),
     };
     Apps[c.n] = { Stints: c.stints };
   });

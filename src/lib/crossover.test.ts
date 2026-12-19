@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { buildCrossover, firstGamble, kindOf, recentLap } from "./crossover";
+import { buildCrossover, firstGamble, kindOf, recentSectors } from "./crossover";
 import type { PitStop } from "./pits";
-import type { Car, Field, LapGap } from "./race";
+import type { Car, Field, SectorRun } from "./race";
 
-/** Laps 20..22 (current lap 23) on one compound, with these times. */
-function laps(compound: string, times: (number | null)[], extra: Partial<LapGap> = {}): LapGap[] {
-  return times.map((time, i) => ({ lap: 23 - times.length + i, gap: null, ahead: "", disturbed: false, time, compound, ...extra }));
+/** Full clean laps (S1, S2, S3) on one compound, ending with lap 22 (current lap 23). */
+function laps(compound: string, times: [number, number, number][], extra: Partial<SectorRun> = {}): SectorRun[] {
+  return times.flatMap((t, k) =>
+    t.map((time, sector) => ({ lap: 23 - times.length + k, sector, time, compound, pit: false, neutral: false, ...extra })),
+  );
 }
-
-function car(number: string, position: number, compound: string, history: LapGap[], extra: Partial<Car> = {}): Car {
+const run = (lap: number, sector: number, time: number, compound: string, extra: Partial<SectorRun> = {}): SectorRun => ({
+  lap, sector, time, compound, pit: false, neutral: false, ...extra,
+});
+function car(number: string, position: number, compound: string, sectors: SectorRun[], extra: Partial<Car> = {}): Car {
   return {
     number,
     tla: `T${number}`,
@@ -22,7 +26,8 @@ function car(number: string, position: number, compound: string, history: LapGap
     out: false,
     compound,
     tyreAge: 3,
-    history,
+    history: [],
+    sectors,
     ...extra,
   };
 }
@@ -65,30 +70,33 @@ describe("kindOf", () => {
   });
 });
 
-describe("recentLap", () => {
-  it("takes the newest clean lap on the tyre he has now", () => {
-    expect(recentLap(car("1", 1, "MEDIUM", laps("MEDIUM", [110, 111, 111.2])), 23)).toBe(111.2);
+describe("recentSectors", () => {
+  it("takes the newest clean time per sector on the tyre he has now", () => {
+    const s = recentSectors(car("1", 1, "MEDIUM", laps("MEDIUM", [[30, 31, 32], [30.5, 31.5, 32.5]])), 23);
+    expect(s.map((x) => x.time)).toEqual([30.5, 31.5, 32.5]);
   });
 
-  it("skips disturbed laps and laps without a time", () => {
-    const h = [...laps("MEDIUM", [110, 111]), { lap: 22, gap: null, ahead: "", disturbed: true, time: 125, compound: "MEDIUM" }];
-    expect(recentLap(car("1", 1, "MEDIUM", h), 23)).toBe(111);
-    expect(recentLap(car("1", 1, "MEDIUM", laps("MEDIUM", [110, null])), 23)).toBe(110);
+  it("uses the out lap's S2 and S3, but never a sector with the pit lane in it", () => {
+    const runs = [
+      ...laps("MEDIUM", [[30, 31, 32]]),
+      run(22, 2, 40, "MEDIUM", { pit: true }),
+      run(23, 0, 45, "INTERMEDIATE", { pit: true }),
+      run(23, 1, 30.8, "INTERMEDIATE"),
+    ];
+    const s = recentSectors(car("1", 1, "INTERMEDIATE", runs), 23);
+    expect(s.map((x) => x.time)).toEqual([null, 30.8, null]);
+    expect(s.map((x) => x.pit)).toEqual([true, false, false]);
   });
 
-  it("never uses a lap on the tyre type he had before, nor an old lap", () => {
-    expect(recentLap(car("1", 1, "INTERMEDIATE", laps("MEDIUM", [110, 111, 111.2])), 23)).toBeNull();
-    // Laps 20..22 are too old at lap 27.
-    expect(recentLap(car("1", 1, "MEDIUM", laps("MEDIUM", [110, 111, 111.2])), 27)).toBeNull();
+  it("skips sectors behind the Safety Car and old sectors", () => {
+    const runs = [run(22, 0, 30, "SOFT"), run(23, 0, 45, "SOFT", { neutral: true })];
+    expect(recentSectors(car("1", 1, "SOFT", runs), 23)[0].time).toBe(30);
+    expect(recentSectors(car("1", 1, "SOFT", runs), 27)[0].time).toBeNull();
   });
 
-  it("has nothing while the car is in the pit lane", () => {
-    expect(recentLap(car("1", 1, "MEDIUM", laps("MEDIUM", [110]), { inPit: true }), 23)).toBeNull();
-  });
-
-  it("works with history from an older core that has no times", () => {
-    const old = [{ lap: 22, gap: 1, ahead: "", disturbed: false }];
-    expect(recentLap(car("1", 1, "MEDIUM", old), 23)).toBeNull();
+  it("has nothing while the car is in the pit lane, or from an older core", () => {
+    expect(recentSectors(car("1", 1, "MEDIUM", laps("MEDIUM", [[30, 31, 32]]), { inPit: true }), 23)[0].time).toBeNull();
+    expect(recentSectors(car("1", 1, "MEDIUM", [], { sectors: undefined }), 23)[0].time).toBeNull();
   });
 });
 
@@ -128,60 +136,90 @@ describe("firstGamble", () => {
 });
 
 describe("buildCrossover", () => {
-  // Slicks getting slower, inters fast: the race is turning wet.
-  const ver = car("1", 1, "MEDIUM", laps("MEDIUM", [109, 110.5, 111.2]));
-  const nor = car("4", 2, "MEDIUM", laps("MEDIUM", [109.2, 110.9, 111.6]));
-  const pia = car("81", 3, "HARD", laps("HARD", [109.5, 111.3, 112.0]));
-  const ham = car("44", 4, "INTERMEDIATE", laps("INTERMEDIATE", [110.6, 110.0, 109.8]));
-  const rus = car("63", 5, "INTERMEDIATE", laps("MEDIUM", [109.4, 111.0]), { inPit: true });
+  // Slicks getting slower, inters fast: the race is turning wet. Laps 20..22.
+  const ver = car("1", 1, "MEDIUM", laps("MEDIUM", [[36, 36.5, 36.5], [36.5, 37, 37], [37, 37.2, 37]]));
+  const nor = car("4", 2, "MEDIUM", laps("MEDIUM", [[36, 36.6, 36.6], [36.6, 37.2, 37.1], [37.2, 37.3, 37.1]]));
+  const pia = car("81", 3, "HARD", laps("HARD", [[36, 36.8, 36.7], [36.8, 37.4, 37.1], [37.4, 37.4, 37.2]]));
+  const ham = car("44", 4, "INTERMEDIATE", laps("INTERMEDIATE", [[37, 37, 36.6], [36.7, 36.8, 36.5], [36.6, 36.7, 36.5]]));
+  const rus = car("63", 5, "INTERMEDIATE", laps("MEDIUM", [[36, 36.5, 36.5]]), { inPit: true });
   const stops = [stop("44", 19, "MEDIUM", "INTERMEDIATE")];
 
-  it("compares the best recent lap on slicks with the best on inters", () => {
+  it("compares the best full lap on slicks with the best on inters", () => {
     const x = buildCrossover(field([ver, nor, pia, ham, rus]), stops, 21.5);
     expect(x.pair).toEqual(["slick", "inter"]);
     expect(x.best[0]?.car.number).toBe("1");
-    expect(x.best[1]?.car.number).toBe("44");
+    expect(x.best[0]?.time).toBeCloseTo(111.2);
+    expect(x.best[1]?.time).toBeCloseTo(109.8);
     expect(x.gap).toBeCloseTo(-1.4);
+    expect(x.gapEstimate).toBe(false);
     expect(x.payback).toBe(16);
     expect(x.lapsLeft).toBe(21);
     expect(x.counts).toEqual({ slick: 3, inter: 2, wet: 0 });
   });
 
-  it("suggests a stop for slick runners when it pays back before the finish", () => {
+  it("gives each sector against the best on the other tyre, and a stop for slick runners", () => {
     const x = buildCrossover(field([ver, nor, pia, ham, rus]), stops, 21.5);
     const row = (n: string) => x.rows.find((r) => r.car.number === n)!;
+    expect(row("1").sectors.map((s) => s.vs?.toFixed(1))).toEqual(["0.4", "0.5", "0.5"]);
     expect(row("1").difference).toBeCloseTo(1.4);
+    expect(row("1").lap).toBeCloseTo(111.2);
     expect(row("1").box).toBe(true);
     expect(row("81").payback).toBe(10);
     // The cars on the faster tyre are never told to switch.
     expect(row("44").box).toBe(false);
     expect(row("44").difference).toBeCloseTo(-1.4);
     expect(row("44").gambledFirst).toBe(true);
-    // Just pitted: no lap yet on the new tyre.
-    expect(row("63").lastLap).toBeNull();
-    expect(row("63").box).toBe(false);
+    // In the pit lane: nothing yet.
+    expect(row("63").done).toBe(0);
+    expect(row("63").lap).toBeNull();
+  });
+
+  it("gives a first signal from the out lap, before any full lap on the new tyre", () => {
+    const early = car("44", 4, "INTERMEDIATE", [
+      ...laps("MEDIUM", [[36.5, 37, 37]]),
+      run(23, 0, 45, "INTERMEDIATE", { pit: true }),
+      run(23, 1, 36.5, "INTERMEDIATE"),
+    ]);
+    const x = buildCrossover(field([ver, nor, pia, early]), [], 21.5);
+    const row = x.rows.find((r) => r.car.number === "44")!;
+    expect(row.done).toBe(1);
+    // −0.7 in S2, scaled to a lap.
+    expect(row.difference).toBeCloseTo(-2.1);
+    expect(row.differenceEstimate).toBe(true);
+    // S1 and S3 filled in from the best on slicks.
+    expect(row.lap).toBeCloseTo(37 + 36.5 + 37);
+    expect(row.estimate).toBe(true);
+    expect(row.box).toBe(false);
+    // The headline already has an estimate from that one sector, scaled to a lap.
+    expect(x.best[1]).toBeNull();
+    expect(x.gap).toBeCloseTo(-2.1);
+    expect(x.gapEstimate).toBe(true);
+    // The slick runners already hear it: their own laps are full, the inter side is an estimate.
+    const v = x.rows.find((r) => r.car.number === "1")!;
+    expect(v.difference).toBeCloseTo(2.1);
+    expect(v.differenceEstimate).toBe(true);
+    expect(v.box).toBe(true);
   });
 
   it("does not suggest a stop that only pays back after the flag", () => {
-    const x = buildCrossover(field([ver, nor, pia, ham], 40, 44), stops, 21.5);
-    // At lap 40 the laps 20..22 are too old: nothing to compare.
-    expect(x.gap).toBeNull();
-    const late = (c: Car) => ({ ...c, history: c.history.map((h) => ({ ...h, lap: h.lap + 17 })) });
+    const late = (c: Car) => ({ ...c, sectors: c.sectors!.map((s) => ({ ...s, lap: s.lap + 17 })) });
     const y = buildCrossover(field([late(ver), late(nor), late(pia), late(ham)], 40, 44), stops, 21.5);
     expect(y.gap).toBeCloseTo(-1.4);
     expect(y.rows.every((r) => !r.box)).toBe(true);
+    // Laps 20..22 are too old at lap 40.
+    expect(buildCrossover(field([ver, ham], 40, 44), [], 21.5).gap).toBeNull();
   });
 
   it("ignores a difference that is too small to bother", () => {
-    const close = car("44", 4, "INTERMEDIATE", laps("INTERMEDIATE", [111, 111.1, 111.0]));
+    const close = car("44", 4, "INTERMEDIATE", laps("INTERMEDIATE", [[37, 37.1, 37]]));
     const x = buildCrossover(field([ver, close]), [], 21.5);
-    expect(x.gap).toBeCloseTo(-0.2);
+    expect(x.gap).toBeCloseTo(-0.1);
     expect(x.payback).toBeNull();
     expect(x.rows.every((r) => !r.box)).toBe(true);
   });
 
   it("compares inters with wets when nobody is on slicks", () => {
-    const wet = car("10", 6, "WET", laps("WET", [118, 117.5, 117.2]));
+    const wet = car("10", 6, "WET", laps("WET", [[40, 39, 38.2]]));
     const x = buildCrossover(field([ham, wet]), [], 21.5);
     expect(x.pair).toEqual(["inter", "wet"]);
     expect(x.gap).toBeCloseTo(7.4);
@@ -194,6 +232,7 @@ describe("buildCrossover", () => {
     expect(x.pair).toBeNull();
     expect(x.gap).toBeNull();
     expect(x.rows.every((r) => r.difference === null && !r.box)).toBe(true);
+    expect(x.rows[0].lap).toBeCloseTo(111.2);
   });
 
   it("leaves out cars that are out of the race", () => {
