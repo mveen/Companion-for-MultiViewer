@@ -68,7 +68,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   three sectors added up), how much faster that is than their best lap, how far
   each sector is from the fastest, and the theoretical pole.
 - **Pit stops**: every stop (pit lane time, tyres, positions), who wins the
-  undercut, and under a Safety Car or VSC who can make a "free" stop.
+  undercut, under a Safety Car or VSC who can make a "free" stop, and where every
+  car would rejoin if it pitted now.
 - **Crossover**: in a wet or drying race, the best recent lap on slicks against
   the best on intermediates (or intermediates against wets), per driver whether a
   switch pays back the pit loss before the finish, and who gambled first and how
@@ -119,6 +120,17 @@ What a stop costs then:
 In the same period, each **My driver** window shows a bar under the driver's name:
 the gap in seconds, a yellow zone for what a stop costs now, and the cars inside
 that zone, which would get past him if he pitted.
+
+**Strategy** does the same for every car at once. A table shows, in race order,
+where each car would rejoin, how many places that costs, which cars it would come
+out between, and how much room it has: **Traffic** (less than 1.0 s behind a car),
+**Close** (within 2.0 s), **Clear air**, or **Free stop** (no places lost). Above
+the table, a strip shows every car by its gap to the leader. Click a car (in the
+strip or the table) and a dashed box shows where it would rejoin. Drag that box
+between two other cars, or move it with the arrow keys, to see what it would take
+to come out there: how many seconds it must gain on the car behind first, or the
+pit loss it would need and whether a Virtual Safety Car would be enough. In a narrow
+window only the table is shown.
 
 ### Rain radar
 
