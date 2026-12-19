@@ -58,6 +58,8 @@ pub struct PitStop {
     pub new_after: Option<bool>,
     pub position_before: Option<u32>,
     pub position_after: Option<u32>,
+    /// Gat tot de leider vlak voor het ingaan, voor "komt terug rond Pn".
+    pub gap_before: Option<f64>,
     /// Safety Car, VSC of rode vlag tijdens de stop: goedkoper dan normaal.
     pub neutralised: bool,
     pub stage: Stage,
@@ -140,6 +142,10 @@ pub struct PitBoard {
     pub loss: PitLoss,
     /// Huidig gat tot de leider per auto, voor "als hij nu stopt".
     pub leader_gaps: Vec<LeaderGap>,
+    /// Baantijd (ms, spelerklok) van deze meting, alleen zolang er iemand in de
+    /// pitstraat staat: voor de lopende stopwatch. Anders leeg, zodat het bord
+    /// niet bij elke meting opnieuw verstuurd wordt.
+    pub now: Option<i64>,
 }
 
 fn text(value: Option<&Value>) -> &str {
@@ -240,8 +246,9 @@ struct CarPit {
     colour: String,
     in_pit: bool,
     laps: u32,
-    /// Laatste positie en banden buiten de pits.
+    /// Laatste positie, gat tot de leider en banden buiten de pits.
     position: Option<u32>,
+    gap: Option<f64>,
     compound: String,
     age: Option<u32>,
     /// Id van de lopende stop. Geen index: die verschuift als een stop van een
@@ -419,6 +426,7 @@ impl PitLog {
                     new_after: None,
                     position_before: c.position,
                     position_after: None,
+                    gap_before: c.gap,
                     neutralised,
                     stage: Stage::InLane,
                     loss: None,
@@ -478,6 +486,7 @@ impl PitLog {
             c.laps = laps;
             if !in_pit && c.open.is_none() && !out {
                 c.position = Some(position);
+                c.gap = gap;
                 c.compound = compound;
                 c.age = age;
             }
@@ -504,7 +513,14 @@ impl PitLog {
             self.update_duels();
         }
         leader_gaps.sort_by(|a, b| a.number.cmp(&b.number));
-        PitBoard { stops: self.stops.clone(), duels: self.duels.clone(), loss: self.loss(), leader_gaps }
+        let lane = self.stops.iter().any(|s| s.stage == Stage::InLane && s.at.is_some());
+        PitBoard {
+            stops: self.stops.clone(),
+            duels: self.duels.clone(),
+            loss: self.loss(),
+            leader_gaps,
+            now: if lane { now } else { None },
+        }
     }
 
     fn rewind_to_time(&mut self, now: i64) {
@@ -954,6 +970,26 @@ mod tests {
     }
 
     #[test]
+    fn a_stop_keeps_the_gap_before_entry_and_the_clock_runs_while_in_the_lane() {
+        let mut log = PitLog::default();
+        let mut now = 1_000_000;
+        let board = tick(&mut log, &[car("1", 1, 10, ""), car("4", 2, 10, "+2.0")], &mut now);
+        assert_eq!(board.now, None, "nobody in the pit lane: no clock, so the board stays the same");
+        // In the pit lane the gap grows, but the stop keeps the gap from before.
+        let mut c4 = car("4", 6, 10, "+9.5");
+        c4.in_pit = true;
+        let board = wait(&mut log, &[car("1", 1, 10, ""), c4], &mut now, 5_000);
+        let s = &board.stops[0];
+        assert_eq!((s.stage, s.gap_before, s.position_before), (Stage::InLane, Some(2.0), Some(2)));
+        assert_eq!(board.now, Some(now));
+        assert_eq!(now - s.at.unwrap(), 4_750);
+        // Out of the pits: the clock stops again.
+        let board = tick(&mut log, &[car("1", 1, 11, ""), car("4", 5, 11, "+23.0")], &mut now);
+        assert_eq!(board.stops[0].stage, Stage::OutLap);
+        assert_eq!(board.now, None);
+    }
+
+    #[test]
     fn the_pit_loss_is_the_median_of_clean_stops() {
         let mut log = PitLog { stops: Vec::new(), ..PitLog::default() };
         log.stops = [20.0, 22.0, 30.0]
@@ -975,6 +1011,7 @@ mod tests {
                 new_after: None,
                 position_before: None,
                 position_after: None,
+                gap_before: None,
                 neutralised: false,
                 stage: Stage::Done,
                 loss: Some(*l),

@@ -15,6 +15,7 @@
     name,
     min,
     right = "",
+    badge = null,
     scale = [26, 30],
     interactive = false,
     children,
@@ -23,6 +24,8 @@
     name: string;
     min: { width: number; height: number };
     right?: string;
+    /** A short status label next to the window name, e.g. "Pit". `outline`: the quieter look. */
+    badge?: { text: string; outline?: boolean } | null;
     /** Window width and height measured in text sizes. */
     scale?: [number, number];
     interactive?: boolean;
@@ -63,7 +66,10 @@
 <main data-tauri-drag-region {onwheel}>
   <div class="body" class:interactive class:fixed={!follows} style="font-size: {fontSize}" data-tauri-drag-region>
     <header data-tauri-drag-region>
-      <h1>{name}</h1>
+      <div class="title">
+        <h1>{name}</h1>
+        {#if badge}<b class="badge" class:outline={badge.outline}>{badge.text}</b>{/if}
+      </div>
       <span>{right}</span>
     </header>
     <div class="content" bind:this={content}>{@render children()}</div>
@@ -110,6 +116,30 @@
     font-size: 1em;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The name may be cut short, the status label never. */
+  header .title {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    min-width: 0;
+    pointer-events: none;
+  }
+  header .badge {
+    flex: none;
+    padding: 0 0.45em;
+    line-height: 1.3;
+    border: 1px solid var(--pit-orange);
+    border-radius: var(--corner);
+    background: var(--pit-orange);
+    color: var(--ink);
+  }
+  header .badge.outline {
+    background: transparent;
+    color: var(--pit-orange);
+  }
+  header > span {
+    flex: none;
   }
   header span {
     color: var(--text-muted);

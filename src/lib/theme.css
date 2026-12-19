@@ -29,6 +29,8 @@
   /* Race control bar: background equal to the F1 TV timing table rows (colour and see-through level) */
   --message-bg: rgba(27, 28, 39, 0.85);
   --alert-yellow: #f0d62a;
+  /* A car in the pit lane or on its out lap (My driver) */
+  --pit-orange: #f0a82a;
 
   /* Flags: red and yellow measured from F1 TV graphics, not the official FIA values */
   --flag-yellow: #f0d62a;
