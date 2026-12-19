@@ -213,9 +213,11 @@ The doorbell rings, the phone goes: press ⌃⌥A (or **Step away** in Moments) 
 you leave the room, and the same key again when you are back. Companion then shows
 what happened in between, in the order it happened: overtakes, pit stops, race
 control messages, penalties, Safety Cars and flags, cars that stopped on track, and
-who gained or lost places. **What I missed** puts it in one line over the video for
-30 seconds (longer while you read it); in Moments it stays under **What I missed**
-until you step away again. In a replay, click a row to watch it.
+who gained or lost places. **What I missed** puts it in one line over the video, which
+closes by itself: after 3 seconds when nothing happened, 5 seconds for one to four
+rows, 10 seconds for five or more. The ring around ✕ fills up until then, and waits
+while you open the list or move the mouse over the line. In Moments it stays under
+**What I missed** until you step away again. In a replay, click a row to watch it.
 
 Overtakes are not sent by F1: Companion sees them in the running order. A change of
 places counts only when it happened on track, so not through a pit stop, a car

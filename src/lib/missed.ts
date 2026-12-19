@@ -168,6 +168,8 @@ export type MissedSummary = {
   redFlag: boolean;
   /** Stops seen by Companion itself (a car stopped on track). */
   stopped: number;
+  /** All rows, also flags and other race control messages. */
+  total: number;
 };
 
 const RED_FLAG = /\bRED FLAG\b/;
@@ -183,13 +185,21 @@ export function summarise(status: AwayStatus, rows: readonly MissedRow[]): Misse
     safetyCar: rows.some((r) => r.tag === "safetyCar"),
     redFlag: rows.some((r) => r.kind === "moment" && r.tag === "flag" && RED_FLAG.test(r.moment.text)),
     stopped: count("stop"),
+    total: rows.length,
   };
 }
 
-/** How long a "you're back" summary stays over the video by itself. */
-export const BANNER_SECONDS = 30;
+/**
+ * How long the "you're back" line stays over the video by itself, by the number of
+ * rows: nothing happened 3 s, one to four rows 5 s, five or more 10 s. While the list
+ * is open or the mouse is on it, it waits.
+ */
+export function autoCloseSeconds(rows: number): number {
+  if (rows <= 0) return 3;
+  return rows < 5 ? 5 : 10;
+}
 /** How long the "marked, press again when you're back" note stays. */
-export const MARKED_SECONDS = 8;
+export const MARKED_SECONDS = 3;
 
 /** Whether a moment just happened, so a window that opens late still shows it. */
 export function isRecent(at: number | null, now: number, seconds: number): boolean {
@@ -244,7 +254,7 @@ export function rowSegments(row: MissedRow, t: Translate): Segment[] {
   return segments(text, row.moment.drivers, row.tag === "served");
 }
 
-const counted = (t: Translate, key: "overtakes" | "stops" | "penalties" | "stopped", n: number) =>
+const counted = (t: Translate, key: "overtakes" | "stops" | "penalties" | "stopped" | "messages", n: number) =>
   n === 1 ? t(`missed.${key}.one`) : t(`missed.${key}`, { n });
 
 /** "6 overtakes · 3 stops · 1 penalty · Safety Car · biggest gain HAM ▲3". */
@@ -258,7 +268,9 @@ export function summaryLine(sum: MissedSummary, gained: readonly PlaceChange[], 
   if (sum.safetyCar) parts.push(t("missed.safetyCar"));
   const best = gained[0];
   if (best?.delta) parts.push(t("missed.biggestGain", { name: best.tla, n: best.delta }));
-  return parts.length > 0 ? parts.join(" · ") : t("missed.quiet");
+  if (parts.length > 0) return parts.join(" · ");
+  // Only flags and other messages: say how many, not "nothing happened".
+  return sum.total > 0 ? counted(t, "messages", sum.total) : t("missed.quiet");
 }
 
 /** "Away 12 min · lap 31 → 38". */
