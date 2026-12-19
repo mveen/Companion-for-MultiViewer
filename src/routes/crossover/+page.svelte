@@ -8,7 +8,6 @@
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
   import { pitLoss } from "../../lib/pits";
-  import { lapTime } from "../../lib/quali";
   import { browserDeps } from "../../lib/radar/browser";
   import { chosenCircuit } from "../../lib/radar/circuits";
   import { viewAt } from "../../lib/radar/outlook";
@@ -119,10 +118,22 @@
     return g.gained === -1 ? i18n.t("crossover.lostOne") : i18n.t("crossover.lost", { n: -g.gained });
   }
 
-  function lastLapText(row: CrossRow): string {
-    if (row.car.inPit) return i18n.t("crossover.inPit");
-    return row.lastLap === null ? i18n.t("crossover.noLapYet") : lapTime(row.lastLap);
+  /** "1:26.9": tenths are what this window is about. */
+  function lapTenths(seconds: number): string {
+    const tenths = Math.round(seconds * 10);
+    const minutes = Math.floor(tenths / 600);
+    const rest = ((tenths % 600) / 10).toFixed(1);
+    return minutes > 0 ? `${minutes}:${rest.padStart(4, "0")}` : rest;
   }
+
+  function rowLap(row: CrossRow): string {
+    if (row.car.inPit) return i18n.t("crossover.inPit");
+    if (row.lap === null) return "–";
+    return `${row.estimate ? "~" : ""}${lapTenths(row.lap)}`;
+  }
+
+  /** Green = faster than the best on the other tyre, yellow = slower. */
+  const tone = (vs: number | null) => (vs === null ? "" : vs <= -0.05 ? "good" : vs >= 0.05 ? "warn" : "");
 </script>
 
 <Panel label="crossover" name={i18n.t("window.crossover")} min={MIN} right={lapText} scale={[46, 24]}>
@@ -136,7 +147,7 @@
           <div class="card">
             <span class="label">{i18n.t(`crossover.best.${kind}`)}</span>
             <b class="big" class:good={best !== null && cross.gap !== null && (i === 0 ? cross.gap > 0 : cross.gap < 0)}
-              >{best ? lapTime(best.time) : "–"}</b
+              >{best ? lapTenths(best.time) : "–"}</b
             >
             <span class="who">
               {#if best}<Tyre compound={best.car.compound} /> {best.car.name || best.car.tla}{:else}{i18n.t("crossover.noLapYet")}{/if}
@@ -145,8 +156,8 @@
         {/each}
         <div class="card">
           <span class="label">{i18n.t("crossover.difference")}</span>
-          <b class="big" class:good={cross.payback !== null}>{cross.gap === null ? "–" : `${seconds(Math.abs(cross.gap))} s`}</b>
-          <span class="who">{verdict()}</span>
+          <b class="big" class:good={cross.payback !== null}>{cross.gap === null ? "–" : `${cross.gapEstimate ? "~" : ""}${seconds(Math.abs(cross.gap))} s`}</b>
+          <span class="who">{verdict()}{#if cross.gapEstimate}{` · ${i18n.t("crossover.estimate")}`}{/if}</span>
         </div>
       </div>
     {:else if onlyKind}
@@ -170,6 +181,9 @@
               <th class="pos">{i18n.t("crossover.pos")}</th>
               <th class="driver">{i18n.t("crossover.driver")}</th>
               <th>{i18n.t("crossover.tyre")}</th>
+              <th class="num sec">S1</th>
+              <th class="num sec">S2</th>
+              <th class="num sec">S3</th>
               <th class="num last">{i18n.t("crossover.lastLap")}</th>
               <th class="num">{i18n.t("crossover.vsOther")}</th>
               <th></th>
@@ -181,12 +195,20 @@
                 <td class="pos">{row.car.position}</td>
                 <td class="driver"><b class="name" style="color: {colour(row.car.colour)}">{row.car.name || row.car.tla || row.car.number}</b></td>
                 <td>{#if row.car.compound}<Tyre compound={row.car.compound} />{/if}</td>
-                <td class="num last" class:muted={row.lastLap === null}>{lastLapText(row)}</td>
-                <td class="num {row.difference === null ? 'muted' : row.difference >= 0.05 ? 'warn' : row.difference <= -0.05 ? 'good' : ''}">
+                {#each row.sectors as cell, i (i)}
+                  <td class="num sec {tone(cell.vs)}" class:muted={cell.time === null}>
+                    {cell.time !== null ? cell.time.toFixed(1) : cell.pit && !row.car.inPit ? i18n.t("crossover.pitSector") : ""}
+                  </td>
+                {/each}
+                <td class="num last" class:muted={row.lap === null || row.car.inPit}>{rowLap(row)}</td>
+                <td class="num {row.difference === null ? 'muted' : tone(row.difference)}" class:estimate={row.differenceEstimate}>
                   {row.difference === null ? "–" : signedTenths(row.difference)}
                 </td>
                 <td>
                   <span class="chips">
+                    {#if row.done > 0 && row.done < 3 && row.difference !== null}<span class="chip early" title={i18n.t("crossover.sectorsTitle")}
+                        >{row.done === 1 ? i18n.t("crossover.sectorsOne") : i18n.t("crossover.sectors", { n: row.done })}</span
+                      >{/if}
                     {#if row.box}<span class="chip box" title={i18n.t("crossover.boxTitle", { n: row.payback ?? 0 })}>{i18n.t("crossover.box")}</span>{/if}
                     {#if row.gambledFirst}<span class="chip first">{i18n.t("crossover.gambled")}</span>{/if}
                   </span>
@@ -251,17 +273,22 @@
     padding: 0.5em 0.9em;
     font-size: 0.9em;
   }
-  /* A narrower window drops the lap time first: the difference and the advice matter most. In em, so it follows the text size. */
+  /* In em, so it follows the text size. */
   .fit {
     container-type: inline-size;
   }
-  @container (max-width: 44em) {
+  .sec {
+    font-size: 0.85em;
+  }
+  /* A narrower window drops the lap first, then the sectors: the difference and the advice matter most. */
+  @container (max-width: 46em) {
     .last {
       display: none;
     }
   }
-  /* Then the "gambled first" tag: the line above the table already names him. */
+  /* Then the sectors and the "gambled first" tag (the line above the table already names him). */
   @container (max-width: 38em) {
+    .sec,
     .chip.first {
       display: none;
     }
@@ -310,6 +337,10 @@
   .muted {
     color: var(--text-muted);
   }
+  /* Worked out from fewer than three sectors: shown, but not as firm. */
+  .estimate {
+    font-style: italic;
+  }
   /* Green as the faster tyre, yellow as a warning: the other tyre is faster than him. */
   .good {
     color: #5be584;
@@ -327,6 +358,11 @@
     font-size: 0.75em;
     font-weight: 700;
     text-transform: uppercase;
+  }
+  /* Blue: an early, not yet firm signal. */
+  .chip.early {
+    background: #2c4f9e;
+    color: var(--text-soft);
   }
   .chip.box {
     background: var(--alert-yellow);

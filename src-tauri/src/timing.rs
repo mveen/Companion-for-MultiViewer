@@ -31,6 +31,22 @@ pub struct LapGap {
     pub compound: String,
 }
 
+/// Een gereden sector: tijd, band en of er iets bijzonders in zat.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SectorRun {
+    /// De ronde waarin de sector lag (1 = eerste ronde).
+    pub lap: u32,
+    /// 0, 1 of 2 (S1, S2, S3).
+    pub sector: u8,
+    pub time: f64,
+    pub compound: String,
+    /// In of uit de pitstraat tijdens deze sector (pit-uit valt in S1, pit-in in S3).
+    pub pit: bool,
+    /// Safety Car, VSC of rode vlag tijdens deze sector, of niet helemaal gezien.
+    pub neutral: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Car {
@@ -50,6 +66,11 @@ pub struct Car {
     /// Laatste officiële rondetijd in seconden (`LastLapTime`).
     pub last_lap: Option<f64>,
     pub history: Vec<LapGap>,
+    /// De laatst gereden sectoren, oudste eerst.
+    pub sectors: Vec<SectorRun>,
+    /// Ruwe sectorwaarden uit `TimingData` (alleen voor het bijhouden).
+    #[serde(skip)]
+    pub sector_raw: [String; 3],
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -103,6 +124,14 @@ fn number(value: Option<&Value>) -> Option<u32> {
     match value? {
         Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
         Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+fn item(value: Option<&Value>, i: usize) -> Option<&Value> {
+    match value? {
+        Value::Array(items) => items.get(i),
+        Value::Object(map) => map.get(&i.to_string()),
         _ => None,
     }
 }
@@ -172,6 +201,8 @@ pub fn parse_field(state: &Value) -> Field {
                 tyre_age,
                 last_lap: lap_seconds(text(line.pointer("/LastLapTime/Value"))),
                 history: Vec::new(),
+                sectors: Vec::new(),
+                sector_raw: std::array::from_fn(|i| text(item(line.get("Sectors"), i).and_then(|s| s.get("Value"))).trim().to_string()),
             })
         })
         .collect();
@@ -184,12 +215,65 @@ pub fn parse_field(state: &Value) -> Field {
     }
 }
 
+/// Zoveel sectoren onthouden we per coureur (vier ronden).
+const SECTOR_HISTORY: usize = 12;
+
 #[derive(Default)]
 struct Progress {
     laps: u32,
     disturbed: bool,
     pending: Option<(u32, bool, u8)>,
     history: Vec<LapGap>,
+    /// Laatst geziene ruwe sectorwaarden.
+    raw: [String; 3],
+    /// Sinds de vorige sector: in de pits geweest / geneutraliseerd of niet gezien.
+    sector_pit: bool,
+    sector_neutral: bool,
+    sectors: Vec<SectorRun>,
+}
+
+impl Progress {
+    /// Een nieuwe sectortijd herkennen: een andere, niet-lege waarde dan de vorige keer.
+    fn track_sectors(&mut self, car: &Car, neutralised: bool, first: bool) {
+        self.sector_pit |= car.in_pit;
+        self.sector_neutral |= neutralised || first;
+        // Meer dan één nieuwe sector tegelijk: gespoeld of gemiste metingen, dus niet te vertrouwen.
+        let changed = (0..3).filter(|&i| car.sector_raw[i] != self.raw[i] && !car.sector_raw[i].is_empty()).count();
+        let jumped = changed > 1;
+        for i in 0..3 {
+            let raw = &car.sector_raw[i];
+            if *raw == self.raw[i] {
+                continue;
+            }
+            self.raw[i] = raw.clone();
+            if first || raw.is_empty() {
+                continue;
+            }
+            let Some(time) = lap_seconds(raw).filter(|t| *t < 300.0) else { continue };
+            // S3 sluit de ronde af, die dan al is meegeteld; S1 en S2 liggen in de lopende ronde.
+            // De rondeteller en S3 komen niet altijd in hetzelfde antwoord binnen: S3 hoort
+            // bij de ronde van de S2 net ervoor.
+            let lap = match (i, self.sectors.last()) {
+                (2, Some(prev)) if prev.sector == 1 && prev.lap >= car.laps => prev.lap,
+                (2, _) => car.laps.max(1),
+                _ => car.laps + 1,
+            };
+            self.sectors.retain(|s| !(s.lap == lap && usize::from(s.sector) == i));
+            self.sectors.push(SectorRun {
+                lap,
+                sector: i as u8,
+                time,
+                compound: car.compound.clone(),
+                pit: self.sector_pit,
+                neutral: self.sector_neutral || jumped,
+            });
+            let excess = self.sectors.len().saturating_sub(SECTOR_HISTORY);
+            self.sectors.drain(..excess);
+            // De volgende sector begint nu: telt alleen wat er vanaf hier gebeurt.
+            self.sector_pit = car.in_pit;
+            self.sector_neutral = neutralised;
+        }
+    }
 }
 
 /// Onthoudt per coureur het gat bij elke ronde. Bij terugspoelen verdwijnen de
@@ -218,6 +302,8 @@ impl LapTracker {
             }
             if car.laps < p.laps {
                 p.history.retain(|h| h.lap <= car.laps);
+                p.sectors.retain(|s| s.lap <= car.laps);
+                p.sector_neutral = true;
                 p.pending = None;
                 p.disturbed = true;
                 p.laps = car.laps;
@@ -244,7 +330,9 @@ impl LapTracker {
                     p.pending = Some((lap, disturbed, left - 1));
                 }
             }
+            p.track_sectors(car, neutralised, first);
             car.history = p.history.clone();
+            car.sectors = p.sectors.clone();
         }
     }
 }
@@ -500,6 +588,63 @@ mod tests {
         let h = &f.cars[1].history;
         assert_eq!(h.iter().map(|h| h.time).collect::<Vec<_>>(), [Some(95.1), Some(94.8), None]);
         assert!(h.iter().all(|h| h.compound == "HARD"));
+    }
+
+    /// Eén meting van auto 1: ronden, sectorwaarden, in de pits, bandensoort.
+    fn sector_poll(t: &mut LapTracker, laps: u32, sectors: [&str; 3], pit: bool, compound: &str, sc: bool) -> Field {
+        let mut s = state(laps, "+1.0");
+        s["TimingData"]["Lines"]["1"]["Sectors"] = json!(sectors.iter().map(|v| json!({ "Value": v })).collect::<Vec<_>>());
+        s["TimingData"]["Lines"]["1"]["InPit"] = json!(pit);
+        s["TimingAppData"]["Lines"]["1"] = json!({ "Stints": [ { "Compound": compound, "TotalLaps": 1 } ] });
+        let mut f = parse_field(&s);
+        t.update(&mut f, sc);
+        f
+    }
+
+    fn runs(f: &Field) -> Vec<(u32, u8, f64, String, bool, bool)> {
+        f.cars[1].sectors.iter().map(|s| (s.lap, s.sector, s.time, s.compound.clone(), s.pit, s.neutral)).collect()
+    }
+
+    #[test]
+    fn sectors_are_kept_with_their_lap_tyre_and_pit_visit() {
+        let mut t = LapTracker::default();
+        // Eerste meting: half gezien, telt niet.
+        sector_poll(&mut t, 10, ["30.100", "", ""], false, "MEDIUM", false);
+        sector_poll(&mut t, 10, ["30.100", "31.000", ""], false, "MEDIUM", false);
+        // In de pits tijdens S3 (inronde), dan de lijn over in de pitstraat.
+        sector_poll(&mut t, 10, ["30.100", "31.000", ""], true, "MEDIUM", false);
+        // S3 komt een meting vóór de rondeteller binnen.
+        sector_poll(&mut t, 10, ["30.100", "31.000", "35.500"], true, "MEDIUM", false);
+        sector_poll(&mut t, 11, ["30.100", "31.000", "35.500"], true, "INTERMEDIATE", false);
+        // Uitronde: S1 met pit-uit, S2 en S3 schoon.
+        sector_poll(&mut t, 11, ["38.200", "31.000", "35.500"], false, "INTERMEDIATE", false);
+        sector_poll(&mut t, 11, ["38.200", "29.800", "35.500"], false, "INTERMEDIATE", false);
+        let f = sector_poll(&mut t, 12, ["38.200", "29.800", "29.100"], false, "INTERMEDIATE", false);
+        let m = "MEDIUM".to_string();
+        let i = "INTERMEDIATE".to_string();
+        assert_eq!(
+            runs(&f),
+            [
+                (11, 1, 31.0, m.clone(), false, true),
+                (11, 2, 35.5, m, true, false),
+                (12, 0, 38.2, i.clone(), true, false),
+                (12, 1, 29.8, i.clone(), false, false),
+                (12, 2, 29.1, i, false, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_safety_car_marks_the_sector_and_rewinding_drops_later_sectors() {
+        let mut t = LapTracker::default();
+        sector_poll(&mut t, 10, ["", "", ""], false, "SOFT", false);
+        sector_poll(&mut t, 10, ["", "", ""], false, "SOFT", true);
+        sector_poll(&mut t, 10, ["30.100", "", ""], false, "SOFT", false);
+        let f = sector_poll(&mut t, 10, ["30.100", "30.900", ""], false, "SOFT", false);
+        assert_eq!(f.cars[1].sectors.iter().map(|s| s.neutral).collect::<Vec<_>>(), [true, false]);
+        let back = sector_poll(&mut t, 8, ["30.000", "30.900", "29.000"], false, "SOFT", false);
+        // Lap 10's sectors are gone; what shows after the jump counts as not fully seen.
+        assert!(back.cars[1].sectors.iter().all(|s| s.lap <= 9 && s.neutral));
     }
 
     fn with_messages(messages: Value) -> Value {

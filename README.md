@@ -73,10 +73,11 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Tyre wear**: per driver how much time each lap costs on the current set, a
   **CLIFF?** warning when the lap times suddenly climb, and in a race whether the
   driver has used two dry compounds yet.
-- **Crossover**: in a wet or drying race, the best recent lap on slicks against
-  the best on intermediates (or intermediates against wets), per driver whether a
-  switch pays back the pit loss before the finish, and who gambled first and how
-  many places that gained. When watching live it also shows the rain outlook.
+- **Crossover**: in a wet or drying race, slicks against intermediates (or
+  intermediates against wets) per sector and per lap, per driver whether a switch
+  pays back the pit loss before the finish, and who gambled first and how many
+  places that gained. The first signal comes from the out lap's second sector, not
+  after two laps. When watching live it also shows the rain outlook.
 - **Director**: puts one MultiViewer onboard on the most exciting moment by
   itself: a car stopped on track, an overtake, a flying lap that changes the
   knockout board, a battle, or a pit stop. You choose which of these count.

@@ -12,6 +12,19 @@ export type LapGap = {
   /** The tyre this lap was driven on. */
   compound?: string;
 };
+/** One sector driven: time, tyre and whether something special happened in it. */
+export type SectorRun = {
+  lap: number;
+  /** 0, 1 or 2 (S1, S2, S3). */
+  sector: number;
+  time: number;
+  compound: string;
+  /** Pit entry or exit during this sector (exit falls in S1, entry in S3). */
+  pit: boolean;
+  /** Safety Car, VSC or red flag during this sector, or not fully seen. */
+  neutral: boolean;
+};
+
 export type Car = {
   number: string;
   tla: string;
@@ -28,6 +41,8 @@ export type Car = {
   /** Last official lap time in seconds. */
   lastLap?: number | null;
   history: LapGap[];
+  /** The last sectors driven, oldest first. */
+  sectors?: SectorRun[];
 };
 export type Field = { race: boolean; lap: number | null; totalLaps: number | null; cars: Car[] };
 

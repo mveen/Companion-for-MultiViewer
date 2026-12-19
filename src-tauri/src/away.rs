@@ -186,6 +186,8 @@ mod tests {
                     compound: String::new(),
                     tyre_age: None,
                     last_lap: None,
+                    sectors: Vec::new(),
+                    sector_raw: Default::default(),
                     history: Vec::new(),
                 })
                 .collect(),

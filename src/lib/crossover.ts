@@ -31,13 +31,29 @@ export const RECENT_LAPS = 3;
 /** A switch is only suggested when the other tyre is at least this much faster per lap. */
 export const MIN_GAIN = 0.3;
 
+/** One sector column of a row. */
+export type SectorCell = {
+  /** The newest clean time in this sector on the tyre he has now. */
+  time: number | null;
+  /** The newest attempt at this sector had the pit entry or exit in it. */
+  pit: boolean;
+  /** `time` minus the best recent time in this sector on the other tyre type. */
+  vs: number | null;
+};
+
 export type CrossRow = {
   car: Car;
   kind: Kind | null;
-  /** The driver's last clean lap on the tyre he has now, within the recent laps. */
-  lastLap: number | null;
-  /** `lastLap` minus the best recent lap on the other tyre type. Positive = the other tyre is faster. */
+  sectors: [SectorCell, SectorCell, SectorCell];
+  /** How many of the three sectors he has done on this tyre (recently and clean). */
+  done: number;
+  /** S1 + S2 + S3; with sectors missing, those are filled in from the other tyre (`estimate`). */
+  lap: number | null;
+  estimate: boolean;
+  /** Per lap against the other tyre: the sum of `vs`, scaled to a lap when not all three sectors can be compared yet. Positive = the other tyre is faster. */
   difference: number | null;
+  /** `difference` is scaled up from fewer than three sectors. */
+  differenceEstimate: boolean;
   /** Switching to the other tyre would win back the pit loss before the finish. */
   box: boolean;
   /** Laps until a switch has paid back the pit loss. */
@@ -58,10 +74,12 @@ export type Gamble = {
 export type Crossover = {
   /** The two tyre types compared, dry side first; null when all cars are on the same type. */
   pair: [Kind, Kind] | null;
-  /** Best recent lap on each side of `pair`. */
+  /** Best recent full lap (S1 + S2 + S3) on each side of `pair`. */
   best: [Best | null, Best | null];
   /** Best wet side minus best dry side, per lap. Negative = the wetter tyre is faster. */
   gap: number | null;
+  /** `gap` is worked out from the sectors both sides have done so far, not from full laps. */
+  gapEstimate: boolean;
   /** Laps for a switch to the faster type to win back the pit loss. */
   payback: number | null;
   lapsLeft: number | null;
@@ -71,20 +89,37 @@ export type Crossover = {
   counts: Record<Kind, number>;
 };
 
-/** The newest clean lap of this car on its current tyre type, within the recent laps. */
-export function recentLap(car: Car, currentLap: number | null): number | null {
+type Three<T> = [T, T, T];
+
+/**
+ * The newest clean time in each sector on the tyre type he has now, within the
+ * recent laps, and whether his newest try at that sector had a pit visit in it.
+ * The out lap's S2 and S3 and the in lap's S1 and S2 count: so the first signal
+ * comes half a lap after the stop instead of two laps later.
+ */
+export function recentSectors(car: Car, currentLap: number | null): Three<{ time: number | null; pit: boolean }> {
+  const out: Three<{ time: number | null; pit: boolean }> = [
+    { time: null, pit: false },
+    { time: null, pit: false },
+    { time: null, pit: false },
+  ];
   const kind = kindOf(car.compound);
-  if (!kind || car.inPit) return null;
-  const from = (currentLap ?? car.laps) - RECENT_LAPS;
-  // Only the last clean lap: in changing conditions the newest lap says the most.
-  for (let i = car.history.length - 1; i >= 0; i--) {
-    const h = car.history[i];
-    if (h.lap <= from) break;
-    if (h.disturbed || typeof h.time !== "number" || h.time <= 0) continue;
-    if (kindOf(h.compound ?? "") !== kind) break;
-    return h.time;
+  if (!kind || car.inPit) return out;
+  const from = (currentLap ?? car.laps + 1) - RECENT_LAPS;
+  const seen = [false, false, false];
+  const runs = car.sectors ?? [];
+  for (let k = runs.length - 1; k >= 0; k--) {
+    const r = runs[k];
+    if (r.lap <= from || r.sector < 0 || r.sector > 2) continue;
+    if (kindOf(r.compound) !== kind) continue;
+    const cell = out[r.sector];
+    if (!seen[r.sector]) {
+      seen[r.sector] = true;
+      cell.pit = r.pit;
+    }
+    if (cell.time === null && !r.pit && !r.neutral && r.time > 0) cell.time = r.time;
   }
-  return null;
+  return out;
 }
 
 /** Which two tyre types to compare: slicks against inters when both are in use, else inters against wets. */
@@ -126,18 +161,44 @@ export function buildCrossover(field: Field, stops: PitStop[], pitLoss: number):
   }
   const pair = pairOf(counts);
   const lapsLeft = field.totalLaps !== null && field.lap !== null ? Math.max(0, field.totalLaps - field.lap) : null;
-  const times = new Map(running.map((c) => [c.number, recentLap(c, field.lap)]));
+  const secs = new Map(running.map((c) => [c.number, recentSectors(c, field.lap)]));
+  const fullLap = (c: Car) => {
+    const s = secs.get(c.number)!;
+    return s.every((x) => x.time !== null) ? s.reduce((a, x) => a + x.time!, 0) : null;
+  };
 
+  // Per tyre type: the best recent full lap, and the best recent time in each sector.
   const bestOf = (kind: Kind): Best | null => {
     let best: Best | null = null;
     for (const c of running) {
-      const t = times.get(c.number);
-      if (t != null && kindOf(c.compound) === kind && (!best || t < best.time)) best = { kind, time: t, car: c };
+      const t = fullLap(c);
+      if (t !== null && kindOf(c.compound) === kind && (!best || t < best.time)) best = { kind, time: t, car: c };
     }
     return best;
   };
+  const sectorBest = (kind: Kind): Three<number | null> =>
+    [0, 1, 2].map((i) => {
+      let best: number | null = null;
+      for (const c of running) {
+        const t = secs.get(c.number)![i].time;
+        if (t !== null && kindOf(c.compound) === kind && (best === null || t < best)) best = t;
+      }
+      return best;
+    }) as Three<number | null>;
+
   const best: [Best | null, Best | null] = pair ? [bestOf(pair[0]), bestOf(pair[1])] : [null, null];
-  const gap = best[0] && best[1] ? best[1].time - best[0].time : null;
+  const refs = pair ? [sectorBest(pair[0]), sectorBest(pair[1])] : null;
+  let gap: number | null = null;
+  let gapEstimate = false;
+  if (best[0] && best[1]) gap = best[1].time - best[0].time;
+  else if (refs) {
+    // Not yet a full lap on both sides: the sectors both have done, scaled to a lap.
+    const shared = [0, 1, 2].filter((i) => refs[0][i] !== null && refs[1][i] !== null);
+    if (shared.length > 0) {
+      gap = (shared.reduce((a, i) => a + refs[1][i]! - refs[0][i]!, 0) * 3) / shared.length;
+      gapEstimate = true;
+    }
+  }
   const payback = gap !== null && Math.abs(gap) >= MIN_GAIN ? Math.ceil(pitLoss / Math.abs(gap)) : null;
   // The slower side: those are the ones who might want to switch.
   const slower = gap === null ? null : gap < 0 ? pair![0] : pair![1];
@@ -145,20 +206,36 @@ export function buildCrossover(field: Field, stops: PitStop[], pitLoss: number):
   const gamble = firstGamble(stops, field.cars);
   const rows: CrossRow[] = running.map((car) => {
     const kind = kindOf(car.compound);
-    const lastLap = times.get(car.number) ?? null;
-    const other = pair && kind ? (kind === pair[0] ? best[1] : kind === pair[1] ? best[0] : null) : null;
-    const difference = lastLap !== null && other ? lastLap - other.time : null;
-    const carPayback = difference !== null && difference >= MIN_GAIN ? Math.ceil(pitLoss / difference) : null;
+    const own = secs.get(car.number)!;
+    const other = pair && refs && kind ? (kind === pair[0] ? refs[1] : kind === pair[1] ? refs[0] : null) : null;
+    const sectors = own.map((x, i) => ({
+      time: x.time,
+      pit: x.pit,
+      vs: x.time !== null && other?.[i] != null ? x.time - other[i]! : null,
+    })) as Three<SectorCell>;
+    const done = own.filter((x) => x.time !== null).length;
+    const compared = sectors.filter((x) => x.vs !== null);
+    const difference = compared.length ? (compared.reduce((a, x) => a + x.vs!, 0) * 3) / compared.length : null;
+    let lap: number | null = null;
+    if (done === 3) lap = own.reduce((a, x) => a + x.time!, 0);
+    else if (done > 0 && other && own.every((x, i) => x.time !== null || other[i] !== null))
+      lap = own.reduce((a, x, i) => a + (x.time ?? other[i]!), 0);
+    // Only his own full lap is firm enough to tell him to stop.
+    const carPayback = done === 3 && difference !== null && difference >= MIN_GAIN ? Math.ceil(pitLoss / difference) : null;
     const box = kind === slower && carPayback !== null && lapsLeft !== null && carPayback <= lapsLeft;
     return {
       car,
       kind,
-      lastLap,
+      sectors,
+      done,
+      lap,
+      estimate: lap !== null && done < 3,
       difference,
+      differenceEstimate: compared.length > 0 && compared.length < 3,
       box,
       payback: carPayback,
       gambledFirst: gamble?.stop.number === car.number,
     };
   });
-  return { pair, best, gap, payback, lapsLeft, rows, gamble, counts };
+  return { pair, best, gap, gapEstimate, payback, lapsLeft, rows, gamble, counts };
 }
