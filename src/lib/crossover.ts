@@ -80,6 +80,10 @@ export type Crossover = {
   gap: number | null;
   /** `gap` is worked out from the sectors both sides have done so far, not from full laps. */
   gapEstimate: boolean;
+  /** Best recent time in each sector on each side of `pair` (from any driver), dry side first. */
+  sectorBest: [Three<SectorBest | null>, Three<SectorBest | null>] | null;
+  /** Per sector: wet side minus dry side, when both have one. Negative = the wetter tyre is faster there. */
+  sectorGap: Three<number | null>;
   /** Laps for a switch to the faster type to win back the pit loss. */
   payback: number | null;
   lapsLeft: number | null;
@@ -90,6 +94,8 @@ export type Crossover = {
 };
 
 type Three<T> = [T, T, T];
+
+export type SectorBest = { time: number; car: Car };
 
 /**
  * The newest clean time in each sector on the tyre type he has now, within the
@@ -176,18 +182,24 @@ export function buildCrossover(field: Field, stops: PitStop[], pitLoss: number):
     }
     return best;
   };
-  const sectorBest = (kind: Kind): Three<number | null> =>
+  const sectorBestOf = (kind: Kind): Three<SectorBest | null> =>
     [0, 1, 2].map((i) => {
-      let best: number | null = null;
+      let best: SectorBest | null = null;
       for (const c of running) {
         const t = secs.get(c.number)![i].time;
-        if (t !== null && kindOf(c.compound) === kind && (best === null || t < best)) best = t;
+        if (t !== null && kindOf(c.compound) === kind && (best === null || t < best.time)) best = { time: t, car: c };
       }
       return best;
-    }) as Three<number | null>;
+    }) as Three<SectorBest | null>;
 
   const best: [Best | null, Best | null] = pair ? [bestOf(pair[0]), bestOf(pair[1])] : [null, null];
-  const refs = pair ? [sectorBest(pair[0]), sectorBest(pair[1])] : null;
+  const sectorBest: [Three<SectorBest | null>, Three<SectorBest | null>] | null = pair
+    ? [sectorBestOf(pair[0]), sectorBestOf(pair[1])]
+    : null;
+  const refs = sectorBest ? (sectorBest.map((side) => side.map((b) => b?.time ?? null)) as [Three<number | null>, Three<number | null>]) : null;
+  const sectorGap = [0, 1, 2].map((i) =>
+    refs && refs[0][i] !== null && refs[1][i] !== null ? refs[1][i]! - refs[0][i]! : null,
+  ) as Three<number | null>;
   let gap: number | null = null;
   let gapEstimate = false;
   if (best[0] && best[1]) gap = best[1].time - best[0].time;
@@ -237,5 +249,5 @@ export function buildCrossover(field: Field, stops: PitStop[], pitLoss: number):
       gambledFirst: gamble?.stop.number === car.number,
     };
   });
-  return { pair, best, gap, gapEstimate, payback, lapsLeft, rows, gamble, counts };
+  return { pair, best, gap, gapEstimate, sectorBest, sectorGap, payback, lapsLeft, rows, gamble, counts };
 }
