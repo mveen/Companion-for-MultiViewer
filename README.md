@@ -70,6 +70,10 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Pit stops**: every stop (pit lane time, tyres, positions), who wins the
   undercut, under a Safety Car or VSC who can make a "free" stop, and where every
   car would rejoin if it pitted now.
+- **Crossover**: in a wet or drying race, the best recent lap on slicks against
+  the best on intermediates (or intermediates against wets), per driver whether a
+  switch pays back the pit loss before the finish, and who gambled first and how
+  many places that gained. When watching live it also shows the rain outlook.
 
 ### Pit stops
 

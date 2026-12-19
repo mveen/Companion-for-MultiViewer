@@ -2,6 +2,7 @@
 //! Zonder Tauri en netwerk, dus met `cargo test` te controleren.
 
 use crate::crash::{CrashAlert, utc_seconds};
+use crate::quali::lap_seconds;
 use crate::model::{DriverTag, MessageKind, RaceControlMessage, classify, drivers_in, messages};
 use serde::Serialize;
 use serde_json::Value;
@@ -24,6 +25,10 @@ pub struct LapGap {
     pub ahead: String,
     /// Safety Car, VSC, rode vlag of pitbezoek tijdens deze ronde.
     pub disturbed: bool,
+    /// Officiële rondetijd van deze ronde in seconden, als die er is.
+    pub time: Option<f64>,
+    /// Bandensoort waarop deze ronde werd gereden.
+    pub compound: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -42,6 +47,8 @@ pub struct Car {
     pub out: bool,
     pub compound: String,
     pub tyre_age: Option<u32>,
+    /// Laatste officiële rondetijd in seconden (`LastLapTime`).
+    pub last_lap: Option<f64>,
     pub history: Vec<LapGap>,
 }
 
@@ -163,6 +170,7 @@ pub fn parse_field(state: &Value) -> Field {
                 out: flag(line.get("Retired")) || flag(line.get("Stopped")),
                 compound,
                 tyre_age,
+                last_lap: lap_seconds(text(line.pointer("/LastLapTime/Value"))),
                 history: Vec::new(),
             })
         })
@@ -225,7 +233,10 @@ impl LapTracker {
             if let Some((lap, disturbed, left)) = p.pending {
                 if left == 0 {
                     p.history.retain(|h| h.lap < lap);
-                    p.history.push(LapGap { lap, gap: car.gap, ahead, disturbed });
+                    // Dezelfde tijd als de vorige ronde: de nieuwe is nog niet binnen.
+                    let time = car.last_lap.filter(|t| p.history.last().and_then(|h| h.time) != Some(*t));
+                    let compound = car.compound.clone();
+                    p.history.push(LapGap { lap, gap: car.gap, ahead, disturbed, time, compound });
                     let excess = p.history.len().saturating_sub(HISTORY);
                     p.history.drain(..excess);
                     p.pending = None;
@@ -467,6 +478,28 @@ mod tests {
         assert!(f.cars[1].history.last().unwrap().disturbed);
         let g = run(&mut t, 8, "+0.7", false);
         assert!(!g.cars[1].history.last().unwrap().disturbed);
+    }
+
+    #[test]
+    fn each_lap_keeps_its_time_and_tyre_and_a_time_that_did_not_change_is_left_out() {
+        let mut t = LapTracker::default();
+        let lap = |laps: u32, time: &str| {
+            let mut s = state(laps, "+1.0");
+            s["TimingData"]["Lines"]["1"]["LastLapTime"] = json!({ "Value": time });
+            s
+        };
+        let mut f = Field::default();
+        for (laps, time) in [(4, "1:36.000"), (5, "1:35.100"), (6, "1:34.800"), (7, "1:34.800")] {
+            let s = lap(laps, time);
+            for _ in 0..=SAMPLE_DELAY {
+                f = parse_field(&s);
+                t.update(&mut f, false);
+            }
+        }
+        assert_eq!(f.cars[1].last_lap, Some(94.8));
+        let h = &f.cars[1].history;
+        assert_eq!(h.iter().map(|h| h.time).collect::<Vec<_>>(), [Some(95.1), Some(94.8), None]);
+        assert!(h.iter().all(|h| h.compound == "HARD"));
     }
 
     fn with_messages(messages: Value) -> Value {
