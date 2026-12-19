@@ -174,9 +174,13 @@ switches right away, **Pause** stops the director. Drivers already on another
 onboard screen are skipped. While the video is paused, nothing switches.
 
 MultiViewer cannot change the driver of an open onboard, so a switch opens the new
-onboard in exactly the same place, waits until it plays, moves only that player in
-time to match the old one (the other screens do not stutter), copies the sound
-setting and then closes the old one. A switch takes a few seconds.
+onboard in exactly the same place, but hidden behind the old one and muted. Once it
+plays, MultiViewer's own sync lines it up with the main feed (a new onboard usually
+starts at the beginning of the broadcast); Companion checks that this worked and
+tries again if not. Only then does the new onboard come to the front, with the sound
+setting of the old one, and the old one closes. You keep seeing the old onboard while
+the new one loads; a switch takes a few seconds and the other screens may stutter
+briefly during the sync.
 
 ### Rain radar
 
