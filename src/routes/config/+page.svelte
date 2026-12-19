@@ -22,7 +22,7 @@
   import "@fontsource/lexend/400.css";
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
-  import { driverSlot, findSetup, PROFILE_KINDS, autoStatus, dataIssueBar, readDataIssues, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
+  import { driverSlot, findSetup, PROFILE_KINDS, USEFUL_IN, USEFUL_ORDER, WINDOW_ORDER, type WindowRow, autoStatus, dataIssueBar, readDataIssues, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
   import { APPEARANCES, type Appearance } from "../../lib/settings";
   import { CIRCUITS } from "../../lib/radar/circuits";
   import { RANGES_KM } from "../../lib/radar/geo";
@@ -499,7 +499,9 @@
   // ---- Overview + details layout ----
 
   type Tile = CardLabel | "driver";
-  const TILES: Tile[] = [...WINDOWS, "driver"];
+  const TILES: readonly Tile[] = WINDOW_ORDER;
+  // Every window must have its row: this fails to type-check when one is missing.
+  const _everyTileHasARow = (t: Tile): WindowRow => t;
   /** The tile whose settings the panel shows. */
   let selected = $state<Tile>("racecontrol");
   let detailsEl = $state<HTMLElement>();
@@ -512,10 +514,10 @@
   }
 
   /**
-   * Where the panel goes in a narrow window (two tiles a row): right after the row
-   * of the chosen tile. Tiles have the even places, so this is an odd one.
+   * Where the panel goes in a narrow window: right after the chosen row.
+   * Rows have the even places, so this is an odd one.
    */
-  const detailsOrder = $derived((TILES.indexOf(selected) | 1) * 2 + 1);
+  const detailsOrder = $derived(TILES.indexOf(selected) * 2 + 1);
   const driverSwitchTitle = $derived(settings.value.drivers.some((n) => n) ? "" : i18n.t("config.driver.pickFirst"));
 
   const driverLabels = $derived(settings.value.drivers.map((_, i) => `driver${i + 1}`));
@@ -641,8 +643,17 @@
   </div>
 {/snippet}
 
+{#snippet usefulChips(tile: WindowRow)}
+  {@const kinds = USEFUL_IN[tile]}
+  <span class="chips" title={i18n.t("config.useful.summary", { list: kinds.map((k) => i18n.t(`config.profile.${k}`)).join(", ") })}>
+    {#each USEFUL_ORDER as kind (kind)}
+      <span class="chip" class:on={kinds.includes(kind)}>{i18n.t(`config.useful.short.${kind}`)}</span>
+    {/each}
+  </span>
+{/snippet}
+
 {#snippet stateLine(st: TileState, text: string = "")}
-  <span class="state {tileTone(st)}"><span class="dot"></span>{text || i18n.t(`config.state.${st}`)}</span>
+  <span class="state {tileTone(st)}"><span class="dot"></span><span class="label">{text || i18n.t(`config.state.${st}`)}</span></span>
 {/snippet}
 
 {#snippet icon(d: string, size: number)}
@@ -860,6 +871,7 @@
   </section>
 
   <div class="layout">
+    <div class="list-col">
     <ul class="tiles">
       {#each TILES as tile, i (tile)}
         {@const st = stateOf(tile)}
@@ -867,9 +879,12 @@
         {@const stateText = tile === "driver" && st !== "hidden" ? i18n.t("config.shownCount", { n: driversVisible, total: DRIVER_SLOTS }) : ""}
         <li class="tile" class:selected={selected === tile} class:hidden={st === "hidden"} id="tile-{tile}" style="order: {i * 2}">
           <button class="pick" aria-pressed={selected === tile} aria-controls="details" aria-label={i18n.t("config.details", { name })} onclick={() => select(tile)}>
-            <span class="tile-icon">{@render icon(TILE_ICONS[tile], 24)}</span>
+            <span class="tile-icon">{@render icon(TILE_ICONS[tile], 22)}</span>
             <span class="name">{name}</span>
+            {@render usefulChips(tile)}
             {@render stateLine(st, stateText)}
+            <span class="switch-space"></span>
+            <span class="chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6l-6 6" /></svg></span>
           </button>
           <div class="tile-switch">
             {#if tile === "driver"}
@@ -881,6 +896,14 @@
         </li>
       {/each}
     </ul>
+    <p class="legend">
+      {#each USEFUL_ORDER as kind (kind)}
+        <span><span class="chip on" aria-hidden="true">{i18n.t(`config.useful.short.${kind}`)}</span>{i18n.t(`config.profile.${kind}`)}</span>
+      {/each}
+      <span><span class="chip" aria-hidden="true">{i18n.t("config.useful.short.qualifying")}</span>{i18n.t("config.useful.not")}</span>
+      <span>{i18n.t("config.useful.sprint")}</span>
+    </p>
+    </div>
 
     <aside class="details" id="details" aria-labelledby="d-title" style="order: {detailsOrder}" bind:this={detailsEl}>
       {#if selected}
@@ -894,6 +917,14 @@
             <h2 id="d-title">{name}</h2>
             <p class="muted">{i18n.t(tile === "driver" ? "config.driverSettings" : `config.window.${tile}.hint`)}</p>
           </div>
+        </div>
+        <div class="row useful-row">
+          <span class="grow">{i18n.t("config.useful.in")}</span>
+          <span class="pills">
+            {#each USEFUL_ORDER as kind (kind)}
+              <span class="pill" class:on={USEFUL_IN[tile].includes(kind)}>{i18n.t(`config.profile.${kind}`)}</span>
+            {/each}
+          </span>
         </div>
 
         {#if tile === "driver"}
@@ -1075,6 +1106,9 @@
     --c-off-bg: #2a2e3e;
     --c-off-text: #8a8fa2;
     --c-sel: #28304d;
+    --c-chip-bg: #263463;
+    --c-chip-line: #4a5fa8;
+    --c-chip-text: #d5defb;
     --c-hidden-bg: #1a1c29;
     --c-hidden-line: #4a4f66;
     --c-ok-bg: #12301f;
@@ -1103,6 +1137,9 @@
     --c-off-bg: #e6e8ee;
     --c-off-text: #737889;
     --c-sel: #e9eefc;
+    --c-chip-bg: #e3e9fb;
+    --c-chip-line: #b9c6ef;
+    --c-chip-text: #21409f;
     --c-hidden-bg: #fafbfc;
     --c-hidden-line: #b9bdcb;
     --c-ok-bg: #e5f5ec;
@@ -1601,61 +1638,61 @@
     color: var(--c-warn-text);
   }
 
-  /* Tiles on the left, the settings of the chosen one on the right. */
+  /* Rows on the left, the settings of the chosen one on the right. */
   .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
     gap: 16px;
     align-items: start;
   }
-  .tiles {
+  .list-col {
     grid-column: 1;
     grid-row: 1;
-    list-style: none;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    min-width: 0;
   }
-  .tile {
-    position: relative;
+  .tiles {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
     background: var(--c-card);
     border: 1px solid var(--c-line);
     border-radius: 10px;
+    overflow: hidden;
   }
-  .tile.hidden {
-    background: var(--c-hidden-bg);
-    border-style: dashed;
-    border-color: var(--c-hidden-line);
+  .tile {
+    position: relative;
+    border-top: 1px solid var(--c-line);
+  }
+  .tile:first-child {
+    border-top: 0;
   }
   .tile.selected {
-    margin: -1px;
     background: var(--c-sel);
-    border: 2px solid var(--c-accent-line);
   }
-  :global(:root[data-theme="light"]) .tile.selected {
-    border-color: var(--c-accent);
+  .tile.selected::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--c-accent);
+    pointer-events: none;
   }
   .pick {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto 118px 40px 16px;
+    align-items: center;
+    gap: 12px;
     width: 100%;
-    height: 100%;
-    min-height: 118px;
+    min-height: 46px;
     box-sizing: border-box;
-    padding: 14px 14px 10px 16px;
+    padding: 6px 12px 6px 14px;
     border: 0;
-    border-radius: 10px;
     background: transparent;
     text-align: left;
-  }
-  .pick > .state {
-    margin-top: auto;
-  }
-  .tile.selected .pick:hover {
-    background: transparent;
   }
   .pick:hover {
     background: var(--c-sel);
@@ -1663,21 +1700,86 @@
   .tile-icon {
     display: block;
     line-height: 0;
+    color: var(--c-soft);
   }
-  .tile.hidden .pick .tile-icon {
+  .tile.hidden .pick .tile-icon,
+  .tile.hidden .pick .name {
     color: var(--c-muted);
   }
   .pick .name {
-    margin-top: 6px;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 13px;
+    font-weight: 500;
+    font-size: 14px;
     line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chev {
+    line-height: 0;
+    color: var(--c-muted);
   }
   .tile-switch {
     position: absolute;
-    top: 12px;
-    right: 12px;
+    top: 50%;
+    right: 40px;
+    transform: translateY(-50%);
+  }
+  /* R / Q / P: in which sessions a window is worth having open. */
+  .chips {
+    display: flex;
+    gap: 4px;
+  }
+  .chip {
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    height: 22px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border: 1px dashed var(--c-line);
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--c-line);
+  }
+  .chip.on {
+    border: 1px solid var(--c-chip-line);
+    background: var(--c-chip-bg);
+    color: var(--c-chip-text);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: var(--c-muted);
+  }
+  .legend .chip {
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .useful-row {
+    cursor: default;
+  }
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .pill {
+    padding: 2px 9px;
+    border: 1px dashed var(--c-line);
+    border-radius: 999px;
+    font-size: 12.5px;
+    color: var(--c-muted);
+  }
+  .pill.on {
+    border: 1px solid var(--c-chip-line);
+    background: var(--c-chip-bg);
+    color: var(--c-chip-text);
   }
   .state {
     display: flex;
@@ -1793,7 +1895,7 @@
     cursor: pointer;
   }
 
-  /* ---- Narrow window: two columns, the open tile across both, sync below the tiles ---- */
+  /* ---- Narrow window: the settings below the list, sync below that ---- */
   @media (max-width: 760px) {
     h1 {
       font-size: 15px;
@@ -1807,18 +1909,35 @@
     .windows-head {
       order: 3;
     }
-    /* Two tiles a row; the settings right below the row of the chosen tile. */
+    /* One column: the settings right below the chosen row. */
     .layout {
       order: 4;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1fr);
       gap: 12px;
     }
+    .list-col,
     .tiles {
       display: contents;
     }
+    .tile {
+      background: var(--c-card);
+      border: 1px solid var(--c-line);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .tile.selected {
+      background: var(--c-sel);
+    }
+    .legend {
+      order: 1000;
+      margin-top: 0;
+    }
     .details {
-      grid-column: 1 / -1;
+      grid-column: 1;
       grid-row: auto;
+    }
+    .pick {
+      grid-template-columns: 22px minmax(0, 1fr) auto 128px 40px 16px;
     }
     .sync {
       order: 5;
@@ -1833,6 +1952,13 @@
   @media (max-width: 480px) {
     h1 {
       font-size: 13px;
+    }
+    /* Too narrow for the state text: the dot and the switch still tell it. */
+    .pick > .state .label {
+      display: none;
+    }
+    .pick {
+      grid-template-columns: 22px minmax(0, 1fr) auto 8px 40px 16px;
     }
     .details .row:not(.text-mode) {
       flex-wrap: wrap;

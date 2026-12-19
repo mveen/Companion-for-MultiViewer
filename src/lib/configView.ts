@@ -42,6 +42,47 @@ export function syncChip(enabled: boolean, state: SyncState | undefined): SyncCh
 export const PROFILE_KINDS = ["practice", "qualifying", "race"] as const;
 export type ProfileKind = (typeof PROFILE_KINDS)[number];
 
+/** The rows of the window list, in the order the user chose (19 Dec 2026). */
+export const WINDOW_ORDER = [
+  "racecontrol",
+  "sectors",
+  "crash",
+  "battles",
+  "moments",
+  "pits",
+  "tyres",
+  "driver",
+  "director",
+  "radar",
+  "crossover",
+  "missed",
+  "quali",
+  "potential",
+] as const;
+export type WindowRow = (typeof WINDOW_ORDER)[number];
+
+/** The order the R / Q / P labels are shown in. */
+export const USEFUL_ORDER = ["race", "qualifying", "practice"] as const satisfies readonly ProfileKind[];
+
+const ALL: readonly ProfileKind[] = USEFUL_ORDER;
+/** In which kinds of session each window is worth having open (a sprint counts as a race). */
+export const USEFUL_IN: Record<WindowRow, readonly ProfileKind[]> = {
+  racecontrol: ALL,
+  sectors: ALL,
+  crash: ALL,
+  battles: ["race"],
+  moments: ALL,
+  pits: ["race"],
+  tyres: ["race", "practice"],
+  driver: ALL,
+  director: ALL,
+  radar: ALL,
+  crossover: ALL,
+  missed: ALL,
+  quali: ["qualifying"],
+  potential: ["qualifying", "practice"],
+};
+
 /** A saved setup as the core describes it. */
 export type SetupSummary = { name: string; session: ProfileKind | null; windows: string[]; screensMatch: boolean };
 
