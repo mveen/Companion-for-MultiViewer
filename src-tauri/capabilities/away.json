@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "away",
+  "description": "Moments window: mark being away and back",
+  "windows": [
+    "moments"
+  ],
+  "permissions": [
+    "allow-toggle-away"
+  ]
+}

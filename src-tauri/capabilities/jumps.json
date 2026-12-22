@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "jumps",
+  "description": "Windows with moments: jump the video there and back",
+  "windows": [
+    "missed",
+    "moments"
+  ],
+  "permissions": [
+    "allow-jump-to",
+    "allow-jump-back"
+  ]
+}

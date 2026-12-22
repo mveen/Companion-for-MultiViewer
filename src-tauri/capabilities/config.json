@@ -1,13 +1,36 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "config",
-  "description": "Configuration window: opens and focuses other windows, checks for and installs updates, no moving or resizing",
+  "description": "Configuration window: opens and arranges other windows, settings, setups and backups, checks for and installs updates",
   "windows": [
     "config"
   ],
   "permissions": [
     "core:default",
     "core:window:allow-set-focus",
-    "updater:default"
+    "updater:default",
+    "allow-current-state",
+    "allow-away-status",
+    "allow-restart-app",
+    "allow-set-shortcuts",
+    "allow-set-crash-display-seconds",
+    "allow-set-sync-config",
+    "allow-sync-status",
+    "allow-sync-now",
+    "allow-set-overlay-visible",
+    "allow-overlay-visibility",
+    "allow-set-placing",
+    "allow-placing-state",
+    "allow-on-top-state",
+    "allow-set-on-top",
+    "allow-show-window-menu",
+    "allow-setups-state",
+    "allow-save-setup",
+    "allow-delete-setup",
+    "allow-open-setup",
+    "allow-read-settings-files",
+    "allow-save-backup",
+    "allow-open-backup",
+    "allow-apply-backup"
   ]
 }

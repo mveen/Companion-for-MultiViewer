@@ -6,6 +6,10 @@ import type { MessageKey } from "./i18n/core";
 import tauriConf from "../../src-tauri/tauri.conf.json";
 import configCapability from "../../src-tauri/capabilities/config.json";
 import overlayCapability from "../../src-tauri/capabilities/default.json";
+import awayCapability from "../../src-tauri/capabilities/away.json";
+import directorCapability from "../../src-tauri/capabilities/director.json";
+import jumpsCapability from "../../src-tauri/capabilities/jumps.json";
+import visibilityCapability from "../../src-tauri/capabilities/visibility.json";
 
 export const APP_ID: string = tauriConf.identifier;
 export const SOURCE_URL = "https://github.com/mveen/Companion-for-MultiViewer";
@@ -124,9 +128,11 @@ export interface Capability {
 }
 
 /** What each kind of window may ask of the app, exactly as built in. */
-export const CAPABILITIES: { config: Capability; overlays: Capability } = {
+export const CAPABILITIES: { config: Capability; overlays: Capability; extra: Capability[] } = {
   config: configCapability,
   overlays: overlayCapability,
+  /** What a few overlay windows may do on top of that. */
+  extra: [jumpsCapability, awayCapability, directorCapability, visibilityCapability],
 };
 
 // ---- The list of open-source packages (licences.json, made by tools/licences.mjs) ----

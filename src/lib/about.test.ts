@@ -114,6 +114,10 @@ describe("the About view texts", () => {
   it("show the permissions as built in", () => {
     expect(CAPABILITIES.config.windows).toEqual(["config"]);
     expect(CAPABILITIES.overlays.permissions).toContain("core:default");
+    // Every capability file is shown.
+    const shown = [CAPABILITIES.config, CAPABILITIES.overlays, ...CAPABILITIES.extra].map((c) => c.description);
+    const built = files("src-tauri/capabilities", /\.json$/).map((f) => JSON.parse(read(f)).description);
+    expect([...shown].sort()).toEqual([...built].sort());
   });
 });
 

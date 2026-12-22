@@ -322,7 +322,6 @@ pub fn run() {
             director_cut,
             set_overlay_visible,
             overlay_visibility,
-            placement::overlay_placed,
             placement::window_bounds,
             placement::set_window_bounds,
             placement::set_placing,

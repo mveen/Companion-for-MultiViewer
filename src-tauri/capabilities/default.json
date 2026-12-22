@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Overlay windows: move, resize and click handling, nothing else",
+  "description": "Overlay windows: move, resize, click handling and reading the live data, nothing else",
   "windows": [
     "racecontrol",
     "sectors",
@@ -27,6 +27,16 @@
     "core:window:allow-start-dragging",
     "core:window:allow-set-size",
     "core:window:allow-set-ignore-cursor-events",
-    "core:window:deny-internal-toggle-maximize"
+    "core:window:deny-internal-toggle-maximize",
+    "allow-current-state",
+    "allow-away-status",
+    "allow-sync-status",
+    "allow-set-crash-display-seconds",
+    "allow-set-sync-config",
+    "allow-placing-state",
+    "allow-set-placing",
+    "allow-window-bounds",
+    "allow-set-window-bounds",
+    "allow-show-window-menu"
   ]
 }
