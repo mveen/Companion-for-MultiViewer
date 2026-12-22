@@ -8,7 +8,7 @@ import process from "node:process";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cameBack, crashed, flags, practised, quali, race, sync, waiting, type Capture } from "./data";
+import { cameBack, crashed, flags, practised, quali, race, safetyCar, sync, waiting, type Capture } from "./data";
 import { installFakeCore, type FakeCore, type FakeWindow } from "./fakeCore";
 
 type Screen = {
@@ -71,7 +71,7 @@ afterAll(async () => {
 
 type Opened = { page: Page; context: BrowserContext; problems: string[] };
 
-async function open(name: string, locale: string, data: Capture, away: unknown = null): Promise<Opened> {
+async function open(name: string, locale: string, data: Capture, away: unknown = null, settings: object = {}): Promise<Opened> {
   const config = windows.find((w) => w.url === `/${name}`)!;
   const context = await browser.newContext({ viewport: { width: config.width, height: config.height } });
   const page = await context.newPage();
@@ -101,7 +101,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       director_cut: { ok: true },
       set_window_bounds: null,
     },
-    storage: { "companion.locale": locale, "companion.settings": JSON.stringify({ drivers: ["44", "", "", ""] }) },
+    storage: { "companion.locale": locale, "companion.settings": JSON.stringify({ drivers: ["44", "", "", ""], ...settings }) },
   };
   await page.addInitScript(installFakeCore, core);
   await page.goto(`${base}${name}`);
@@ -144,4 +144,38 @@ describe.each(Object.entries(SCREENS))("%s", (name, screen) => {
     const text = await check(opened);
     if (!screen.emptyWhileWaiting) expect(text.trim()).not.toBe("");
   });
+});
+
+describe("My driver behind the Safety Car", () => {
+  it.concurrent.each([
+    { width: 300, bar: false },
+    { width: 640, bar: true },
+  ])("shows where he comes out, with the bar only when there is room ($width px)", async ({ width, bar }) => {
+    const opened = await open("driver", "en", safetyCar);
+    const { page } = opened;
+    await page.setViewportSize({ width, height: 520 });
+    // 3.3 s + 10.2 s: P13, 0.6 s behind Sainz and 1.9 s ahead of Alonso.
+    const after = page.locator(".after");
+    await after.waitFor();
+    expect((await after.innerText()).replace(/\s+/g, " ")).toBe("After the stop P13 Ahead SAI 0.6 s Behind ALO 1.9 s");
+    expect(await page.locator(".track").isVisible()).toBe(bar);
+    // The cars right around him are within a second, but nobody may overtake now.
+    const text = await check(opened);
+    expect(text).toContain("0.6 s");
+    expect(text).not.toContain("In overtake range");
+  });
+
+  it.concurrent("shows the overtake range again when the track is clear", async () => {
+    const clear = { ...safetyCar, shared: { ...safetyCar.shared, snapshot: race.shared.snapshot } };
+    const opened = await open("driver", "en", clear);
+    await opened.page.getByText("In overtake range").first().waitFor({ timeout: 5000 });
+    await check(opened);
+  });
+});
+
+it.concurrent.each([true, false])("shows the two-compound column only when wanted (%s)", async (tyresShowRule) => {
+  const opened = await open("tyres", "en", race, null, { tyresShowRule });
+  await opened.page.getByText("HAM").first().waitFor();
+  expect(await opened.page.getByText("Two compounds").count()).toBe(tyresShowRule ? 1 : 0);
+  await check(opened);
 });

@@ -53,6 +53,47 @@ export const sync: SyncStatus = {
   canReturn: false,
 };
 
+/**
+ * The first lap behind the Safety Car, with the field close together: a stop costs
+ * most cars a lot of places. Gaps as at Spa 2026, lap 2.
+ */
+const bunched: [number: string, tla: string, colour: string, gap: number][] = [
+  ["12", "ANT", "#27F4D2", 0], ["16", "LEC", "#E8002D", 1.0], ["1", "VER", "#3671C6", 2.2], ["81", "PIA", "#FF8000", 2.7],
+  ["44", "HAM", "#E8002D", 3.3], ["30", "LAW", "#6692FF", 4.2], ["41", "LIN", "#6692FF", 5.8], ["43", "COL", "#00A1E8", 7.0],
+  ["5", "BOR", "#F50537", 7.8], ["4", "NOR", "#FF8000", 9.8], ["10", "GAS", "#00A1E8", 10.4], ["27", "HUL", "#F50537", 12.0],
+  ["55", "SAI", "#1868DB", 12.9], ["14", "ALO", "#229971", 15.4], ["18", "STR", "#229971", 16.1],
+];
+const template = raceFile.shared.field.cars[0];
+export const safetyCar: Capture = {
+  ...race,
+  shared: {
+    ...race.shared,
+    snapshot: { ...raceFile.shared.snapshot, track: "safetyCar", trackMessage: "SCDeployed" },
+    field: {
+      ...raceFile.shared.field,
+      cars: bunched.map(([number, tla, colour, gap], i) => ({
+        ...template,
+        number,
+        tla,
+        name: tla === "HAM" ? "Lewis Hamilton" : tla,
+        colour,
+        position: i + 1,
+        gap: i === 0 ? null : Math.round((gap - bunched[i - 1][3]) * 10) / 10,
+        history: [],
+        inPit: false,
+        out: false,
+        tyreAge: 1,
+      })),
+    },
+    pits: {
+      ...raceFile.shared.pits,
+      stops: [],
+      loss: { seconds: 18.5, stops: 3 },
+      leaderGaps: bunched.map(([number, , , gap]) => ({ number, gap })),
+    },
+  },
+};
+
 const crashes: Crash[] = [{ id: 1, number: "43", name: "Franco Colapinto", tla: "COL", color: "#2293D1" }];
 export const crashed: Capture = { ...race, shared: { ...race.shared, crashes } };
 
@@ -84,15 +125,14 @@ const run = (average: number) => ({
 const weekend: WeekendBoard = {
   current: 3,
   currentKind: "practice",
-  sprint: false,
   fuelPerLap: 0.04,
   sessions: [
     { key: 1, name: "Practice 1", kind: "practice", state: "archive", readyMs: null, runs: 2 },
     { key: 2, name: "Practice 2", kind: "practice", state: "live", readyMs: null, runs: 2 },
   ],
   drivers: [
-    { number: "1", tla: "VER", name: "Max Verstappen", team: "Red Bull Racing", colour: "3671C6", runs: [run(76.4)], sets: [] },
-    { number: "44", tla: "HAM", name: "Lewis Hamilton", team: "Ferrari", colour: "E8002D", runs: [run(76.7)], sets: [{ compound: "SOFT", laps: 4, seenNew: true }] },
+    { number: "1", tla: "VER", name: "Max Verstappen", team: "Red Bull Racing", colour: "3671C6", runs: [run(76.4)] },
+    { number: "44", tla: "HAM", name: "Lewis Hamilton", team: "Ferrari", colour: "E8002D", runs: [run(76.7)] },
   ],
   running: [{ number: "44", compound: "MEDIUM", laps: 6, average: 76.8 }],
 };

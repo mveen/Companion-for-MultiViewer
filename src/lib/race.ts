@@ -1,6 +1,7 @@
 // Pure race logic for the battle radar, "my driver" and moments windows.
 // The core sends the field and the gap per lap; every rule lives here.
 import type { DriverTag } from "./rcm";
+import type { TrackState } from "./tone";
 
 export type LapGap = {
   lap: number;
@@ -217,6 +218,10 @@ export function openPenalties(moments: readonly Moment[], number: string): Penal
  * "Aborted". An unknown status counts as underway. Same rule as `underway` in model.rs.
  */
 export const isUnderway = (session: string | undefined): boolean => session !== "Inactive" && session !== "Aborted";
+
+/** Overtaking is not allowed: Safety Car, VSC (also while it ends) or red flag. */
+export const isNeutralised = (track: TrackState | undefined): boolean =>
+  track === "safetyCar" || track === "virtualSafetyCar" || track === "virtualSafetyCarEnding" || track === "red";
 
 /** The newest messages about one car, newest first. Overtakes are not race control messages. */
 export function messagesFor(moments: readonly Moment[], number: string, max: number): Moment[] {

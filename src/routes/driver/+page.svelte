@@ -9,13 +9,13 @@
   import { ladder as gapLadder, neutralPhase, stopCost } from "../../lib/safetyCar";
   import { currentStop, rejoinAfterEntry, type Rejoin } from "../../lib/pits";
   import { momentText } from "../../lib/missed";
-  import { closingRate, messagesFor, openPenalties, seconds, type Penalty } from "../../lib/race";
+  import { closingRate, isNeutralised, messagesFor, openPenalties, seconds, type Penalty } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { lossText, rateText, rowFor } from "../../lib/tyres";
   import { lapTime } from "../../lib/quali";
-  import { againstPace, DRY, practicePace, tyresLeft, wearText } from "../../lib/weekend";
+  import { againstPace, practicePace, wearText } from "../../lib/weekend";
   import { waitingKey } from "../../lib/windowData";
   import { buildDriverMenu, pickedDriver, setDriverMenu } from "../../lib/windowMenu";
 
@@ -75,9 +75,11 @@
   const skip = $derived(settings.value.battle.skipAfter);
   const aheadRate = $derived(car && ahead ? closingRate(car, ahead.number, skip)?.rate : undefined);
   const behindRate = $derived(car && behind ? closingRate(behind, car.number, skip)?.rate : undefined);
-  // In the pits the gaps change by the second and mean little: no "in overtake range" then.
-  const threatened = $derived(!car?.inPit && !!behind && behind.gap !== null && behind.gap <= settings.value.battle.nowGap);
-  const hunting = $derived(!!car && !car.inPit && car.gap !== null && car.gap <= settings.value.battle.nowGap);
+  // In the pits the gaps change by the second and mean little, and behind a Safety Car, under a
+  // VSC or a red flag nobody may overtake: no "in overtake range" then.
+  const canPass = $derived(!!car && !car.inPit && !isNeutralised(live.snapshot?.track));
+  const threatened = $derived(canPass && !!behind && behind.gap !== null && behind.gap <= settings.value.battle.nowGap);
+  const hunting = $derived(canPass && !!car && car.gap !== null && car.gap <= settings.value.battle.nowGap);
 
   function penaltyText(p: Penalty) {
     if (p.kind === "seconds") return i18n.t("driver.penaltySeconds", { n: p.seconds });
@@ -120,12 +122,10 @@
     return t === null ? "" : `${own.stop.official ? "" : "~"}${seconds(t)} s`;
   });
 
-  // From the weekend: long-run pace in practice, and the tyre sets still in hand.
+  // From the weekend: long-run pace in practice.
   const weekend = $derived(connected ? live.weekend : null);
   const pace = $derived(practicePace(weekend, number));
   const vsNow = $derived(field?.race && pace ? againstPace(pace.rank, car?.position) : null);
-  const allocation = $derived(weekend?.sprint ? settings.value.tyreAllocation.sprint : settings.value.tyreAllocation.normal);
-  const left = $derived(tyresLeft(weekend?.drivers.find((d) => d.number === number), allocation));
   const tyreName = (c: string | null) => (c ? i18n.t(`longruns.tyreName.${c as "SOFT" | "MEDIUM" | "HARD"}`) : "");
 
   const penalties = $derived(connected ? openPenalties(live.moments, number) : []);
@@ -144,7 +144,7 @@
       </div>
       <div class="tyre">
         <Tyre compound={car.compound} />
-        {#if car.tyreAge !== null}<small>{i18n.t("driver.tyreAge", { n: car.tyreAge })}</small>{/if}
+        {#if car.tyreAge !== null}<small>{i18n.t(car.tyreAge === 1 ? "driver.tyreAgeOne" : "driver.tyreAge", { n: car.tyreAge })}</small>{/if}
       </div>
     </section>
 
@@ -165,38 +165,24 @@
       </section>
     {/if}
 
-    {#if (pace || left) && !car.out}
+    {#if pace && !car.out}
       <section class="weekend">
-        {#if pace}
-          <span class="side">{i18n.t("driver.practicePace")}</span>
-          <span class="line">
-            {#if pace.rank !== null}
-              <strong>P{pace.rank}</strong>
-              {#if vsNow !== null}
-                <small class:good={vsNow > 0} class:bad={vsNow < 0} title={i18n.t("driver.paceVsNowTitle")}
-                  >{vsNow > 0 ? `▲ ${vsNow}` : vsNow < 0 ? `▼ ${-vsNow}` : "="}</small
-                >
-              {/if}
-            {:else}
-              <span class="muted">{i18n.t("driver.noRunOn", { tyre: tyreName(pace.compound) })}</span>
+        <span class="side">{i18n.t("driver.practicePace")}</span>
+        <span class="line">
+          {#if pace.rank !== null}
+            <strong>P{pace.rank}</strong>
+            {#if vsNow !== null}
+              <small class:good={vsNow > 0} class:bad={vsNow < 0} title={i18n.t("driver.paceVsNowTitle")}
+                >{vsNow > 0 ? `▲ ${vsNow}` : vsNow < 0 ? `▼ ${-vsNow}` : "="}</small
+              >
             {/if}
-            {#if pace.run}
-              <span class="detail"><Tyre compound={pace.run.compound} />{lapTime(pace.run.average)} · {wearText(pace.run.wear)} {i18n.t("driver.perLap")}</span>
-            {/if}
-          </span>
-        {/if}
-        {#if left}
-          <span class="side">{i18n.t("driver.tyresLeft")}</span>
-          <span class="line sets">
-            {#each DRY as c (c)}
-              {#each Array(left.fresh[c]) as _, i (i)}<Tyre compound={c} />{/each}
-            {/each}
-            <small class="muted">{i18n.t("driver.newSets")}</small>
-            {#each left.used as set, i (i)}
-              <span class="used"><Tyre compound={set.compound} /><small>{set.laps}</small></span>
-            {/each}
-          </span>
-        {/if}
+          {:else}
+            <span class="muted">{i18n.t("driver.noRunOn", { tyre: tyreName(pace.compound) })}</span>
+          {/if}
+          {#if pace.run}
+            <span class="detail"><Tyre compound={pace.run.compound} />{lapTime(pace.run.average)} · {wearText(pace.run.wear)} {i18n.t("driver.perLap")}</span>
+          {/if}
+        </span>
       </section>
     {/if}
 
@@ -422,13 +408,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.2em 0.6em;
+    gap: 0.2em 0.5em;
     padding: 0.5em 0.8em;
     border-bottom: 1px solid var(--hairline);
     font-variant-numeric: tabular-nums;
   }
   .wear .side {
-    width: 5.5em;
+    /* 5.5em of the window's text, like the lines below it. */
+    width: 6.875em;
   }
   .wear small {
     font-size: 0.8em;
@@ -450,7 +437,7 @@
     display: grid;
     grid-template-columns: 5.5em 1fr;
     align-items: center;
-    gap: 0.35em 0.6em;
+    gap: 0.35em 0.5em;
     padding: 0.5em 0.8em;
     border-bottom: 1px solid var(--hairline);
     font-variant-numeric: tabular-nums;
@@ -481,16 +468,6 @@
     gap: 0.35em;
     color: var(--text-soft);
     font-size: 0.85em;
-  }
-  .weekend .sets {
-    gap: 0.2em;
-  }
-  .weekend .used {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.15em;
-    margin-left: 0.3em;
-    opacity: 0.5;
   }
   h3 {
     padding: 0.6em 0.9em 0.2em;
