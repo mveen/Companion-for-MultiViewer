@@ -75,8 +75,62 @@ fn raise_above_overlays(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn raise_above_overlays(_window: &WebviewWindow) {}
 
+/// macOS: laat een venster op het bureaublad staan waar het staat, ook als daar een
+/// ander bureaublad te zien is (zie `on_top::own_desktop`).
+fn keep_on_own_desktop(window: &WebviewWindow) {
+    change_desktop_behaviour(window, on_top::own_desktop);
+}
+
+/// Toont een venster dat de gebruiker opent. Was het dicht, dan verschijnt het op het
+/// bureaublad dat nu te zien is, niet op dat van de vorige keer; daarna blijft het daar.
+pub(crate) fn show_on_active_desktop(window: &WebviewWindow) -> tauri::Result<()> {
+    if window.is_visible().unwrap_or(false) {
+        return window.show();
+    }
+    change_desktop_behaviour(window, on_top::active_desktop);
+    let result = window.show();
+    // Pas even later vastzetten: meteen erachteraan blijft het venster op zijn oude
+    // bureaublad (gemeten op macOS 27; 50 ms was daar genoeg).
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(SETTLE).await;
+        keep_on_own_desktop(&window);
+    });
+    result
+}
+
+/// Zo lang krijgt macOS om een venster dat opengaat naar het actieve bureaublad te halen.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Past het bureaubladgedrag aan, na wat er al in de wachtrij op de hoofddraad staat.
+#[cfg(target_os = "macos")]
+fn change_desktop_behaviour(window: &WebviewWindow, change: fn(usize) -> usize) {
+    let target = window.clone();
+    let result = window.run_on_main_thread(move || {
+        let Ok(ns_window) = target.ns_window() else { return };
+        if ns_window.is_null() {
+            return;
+        }
+        // SAFETY: een geldig NSWindow van dit venster, op de hoofddraad.
+        unsafe {
+            let ns_window = &*(ns_window as *const objc2::runtime::AnyObject);
+            let current: usize = objc2::msg_send![ns_window, collectionBehavior];
+            let _: () = objc2::msg_send![ns_window, setCollectionBehavior: change(current)];
+        }
+    });
+    if let Err(e) = result {
+        eprintln!("[companion] could not set the desktop behaviour of {}: {e}", window.label());
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn change_desktop_behaviour(_window: &WebviewWindow, _change: fn(usize) -> usize) {}
+
 /// Bij het starten: zet de bewaarde keuzes weer op de vensters.
 pub fn restore(app: &AppHandle) {
+    for window in app.webview_windows().values() {
+        keep_on_own_desktop(window);
+    }
     let choices = config_file(app)
         .and_then(|path| std::fs::read_to_string(path).ok())
         .map(|text| on_top::parse(&text))
@@ -92,6 +146,9 @@ pub fn restore(app: &AppHandle) {
 
 /// Zet de bewaarde keuze op een venster dat net is gemaakt.
 pub fn apply_saved(app: &AppHandle, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
+        keep_on_own_desktop(&window);
+    }
     let on = on_top::effective(&lock(&app.state::<OnTop>()), label);
     apply(app, label, on);
 }

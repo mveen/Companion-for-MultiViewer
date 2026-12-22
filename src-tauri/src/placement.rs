@@ -320,7 +320,7 @@ pub fn begin_placing(app: &AppHandle, label: &str) -> Result<(), String> {
     if unplaced && !window.is_visible().unwrap_or(false) {
         move_to_active_monitor(app, &window);
     }
-    window.show().map_err(|e| e.to_string())?;
+    crate::window_menu::show_on_active_desktop(&window).map_err(|e| e.to_string())?;
     let _ = window.set_focus();
     announce(app, &window, label, true);
     Ok(())

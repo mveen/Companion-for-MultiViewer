@@ -111,7 +111,7 @@ fn open_step(app: &AppHandle, label: &str, step: Step) -> Result<(), String> {
             let window = app
                 .get_webview_window(label)
                 .ok_or_else(|| format!("window not found: {label}"))?;
-            window.show().map_err(|e| e.to_string())?;
+            crate::window_menu::show_on_active_desktop(&window).map_err(|e| e.to_string())?;
             let _ = app.emit(
                 "overlay-visibility",
                 serde_json::json!({ "label": label, "visible": true }),
