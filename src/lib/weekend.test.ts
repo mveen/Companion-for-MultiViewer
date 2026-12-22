@@ -11,6 +11,7 @@ import {
   runRows,
   teams,
   toggle,
+  toggleTeam,
   wearText,
   type DriverWeekend,
   type LongRun,
@@ -101,16 +102,31 @@ describe("chart", () => {
     expect(chartScale([])).toBeNull();
   });
 
-  it("starts with my drivers, else the fastest three, and keeps at most four", () => {
+  it("starts with my drivers, else the fastest three, and keeps at most six", () => {
     const rows = runRows(board, "all");
     expect(defaultSelection(rows, ["44", "81", ""])).toEqual(["81", "4", "63"]);
     expect(defaultSelection(rows, [])).toEqual(["4", "63", "1"]);
-    expect(toggle(["1", "2", "3", "4"], "5")).toEqual(["2", "3", "4", "5"]);
+    expect(toggle(["1", "2", "3", "4", "5", "6"], "7")).toEqual(["2", "3", "4", "5", "6", "7"]);
     expect(toggle(["1", "2"], "1")).toEqual(["2"]);
   });
 
   it("offers teams with two drivers on a run", () => {
     expect(teams(board)).toEqual([{ team: "McLaren", colour: "FF8000", numbers: ["4", "81"] }]);
+  });
+
+  it("adds up to three teams and takes one out again", () => {
+    let s = toggleTeam(["16"], ["4", "81"]);
+    expect(s).toEqual(["16", "4", "81"]);
+    s = toggleTeam(s, ["1", "22"]);
+    s = toggleTeam(s, ["63", "12"]);
+    expect(s).toEqual(["4", "81", "1", "22", "63", "12"]);
+    expect(toggleTeam(s, ["1", "22"])).toEqual(["4", "81", "63", "12"]);
+    expect(toggleTeam(["4"], ["4", "81"])).toEqual(["4", "81"]);
+  });
+
+  it("dashes the second driver of a team in the chart", () => {
+    const s = chartSeries(board, ["81", "63", "4"], "all");
+    expect(s.map((x) => [x.number, x.dashed])).toEqual([["81", false], ["63", false], ["4", true]]);
   });
 });
 

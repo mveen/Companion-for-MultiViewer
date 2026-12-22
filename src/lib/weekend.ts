@@ -137,7 +137,7 @@ export function teams(board: WeekendBoard | null): { team: string; colour: strin
   return out.filter((t) => t.numbers.length >= 2);
 }
 
-export const MAX_SELECTED = 4;
+export const MAX_SELECTED = 6;
 
 /** Who is in the chart at first: "my drivers" with a run, else the fastest three. */
 export function defaultSelection(rows: readonly RunRow[], mine: readonly string[]): string[] {
@@ -151,10 +151,16 @@ export function defaultSelection(rows: readonly RunRow[], mine: readonly string[
   return picked;
 }
 
-/** Adds or removes a driver (at most four; the oldest choice drops out). */
+/** Adds or removes a driver (at most six; the oldest choice drops out). */
 export function toggle(selected: readonly string[], number: string): string[] {
   if (selected.includes(number)) return selected.filter((n) => n !== number);
   return [...selected, number].slice(-MAX_SELECTED);
+}
+
+/** A team button: both drivers in (the oldest choices drop out), or both out if already in. */
+export function toggleTeam(selected: readonly string[], numbers: readonly string[]): string[] {
+  if (numbers.every((n) => selected.includes(n))) return selected.filter((n) => !numbers.includes(n));
+  return [...selected.filter((n) => !numbers.includes(n)), ...numbers].slice(-MAX_SELECTED);
 }
 
 export type Series = {
@@ -162,23 +168,29 @@ export type Series = {
   tla: string;
   colour: string;
   run: LongRun;
+  /** The second driver of a team in the chart: drawn dashed, as teammates share a colour. */
+  dashed: boolean;
   /** x = lap of the run (1 = first), y = fuel-corrected time. */
   points: { x: number; y: number; counted: boolean; lap: number; time: number }[];
 };
 
 /** One line per chosen driver: their best run on the chosen tyre. */
 export function chartSeries(board: WeekendBoard | null, selected: readonly string[], filter: TyreFilter): Series[] {
+  const teamsSeen = new Set<string>();
   return selected.flatMap((number) => {
     const d = board?.drivers.find((x) => x.number === number);
     const run = d ? bestRun(d, filter) : null;
     if (!d || !run || run.laps.length === 0) return [];
     const first = run.laps[0].lap;
+    const dashed = d.team !== "" && teamsSeen.has(d.team);
+    if (d.team) teamsSeen.add(d.team);
     return [
       {
         number,
         tla: d.tla || number,
         colour: d.colour ? `#${d.colour}` : "",
         run,
+        dashed,
         points: run.laps.map((l) => ({ x: l.lap - first + 1, y: l.corrected, counted: l.counted, lap: l.lap, time: l.time })),
       },
     ];

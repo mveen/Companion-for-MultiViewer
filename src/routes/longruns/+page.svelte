@@ -16,6 +16,7 @@
     runRows,
     teams,
     toggle,
+    toggleTeam,
     TYRE_FILTERS,
     wearText,
     type SessionSummary,
@@ -60,7 +61,6 @@
   });
 
   const practice = $derived((board?.sessions ?? []).filter((s) => s.kind === "practice"));
-  const header = $derived(practice.map((s) => shortSession(s.name)).join(" · "));
 
   function sessionNote(s: SessionSummary): string {
     const name = shortSession(s.name);
@@ -85,12 +85,11 @@
     chosen = toggle(selected, number);
   }
   function pickTeam(numbers: string[]) {
-    const all = numbers.every((n) => selected.includes(n));
-    chosen = all ? selected.filter((n) => !numbers.includes(n)) : numbers.slice();
+    chosen = toggleTeam(selected, numbers);
   }
 </script>
 
-<Panel label="longruns" name={i18n.t("window.longruns")} min={MIN} right={header} scale={[50, 30]} interactive>
+<Panel label="longruns" name={i18n.t("window.longruns")} min={MIN} scale={[50, 30]} interactive>
   {#if waiting}
     <p class="empty">{waiting}</p>
   {:else}
@@ -139,7 +138,7 @@
             {#each series as s (s.number)}
               {@const c = colour(s.colour)}
               {@const counted = s.points.filter((p) => p.counted)}
-              <polyline points={counted.map((p) => `${x(p.x)},${y(p.y)}`).join(" ")} style="stroke: {c}" />
+              <polyline points={counted.map((p) => `${x(p.x)},${y(p.y)}`).join(" ")} class:dashed={s.dashed} style="stroke: {c}" />
               {#each s.points as p (p.lap)}
                 <circle cx={x(p.x)} cy={yClamped(p.y)} r={p.counted ? 2.5 : 3.5} class:skip={!p.counted} style="--c: {c}">
                   <title>{s.tla} · {i18n.t("longruns.lapTitle", { n: p.lap })}: {lapTime(p.time)}{p.counted ? "" : ` (${i18n.t("longruns.notCounted")})`}</title>
@@ -277,6 +276,9 @@
     fill: var(--text-muted);
     font-size: 0.72em;
     font-variant-numeric: tabular-nums;
+  }
+  polyline.dashed {
+    stroke-dasharray: 6 4;
   }
   polyline {
     fill: none;

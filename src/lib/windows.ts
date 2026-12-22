@@ -31,7 +31,7 @@ export const WINDOWS = [
   { name: "moments", min: { width: 300, height: 220 }, usefulIn: ALL },
   { name: "pits", min: { width: 360, height: 200 }, usefulIn: ["race"] },
   { name: "tyres", min: { width: 420, height: 160 }, usefulIn: ["race", "practice"] },
-  { name: "longruns", min: { width: 480, height: 300 }, usefulIn: ALL },
+  { name: "longruns", min: { width: 480, height: 300 }, usefulIn: ["race", "practice"] },
   { name: "driver", min: { width: 260, height: 280 }, usefulIn: ALL },
   { name: "director", min: { width: 360, height: 300 }, usefulIn: ALL },
   { name: "radar", min: { width: 280, height: 280 }, usefulIn: ALL },
