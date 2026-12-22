@@ -156,7 +156,7 @@
 
 <main class="missed" data-tauri-drag-region style={fixed ? `font-size: ${fixed}px` : undefined}>
   {#if place.placing}
-    <div class="bar">
+    <div class="bar example">
       <span class="stripe"></span>
       <div class="text">
         <div class="title">{i18n.t("missed.example")}</div>
@@ -255,6 +255,10 @@
   }
   .panel .bar {
     background: transparent;
+  }
+  /* Presses fall through to the window, so you can drag it by the example too. */
+  .bar.example {
+    pointer-events: none;
   }
   .stripe {
     align-self: stretch;
