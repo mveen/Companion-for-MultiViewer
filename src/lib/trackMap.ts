@@ -4,14 +4,14 @@ import type { Field } from "./race";
 import type { MapDrivers, SectorRow } from "./sectors";
 
 export type Point = [x: number, y: number];
-/** The circuit as the core sends it (circuits.rs), in 0.1 m. */
+/** The circuit as the core sends it (circuits.rs), in 0.1 m, with north up. */
 export type TrackShape = {
   key: number;
   /** One lap in driving direction; the last point joins the first. */
   points: Point[];
   /** Where each marshal sector starts: sector 1 first. */
   sectors: Point[];
-  /** Degrees the circuit is turned on television. */
+  /** Degrees the official map is turned, anticlockwise. */
   rotation: number;
 };
 /** Where the cars are at one moment (positions.rs); `at` is track time in ms. */
@@ -24,11 +24,21 @@ const NUMBERS_MIN = { width: 330, height: 200 };
 
 const distance2 = (a: Point, b: Point) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
 
+/** To the window: turned clockwise by `degrees`; 0 = north at the top. */
 function turn([x, y]: Point, degrees: number): Point {
-  const a = (degrees * Math.PI) / 180;
+  const a = (-degrees * Math.PI) / 180;
   // On screen y runs down, on the circuit up.
   return [x * Math.cos(a) - y * Math.sin(a), -(x * Math.sin(a) + y * Math.cos(a))];
 }
+
+/** Any number of degrees as -179 to 180. */
+export function wrapDegrees(degrees: number): number {
+  const d = ((Math.round(degrees) % 360) + 360) % 360;
+  return d > 180 ? d - 360 : d;
+}
+
+/** How far to turn the map clockwise to get the official map. */
+export const officialTurn = (shape: TrackShape): number => wrapDegrees(-shape.rotation);
 
 function nearest(points: Point[], to: Point): number {
   let best = 0;
@@ -60,6 +70,8 @@ export type TrackLayout = {
   /** Short lines across the track where a sector starts, and the start/finish line. */
   ticks: string;
   finish: string;
+  /** The compass rose at the top left: its middle, the radius of the ring and where the N goes. */
+  compass: { x: number; y: number; radius: number; letter: Label };
   /** Width of the track and size of the text, in px. */
   track: number;
   text: number;
@@ -83,20 +95,45 @@ function covers(line: Point[], box: Box, room: number): number {
   return n;
 }
 
-/** Fits the circuit in the window. `text` is the size of the numbers in px. */
-export function layoutTrack(shape: TrackShape, rows: SectorRow[], width: number, height: number, text: number): TrackLayout {
-  const turned = shape.points.map((p) => turn(p, shape.rotation));
+/** The compass rose in the top left corner, and the room it takes. */
+function compassAt(degrees: number, width: number, height: number, text: number) {
+  const radius = Math.min(text * 0.95, width / 14, height / 9);
+  const letter = radius * 0.95;
+  const half = radius + letter * 1.15;
+  const middle = half + text * 0.3;
+  const [x, y] = turn([0, 1], degrees);
+  const away = radius + letter * 0.6;
+  return {
+    rose: { x: middle, y: middle, radius, letter: { x: x * away, y: y * away } },
+    box: { x: middle, y: middle, w: half, h: half },
+  };
+}
+
+/** Fits the circuit in the window, turned clockwise by `degrees`. `text` is the size of the numbers in px. */
+export function layoutTrack(shape: TrackShape, degrees: number, rows: SectorRow[], width: number, height: number, text: number): TrackLayout {
+  const turned = shape.points.map((p) => turn(p, degrees));
   const xs = turned.map((p) => p[0]);
   const ys = turned.map((p) => p[1]);
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const track = Math.max(4, Math.min(width / 75, height / 45, 18));
   // Room for the numbers around the circuit, but never more than a fifth on each side.
   const [padX, padY] = [Math.min(text * 2.6, width / 5), Math.min(text * 2.4, height / 5)];
-  const scale = Math.min((width - 2 * padX) / Math.max(1, right - left), (height - 2 * padY) / Math.max(1, bottom - top));
-  const dx = width / 2 - (scale * (left + right)) / 2;
-  const dy = height / 2 - (scale * (top + bottom)) / 2;
-  const fit = (p: Point): Point => [p[0] * scale + dx, p[1] * scale + dy];
-  const line = turned.map(fit);
+  const room = Math.min((width - 2 * padX) / Math.max(1, right - left), (height - 2 * padY) / Math.max(1, bottom - top));
+  const compass = compassAt(degrees, width, height, text);
+  // In the middle; if the track then runs under the compass, move away from it, or shrink a little.
+  let fit = (p: Point): Point => p;
+  let line: Point[] = [];
+  search: for (const share of [1, 0.94, 0.88, 0.82, 0.76, 0.7]) {
+    const scale = room * share;
+    const spare = [width / 2 - padX - (scale * (right - left)) / 2, height / 2 - padY - (scale * (bottom - top)) / 2];
+    for (const [sx, sy] of [[0, 0], [0.5, 0], [0, 0.5], [1, 0], [0, 1], [1, 1]]) {
+      const dx = width / 2 + sx * spare[0] - (scale * (left + right)) / 2;
+      const dy = height / 2 + sy * spare[1] - (scale * (top + bottom)) / 2;
+      fit = (p) => [p[0] * scale + dx, p[1] * scale + dy];
+      line = turned.map(fit);
+      if (covers(line, compass.box, track / 2 + 3) === 0) break search;
+    }
+  }
   const n = line.length;
   const starts = shape.sectors.map((p) => nearest(shape.points, p));
 
@@ -113,21 +150,21 @@ export function layoutTrack(shape: TrackShape, rows: SectorRow[], width: number,
 
   const all = width >= NUMBERS_MIN.width && height >= NUMBERS_MIN.height;
   const half = { w: text * 0.95, h: text * 0.8 };
-  const taken: Box[] = [];
+  const taken: Box[] = [compass.box];
   /** A free place next to the sector, preferably close to its middle. */
   const label = (from: number, length: number): Label => {
     let best = { x: 0, y: 0, cost: Infinity };
-    for (const along of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+    for (const along of [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, 0.95]) {
       const i = (from + Math.round(length * along)) % n;
       const o = across(i);
       for (const side of [1, -1]) {
-        for (const far of [1.15, 1.6, 2.1, 2.8, 3.8]) {
+        for (const far of [1.15, 1.6, 2.1, 2.8, 3.8, 4.8]) {
           const d = (track / 2 + text * far) * side;
           const box = { x: line[i][0] + o[0] * d, y: line[i][1] + o[1] * d, ...half };
           if (box.x < half.w || box.x > width - half.w || box.y < half.h || box.y > height - half.h) continue;
           let cost = far * 8 + Math.abs(along - 0.5) * 20;
           if (covers(line, box, track / 2 + 3) > 0) cost += 200;
-          for (const other of taken) if (overlap(box, { ...other, w: other.w + 3 })) cost += 100;
+          for (const other of taken) if (overlap(box, { ...other, w: other.w + 3 })) cost += 300; // worse than on the track: two numbers on top of each other
           if (cost < best.cost) best = { x: box.x, y: box.y, cost };
         }
       }
@@ -153,12 +190,13 @@ export function layoutTrack(shape: TrackShape, rows: SectorRow[], width: number,
     sectors: sectors.map(({ sector, flag, path, label }) => ({ sector, flag, path, label })),
     ticks: starts.map((i) => tick(i, track / 2 + 2)).join(""),
     finish: tick(0, track / 2 + 3),
+    compass: compass.rose,
     track,
     text,
     line,
     starts,
     size: { width, height },
-    place: (p) => fit(turn(p, shape.rotation)),
+    place: (p) => fit(turn(p, degrees)),
   };
 }
 
@@ -241,7 +279,9 @@ export class CarsOnMap {
     // Names: first the user's drivers, then cars that stand still, then by position.
     const { track, text, size } = layout;
     const half = { w: text * 1.5, h: text * 0.75 };
-    const taken: Box[] = layout.sectors.flatMap((s) => (s.label && s.flag !== "clear" ? [{ ...s.label, w: text * 0.95, h: text * 0.8 }] : []));
+    const { x, y, radius } = layout.compass;
+    const rose = { x, y, w: radius * 2.1, h: radius * 2.1 };
+    const taken: Box[] = [rose, ...layout.sectors.flatMap((s) => (s.label && s.flag !== "clear" ? [{ ...s.label, w: text * 0.95, h: text * 0.8 }] : []))];
     for (const car of found.filter((c) => c.marked).sort((a, b) => a.rank - b.rank)) {
       let best = { direction: -1, x: 0, y: 0, cost: 100 };
       PLACES.forEach((place, direction) => {

@@ -226,6 +226,17 @@ describe("the sector overview as a circuit", () => {
     await check(opened);
   });
 
+  it.concurrent("has a compass, and turns with the setting of this circuit", async () => {
+    const needle = (page: Page) => page.locator(".compass g").getAttribute("transform");
+    const north = await openMap("none", { sectorsTurn: { "46": 90 } });
+    expect(await north.page.locator(".compass text").innerHTML()).toBe("N");
+    expect(await needle(north.page)).toContain("rotate(0)");
+    await check(north);
+    const turned = await openMap("none", { sectorsTurn: { "1": 90 } });
+    expect(await needle(turned.page)).toContain("rotate(90)");
+    await check(turned);
+  });
+
   it.concurrent("falls back to the blocks in a low window and without the shape", async () => {
     const low = await openMap("mine");
     await low.page.setViewportSize({ width: 560, height: 90 });
@@ -349,6 +360,21 @@ describe("the configuration window", () => {
     await page.getByLabel("Show sectors as").selectOption("circuit");
     await page.getByLabel("Drivers on the circuit").selectOption("all");
     expect(await saved()).toMatchObject({ sectorsView: "circuit", sectorsDrivers: "all" });
+    await check(opened);
+  });
+
+  it.concurrent("turns the circuit of this session, by hand or to the official map", async () => {
+    const opened = await open("config", "en", onCircuit, null, { sectorsView: "circuit" }, answers);
+    const { page } = opened;
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings") ?? "{}").sectorsTurn);
+    await page.locator("#tile-sectors .pick").click();
+    await page.getByRole("spinbutton", { name: /Turn the map/ }).fill("35");
+    await page.keyboard.press("Tab");
+    expect(await saved()).toEqual({ "1": 35 });
+    await page.getByRole("button", { name: "Official map" }).click();
+    expect(await saved()).toEqual({ "1": -49 });
+    await page.getByRole("button", { name: "North at the top" }).click();
+    expect(await saved()).toEqual({});
     await check(opened);
   });
 

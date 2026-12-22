@@ -48,6 +48,7 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Sector overview**: session time left, track status, and flags and slippery
   surface per marshal sector: as blocks, or drawn on the shape of the circuit with,
   if you like, your drivers or all cars on it (choose this in the window's settings).
+  The circuit has north at the top; you can turn it, and every circuit remembers how.
 - **Crash detection**: invisible until a car stops on track, then flashes the
   driver's name.
 - **Rain radar**: rain around the circuit over the last 10 minutes and the

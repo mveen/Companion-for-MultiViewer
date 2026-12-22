@@ -32,7 +32,8 @@ pub struct TrackShape {
     pub points: Vec<Point>,
     /// Waar elke marshalsector begint: de eerste is sector 1, enzovoort.
     pub sectors: Vec<Point>,
-    /// Zoveel graden gedraaid staat de baan op tv.
+    /// Zoveel graden tegen de klok in staat de baan op de officiële kaart. Ongedraaid is
+    /// noord boven (22 dec 2026 bij tien banen vergeleken met echte kaartcoördinaten).
     pub rotation: i32,
 }
 

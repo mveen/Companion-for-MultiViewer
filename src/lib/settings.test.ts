@@ -11,8 +11,14 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", scLossShare: 50, vscLossShare: 70, pitLossOwn: { "39": { normal: 24.5, vsc: 15 } }, textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, pauseAll: "", back: "Super+Shift+KeyJ" }, skipLeadIn: 45, directorTriggers: { stopped: false, start: true, pit: false, pitExit: true, lastLap: false, quali: false, teammates: true, battle: true, lapping: false, rain: true, quiet: true }, tyresShowRule: false, sectorsView: "circuit" as const, sectorsDrivers: "all" as const };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", scLossShare: 50, vscLossShare: 70, pitLossOwn: { "39": { normal: 24.5, vsc: 15 } }, textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, pauseAll: "", back: "Super+Shift+KeyJ" }, skipLeadIn: 45, directorTriggers: { stopped: false, start: true, pit: false, pitExit: true, lastLap: false, quali: false, teammates: true, battle: true, lapping: false, rain: true, quiet: true }, tyresShowRule: false, sectorsView: "circuit" as const, sectorsDrivers: "all" as const, sectorsTurn: { "46": 165 } };
     expect(normalizeSettings(s)).toEqual(s);
+  });
+
+  it("keeps how far each circuit is turned, and leaves out north at the top and rubbish", () => {
+    const turn = (sectorsTurn: unknown) => normalizeSettings({ sectorsTurn }).sectorsTurn;
+    expect(turn({ "46": 12.4, "55": 0, "7": 400, "39": -999, "9": "x", bad: 5 })).toEqual({ "46": 12, "7": 180, "39": -180 });
+    expect(turn(null)).toEqual({});
   });
 
   it("falls back to blocks and my drivers in the sector overview", () => {

@@ -108,7 +108,7 @@ export const onCircuit: Capture = {
       key: 1,
       points: Array.from({ length: 240 }, (_, i) => around(i / 240)),
       sectors: Array.from({ length: 12 }, (_, i) => around(i / 12)),
-      rotation: 0,
+      rotation: 49,
     },
     // The first car is in the middle of sector 5, the others are at least a sector away.
     positions: {

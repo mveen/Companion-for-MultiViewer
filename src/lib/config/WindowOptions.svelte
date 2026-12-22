@@ -5,7 +5,8 @@
   import { pitLossRows } from "../pitLossTable";
   import type { BattleRules } from "../race";
   import { TRIGGERS } from "../director";
-  import { CIRCUITS } from "../radar/circuits";
+  import { live } from "../live.svelte";
+  import { CIRCUITS, circuitByKey } from "../radar/circuits";
   import { RANGES_KM } from "../radar/geo";
   import {
     BATTLE_LIMITS,
@@ -24,10 +25,13 @@
     PIT_LOSS_STEP,
     QUALI_ROWS_MAX,
     QUALI_ROWS_MIN,
+    TURN_MAX,
+    TURN_STEP,
   } from "../settings";
   import { MAP_DRIVERS, SECTOR_VIEWS } from "../sectors";
   import { settings } from "../settings.svelte";
   import { shortcutLabel } from "../shortcuts";
+  import { officialTurn } from "../trackMap";
   import type { WindowName } from "../windows";
   import DriverSelect from "./DriverSelect.svelte";
   import StepRow from "./StepRow.svelte";
@@ -39,6 +43,13 @@
   const RULES = Object.keys(DEFAULT_SETTINGS.battle) as (keyof BattleRules)[];
   const circuitOptions = [...CIRCUITS].sort((a, b) => a.name.localeCompare(b.name));
   const lossRows = $derived(name === "pits" ? pitLossRows(settings.value) : []);
+
+  // The map is turned per circuit: that of the session MultiViewer shows.
+  const shape = $derived(live.trackShape);
+  const turned = $derived(shape ? (settings.value.sectorsTurn[shape.key] ?? 0) : 0);
+  function setTurn(degrees: number) {
+    if (shape) settings.update({ sectorsTurn: { ...settings.value.sectorsTurn, [shape.key]: degrees } });
+  }
 
   function setRule(key: keyof BattleRules, value: number) {
     settings.update({ battle: { ...settings.value.battle, [key]: value } });
@@ -101,6 +112,15 @@
         </select>
       </div>
     </div>
+    {#if shape}
+      <StepRow id="s-sectorsturn" text={i18n.t("config.sectorsTurn", { circuit: circuitByKey(shape.key)?.name ?? "" }).trim()} value={turned} min={-TURN_MAX} max={TURN_MAX} step={TURN_STEP} set={setTurn} />
+      <div class="end">
+        <button class="ghost" class:active={turned === 0} onclick={() => setTurn(0)}>{i18n.t("config.sectorsTurn.north")}</button>
+        <button class="ghost" class:active={turned === officialTurn(shape)} onclick={() => setTurn(officialTurn(shape))}>{i18n.t("config.sectorsTurn.official")}</button>
+      </div>
+    {:else}
+      <p class="row-note">{i18n.t("config.sectorsTurn.none")}</p>
+    {/if}
   {/if}
 {:else if name === "crash"}
   <StepRow id="s-crash" text={i18n.t("config.crashSeconds")} value={settings.value.crashDisplaySeconds} min={CRASH_SECONDS_MIN} max={CRASH_SECONDS_MAX} set={(n) => settings.update({ crashDisplaySeconds: n })} />
