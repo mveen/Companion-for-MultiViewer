@@ -703,10 +703,10 @@ async fn live_video_cannot_skip() {
     assert_eq!(syncer.skip(Skip::RedFlag, 30).await, Err("live".to_string()));
 }
 
-/// Een nagebootst F1-archief: geeft per bestand een vaste tekst en telt de verzoeken.
+/// Een nagebootste OpenF1: geeft per adres een vaste tekst en telt de verzoeken.
 async fn archive_server(files: Vec<(&'static str, String)>) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/static", listener.local_addr().unwrap());
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
     let asked = Arc::new(Mutex::new(Vec::new()));
     let seen = asked.clone();
     tokio::spawn(async move {
@@ -717,7 +717,7 @@ async fn archive_server(files: Vec<(&'static str, String)>) -> (String, Arc<Mute
             let head = String::from_utf8_lossy(&buffer[..n]).to_string();
             let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
             seen.lock().unwrap().push(path.clone());
-            let body = files.iter().find(|(f, _)| path.ends_with(f)).map(|(_, b)| b.clone());
+            let body = files.iter().find(|(f, _)| path.contains(f)).map(|(_, b)| b.clone());
             let response = match body {
                 Some(b) => format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len()),
                 None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
@@ -728,31 +728,25 @@ async fn archive_server(files: Vec<(&'static str, String)>) -> (String, Arc<Mute
     (url, asked)
 }
 
-const PATH: &str = "2026/2026-07-05_British_Grand_Prix/2026-07-05_Race/";
-
 fn info() -> Value {
     // Gepland: 15:00 plaatselijke tijd = RACE_START (GmtOffset 0).
-    json!({ "Path": PATH, "StartDate": utc(RACE_START), "GmtOffset": "00:00:00", "Type": "Race" })
+    json!({ "Key": 11412, "Name": "Race", "StartDate": utc(RACE_START), "GmtOffset": "00:00:00", "Type": "Race" })
 }
 
-fn session_data(entries: &[(i64, &str, &str)]) -> String {
-    let series: Vec<Value> = entries.iter().map(|(t, k, v)| json!({ "Utc": format!("{}Z", utc(*t)), *k: v })).collect();
-    format!("\u{feff}{}", json!({ "Series": [], "StatusSeries": series }))
-}
-
+/// `race_control` zoals OpenF1 die geeft.
 fn control(entries: &[(i64, &str)]) -> String {
-    let list: Vec<Value> = entries.iter().map(|(t, m)| json!({ "Utc": utc(*t), "Message": m })).collect();
-    format!("\u{feff}{}", json!({ "Messages": list }))
+    let list: Vec<Value> = entries.iter().map(|(t, m)| json!({ "date": format!("{}+00:00", utc(*t)), "message": m })).collect();
+    json!(list).to_string()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn with_the_archive_the_start_is_found_without_looking_ahead() {
+async fn with_openf1_the_start_is_found_without_looking_ahead() {
     // Lichten uit 3 min na de geplande start; pitstraat open 12 s later.
     let lights = track_of(STREAM_LEAD) + 180_000;
-    let (url, asked) = archive_server(vec![
-        ("SessionData.json", session_data(&[(lights - 1_000, "SessionStatus", "Started")])),
-        ("RaceControlMessages.json", control(&[(lights - 2_400_000, "GREEN LIGHT - PIT EXIT OPEN"), (lights + 12_000, "GREEN LIGHT - PIT EXIT OPEN")])),
-    ])
+    let (url, asked) = archive_server(vec![(
+        "race_control?session_key=11412",
+        control(&[(lights - 2_400_000, "GREEN LIGHT - PIT EXIT OPEN"), (lights, "SESSION STARTED"), (lights + 12_000, "GREEN LIGHT - PIT EXIT OPEN")]),
+    )])
     .await;
     let (mock, syncer) = replay(200.0, |m| {
         m.session_info = Some(info());
@@ -761,20 +755,20 @@ async fn with_the_archive_the_start_is_found_without_looking_ahead() {
     .await;
     syncer.set_archive_url(&url);
     syncer.skip(Skip::SessionStart, 30).await.unwrap();
-    let want = STREAM_LEAD + 180.0 + 12.0 - 30.0;
+    let want = STREAM_LEAD + 180.0 - 30.0;
     assert!((video(&mock) - want).abs() < 3.0, "{} vs {want}", video(&mock));
     // Eén sprong, geen proefstappen: niets van de race te zien.
     assert_eq!(count(&mock, "seek"), 1);
-    assert!(asked.lock().unwrap().iter().any(|p| p == &format!("/static/{PATH}SessionData.json")), "{:?}", asked.lock().unwrap());
+    assert_eq!(asked.lock().unwrap().as_slice(), ["/v1/race_control?session_key=11412"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn with_the_archive_a_red_flag_is_skipped_in_one_jump() {
+async fn with_openf1_a_red_flag_is_skipped_in_one_jump() {
     let (from, to) = (track_of(3_000.0), track_of(4_900.0));
-    let (url, _) = archive_server(vec![
-        ("SessionData.json", session_data(&[(from, "TrackStatus", "Red"), (to, "TrackStatus", "SCDeployed")])),
-        ("RaceControlMessages.json", control(&[])),
-    ])
+    let (url, _) = archive_server(vec![(
+        "race_control?session_key=11412",
+        control(&[(from - 600_000, "SESSION STARTED"), (from, "SESSION ABORTED"), (from + 500, "RED FLAG"), (to, "SESSION STARTED")]),
+    )])
     .await;
     let (mock, syncer) = replay(3_100.0, |m| {
         m.red = Some((from, to));
@@ -788,14 +782,14 @@ async fn with_the_archive_a_red_flag_is_skipped_in_one_jump() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn without_the_archive_the_start_comes_from_the_schedule_or_the_messages() {
+async fn without_openf1_the_start_comes_from_the_schedule_or_the_messages() {
     // Archief onbereikbaar. Voorbeschouwing: naar de geplande start, in één keer.
     let (mock, syncer) = replay(200.0, |m| {
         m.session_info = Some(info());
         m.session_start = Some(track_of(STREAM_LEAD + 180.0));
     })
     .await;
-    syncer.set_archive_url("http://127.0.0.1:9/static");
+    syncer.set_archive_url("http://127.0.0.1:9/v1");
     syncer.skip(Skip::SessionStart, 30).await.unwrap();
     assert!((video(&mock) - (STREAM_LEAD - 30.0)).abs() < 3.0, "{}", video(&mock));
     assert_eq!(count(&mock, "seek"), 1);
@@ -806,7 +800,7 @@ async fn without_the_archive_the_start_comes_from_the_schedule_or_the_messages()
         m.messages = vec![(track_of(STREAM_LEAD) - 2_400_000, "GREEN LIGHT - PIT EXIT OPEN".into()), (open, "GREEN LIGHT - PIT EXIT OPEN".into())];
     })
     .await;
-    syncer.set_archive_url("http://127.0.0.1:9/static");
+    syncer.set_archive_url("http://127.0.0.1:9/v1");
     syncer.skip(Skip::SessionStart, 20).await.unwrap();
     assert!((video(&mock) - (STREAM_LEAD + 192.0 - 20.0)).abs() < 3.0, "{}", video(&mock));
     assert_eq!(count(&mock, "seek"), 1);

@@ -197,6 +197,30 @@ fn is_empty(v: &Value) -> bool {
     v.as_array().is_none_or(Vec::is_empty)
 }
 
+/// Alle race control-berichten van een sessie (voor spoilervrij springen, timeline.rs).
+/// Werkt het sessienummer van MultiViewer niet, dan zoeken we op jaar, baan en naam.
+pub async fn race_control(http: &reqwest::Client, base: &str, session: &SessionRef) -> Result<Value, String> {
+    let base = base.trim_end_matches('/');
+    let mut rows = Value::Array(Vec::new());
+    if let Some(k) = session.key {
+        rows = get(http, &format!("{base}/race_control?session_key={k}")).await?;
+    }
+    if is_empty(&rows)
+        && let (Some(year), Some(circuit)) = (session.year, session.circuit_key)
+        && !session.name.is_empty()
+    {
+        tokio::time::sleep(SPACING).await;
+        let name: String = session.name.chars().map(|c| if c == ' ' { '+' } else { c }).collect();
+        let found = get(http, &format!("{base}/sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
+        let other = found.as_array().and_then(|a| a.first()).and_then(|s| s.get("session_key")).and_then(Value::as_u64);
+        if let Some(k) = other.filter(|k| Some(*k) != session.key) {
+            tokio::time::sleep(SPACING).await;
+            rows = get(http, &format!("{base}/race_control?session_key={k}")).await?;
+        }
+    }
+    Ok(rows)
+}
+
 /// Haalt de ronden van een sessie op. `Ok(vec![])`: (nog) niets in het archief.
 pub async fn fetch(http: &reqwest::Client, base: &str, session: &SessionRef) -> Result<Vec<(String, LapRecord)>, String> {
     let base = base.trim_end_matches('/');
