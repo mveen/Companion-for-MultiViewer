@@ -36,7 +36,8 @@ tauri-plugin-dialog = "2"
 # spoelen, rode vlag overslaan). Op macOS via RegisterEventHotKey: geen extra toestemming nodig.
 tauri-plugin-global-shortcut = "2"
 
-# Om het configuratievenster een laag boven de overlay-vensters te zetten (macOS).
+# Om het configuratievenster een laag boven de overlay-vensters te zetten, en elk venster
+# op zijn eigen bureaublad te houden (macOS).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 

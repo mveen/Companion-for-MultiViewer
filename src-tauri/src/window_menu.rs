@@ -75,8 +75,36 @@ fn raise_above_overlays(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn raise_above_overlays(_window: &WebviewWindow) {}
 
+/// macOS: laat een venster op het bureaublad staan waar het staat, ook als Companion
+/// naar voren komt terwijl daar een ander bureaublad te zien is (zie `on_top::own_desktop`).
+#[cfg(target_os = "macos")]
+fn keep_on_own_desktop(window: &WebviewWindow) {
+    let target = window.clone();
+    let result = window.run_on_main_thread(move || {
+        let Ok(ns_window) = target.ns_window() else { return };
+        if ns_window.is_null() {
+            return;
+        }
+        // SAFETY: een geldig NSWindow van dit venster, op de hoofddraad.
+        unsafe {
+            let ns_window = &*(ns_window as *const objc2::runtime::AnyObject);
+            let current: usize = objc2::msg_send![ns_window, collectionBehavior];
+            let _: () = objc2::msg_send![ns_window, setCollectionBehavior: on_top::own_desktop(current)];
+        }
+    });
+    if let Err(e) = result {
+        eprintln!("[companion] could not keep {} on its own desktop: {e}", window.label());
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn keep_on_own_desktop(_window: &WebviewWindow) {}
+
 /// Bij het starten: zet de bewaarde keuzes weer op de vensters.
 pub fn restore(app: &AppHandle) {
+    for window in app.webview_windows().values() {
+        keep_on_own_desktop(window);
+    }
     let choices = config_file(app)
         .and_then(|path| std::fs::read_to_string(path).ok())
         .map(|text| on_top::parse(&text))
@@ -92,6 +120,9 @@ pub fn restore(app: &AppHandle) {
 
 /// Zet de bewaarde keuze op een venster dat net is gemaakt.
 pub fn apply_saved(app: &AppHandle, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
+        keep_on_own_desktop(&window);
+    }
     let on = on_top::effective(&lock(&app.state::<OnTop>()), label);
     apply(app, label, on);
 }

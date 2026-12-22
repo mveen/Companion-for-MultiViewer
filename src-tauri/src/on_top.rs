@@ -80,6 +80,22 @@ pub fn config_level(floating: isize) -> isize {
     (floating + 1).clamp(MIN, MAX)
 }
 
+/// macOS: het gedrag van een venster bij bureaubladen (`NSWindowCollectionBehavior`),
+/// zo dat het op zijn eigen bureaublad blijft. Een venster dat bovenop ligt, is voor
+/// macOS standaard "transient": het zweeft mee, en springt naar het actieve bureaublad
+/// zodra Companion naar voren komt. "Managed" is het gedrag van een gewoon venster.
+/// Andere eigenschappen (zoals die voor schermvullend) blijven zoals ze waren.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn own_desktop(behaviour: usize) -> usize {
+    const CAN_JOIN_ALL_SPACES: usize = 1 << 0;
+    const MOVE_TO_ACTIVE_SPACE: usize = 1 << 1;
+    const MANAGED: usize = 1 << 2;
+    const TRANSIENT: usize = 1 << 3;
+    const STATIONARY: usize = 1 << 4;
+    // macOS staat van deze groep maar één keuze tegelijk toe.
+    (behaviour & !(CAN_JOIN_ALL_SPACES | MOVE_TO_ACTIVE_SPACE | TRANSIENT | STATIONARY)) | MANAGED
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
     Reload,
@@ -192,6 +208,17 @@ mod tests {
         // Nooit boven macOS' panelen, menubalk of meldingen, ook niet bij rare waarden.
         assert_eq!(config_level(20), 7);
         assert_eq!(config_level(-1), 4);
+    }
+
+    #[test]
+    fn a_window_stays_on_its_own_desktop() {
+        const MANAGED: usize = 1 << 2;
+        assert_eq!(own_desktop(0), MANAGED);
+        // Meezweven, meeverhuizen en op elk bureaublad staan gaan eraf.
+        assert_eq!(own_desktop(0b11011), MANAGED);
+        // De rest blijft: hier "mag schermvullend" (1 << 7).
+        assert_eq!(own_desktop(1 << 7 | 1 << 3), 1 << 7 | MANAGED);
+        assert_eq!(own_desktop(own_desktop(0)), MANAGED);
     }
 
     #[test]
