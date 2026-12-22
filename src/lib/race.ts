@@ -39,6 +39,8 @@ export type Car = {
   laps: number;
   inPit: boolean;
   out: boolean;
+  /** Stands still on track (crash detection), also before F1 reports it as stopped. */
+  stopped?: boolean;
   compound: string;
   tyreAge: number | null;
   /** Last official lap time in seconds. */

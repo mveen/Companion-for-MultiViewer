@@ -63,6 +63,8 @@ pub struct Car {
     pub laps: u32,
     pub in_pit: bool,
     pub out: bool,
+    /// Staat stil op de baan (crashdetectie), ook als F1 hem nog niet als gestopt meldt.
+    pub stopped: bool,
     pub compound: String,
     pub tyre_age: Option<u32>,
     /// Laatste officiële rondetijd in seconden (`LastLapTime`).
@@ -200,6 +202,7 @@ pub fn parse_field(state: &Value) -> Field {
                 laps: number(line.get("NumberOfLaps")).unwrap_or(0),
                 in_pit: flag(line.get("InPit")) || flag(line.get("PitOut")),
                 out: flag(line.get("Retired")) || flag(line.get("Stopped")),
+                stopped: false,
                 compound,
                 tyre_age,
                 last_lap: lap_seconds(text(line.pointer("/LastLapTime/Value"))),

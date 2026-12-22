@@ -183,6 +183,7 @@ mod tests {
                     laps: lap,
                     in_pit: false,
                     out: false,
+                    stopped: false,
                     compound: String::new(),
                     tyre_age: None,
                     last_lap: None,

@@ -93,12 +93,13 @@ const round = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * Every running car, in race order, with what a stop now would cost him.
- * Assumes nobody else stops.
+ * Assumes nobody else stops. A car that stands still on track makes no pit stop and
+ * nobody has to fear it, so it is left out.
  */
 export function freeStops(field: Field | null, board: PitBoard | null, loss: number): FreeStop[] {
   if (!field) return [];
   const gaps = new Map((board?.leaderGaps ?? []).map((g) => [g.number, g.gap]));
-  const running = field.cars.filter((c) => !c.out);
+  const running = field.cars.filter((c) => !c.out && !c.stopped);
   return running.map((car) => {
     const base = {
       ...ref(car),
@@ -154,7 +155,7 @@ export function ladder(field: Field | null, board: PitBoard | null, number: stri
   const span = LADDER_BEFORE + loss + LADDER_AFTER;
   const at = (gap: number) => (gap - start) / span;
   const cars = field.cars
-    .filter((c) => !c.out && !(c.inPit && c.number !== number))
+    .filter((c) => !c.out && !c.stopped && !(c.inPit && c.number !== number))
     .map((c) => ({ c, gap: gaps.get(c.number) }))
     .filter((x): x is { c: (typeof field.cars)[number]; gap: number } => typeof x.gap === "number")
     .filter((x) => x.gap >= start && x.gap <= start + span)

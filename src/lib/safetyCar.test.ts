@@ -88,6 +88,12 @@ describe("freeStops", () => {
     expect(list.find((s) => s.number === "6")).toMatchObject({ verdict: "free", behind: null });
   });
 
+  it("leaves out a car that stands still on track", () => {
+    const list = freeStops(field(cars.map((c) => (c.number === "81" ? { ...c, stopped: true } : c))), board(gaps), 12);
+    expect(list.some((s) => s.number === "81")).toBe(false);
+    expect(list.find((s) => s.number === "16")).toMatchObject({ verdict: "free", passedBy: [], ahead: { number: "4" } });
+  });
+
   it("gives nothing without data", () => {
     expect(freeStops(null, board(gaps), 12)).toEqual([]);
   });
@@ -102,6 +108,11 @@ describe("ladder", () => {
     expect(l.cars.map((c) => c.number)).toEqual(["16", "81", "63", "44"]);
     expect(l.cars[0].me).toBe(true);
     expect(l.stop.verdict).toBe("costs");
+  });
+
+  it("gives nothing for a car that stands still on track", () => {
+    const stopped = cars.map((c) => (c.number === "16" ? { ...c, stopped: true } : c));
+    expect(ladder(field(stopped), board(gaps), "16", 12)).toBeNull();
   });
 
   it("gives nothing for a car in the pits, without a gap or unknown", () => {
