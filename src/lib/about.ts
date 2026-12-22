@@ -31,7 +31,7 @@ export function cspHosts(csp: string): string[] {
     .map((s) => new URL(s).host);
 }
 
-export type ConnectionKey = "multiviewer" | "circuits" | "openf1" | "updates" | "librewxr" | "openmeteo" | "openfreemap" | "rainviewer";
+export type ConnectionKey = "multiviewer" | "circuits" | "openf1" | "f1archive" | "updates" | "librewxr" | "openmeteo" | "openfreemap" | "rainviewer";
 
 /** Where the app looks for a newer version (latest.json), exactly as built in. */
 export const UPDATE_ENDPOINTS: string[] = tauriConf.plugins.updater.endpoints;
@@ -62,6 +62,7 @@ export const CONNECTIONS: Connection[] = [
   { key: "multiviewer", hosts: ["127.0.0.1:10101"], from: "app", transport: "local" },
   { key: "circuits", hosts: ["api.multiviewer.app"], from: "app", transport: "https" },
   { key: "openf1", hosts: ["api.openf1.org"], from: "app", transport: "https" },
+  { key: "f1archive", hosts: ["livetiming.formula1.com"], from: "app", transport: "https" },
   { key: "updates", hosts: [...new Set([...UPDATE_ENDPOINTS.map((u) => new URL(u).host), ...UPDATE_REDIRECT_HOSTS])], from: "app", transport: "https" },
   { key: "librewxr", hosts: ["api.librewxr.net"], from: "radar", transport: "https" },
   { key: "openmeteo", hosts: ["api.open-meteo.com"], from: "radar", transport: "https" },
