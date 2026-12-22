@@ -282,7 +282,7 @@ pub struct Syncer {
     searching: Arc<std::sync::atomic::AtomicBool>,
     /// Verzoek om die zoektocht te stoppen.
     cancel: Arc<std::sync::atomic::AtomicBool>,
-    /// Adres van het F1-archief (f1archive.rs); in tests een nagebootste server.
+    /// Adres van OpenF1 (timeline.rs); in tests een nagebootste server.
     archive_url: Arc<Mutex<String>>,
 }
 
@@ -351,7 +351,9 @@ impl Syncer {
             pending_step: Arc::default(),
             searching: Arc::default(),
             cancel: Arc::default(),
-            archive_url: Arc::new(Mutex::new(crate::f1archive::DEFAULT_URL.to_string())),
+            archive_url: Arc::new(Mutex::new(
+                std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| crate::openf1::DEFAULT_URL.to_string()),
+            )),
         }
     }
 
@@ -364,7 +366,7 @@ impl Syncer {
         self.quiet_until.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|until| Instant::now() < until)
     }
 
-    /// Haal het F1-archief hier vandaan (tests).
+    /// Haal de tijdlijn bij deze OpenF1 vandaan (tests).
     pub fn set_archive_url(&self, url: &str) {
         *self.archive_url.lock().unwrap_or_else(|e| e.into_inner()) = url.to_string();
     }
@@ -970,12 +972,12 @@ impl Syncer {
         self.seek_inner(Target::At(land), Some(label)).await
     }
 
-    /// Waar het heen moet. Eerst uit het F1-archief: dat kent de hele sessie, dus er hoeft
+    /// Waar het heen moet. Eerst uit OpenF1: dat kent de hele sessie, dus er hoeft
     /// niets vooruit bekeken te worden (geen spoilers). Zonder archief: naar de start via
     /// de berichten tot nu of de geplande starttijd, en alleen terug zoeken (het verleden
     /// verklapt niets); een rode vlag zoekt dan nog wel vooruit.
     async fn find_target(&self, kind: Skip, start: i64, past: bool) -> Result<i64, String> {
-        use crate::f1archive;
+        use crate::timeline;
         let info = self.post(json!({ "query": INFO_QUERY })).await?;
         let state = info.pointer("/data/f1LiveTimingState").cloned().unwrap_or(Value::Null);
         let session = state.get("SessionInfo");
@@ -984,29 +986,29 @@ impl Syncer {
             let offset = i.get("GmtOffset").and_then(Value::as_str).unwrap_or("00:00:00");
             crate::openf1::local_to_utc_ms(local, offset)
         });
-        let archive = match session.and_then(|i| i.get("Path")).and_then(Value::as_str) {
-            Some(path) => {
+        let archive = match crate::openf1::session_ref(&state) {
+            Some(wanted) => {
                 let base = self.archive_url.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let http = reqwest::Client::builder().timeout(f1archive::TIMEOUT).build().map_err(|e| e.to_string())?;
-                f1archive::fetch(&http, &base, path).await
+                let http = reqwest::Client::builder().timeout(timeline::TIMEOUT).build().map_err(|e| e.to_string())?;
+                timeline::fetch(&http, &base, &wanted).await
             }
-            None => Err("noArchivePath".to_string()),
+            None => Err("noSession".to_string()),
         };
         match &archive {
-            Ok(a) => self.note(format!("  F1 archive: {} status lines, {} messages", a.status.len(), a.messages.len())),
-            Err(e) => self.note(format!("  F1 archive not available ({e})")),
+            Ok(a) => self.note(format!("  OpenF1: {} messages, {} session status lines", a.messages.len(), a.status.len())),
+            Err(e) => self.note(format!("  OpenF1 not available ({e})")),
         }
         match kind {
             Skip::SessionStart => {
                 if let Ok(a) = &archive
-                    && let Some(t) = f1archive::session_start(&a.messages, f1archive::first_started(&a.status), scheduled)
+                    && let Some(t) = timeline::session_start(&a.messages, timeline::first_started(&a.status, scheduled), scheduled)
                 {
-                    self.note(format!("  start from the archive: {}", utc_clock(t)));
+                    self.note(format!("  start from OpenF1: {}", utc_clock(t)));
                     return Ok(t);
                 }
                 if past {
-                    let history = f1archive::parse_messages(state.get("RaceControlMessages").unwrap_or(&Value::Null));
-                    if let Some(t) = f1archive::session_start(&history, None, scheduled) {
+                    let history = timeline::parse_messages(state.get("RaceControlMessages").unwrap_or(&Value::Null));
+                    if let Some(t) = timeline::session_start(&history, None, scheduled) {
                         self.note(format!("  start from the messages so far: {}", utc_clock(t)));
                         return Ok(t);
                     }
@@ -1025,9 +1027,9 @@ impl Syncer {
             }
             Skip::RedFlag => {
                 if let Ok(a) = &archive
-                    && let Some(t) = f1archive::red_flag_end(&a.status, start)
+                    && let Some(t) = timeline::red_flag_end(&a.status, start)
                 {
-                    self.note(format!("  red flag ends (archive): {}", utc_clock(t)));
+                    self.note(format!("  red flag ends (OpenF1): {}", utc_clock(t)));
                     return Ok(t);
                 }
                 let data_start = self.timing_start().await;
