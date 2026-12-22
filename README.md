@@ -180,7 +180,8 @@ how teams rehearse the race in practice. In and out laps and laps behind the Saf
 Car or VSC are left out; laps under yellow or far off the pace show as open dots in
 the chart and do not count. **Average** is corrected for fuel (about 0.04 s per lap;
 an estimate, as teams do not say how much fuel they carry), and **Wear / lap** is how
-much slower each lap gets. Filter by tyre, click rows to choose the drivers in the
+much slower each lap gets; **≈0** means the laps got faster, usually because the track
+gains grip during practice. Filter by tyre, click rows to choose the drivers in the
 chart, or click a team to compare its two drivers. **On a long run now** lists the
 cars that are on one in the current session.
 

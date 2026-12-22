@@ -140,7 +140,8 @@ describe("chart", () => {
 describe("texts", () => {
   it("formats wear and the axis", () => {
     expect(wearText(0.051)).toBe("+0.05");
-    expect(wearText(-0.02)).toBe("−0.02");
+    expect(wearText(-0.02)).toBe("≈0");
+    expect(wearText(-0.004)).toBe("+0.00");
     expect(wearText(0.001)).toBe("+0.00");
     expect(wearText(null)).toBe("–");
     expect(axisTime(75.2)).toBe("1:15.2");

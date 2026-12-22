@@ -236,11 +236,14 @@ export function chartScale(series: readonly Series[]): Scale | null {
   return { minY, maxY, maxX, ticksY };
 }
 
-/** "+0.05 s/lap" for wear; "−" for a negative value. */
+/**
+ * "+0.05" for wear in seconds per lap. Laps that get faster (the track gaining grip,
+ * or a driver building up pace) are not negative wear: shown as "≈0".
+ */
 export function wearText(wear: number | null): string {
   if (wear === null) return "–";
-  const v = Math.abs(wear) < 0.005 ? 0 : wear;
-  return `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(2)}`;
+  if (wear < -0.005) return "≈0";
+  return `+${Math.max(0, wear).toFixed(2)}`;
 }
 
 /** "+0.34" for a gap in seconds. */
