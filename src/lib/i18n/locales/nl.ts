@@ -666,6 +666,8 @@ export const nl: Record<MessageKey, string> = {
   "config.sectorsView.blocks": "Blokjes",
   "config.sectorsView.circuit": "Circuit",
   "config.sectorsView.note": "Een heel klein venster, of een baan zonder kaartgegevens, toont de blokjes",
+  "config.sectorsRoom": "Het venster is te klein voor het circuit en toont daarom de blokjes.",
+  "config.sectorsRoom.enlarge": "Groter maken",
   "config.sectorsDrivers": "Coureurs op het circuit",
   "config.sectorsDrivers.none": "Geen",
   "config.sectorsDrivers.mine": "Mijn coureurs",

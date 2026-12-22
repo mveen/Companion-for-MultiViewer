@@ -667,6 +667,8 @@ export const en = {
   "config.sectorsView.blocks": "Blocks",
   "config.sectorsView.circuit": "Circuit",
   "config.sectorsView.note": "A very small window, or a circuit without map data, shows the blocks",
+  "config.sectorsRoom": "The window is too small for the circuit, so it shows the blocks.",
+  "config.sectorsRoom.enlarge": "Make it larger",
   "config.sectorsDrivers": "Drivers on the circuit",
   "config.sectorsDrivers.none": "None",
   "config.sectorsDrivers.mine": "My drivers",

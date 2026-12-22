@@ -1,7 +1,8 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { listen } from "@tauri-apps/api/event";
+  import { emit, listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
+  import { listenAll } from "../../lib/events";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import { createPlacing } from "../../lib/placing.svelte";
@@ -30,12 +31,14 @@
       if (alive) unlisten = fn;
       else fn();
     });
+    const stopAsking = listenAll({ "sectors-room-ask": tellRoom });
     void invoke<Record<string, boolean>>("overlay_visibility")
       .then((v) => (open = v.sectors === true))
       .catch(() => {});
     return () => {
       alive = false;
       unlisten?.();
+      stopAsking();
       stopPlacing();
       stopLive();
       stopSettings();
@@ -63,11 +66,13 @@
   );
   // The circuit, if the user chose it, its shape is known and there is room for it.
   const mapHeight = $derived(height - layout.head - PAD);
-  const shape = $derived(
-    settings.value.sectorsView === "circuit" && connected && rows.length > 0 && width >= MAP_MIN.width && mapHeight >= MAP_MIN.height
-      ? live.trackShape
-      : null,
-  );
+  const wantedShape = $derived(settings.value.sectorsView === "circuit" && connected && rows.length > 0 ? live.trackShape : null);
+  const hasRoom = $derived(width >= MAP_MIN.width && mapHeight >= MAP_MIN.height);
+  const shape = $derived(hasRoom ? wantedShape : null);
+  // The settings say why there are blocks although the user chose the circuit.
+  const tooSmall = $derived(wantedShape !== null && !hasRoom);
+  const tellRoom = () => void emit("sectors-room", { tooSmall }).catch(() => {});
+  $effect(tellRoom);
   // Flags in sectors whose place is unknown: their numbers go in the header.
   const elsewhere = $derived(shape ? unplacedFlags(shape, rows) : []);
   const mapText = $derived(follows ? Math.max(9, Math.min(width / 42, mapHeight / 26)) : settings.value.textSize);

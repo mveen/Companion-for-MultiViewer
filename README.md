@@ -48,6 +48,8 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Sector overview**: session time left, track status, and flags and slippery
   surface per marshal sector: as blocks, or drawn on the shape of the circuit with,
   if you like, your drivers or all cars on it (choose this in the window's settings).
+  A window that is too small for the circuit shows the blocks; the settings then say so,
+  with a button to make it larger.
   The circuit has north at the top; you can turn it, and every circuit remembers how.
   Where race control numbers the sectors differently from MultiViewer's circuit data
   (Suzuka and Abu Dhabi), the map names the sectors with a flag instead of colouring them.

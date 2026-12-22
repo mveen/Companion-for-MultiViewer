@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cameBack, crashed, flags, onCircuit, practised, quali, race, safetyCar, sync, waiting, type Capture } from "./data";
 import { SUPPORTED_LOCALES } from "../lib/i18n/core";
 import type { Field } from "../lib/race";
+import { MAP_WINDOW } from "../lib/trackMap";
 import { installFakeCore, type FakeCore, type FakeWindow } from "./fakeCore";
 
 type Screen = {
@@ -104,6 +105,8 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       director_screens: [{ id: "4", tla: "VER", director: true, onScreen: true }],
       director_cut: { ok: true },
       set_window_bounds: null,
+      grow_window: null,
+      set_placing: null,
       ...answers,
     },
     storage: { "companion.locale": locale, "companion.settings": JSON.stringify({ drivers: ["44", "", "", ""], ...settings }) },
@@ -256,15 +259,31 @@ describe("the sector overview as a circuit", () => {
     await check(opened);
   });
 
-  it.concurrent("falls back to the blocks in a low window and without the shape", async () => {
+  it.concurrent("falls back to the blocks in a low window and without the shape", async ({ expect }) => {
+    const told = (page: Page) =>
+      page.evaluate(() => (window as unknown as FakeWindow).__emitted.filter((e) => e.event === "sectors-room").at(-1)?.payload);
     const low = await openMap("mine");
     await low.page.setViewportSize({ width: 560, height: 90 });
     await low.page.locator("ol li").nth(11).waitFor();
     expect(await low.page.locator("svg").count()).toBe(0);
+    // The settings hear why, also when they ask later.
+    await expect.poll(() => told(low.page)).toEqual({ tooSmall: true });
+    await low.page.evaluate(() => {
+      const w = window as unknown as FakeWindow;
+      w.__emitted.length = 0;
+      w.__emit("sectors-room-ask", null);
+    });
+    await expect.poll(() => told(low.page)).toEqual({ tooSmall: true });
+    // The size "Make it larger" gives is enough, with the numbers of all sectors.
+    await low.page.setViewportSize(MAP_WINDOW);
+    await low.page.locator("svg").first().waitFor();
+    await expect.poll(() => told(low.page)).toEqual({ tooSmall: false });
     await check(low);
     const unknown = { ...onCircuit, shared: { ...onCircuit.shared, trackShape: null } };
     const opened = await open("sectors", "en", unknown, null, { sectorsView: "circuit" }, visible);
     await opened.page.locator("ol li").nth(11).waitFor();
+    // A larger window would not help here.
+    expect(await told(opened.page)).toEqual({ tooSmall: false });
     await check(opened);
   });
 });
@@ -379,6 +398,25 @@ describe("the configuration window", () => {
     await page.getByLabel("Show sectors as").selectOption("circuit");
     await page.getByLabel("Drivers on the circuit").selectOption("all");
     expect(await saved()).toMatchObject({ sectorsView: "circuit", sectorsDrivers: "all" });
+    await check(opened);
+  });
+
+  it.concurrent("says that the sector overview is too small for the circuit, and enlarges it", async ({ expect }) => {
+    const opened = await open("config", "en", onCircuit, null, { sectorsView: "circuit" }, { ...answers, overlay_visibility: { sectors: true } });
+    const { page } = opened;
+    const room = (tooSmall: boolean) => page.evaluate((small) => (window as unknown as FakeWindow).__emit("sectors-room", { tooSmall: small }), tooSmall);
+    await page.locator("#tile-sectors .pick").click();
+    const button = page.getByRole("button", { name: "Make it larger" });
+    expect(await button.count()).toBe(0);
+    await expect.poll(() => room(true)).toBeGreaterThan(0);
+    await button.click();
+    const calls = await page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => ["grow_window", "set_placing"].includes(c.command)));
+    expect(calls).toEqual([
+      { command: "grow_window", args: { label: "sectors", w: 360, h: 300 } },
+      { command: "set_placing", args: { label: "sectors", placing: true } },
+    ]);
+    await room(false);
+    await expect.poll(() => button.count()).toBe(0);
     await check(opened);
   });
 

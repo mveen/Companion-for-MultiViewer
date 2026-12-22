@@ -21,6 +21,7 @@
     "allow-set-overlay-visible",
     "allow-overlay-visibility",
     "allow-set-placing",
+    "allow-grow-window",
     "allow-placing-state",
     "allow-on-top-state",
     "allow-set-on-top",

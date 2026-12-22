@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "overlay_visibility",
     "window_bounds",
     "set_window_bounds",
+    "grow_window",
     "set_placing",
     "placing_state",
     "on_top_state",

@@ -34,6 +34,7 @@
   import { officialTurn } from "../trackMap";
   import type { WindowName } from "../windows";
   import DriverSelect from "./DriverSelect.svelte";
+  import SectorsRoom from "./SectorsRoom.svelte";
   import StepRow from "./StepRow.svelte";
   import Switch from "./Switch.svelte";
   import type { View } from "./view";
@@ -95,6 +96,7 @@
     </div>
   </div>
   {#if settings.value.sectorsView === "circuit"}
+    <SectorsRoom />
     <div class="row">
       <span id="s-sectorsdrivers">
         {i18n.t("config.sectorsDrivers")}

@@ -233,6 +233,22 @@ pub fn set_window_bounds(
     apply(&window, rect)
 }
 
+/// Maakt een venster minstens `w` x `h` (logische punten), op het scherm waar het staat.
+/// De nieuwe maat wordt bewaard zodra de gebruiker het venster vergrendelt.
+#[tauri::command]
+pub fn grow_window(app: AppHandle, label: String, w: f64, h: f64) -> Result<(), String> {
+    if !windows::is_overlay(&label) {
+        return Err(format!("unknown overlay window: {label}"));
+    }
+    let window = app
+        .get_webview_window(&label)
+        .ok_or_else(|| format!("window not found: {label}"))?;
+    let rect = geometry::grown(current_rect(&window)?, w, h, &monitor_rects(&app));
+    let (min_w, min_h) = windows::min_size(&label);
+    let rect = geometry::clamp_rect(rect, min_w, min_h).ok_or_else(|| "invalid bounds".to_string())?;
+    apply(&window, rect)
+}
+
 /// Bewaart de plek en grootte die een venster nu heeft.
 fn save_current(app: &AppHandle, label: &str) -> Result<(), String> {
     let window = app

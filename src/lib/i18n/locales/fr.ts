@@ -667,6 +667,8 @@ export const fr: Record<MessageKey, string> = {
   "config.sectorsView.blocks": "Blocs",
   "config.sectorsView.circuit": "Circuit",
   "config.sectorsView.note": "Une très petite fenêtre, ou un circuit sans données de carte, affiche les blocs",
+  "config.sectorsRoom": "La fenêtre est trop petite pour le circuit et affiche donc les blocs.",
+  "config.sectorsRoom.enlarge": "Agrandir",
   "config.sectorsDrivers": "Pilotes sur le circuit",
   "config.sectorsDrivers.none": "Aucun",
   "config.sectorsDrivers.mine": "Mes pilotes",
