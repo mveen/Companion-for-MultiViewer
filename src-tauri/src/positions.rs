@@ -3,7 +3,7 @@
 //!
 //! Een losse vraag aan MultiViewer: een MultiViewer die de posities niet kent mag de andere
 //! gegevens niet tegenhouden. De kaart wil ze bij elke meting, de crashdetectie heeft genoeg
-//! aan één keer per seconde.
+//! aan twee keer per seconde.
 
 use crate::crash::utc_seconds;
 use crate::multiviewer::MultiViewer;
@@ -16,7 +16,7 @@ const QUERY: &str = "{ f1LiveTimingState { Position } }";
 /// Na een fout pas na deze tijd opnieuw vragen.
 const RETRY: Duration = Duration::from_secs(30);
 /// Zo vaak vragen we de posities als alleen de crashdetectie ze nodig heeft.
-const CRASH_EVERY: Duration = Duration::from_secs(1);
+const CRASH_EVERY: Duration = Duration::from_millis(500);
 
 static WANTED: AtomicBool = AtomicBool::new(false);
 

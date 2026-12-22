@@ -24,7 +24,8 @@
 //! - Bij een harde klap kan de telemetrie blijven hangen: Bearman stond in Japan 2026 al
 //!   stil terwijl `CarData` nog 35 seconden 93 km/u gaf. Daarom kijken we ook naar de
 //!   GPS-positie (`note_positions`). Beweegt een auto `STILL_MS` niet en staat ook zijn
-//!   telemetrie zo lang stil, dan is dat een melding. Alleen de positie is niet genoeg:
+//!   telemetrie zo lang stil, dan is dat een melding. Kwam er net een gele vlag, dan is
+//!   `STILL_CAUTION_MS` al genoeg. Alleen de positie is niet genoeg:
 //!   die kan zelf haperen terwijl de auto rijdt.
 
 use serde::Serialize;
@@ -71,13 +72,26 @@ pub const HISTORY_WINDOW_SECS: f64 = 15.0 * 60.0;
 /// Een sprong in de meettijd groter dan dit (seconden) is terugspoelen of vooruitspoelen.
 pub const SEEK_JUMP_SECS: f64 = 10.0;
 /// Zo lang moeten positie en telemetrie allebei stilstaan voor een melding. Valt het signaal
-/// van een rijdende auto even weg, dan hangen ze ook allebei: in races van 2026 tot 5,3
-/// seconden (OpenF1). Bij een echte klap bleef het minstens 35 seconden zo.
-pub const STILL_MS: i64 = 8_000;
+/// van een rijdende auto even weg, dan hangen ze ook allebei: in acht races van 2026 tot 4,2
+/// seconden op de baan (OpenF1). Bij een echte klap duurde het minstens 10 seconden.
+pub const STILL_MS: i64 = 6_000;
+/// Hetzelfde als er ook net een gele vlag (of Safety Car) kwam: dat bevestigt de klap, dus
+/// hoeven we niet te wachten tot signaaluitval is uitgesloten.
+pub const STILL_CAUTION_MS: i64 = 2_000;
+/// Zo lang vóór het stilvallen mag die vlag al gekomen zijn. De sector van de vlag telt niet:
+/// de nummers van de wedstrijdleiding kloppen niet op elke baan met die van MultiViewer
+/// (Suzuka 2026: vlag in sector 21, auto in sector 14).
+const CAUTION_BEFORE_MS: i64 = 5_000;
+/// Hangen er meer auto's tegelijk, dan geldt alleen `STILL_MS`.
+const MAX_CONFIRMED: usize = 2;
 /// Zo lang op dezelfde plek: de auto telt niet meer als rijdend.
 const PARKED_MS: i64 = 1_000;
-/// Een verschuiving tot 1,5 meter (de eenheid is 10 cm) is ruis van een stilstaande auto.
-const STILL_RADIUS: i32 = 15;
+/// Langzamer dan dit volgens de posities (de eenheid is 10 cm, dus 18 km/u) geldt als
+/// stilstaan. Niet nul: na een klap kan de gemeten positie blijven wegdrijven (Sainz in
+/// Oostenrijk 2026: 8 km/u, een minuut lang).
+const STILL_SPEED: f64 = 50.0;
+/// Over minstens deze tijd meten we die snelheid.
+const PLACE_STEP_MS: i64 = 400;
 /// Lopen de posities verder dan dit achter op de telemetrie, dan gebruiken we ze niet.
 const POSITION_LAG_MS: i64 = 5_000;
 /// Snelheid (km/u) waarboven een auto "rijdt" bij het herkennen van lichten uit.
@@ -143,14 +157,16 @@ struct DriverTrack {
     seen_moving: bool,
 }
 
-/// Waar een auto is en sinds wanneer (baantijd in ms).
+/// Waar een auto is en sinds wanneer hij daar (bijna) stilstaat (baantijd in ms).
 #[derive(Debug, Clone, Copy)]
 struct Place {
     x: i32,
     y: i32,
+    /// Wanneer `x` en `y` gemeten zijn.
+    measured: i64,
     since: i64,
     at: i64,
-    /// De auto is van plaats veranderd sinds we kijken.
+    /// De auto heeft gereden sinds we kijken.
     moved: bool,
 }
 
@@ -170,7 +186,9 @@ enum Motion {
     Driving,
     /// Staat stil of de telemetrie hangt, maar nog niet zeker genoeg voor een melding.
     Doubtful,
-    /// Staat stil terwijl ook de telemetrie hangt.
+    /// Staat kort stil met hangende telemetrie, en er kwam net een gele vlag.
+    Confirmed,
+    /// Staat stil terwijl ook de telemetrie lang hangt.
     Stuck,
 }
 
@@ -208,6 +226,10 @@ pub struct CrashDetector {
     assume_moving: bool,
     places: HashMap<String, Place>,
     telemetry: HashMap<String, Telemetry>,
+    /// Laatste baanstatus, en wanneer er voor het laatst gevaar op de baan gemeld werd
+    /// (baantijd in ms).
+    track_code: Option<String>,
+    caution_at: Option<i64>,
 }
 
 impl Default for CrashDetector {
@@ -389,6 +411,8 @@ impl CrashDetector {
             assume_moving: true,
             places: HashMap::new(),
             telemetry: HashMap::new(),
+            track_code: None,
+            caution_at: None,
         }
     }
 
@@ -412,20 +436,27 @@ impl CrashDetector {
         self.assume_moving = true;
         self.places.clear();
         self.telemetry.clear();
+        self.track_code = None;
+        self.caution_at = None;
     }
 
     /// Onthoudt waar de auto's zijn. Mag minder vaak komen dan `update`.
     pub fn note_positions(&mut self, positions: &CarPositions) {
         let at = positions.at;
         for car in &positions.cars {
-            let fresh = Place { x: car.x, y: car.y, since: at, at, moved: false };
+            let fresh = Place { x: car.x, y: car.y, measured: at, since: at, at, moved: false };
             let place = self.places.entry(car.number.clone()).or_insert(fresh);
             if at < place.at || (at - place.at) as f64 > SEEK_JUMP_SECS * 1000.0 {
                 *place = fresh;
-            } else if (car.x - place.x).abs() > STILL_RADIUS || (car.y - place.y).abs() > STILL_RADIUS {
-                *place = Place { moved: true, ..fresh };
-            } else {
-                place.at = at;
+                continue;
+            }
+            place.at = at;
+            let elapsed = at - place.measured;
+            if elapsed >= PLACE_STEP_MS {
+                let distance = f64::from(car.x - place.x).hypot(f64::from(car.y - place.y));
+                let slow = distance * 1000.0 / elapsed as f64 <= STILL_SPEED;
+                let (since, moved) = if slow { (place.since, place.moved) } else { (at, true) };
+                *place = Place { since, moved, ..fresh };
             }
         }
     }
@@ -445,6 +476,20 @@ impl CrashDetector {
         }
     }
 
+    /// Onthoudt wanneer er voor het laatst een gele vlag of Safety Car kwam.
+    fn note_caution(&mut self, state: &Value, track_code: &str, now: i64) {
+        let flagged = messages(state)
+            .iter()
+            .rev()
+            .filter(|m| is_yellow_message(m))
+            .find_map(|m| utc_millis(&m.utc).filter(|at| *at <= now));
+        // Alleen een verandering telt: hoe lang de eerste status al geldt weten we niet.
+        let changed = self.track_code.as_deref().is_some_and(|code| code != track_code)
+            && matches!(track_code, "2" | "4" | "6");
+        self.track_code = Some(track_code.to_string());
+        self.caution_at = self.caution_at.max(flagged).max(changed.then_some(now));
+    }
+
     fn motion(&self, number: &str, now: Option<i64>) -> Motion {
         let (Some(place), Some(telemetry), Some(now)) = (self.places.get(number), self.telemetry.get(number), now)
         else {
@@ -457,6 +502,11 @@ impl CrashDetector {
         let hangs = now - telemetry.since >= STILL_MS;
         if hangs && still >= STILL_MS {
             Motion::Stuck
+        } else if still >= STILL_CAUTION_MS
+            && now - telemetry.since >= STILL_CAUTION_MS
+            && self.caution_at.is_some_and(|at| at >= place.since - CAUTION_BEFORE_MS)
+        {
+            Motion::Confirmed
         } else if hangs || still >= PARKED_MS || !place.moved {
             Motion::Doubtful
         } else {
@@ -490,7 +540,7 @@ impl CrashDetector {
             .iter()
             .map(|s| s.alert.number.clone())
             .chain(self.standing.keys().cloned())
-            .filter(|n| matches!(self.motion(n, now), Motion::Doubtful | Motion::Stuck))
+            .filter(|n| !matches!(self.motion(n, now), Motion::Unknown | Motion::Driving))
             .collect();
         // Telt de metingen waarin de auto rijdt; `false` als hij niet meer stilstaat.
         let still_there = |number: &str, moving: &mut u32| {
@@ -627,6 +677,7 @@ impl CrashDetector {
         if let Some((cars, _)) = latest {
             if let Some(now) = now_track {
                 self.note_telemetry(cars, now);
+                self.note_caution(state, &track_code, now);
             }
             self.release_moved(state, cars, utc.as_deref());
         }
@@ -712,7 +763,8 @@ impl CrashDetector {
             .filter(|d| !flag(lines.and_then(|l| l.get(&d.number)), "InPit"))
             .map(|d| (d.number.clone(), self.motion(&d.number, now_track)))
             .collect();
-        let stuck = motions.values().filter(|m| **m == Motion::Stuck).count();
+        let count = |wanted: Motion| motions.values().filter(|m| **m == wanted).count();
+        let (stuck, confirmed) = (count(Motion::Stuck), count(Motion::Confirmed));
         let feed_hangs = stuck >= 5 || (stuck >= 2 && stuck * 2 >= motions.len());
 
         let is_race_session = is_race;
@@ -743,7 +795,8 @@ impl CrashDetector {
             }
 
             let motion = motions.get(&driver.number).copied().unwrap_or(Motion::Unknown);
-            let stuck = motion == Motion::Stuck && !feed_hangs;
+            let stuck = !feed_hangs
+                && (motion == Motion::Stuck || (motion == Motion::Confirmed && confirmed <= MAX_CONFIRMED));
             let weird = stuck || rpm == Some(0.0) || speed <= limit;
             if weird {
                 track.ok = 0;
@@ -783,7 +836,7 @@ impl CrashDetector {
                 }
             } else {
                 track.weird = 0;
-                if matches!(motion, Motion::Doubtful | Motion::Stuck) {
+                if !matches!(motion, Motion::Unknown | Motion::Driving) {
                     // De snelheid zegt "rijdt", maar de positie of een hangende waarde niet.
                     track.ok = 0;
                     continue;
@@ -811,6 +864,11 @@ fn is_restart_message(message: &RaceControlMessage) -> bool {
     ["FORMATION LAP", "STANDING START", "RACE WILL RESUME", "RESTART"]
         .iter()
         .any(|marker| text.contains(marker))
+}
+
+/// Een gele vlag in een sector ("YELLOW IN TRACK SECTOR 21", "DOUBLE YELLOW ...").
+fn is_yellow_message(message: &RaceControlMessage) -> bool {
+    message.message.to_uppercase().contains("YELLOW IN TRACK SECTOR")
 }
 
 /// Het bericht dat de race gestart is.
@@ -1744,6 +1802,11 @@ mod tests {
     /// Bearman, Japan 2026 (OpenF1): vanaf 05:47:50 staat de auto stil, maar tot 05:48:25
     /// blijft de telemetrie hangen op 93 km/u en 9843 toeren.
     fn hanging_crash() -> (Rig, Vec<u32>) {
+        hanging_crash_with(|_, _| {})
+    }
+
+    /// Hetzelfde, met iets dat elke seconde kan gebeuren (een vlag).
+    fn hanging_crash_with(event: impl Fn(&mut Rig, u32)) -> (Rig, Vec<u32>) {
         let mut rig = Rig::race();
         let mut reported = Vec::new();
         for (x, y) in [(-10856, 657), (-11446, 1369), (-11778, 2125), (-11919, 2436)] {
@@ -1751,6 +1814,7 @@ mod tests {
             assert!(second(&mut rig, &cars, &[("1", x, y), ("44", x + 900, y)]).is_empty());
         }
         for s in 1..=20 {
+            event(&mut rig, s);
             let cars = [Car { rpm: 9_843.0, ..car("1", 93.0) }, driving("44", s)];
             let alerts = second(&mut rig, &cars, &[("1", -11936 - (s as i32 % 2), 2475), ("44", s as i32 * 600, 0)]);
             assert!(alerts.iter().all(|a| a.number == "1"));
@@ -1764,7 +1828,7 @@ mod tests {
     #[test]
     fn a_crash_with_hanging_telemetry_is_reported_from_the_position() {
         let (mut rig, reported) = hanging_crash();
-        assert!((8..=11).contains(&reported[0]), "{reported:?}");
+        assert!((6..=9).contains(&reported[0]), "{reported:?}");
         // De melding blijft staan: 93 km/u is geen wegrijden.
         assert_eq!(reported.len() as u32, 21 - reported[0]);
         // Als de telemetrie alsnog op 0 springt, komt er geen tweede melding.
@@ -1773,6 +1837,87 @@ mod tests {
             second(&mut rig, &cars, &[("1", -11936, 2475), ("44", s as i32 * 600, 0)]);
         }
         assert_eq!(rig.det.next_id, 2);
+    }
+
+    fn yellow(rig: &Rig) -> Value {
+        json!({ "Utc": iso(rig.n), "Category": "Flag", "Flag": "YELLOW", "Scope": "Sector", "Sector": 21,
+                "Message": "YELLOW IN TRACK SECTOR 21" })
+    }
+
+    #[test]
+    fn a_yellow_flag_confirms_a_hanging_crash_at_once() {
+        // Zoals bij Bearman: de vlag komt vier seconden na de klap.
+        let (_, reported) = hanging_crash_with(|rig, s| {
+            if s == 5 {
+                let message = yellow(rig);
+                rig.messages.push(message);
+            }
+        });
+        assert_eq!(reported[0], 5);
+        // Ook als alleen de baanstatus verandert.
+        let (_, reported) = hanging_crash_with(|rig, s| if s == 4 { rig.track = "2" });
+        assert_eq!(reported[0], 4);
+        // Kwam de vlag al eerder, dan is een korte stilstand genoeg.
+        let (_, reported) = hanging_crash_with(|rig, s| {
+            if s == 1 {
+                let message = yellow(rig);
+                rig.messages.push(message);
+            }
+        });
+        assert!((3..=4).contains(&reported[0]), "{reported:?}");
+    }
+
+    #[test]
+    fn a_position_that_drifts_after_a_crash_still_counts_as_standing_still() {
+        // Sainz, Oostenrijk 2026: 188 km/u bleef staan en de positie dreef 2,3 m/s weg.
+        let mut rig = Rig::race();
+        for s in 0..4u32 {
+            let cars = [driving("1", s), driving("44", s)];
+            second(&mut rig, &cars, &[("1", s as i32 * 500, 0), ("44", s as i32 * 600, 0)]);
+        }
+        let mut first = None;
+        for s in 0..12u32 {
+            let cars = [Car { rpm: 11_574.0, ..car("1", 188.0) }, driving("44", s)];
+            let places = [("1", 1_600 + s as i32 * 23, 0), ("44", 2_400 + s as i32 * 600, 0)];
+            if !second(&mut rig, &cars, &places).is_empty() {
+                first.get_or_insert(s);
+            }
+        }
+        assert!(matches!(first, Some(5..=8)), "{first:?}");
+    }
+
+    #[test]
+    fn an_old_yellow_flag_confirms_nothing() {
+        let (_, reported) = hanging_crash_with(|rig, s| {
+            if s == 1 {
+                let mut message = yellow(rig);
+                message["Utc"] = json!(iso(rig.n - 60));
+                rig.messages.push(message);
+            }
+        });
+        assert!(reported[0] >= 6, "{reported:?}");
+    }
+
+    #[test]
+    fn three_cars_that_drop_out_together_under_yellow_are_no_crash() {
+        // Groot-Brittannië 2026: drie auto's vielen tegelijk drie seconden weg, vlak bij een gele vlag.
+        let mut rig = Rig::race();
+        for s in 0..16u32 {
+            if s == 9 {
+                let message = yellow(&rig);
+                rig.messages.push(message);
+            }
+            let lost = (8..12).contains(&s);
+            let x = s.min(8) as i32 * 600 + (s.max(12) - 12) as i32 * 600;
+            let cars: Vec<Car> = ["1", "2", "3", "4", "5", "6", "7", "8"]
+                .iter()
+                .enumerate()
+                .map(|(i, n)| if lost && i < 3 { Car { rpm: 11_000.0, ..car(n, 310.0) } } else { driving(n, s + i as u32) })
+                .collect();
+            let places: Vec<_> = cars.iter().enumerate()
+                .map(|(i, c)| (c.num, if i < 3 { x } else { s as i32 * 600 }, 0)).collect();
+            assert!(second(&mut rig, &cars, &places).is_empty(), "{s}");
+        }
     }
 
     #[test]
@@ -1792,7 +1937,7 @@ mod tests {
         let mut rig = Rig::race();
         let mut x = 0;
         for s in 0..60 {
-            let lost = s % 12 >= 6;
+            let lost = s % 10 >= 6;
             if !lost {
                 x += 600;
             }
