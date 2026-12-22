@@ -271,7 +271,7 @@ impl Director {
         }
 
         let known: Vec<String> = before.iter().map(|p| p.id.clone()).collect();
-        let (mut fresh, playing) = match self.wait_until_playing(&known).await {
+        let (mut fresh, playing) = match self.wait_until_playing(&known, tla).await {
             Ok(found) => found,
             Err((id, why)) => return self.abandon(&old, id, why).await,
         };
@@ -308,7 +308,10 @@ impl Director {
         // Nu pas in beeld: bovenop de oude, dan de oude weg.
         let _ = self.set_on_top(&fresh.id, true).await;
         tokio::time::sleep(REVEAL_PAUSE).await;
-        self.delete(&old.id).await?;
+        if !self.close(&old.id).await {
+            // De oude gaat niet dicht: liever de oude houden dan twee onboards open laten staan.
+            return self.abandon(&old, Some(fresh.id.clone()), "notClosed".to_string()).await;
+        }
         if !old.always_on_top {
             let _ = self.set_on_top(&fresh.id, false).await;
         }
@@ -384,15 +387,30 @@ impl Director {
         self.post("mutation($id: ID!) { playerDelete(id: $id) }", json!({ "id": id })).await
     }
 
-    /// Wacht tot er een nieuwe speler is (meteen gedempt) en zijn beeld loopt. Loopt het na
+    /// Sluit een speler, zo nodig met een tweede poging. Is hij al weg (de gebruiker sloot
+    /// hem), dan is dat ook goed.
+    async fn close(&self, id: &str) -> bool {
+        for _ in 0..2 {
+            if self.delete(id).await.is_ok() {
+                return true;
+            }
+            if self.players().await.is_ok_and(|all| all.iter().all(|p| p.id != id)) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Wacht tot de nieuwe onboard van `tla` er is (meteen gedempt) en zijn beeld loopt. Andere
+    /// nieuwe schermen zijn van de gebruiker: daar blijven we af. Loopt het na
     /// een derde van de wachttijd nog niet, dan geven we hem terug met `false`: misschien laadt
     /// MultiViewer een bedekt venster niet. Bij een fout: de id (als die er al was) en de reden.
-    async fn wait_until_playing(&self, known: &[String]) -> Result<(MvPlayer, bool), (Option<String>, String)> {
+    async fn wait_until_playing(&self, known: &[String], tla: &str) -> Result<(MvPlayer, bool), (Option<String>, String)> {
         let start = Instant::now();
         let fresh = loop {
             tokio::time::sleep(POLL).await;
             let players = self.players().await.unwrap_or_default();
-            if let Some(p) = players.into_iter().find(|p| !known.contains(&p.id)) {
+            if let Some(p) = players.into_iter().find(|p| p.onboard && p.tla == tla && !known.contains(&p.id)) {
                 break p;
             }
             if start.elapsed() >= self.appear_max {
