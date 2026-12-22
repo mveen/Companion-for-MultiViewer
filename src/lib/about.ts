@@ -36,7 +36,7 @@ export function cspHosts(csp: string): string[] {
     .map((s) => new URL(s).host);
 }
 
-export type ConnectionKey = "multiviewer" | "circuits" | "openf1" | "updates" | "librewxr" | "openmeteo" | "openfreemap" | "rainviewer";
+export type ConnectionKey = "multiviewer" | "circuits" | "openf1" | "updates" | "librewxr" | "openmeteo" | "openfreemap" | "rainviewer" | "hue";
 
 /** Where the app looks for a newer version (latest.json), exactly as built in. */
 export const UPDATE_ENDPOINTS: string[] = tauriConf.plugins.updater.endpoints;
@@ -56,15 +56,17 @@ export const UPDATE_REDIRECT_HOSTS = ["release-assets.githubusercontent.com"];
 
 export interface Connection {
   key: ConnectionKey;
+  /** Empty when the address differs per home. */
   hosts: string[];
   /** "app" = the Rust core of the app; "radar" = the rain radar window. */
   from: "app" | "radar";
-  /** Encrypted (https), or local only (the MultiViewer API on your own Mac). */
-  transport: "local" | "https";
+  /** Encrypted over the internet, only on your own Mac (MultiViewer), or encrypted within your own network. */
+  transport: "local" | "https" | "network";
 }
 
 export const CONNECTIONS: Connection[] = [
   { key: "multiviewer", hosts: ["127.0.0.1:10101"], from: "app", transport: "local" },
+  { key: "hue", hosts: [], from: "app", transport: "network" },
   { key: "circuits", hosts: ["api.multiviewer.app"], from: "app", transport: "https" },
   { key: "openf1", hosts: ["api.openf1.org"], from: "app", transport: "https" },
   { key: "updates", hosts: [...new Set([...UPDATE_ENDPOINTS.map((u) => new URL(u).host), ...UPDATE_REDIRECT_HOSTS])], from: "app", transport: "https" },
@@ -108,6 +110,7 @@ export const STORED: StoredItem[] = [
   { place: "support", name: "always-on-top.json", text: "about.store.onTop" },
   { place: "support", name: "zoom.json", text: "about.store.zoom" },
   { place: "support", name: "config-window.json", text: "about.store.configSize" },
+  { place: "support", name: "hue-bridge.json", text: "about.store.hue" },
   { place: "logs", name: "jumps.log", text: "about.store.jumps" },
   { place: "logs", name: "laptimer.log", text: "about.store.laptimer" },
   { place: "logs", name: "crash.log", text: "about.store.crash" },

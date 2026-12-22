@@ -132,7 +132,10 @@ describe("the backup covers everything that is stored", () => {
   });
 
   it("takes every settings file, and the Rust side has the same list", () => {
-    const listed = STORED.filter((s) => s.place === "support").map((s) => s.name);
+    // The key of the Hue Bridge stays on this Mac: a backup is a file you may share.
+    const secret = "hue-bridge.json";
+    const listed = STORED.filter((s) => s.place === "support" && s.name !== secret).map((s) => s.name);
+    expect(BACKUP_FILES).not.toContain(secret);
     expect([...BACKUP_FILES].sort()).toEqual([...listed].sort());
     const rust: string = readFileSync(new URL("../../src-tauri/src/backup.rs", import.meta.url), "utf8");
     const list = /pub const FILES: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust)?.[1] ?? "";

@@ -201,7 +201,7 @@
               <th scope="row">
                 <span class="conn-name">{i18n.t(connectionText(c.key, "name"))}</span>
                 {#each c.hosts as host (host)}<span class="mono selectable host">{host}</span>{/each}
-                <span class="tag" class:local={c.transport === "local"}>{i18n.t(c.transport === "local" ? "about.conn.local" : "about.conn.https")}</span>
+                <span class="tag" class:local={c.transport !== "https"}>{i18n.t(`about.conn.${c.transport}`)}</span>
               </th>
               <td>{i18n.t(connectionText(c.key, "when"))}</td>
               <td>{i18n.t(connectionText(c.key, "sends"), { agent: UPDATE_USER_AGENT })}</td>

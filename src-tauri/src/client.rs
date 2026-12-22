@@ -28,14 +28,39 @@ const OUTAGE_GRACE: Duration = Duration::from_secs(3);
 /// soort sessie voor het automatisch openen, rijderslijst in de instellingen).
 pub const IDLE_INTERVAL: Duration = Duration::from_secs(2);
 
-/// Of er een overlay zichtbaar is. Zo niet, dan vraagt Companion MultiViewer veel
-/// minder vaak en zonder `CarData`, om de accu te sparen.
+/// Wie de gegevens nu nodig heeft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Need {
+    /// Er is een overlay zichtbaar.
+    pub overlay: bool,
+    /// De lampen volgen de baanstatus, ook zonder overlay: wel vaak vragen.
+    pub lights: bool,
+    /// De lampen melden ook crashes: dan is ook `CarData` nodig.
+    pub crashes: bool,
+}
+
+impl Need {
+    pub fn overlay(overlay: bool) -> Self {
+        Need { overlay, lights: false, crashes: false }
+    }
+
+    fn often(self) -> bool {
+        self.overlay || self.lights
+    }
+
+    fn cars(self) -> bool {
+        self.overlay || self.crashes
+    }
+}
+
+/// Of er een overlay zichtbaar is of de lampen meedoen. Zo niet, dan vraagt Companion
+/// MultiViewer veel minder vaak en zonder `CarData`, om de accu te sparen.
 pub struct Demand {
-    /// Kijkt of er nu een overlay zichtbaar is.
-    pub visible: Box<dyn Fn() -> bool + Send + Sync>,
+    /// Kijkt wie er nu iets nodig heeft.
+    pub need: Box<dyn Fn() -> Need + Send + Sync>,
     /// Een seintje als er een overlay open gaat: dan meteen weer op volle snelheid.
     pub wake: Arc<Notify>,
-    /// Tussenpoos zonder zichtbare overlay.
+    /// Tussenpoos als niemand iets nodig heeft.
     pub idle_interval: Duration,
 }
 
@@ -124,30 +149,30 @@ async fn poll<S: EventSink>(
     let mut outage = Outage::default();
     let mut contract_watch = contract::Watch::default();
     // Zonder `demand` (tests) altijd op volle snelheid.
-    let mut active = true;
+    let mut need = Need::overlay(true);
     let mut checked: Option<Instant> = None;
 
     loop {
         if let Some(d) = &demand
             && checked.is_none_or(|at| at.elapsed() >= Demand::RECHECK)
         {
-            let now_active = (d.visible)();
-            if now_active && !active {
+            let now_needed = (d.need)();
+            if now_needed.cars() && !need.cars() {
                 session.reset(Reset::Gap);
             }
-            active = now_active;
+            need = now_needed;
             checked = Some(Instant::now());
         }
         let interval = match &demand {
-            Some(d) if !active => d.idle_interval,
+            Some(d) if !need.often() => d.idle_interval,
             _ => poll_interval,
         };
-        let wait = match mv.fetch(active).await {
+        let wait = match mv.fetch(need.cars()).await {
             Ok(state) => {
                 outage = Outage::default();
-                out.data_issues(contract_watch.update(Instant::now(), &mv.missing(&state, active)));
+                out.data_issues(contract_watch.update(Instant::now(), &mv.missing(&state, need.cars())));
                 match parse_snapshot(&state) {
-                    Some(snapshot) => session.update(state, snapshot, &out, &mv, active).await,
+                    Some(snapshot) => session.update(state, snapshot, &out, &mv, need.overlay, need.cars()).await,
                     None => session.lost(&state, &out),
                 }
                 interval

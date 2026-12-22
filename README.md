@@ -384,6 +384,30 @@ below the tile). It also has:
 **Cmd+=**, **Cmd+-** and **Cmd+0** zoom the settings window in, out and back to
 normal. The window remembers its size.
 
+## Lights (Philips Hue)
+
+Your Philips Hue lights can follow the flags. This is separate from the overlay
+windows: it also works when none is open. It is off until you set it up.
+
+1. Open **Set up lights** in the settings window and press **Find my Bridge**. macOS
+   asks whether Companion may find devices on your local network: allow it.
+2. Choose your Bridge, or type its address, and press the round button on the Bridge.
+3. Choose a room or zone, and what the lights go back to: a scene you made in the Hue
+   app, a fixed colour, or off.
+4. Set the colour, brightness and length for each situation: yellow flag, Safety Car,
+   Virtual Safety Car and its ending, red flag, track clear again, chequered flag and
+   Companion's own crash alert (off by default). **Try** shows it for a few seconds.
+
+The newest situation wins, except that a yellow flag does not cut a crash alert short.
+Lights fade and never flash. They follow what MultiViewer shows, so also in a replay,
+and go back when a situation is over, when MultiViewer closes and when you quit
+Companion. Companion leaves them alone until the first situation.
+
+Everything stays within your own network: no Hue account, no internet. Only Philips
+Hue with a Hue Bridge is supported. If the lights stop working after an update, check
+**System Settings > Privacy & Security > Local Network**: macOS may have forgotten the
+permission, because the app is not signed with an Apple certificate.
+
 ## Privacy
 
 No account, no analytics, no telemetry and no personal data. Companion reads the
@@ -407,6 +431,10 @@ local MultiViewer API on your own Mac. Besides that it only goes online for:
   Melbourne, Shanghai, Istanbul, Mexico City and São Paulo also radar images from
   [RainViewer](https://www.rainviewer.com/) (free for personal and educational use).
   Only the circuit's position is sent, never yours.
+
+If you use the lights, Companion also talks to your Hue Bridge, only within your own
+network and encrypted. The key for it stays on your Mac, in a file only your user
+account can read, and is left out of exported settings.
 
 Keyboard shortcuts use the hot-key service of macOS: Companion only hears its own key
 combinations, never anything else you type, and needs no Accessibility or Input

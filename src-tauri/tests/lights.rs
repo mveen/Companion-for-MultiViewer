@@ -1,0 +1,347 @@
+//! Integratietest: de echte lampenlus tegen een nagebootste Hue Bridge (https met een eigen
+//! certificaat, zoals een echte). Geen lampen en geen Tauri nodig.
+
+use companion_for_multiviewer_lib::client::SharedState;
+use companion_for_multiviewer_lib::hue::HueError;
+use companion_for_multiviewer_lib::lights::{Base, LightsConfig, Rule, Situation, What};
+use companion_for_multiviewer_lib::lights_task::{Lights, Pace};
+use companion_for_multiviewer_lib::model::{ConnectionState, Snapshot, TrackState};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio_rustls::rustls::{self, pki_types::PrivateKeyDer};
+use tokio_rustls::TlsAcceptor;
+
+const KEY: &str = "secret-key";
+
+#[derive(Default)]
+struct Inner {
+    /// Is de knop ingedrukt?
+    button: bool,
+    /// Antwoordt niet (netwerk weg).
+    down: bool,
+    /// Kent de sleutel niet meer.
+    forgotten: bool,
+    /// Elke opdracht: wanneer, adres en inhoud.
+    puts: Vec<(Instant, String, Value)>,
+    asked_key: u32,
+}
+
+#[derive(Clone)]
+struct FakeBridge {
+    inner: Arc<Mutex<Inner>>,
+    address: String,
+}
+
+impl FakeBridge {
+    async fn start() -> FakeBridge {
+        FakeBridge::on("127.0.0.1:0").await
+    }
+
+    async fn on(address: &str) -> FakeBridge {
+        let made = rcgen::generate_simple_self_signed(vec!["ecb5fafffe000001".to_string()]).unwrap();
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        // Een Bridge spreekt TLS 1.2.
+        let tls = rustls::ServerConfig::builder_with_provider(provider)
+            .with_protocol_versions(&[&rustls::version::TLS12])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![made.cert.der().clone()], PrivateKeyDer::Pkcs8(made.signing_key.serialize_der().into()))
+            .unwrap();
+        let acceptor = TlsAcceptor::from(Arc::new(tls));
+        let listener = TcpListener::bind(address).await.unwrap();
+        let bridge = FakeBridge { address: listener.local_addr().unwrap().to_string(), inner: Arc::default() };
+        let inner = bridge.inner.clone();
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                let (acceptor, inner) = (acceptor.clone(), inner.clone());
+                tokio::spawn(async move {
+                    if inner.lock().unwrap().down {
+                        return;
+                    }
+                    let Ok(mut socket) = acceptor.accept(socket).await else { return };
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 2048];
+                    loop {
+                        let Ok(n) = socket.read(&mut chunk).await else { return };
+                        if n == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
+                        let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                        let length = head
+                            .to_lowercase()
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok()))
+                            .unwrap_or(0);
+                        if buf.len() >= end + 4 + length {
+                            let body = serde_json::from_slice(&buf[end + 4..]).unwrap_or(Value::Null);
+                            let (status, answer) = respond(&inner, &head, body);
+                            let text = answer.to_string();
+                            let reply = format!("HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}", text.len());
+                            let _ = socket.write_all(reply.as_bytes()).await;
+                            let _ = socket.shutdown().await;
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        bridge
+    }
+
+    fn set(&self, change: impl FnOnce(&mut Inner)) {
+        change(&mut self.inner.lock().unwrap());
+    }
+
+    /// De opdrachten tot nu toe, in het kort.
+    fn log(&self) -> Vec<String> {
+        self.inner.lock().unwrap().puts.iter().map(|(_, path, body)| short(path, body)).collect()
+    }
+}
+
+/// "g1 0.6401,0.33 80%", "scene s1" of "g1 off".
+fn short(path: &str, body: &Value) -> String {
+    let id = path.rsplit('/').next().unwrap();
+    if path.contains("scene") {
+        return format!("scene {id}");
+    }
+    if body["on"]["on"] == false {
+        return format!("{id} off");
+    }
+    format!("{id} {},{} {}%", body["color"]["xy"]["x"], body["color"]["xy"]["y"], body["dimming"]["brightness"])
+}
+
+fn respond(inner: &Mutex<Inner>, head: &str, body: Value) -> (u16, Value) {
+    let mut inner = inner.lock().unwrap();
+    let mut first = head.lines().next().unwrap().split(' ');
+    let (method, path) = (first.next().unwrap(), first.next().unwrap());
+    if path == "/api/config" {
+        return (200, json!({ "name": "Hue Bridge", "bridgeid": "ECB5FAFFFE000001", "modelid": "BSB002" }));
+    }
+    if (method, path) == ("POST", "/api") {
+        inner.asked_key += 1;
+        return (200, if inner.button { json!([{ "success": { "username": KEY } }]) } else { json!([{ "error": { "type": 101 } }]) });
+    }
+    if inner.forgotten || !head.contains(&format!("hue-application-key: {KEY}")) {
+        return (403, json!({ "errors": [] }));
+    }
+    if method == "PUT" {
+        if path.ends_with("/deleted") {
+            return (404, json!({ "errors": [] }));
+        }
+        inner.puts.push((Instant::now(), path.to_string(), body));
+        return (200, json!({ "data": [], "errors": [] }));
+    }
+    let data = match path.rsplit('/').next().unwrap() {
+        "room" => json!([{ "id": "r1", "metadata": { "name": "Living room" }, "services": [{ "rid": "g1", "rtype": "grouped_light" }] }]),
+        "scene" => json!([{ "id": "s1", "metadata": { "name": "Relax" }, "group": { "rid": "r1", "rtype": "room" } }]),
+        _ => json!([]),
+    };
+    (200, json!({ "data": data, "errors": [] }))
+}
+
+const PACE: Pace = Pace {
+    look: Duration::from_millis(10),
+    between: Duration::from_millis(100),
+    retry: Duration::from_millis(50),
+    retry_max: Duration::from_millis(200),
+    // Hier niet echt gaan zoeken in het netwerk.
+    search: Duration::ZERO,
+};
+
+fn config() -> LightsConfig {
+    let rule = |colour: &str, hold, seconds| Rule { on: true, colour: colour.into(), brightness: 80, hold, seconds };
+    LightsConfig {
+        enabled: true,
+        group: "g1".into(),
+        base: Some(Base::Scene { id: "s1".into(), smart: false }),
+        rules: HashMap::from([
+            (Situation::Red, rule("#ff0000", true, 5)),
+            (Situation::Green, rule("#00ff00", false, 1)),
+        ]),
+    }
+}
+
+const RED: &str = "g1 0.6401,0.33 80%";
+const GREEN: &str = "g1 0.3,0.6 80%";
+
+struct Rig {
+    bridge: FakeBridge,
+    lights: Lights,
+    shared: SharedState,
+    file: std::path::PathBuf,
+}
+
+impl Rig {
+    /// Een gekoppelde Bridge, en de lus die draait.
+    async fn new(name: &str) -> Rig {
+        let rig = Rig::unpaired(name).await;
+        rig.bridge.set(|b| b.button = true);
+        rig.lights.pair(&rig.bridge.address, Duration::ZERO).await.unwrap();
+        rig.lights.configure(config());
+        rig.run();
+        rig
+    }
+
+    async fn unpaired(name: &str) -> Rig {
+        let dir = std::env::temp_dir().join(format!("companion-lights-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let rig = Rig { bridge: FakeBridge::start().await, lights: Lights::default(), shared: SharedState::default(), file: dir.join("hue-bridge.json") };
+        rig.lights.restore(rig.file.clone());
+        rig
+    }
+
+    fn run(&self) {
+        let (lights, shared) = (self.lights.clone(), self.shared.clone());
+        tokio::spawn(async move { lights.run(shared, PACE, |_| {}).await });
+    }
+
+    fn track(&self, track: TrackState) {
+        let mut shared = self.shared.lock().unwrap();
+        shared.connection = Some(ConnectionState::Connected);
+        shared.snapshot = Some(Snapshot { track, track_message: String::new(), session: "Started".into(), safety_car_ending: false });
+    }
+}
+
+async fn wait_until(what: &str, check: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(8);
+    while !check() {
+        assert!(Instant::now() < end, "te lang gewacht op: {what}");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pairing_waits_for_the_button_and_keeps_the_key_private() {
+    let rig = Rig::unpaired("pair").await;
+    assert_eq!(rig.lights.pair(&rig.bridge.address, Duration::ZERO).await, Err(HueError::LinkButton));
+    assert_eq!(rig.lights.rooms().await, Err(HueError::NotPaired));
+
+    let (lights, address) = (rig.lights.clone(), rig.bridge.address.clone());
+    let pairing = tokio::spawn(async move { lights.pair(&address, Duration::from_secs(5)).await });
+    wait_until("een vraag om de sleutel", || rig.bridge.inner.lock().unwrap().asked_key >= 2).await;
+    rig.bridge.set(|b| b.button = true);
+    assert_eq!(pairing.await.unwrap(), Ok(()));
+
+    let status = serde_json::to_string(&rig.lights.status()).unwrap();
+    assert!(status.contains("Hue Bridge") && !status.contains(KEY), "{status}");
+    let rooms = rig.lights.rooms().await.unwrap();
+    assert_eq!((rooms[0].id.as_str(), rooms[0].scenes[0].name.as_str()), ("g1", "Relax"));
+
+    // Na een herstart nog gekoppeld; na vergeten niet meer.
+    let again = Lights::default();
+    again.restore(rig.file.clone());
+    assert_eq!(again.rooms().await.unwrap(), rooms);
+    again.forget().await.unwrap();
+    assert!(!rig.file.exists() && again.status().bridge.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_red_flag_then_green_then_your_own_scene() {
+    let rig = Rig::new("flags").await;
+    rig.track(TrackState::AllClear);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(rig.bridge.log().is_empty(), "zonder situatie blijven de lampen van jou");
+
+    rig.track(TrackState::Red);
+    wait_until("rood", || rig.bridge.log() == [RED]).await;
+    wait_until("status", || rig.lights.status().showing == Some(What::Situation(Situation::Red))).await;
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    rig.track(TrackState::AllClear);
+    wait_until("groen en terug", || rig.bridge.log() == [RED, GREEN, "scene s1"]).await;
+    wait_until("weer van jou", || rig.lights.status().showing.is_none()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(rig.bridge.log().len(), 3, "daarna geen opdrachten meer");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quick_changes_are_spread_out_and_the_last_one_counts() {
+    let rig = Rig::new("quick").await;
+    for i in 0..40 {
+        rig.track(if i % 2 == 0 { TrackState::Red } else { TrackState::AllClear });
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+    rig.track(TrackState::Red);
+    wait_until("rust", || rig.lights.status().showing == Some(What::Situation(Situation::Red)) && rig.bridge.log().last().unwrap() == RED).await;
+    let inner = rig.bridge.inner.lock().unwrap();
+    for pair in inner.puts.windows(2) {
+        assert!(pair[1].0 - pair[0].0 >= PACE.between, "te snel na elkaar");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_an_outage_the_lights_catch_up() {
+    let rig = Rig::new("outage").await;
+    rig.bridge.set(|b| b.down = true);
+    rig.track(TrackState::Red);
+    wait_until("de fout", || rig.lights.status().error == Some(HueError::Unreachable)).await;
+    rig.bridge.set(|b| b.down = false);
+    wait_until("alsnog rood", || rig.bridge.log() == [RED]).await;
+    wait_until("geen fout meer", || rig.lights.status().error.is_none()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_certificate_is_refused() {
+    let rig = Rig::new("certificate").await;
+    let other = FakeBridge::start().await;
+    // Dezelfde koppeling, maar op dat adres antwoordt nu iets anders.
+    let text = std::fs::read_to_string(&rig.file).unwrap().replace(&rig.bridge.address, &other.address);
+    std::fs::write(&rig.file, text).unwrap();
+    let lights = Lights::default();
+    lights.restore(rig.file.clone());
+    assert_eq!(lights.rooms().await, Err(HueError::Certificate));
+    assert_eq!(rig.lights.rooms().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn says_why_the_bridge_refuses() {
+    let rig = Rig::new("refused").await;
+    rig.lights.configure(LightsConfig { base: Some(Base::Scene { id: "deleted".into(), smart: false }), ..config() });
+    rig.lights.preview(None);
+    wait_until("scène weg", || rig.lights.status().error == Some(HueError::Gone)).await;
+    rig.bridge.set(|b| b.forgotten = true);
+    wait_until("koppeling weg", || rig.lights.status().error == Some(HueError::Refused)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quitting_switching_off_or_forgetting_brings_the_scene_back() {
+    for how in ["quit", "off", "forget"] {
+        let rig = Rig::new(how).await;
+        rig.track(TrackState::Red);
+        wait_until("rood", || rig.lights.status().showing.is_some()).await;
+        match how {
+            "quit" => rig.lights.close().await,
+            "off" => rig.lights.configure(LightsConfig { enabled: false, ..config() }),
+            _ => rig.lights.forget().await.unwrap(),
+        }
+        wait_until(how, || rig.bridge.log() == [RED, "scene s1"]).await;
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert_eq!(rig.bridge.log().len(), 2, "{how}: daarna niets meer");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_room_puts_the_old_one_back_first() {
+    let rig = Rig::new("room").await;
+    rig.track(TrackState::Red);
+    wait_until("rood", || rig.lights.status().showing.is_some()).await;
+    rig.lights.configure(LightsConfig { group: "g2".into(), base: Some(Base::Off), ..config() });
+    wait_until("de nieuwe kamer", || rig.bridge.log() == [RED, "scene s1", "g2 0.6401,0.33 80%"]).await;
+    rig.shared.lock().unwrap().connection = Some(ConnectionState::WaitingForSession);
+    wait_until("die ook terug", || rig.bridge.log().last().unwrap() == "g2 off").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_preview_works_without_a_session() {
+    let rig = Rig::new("preview").await;
+    rig.lights.configure(LightsConfig { enabled: false, ..config() });
+    rig.lights.preview(Some(Situation::Green));
+    wait_until("groen en terug", || rig.bridge.log() == [GREEN, "scene s1"]).await;
+    rig.lights.preview(None);
+    wait_until("de standaard", || rig.bridge.log().len() == 3).await;
+}

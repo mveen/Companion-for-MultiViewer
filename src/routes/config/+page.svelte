@@ -20,10 +20,13 @@
   import { shortcutStatus } from "../../lib/config/shortcutStatus.svelte";
   import StatusBar from "../../lib/config/StatusBar.svelte";
   import SyncPanel from "../../lib/config/SyncPanel.svelte";
+  import { lights } from "../../lib/config/lights.svelte";
+  import LightsPanel from "../../lib/config/LightsPanel.svelte";
   import type { View } from "../../lib/config/view";
   import WindowDetails from "../../lib/config/WindowDetails.svelte";
   import WindowList from "../../lib/config/WindowList.svelte";
   import WindowsHeader from "../../lib/config/WindowsHeader.svelte";
+  import LightsView from "../../lib/LightsView.svelte";
   import { listenAll } from "../../lib/events";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
@@ -43,6 +46,8 @@
   // Here and not in their own parts: these also go on while another view is open.
   $effect(() => shortcutStatus.register());
   $effect(() => setups.openAutomatically());
+  // The lights follow their settings, whichever view or window is open.
+  $effect(() => lights.send());
   // The menu bar is made by the app itself: give it its texts, again when the language changes.
   $effect(() => void invoke("set_menu_texts", { texts: menuTexts(i18n.t) }).catch(() => {}));
 
@@ -68,6 +73,7 @@
   onMount(() => {
     const stopLive = live.start();
     const stopSettings = settings.start();
+    const stopLights = lights.start();
     void core.refresh();
     const refresh = () => void core.refresh();
     const stopEvents = listenAll({
@@ -96,6 +102,7 @@
       stopEvents();
       stopLive();
       stopSettings();
+      stopLights();
     };
   });
 </script>
@@ -108,6 +115,8 @@
     <PitLossCircuits onback={() => showView("settings")} />
   {:else if view === "director"}
     <DirectorHelp onback={() => showView("settings")} />
+  {:else if view === "lights"}
+    <LightsView onback={() => showView("settings")} />
   {:else if view === "about"}
     <About onback={() => showView("settings")} />
   {:else if view === "shortcuts"}
@@ -124,6 +133,7 @@
         <SetupsPanel />
         <SyncPanel />
       </div>
+      <LightsPanel {showView} />
       <WindowsHeader />
       <div class="layout">
         <WindowList {selected} onselect={select} {toggleDrivers} {driverSwitchTitle} />
