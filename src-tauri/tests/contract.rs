@@ -30,20 +30,33 @@ fn read(path: &Path) -> Vec<Value> {
         .collect()
 }
 
+/// Alle opnames (`*.jsonl.gz`) in een map.
+fn in_folder(dir: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.to_string_lossy().ends_with(".jsonl.gz"))
+        .collect();
+    found.sort();
+    found
+}
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn race() -> PathBuf {
+    fixtures().join("zandvoort-2026-race.jsonl.gz")
+}
+
 fn recordings() -> Vec<PathBuf> {
-    let mut files = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/zandvoort-2026-race.jsonl.gz")];
+    let mut files = in_folder(&fixtures());
     if let Ok(dir) = std::env::var("COMPANION_RECORDINGS") {
         let dir = match dir.strip_prefix("~/") {
             Some(rest) => PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(rest),
             None => PathBuf::from(dir),
         };
-        let mut found: Vec<PathBuf> = std::fs::read_dir(&dir)
-            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.to_string_lossy().ends_with(".jsonl.gz"))
-            .collect();
-        found.sort();
-        files.extend(found);
+        files.extend(in_folder(&dir));
     }
     files
 }
@@ -104,7 +117,7 @@ fn recorded_sessions_match_what_companion_expects() {
 /// De meegeleverde opname bevat een rode vlag: die moet Companion herkennen.
 #[test]
 fn bundled_recording_shows_the_red_flag() {
-    let states = read(&recordings()[0]);
+    let states = read(&race());
     assert!(states.len() >= 10);
     let last = parse_snapshot(states.last().unwrap()).unwrap();
     assert_eq!(last.track, TrackState::Red);
@@ -114,7 +127,7 @@ fn bundled_recording_shows_the_red_flag() {
 /// Een gewijzigde MultiViewer (hier: `DriverList` hernoemd) moet de test laten falen.
 #[test]
 fn a_renamed_topic_is_caught() {
-    let mut state = read(&recordings()[0]).remove(0);
+    let mut state = read(&race()).remove(0);
     let o = state.as_object_mut().unwrap();
     let drivers = o.remove("DriverList").unwrap();
     o.insert("Drivers".into(), drivers);

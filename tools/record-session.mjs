@@ -1,7 +1,9 @@
-// Neemt op wat MultiViewer doorgeeft, om de crashdetectie te analyseren.
+// Neemt op wat MultiViewer doorgeeft: om een melding te analyseren, of als testopname
+// (src-tauri/tests/fixtures). Vraagt hetzelfde als de app (TOPICS in src-tauri/src/client.rs).
 // Alleen lezen, alleen lokaal. Stoppen met Ctrl+C.
 // Gebruik:   node tools/record-session.mjs                (bestand komt in Downloads)
 //            node tools/record-session.mjs opname.jsonl.gz
+//            EVERY=5 node tools/record-session.mjs   (één meting per 5 seconden: klein bestand, voor een testopname)
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -11,7 +13,17 @@ import zlib from "node:zlib";
 const URL_ = process.env.COMPANION_MV_URL ?? "http://127.0.0.1:10101/api/graphql";
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const file = process.argv[2] ?? path.join(os.homedir(), "Downloads", `crash-opname-${stamp}.jsonl.gz`);
-const query = "{ f1LiveTimingState { TrackStatus SessionStatus SessionInfo RaceControlMessages DriverList CarData TimingData TimingAppData LapCount } }";
+const every = Number(process.env.EVERY ?? 0.25) * 1000;
+if (!(every >= 100)) { console.error("EVERY moet een aantal seconden zijn, minstens 0.1."); process.exit(1); }
+const TOPICS = "TrackStatus SessionStatus SessionInfo RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock";
+const CLOCK = "liveTimingClock { paused systemTime trackTime }";
+// Kent deze MultiViewer een onderdeel niet, dan net als de app de volgende vraag.
+const queries = [
+  `{ f1LiveTimingState { ${TOPICS} TimingStats } ${CLOCK} }`,
+  `{ f1LiveTimingState { ${TOPICS} } ${CLOCK} }`,
+  `{ f1LiveTimingState { ${TOPICS} } }`,
+];
+let working = 0;
 
 const gz = zlib.createGzip();
 const out = fs.createWriteStream(file);
@@ -28,7 +40,20 @@ function reduce(s) {
   return { ...s, CarData: latest ? { Entries: [latest] } : s.CarData };
 }
 
-function fetchState() {
+async function fetchState() {
+  for (let i = working; ; i++) {
+    try {
+      const data = await request(queries[i]);
+      working = i;
+      const state = data?.f1LiveTimingState;
+      return state ? { ...state, liveTimingClock: data.liveTimingClock } : null;
+    } catch (e) {
+      if (!e.refused || i === queries.length - 1) throw e;
+    }
+  }
+}
+
+function request(query) {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({ query });
     const req = http.request(URL_, { method: "POST", timeout: 3000,
@@ -38,8 +63,9 @@ function fetchState() {
       res.on("end", () => {
         try {
           const json = JSON.parse(Buffer.concat(chunks).toString());
-          if (res.statusCode !== 200 || json.errors) throw new Error(`HTTP ${res.statusCode} ${JSON.stringify(json.errors ?? "")}`);
-          resolve(json.data?.f1LiveTimingState ?? null);
+          if (res.statusCode !== 200 || json.errors)
+            throw Object.assign(new Error(`HTTP ${res.statusCode} ${JSON.stringify(json.errors ?? "")}`), { refused: true });
+          resolve(json.data);
         } catch (e) { reject(e); }
       });
       res.on("error", reject);
@@ -66,7 +92,7 @@ while (running) {
   } catch (e) {
     process.stdout.write(`\rMultiViewer niet bereikbaar: ${e.message}   `);
   }
-  await new Promise((r) => setTimeout(r, 250));
+  await new Promise((r) => setTimeout(r, every));
 }
 gz.end();
 out.on("finish", () => { console.log(`\nKlaar: ${count} metingen in ${file}`); process.exit(0); });
