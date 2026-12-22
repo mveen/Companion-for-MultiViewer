@@ -39,6 +39,10 @@ struct Mock {
     ignore_syncs: u32,
     /// Een bedekt venster (niet bovenop) laadt niet.
     covered_stalls: bool,
+    /// Zoveel keer mislukt het sluiten van een speler.
+    refuse_deletes: u32,
+    /// Spoelen doet niets.
+    ignore_seeks: bool,
 }
 
 impl Mock {
@@ -54,6 +58,8 @@ impl Mock {
             log: Vec::new(),
             ignore_syncs: 0,
             covered_stalls: false,
+            ignore_seeks: false,
+            refuse_deletes: 0,
         }
     }
 
@@ -153,6 +159,9 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                             m.pending.push((Instant::now() + after, p));
                         }
                         json!({ "data": { "playerCreate": new_id } })
+                    } else if query.contains("playerDelete") && m.refuse_deletes > 0 {
+                        m.refuse_deletes -= 1;
+                        json!({ "errors": [{ "message": "cannot close" }] })
                     } else if query.contains("playerDelete") {
                         m.log.push(format!("delete {id}"));
                         m.players.retain(|p| p.id != id);
@@ -160,7 +169,8 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                     } else if query.contains("playerSeekTo") {
                         let by = v["by"].as_f64().unwrap_or(0.0);
                         m.log.push(format!("seek {id} {by:.1}"));
-                        if let Some(p) = m.players.iter_mut().find(|p| p.id == id) {
+                        let ignore = m.ignore_seeks;
+                        if let Some(p) = m.players.iter_mut().find(|p| p.id == id).filter(|_| !ignore) {
                             p.ahead += by;
                         }
                         json!({ "data": { "playerSeekTo": 0.0 } })
@@ -270,12 +280,36 @@ async fn an_onboard_that_ignores_sync_is_moved_by_hand_and_synced_again() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_hidden_onboard_that_does_not_load_is_brought_forward() {
+async fn a_hidden_onboard_that_does_not_load_is_synced_first_and_then_brought_forward() {
     let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
-    mock.lock().unwrap().covered_stalls = true;
+    {
+        let mut m = mock.lock().unwrap();
+        m.covered_stalls = true;
+        m.new_ahead = -3600.0;
+    }
     director.cut(&syncer, "LEC").await.unwrap();
     let l = log(&mock);
-    assert!(l.iter().position(|x| x == "top 10 true") < l.iter().position(|x| x == "sync 1"), "{l:?}");
+    let top = l.iter().position(|x| x == "top 10 true").unwrap();
+    assert!(l.iter().position(|x| x == "sync 1").unwrap() < top, "told where to be before it shows: {l:?}");
+    assert!(l[top + 1..].iter().any(|x| x == "sync 1"), "checked again once it plays: {l:?}");
+    assert!((mock.lock().unwrap().players[1].ahead - 0.3).abs() < 0.01);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_onboard_that_does_not_line_up_is_never_shown() {
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
+    {
+        let mut m = mock.lock().unwrap();
+        m.new_ahead = -3600.0;
+        m.ignore_syncs = 99;
+        m.ignore_seeks = true;
+    }
+    assert_eq!(director.cut(&syncer, "LEC").await.unwrap_err(), "notSynced");
+    let l = log(&mock);
+    assert!(!l.iter().any(|x| x == "top 10 true"), "{l:?}");
+    assert_eq!(l.last().unwrap(), "delete 10");
+    let tlas: Vec<String> = mock.lock().unwrap().players.iter().map(|p| p.tla.clone()).collect();
+    assert_eq!(tlas, ["", "VER"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -324,6 +358,38 @@ async fn when_the_new_onboard_does_not_come_the_old_one_stays() {
     let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
     mock.lock().unwrap().load = Duration::from_secs(60);
     assert_eq!(director.cut(&syncer, "LEC").await.unwrap_err(), "notPlaying");
-    assert_eq!(log(&mock), ["create LEC", "muted 10 true", "top 10 true", "delete 10"]);
+    assert_eq!(log(&mock), ["create LEC", "muted 10 true", "sync 1", "top 10 true", "delete 10"]);
     assert_eq!(mock.lock().unwrap().players.len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_screen_the_user_opens_during_a_cut_is_left_alone() {
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
+    let m = mock.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let mut m = m.lock().unwrap();
+        m.players.push(feed("98", "TRACKER"));
+        m.players.push(onboard("99", "HAM"));
+    });
+    director.cut(&syncer, "LEC").await.unwrap();
+    let l = log(&mock);
+    assert!(!l.iter().any(|x| x.contains(" 98") || x.contains(" 99")), "{l:?}");
+    let ids: Vec<String> = mock.lock().unwrap().players.iter().map(|p| p.id.clone()).collect();
+    assert_eq!(ids, ["1", "98", "99", "10"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_onboards_never_stay_open_when_the_old_one_does_not_close() {
+    let ids = |mock: &Arc<Mutex<Mock>>| -> Vec<String> { mock.lock().unwrap().players.iter().map(|p| p.id.clone()).collect() };
+    // Eén keer mislukt: de tweede poging lukt.
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
+    mock.lock().unwrap().refuse_deletes = 1;
+    director.cut(&syncer, "LEC").await.unwrap();
+    assert_eq!(ids(&mock), ["1", "10"]);
+    // Blijft het mislukken, dan gaat de nieuwe weer dicht.
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
+    mock.lock().unwrap().refuse_deletes = 2;
+    assert_eq!(director.cut(&syncer, "LEC").await.unwrap_err(), "notClosed");
+    assert_eq!(ids(&mock), ["1", "2"]);
 }

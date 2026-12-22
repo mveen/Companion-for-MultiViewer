@@ -58,6 +58,8 @@ pub struct Car {
     pub position: u32,
     /// Seconden tot de auto ervoor; `None` voor de leider of op een ronde.
     pub gap: Option<f64>,
+    /// Seconden achter de leider; `None` voor de leider en voor wie op een ronde staat.
+    pub gap_to_leader: Option<f64>,
     pub laps: u32,
     pub in_pit: bool,
     pub out: bool,
@@ -194,6 +196,7 @@ pub fn parse_field(state: &Value) -> Field {
                 },
                 position,
                 gap: parse_gap(text(line.pointer("/IntervalToPositionAhead/Value"))),
+                gap_to_leader: parse_gap(text(line.get("GapToLeader"))),
                 laps: number(line.get("NumberOfLaps")).unwrap_or(0),
                 in_pit: flag(line.get("InPit")) || flag(line.get("PitOut")),
                 out: flag(line.get("Retired")) || flag(line.get("Stopped")),

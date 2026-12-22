@@ -4,8 +4,11 @@ use crate::common::http_client;
 use crate::contract::{self, Issue};
 use crate::graphql::{self, CLOCK, OLD_CLOCK};
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+/// Werkt alleen een kalere vraag, dan proberen we na deze tijd weer de volledige: misschien
+/// haperde MultiViewer maar even.
+const RECHECK: Duration = Duration::from_secs(60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 /// Wat we van MultiViewer vragen. `TimingStats` (beste sectortijden, voor het
 /// kwalificatie-afvalbord) en de spelerklok zijn extra: geeft een vraag fouten,
@@ -39,17 +42,29 @@ pub struct MultiViewer {
     /// De eerste vraag die MultiViewer zonder fouten beantwoordde; daar beginnen we de
     /// volgende keer.
     working: usize,
+    /// Wanneer we voor het laatst met de volledige vraag begonnen.
+    full_try: Instant,
+    recheck: Duration,
 }
 
 impl MultiViewer {
     pub fn new(url: String) -> Self {
-        MultiViewer { http: http_client(REQUEST_TIMEOUT), url, working: 0 }
+        MultiViewer { http: http_client(REQUEST_TIMEOUT), url, working: 0, full_try: Instant::now(), recheck: RECHECK }
+    }
+
+    /// Met een kortere wachttijd (voor tests).
+    pub fn with_recheck(url: String, recheck: Duration) -> Self {
+        MultiViewer { recheck, ..MultiViewer::new(url) }
     }
 
     /// Haalt `f1LiveTimingState` op, met `liveTimingClock` erin gevoegd.
     pub async fn fetch(&mut self, active: bool) -> Result<Value, String> {
         let queries = queries(active);
-        let start = self.working.min(queries.len() - 1);
+        let full = self.working == 0 || self.full_try.elapsed() >= self.recheck;
+        let start = if full { 0 } else { self.working };
+        if full {
+            self.full_try = Instant::now();
+        }
         let mut body = Value::Null;
         for (i, query) in queries.iter().enumerate().skip(start) {
             body = self.ask(query).await?;

@@ -13,6 +13,7 @@
   import ConfigFooter from "../../lib/config/ConfigFooter.svelte";
   import ConfigHeader from "../../lib/config/ConfigHeader.svelte";
   import { core } from "../../lib/config/core.svelte";
+  import DirectorHelp from "../../lib/DirectorHelp.svelte";
   import ImportDialog from "../../lib/config/ImportDialog.svelte";
   import { setups } from "../../lib/config/setups.svelte";
   import SetupsPanel from "../../lib/config/SetupsPanel.svelte";
@@ -105,6 +106,8 @@
 
   {#if view === "pitLoss"}
     <PitLossCircuits onback={() => showView("settings")} />
+  {:else if view === "director"}
+    <DirectorHelp onback={() => showView("settings")} />
   {:else if view === "about"}
     <About onback={() => showView("settings")} />
   {:else if view === "shortcuts"}

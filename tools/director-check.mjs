@@ -94,9 +94,13 @@ async function swap(old, tla, lead) {
       break;
     }
     if (typeof t === "number") last = t;
-    // Laadt hij niet zolang hij bedekt is? Na 5 s naar voren (zoals Companion).
+    // Laadt hij niet zolang hij bedekt is? Na 5 s eerst syncen, dan naar voren (zoals Companion).
     if (fresh && tReveal === null && Date.now() - t0 - tId > 5000) {
       tReveal = Date.now() - t0;
+      if (!fresh.state?.live) {
+        await gql("mutation($id: ID!) { playerSync(id: $id) }", { id: lead.id });
+        await sleep(1500);
+      }
       await gql("mutation($id: ID!) { playerSetAlwaysOnTop(id: $id, alwaysOnTop: true) }", { id: fresh.id });
     }
     await sleep(150);

@@ -2,7 +2,7 @@
 // opening the right one by itself for a new session.
 
 import { invoke } from "@tauri-apps/api/core";
-import { autoStatus, findSetup, readHandled, readSessionType, type ProfileKind } from "../configView";
+import { autoStatus, findSetup, readHandled, readSessionType, type Handled, type ProfileKind } from "../configView";
 import { i18n } from "../i18n/i18n.svelte";
 import { live } from "../live.svelte";
 import { settings } from "../settings.svelte";
@@ -34,16 +34,24 @@ class Setups {
 
   /**
    * A new session in MultiViewer opens its setup by itself, once per session. Only a
-   * setup that really opened counts: marking or saving one later still opens it.
+   * setup that was found counts: marking or saving one later still opens it.
    * Call from an effect.
    */
   openAutomatically() {
     if (this.auto.state !== "open" || core.busy) return;
     const session = readSessionType(live.sessionType);
     if (!session) return;
-    this.#handled = { id: session.id, name: this.auto.name };
-    sessionStorage.setItem(HANDLED_KEY, JSON.stringify(this.#handled));
-    void this.open(this.auto.name);
+    const { name } = this.auto;
+    // Noted before it opens, so a setup that fails is not tried again and again.
+    this.#setHandled({ id: session.id, name });
+    void this.open(name).then((opened) => {
+      if (!opened && this.#handled?.id === session.id) this.#setHandled({ id: session.id, name, failed: true });
+    });
+  }
+
+  #setHandled(handled: Handled) {
+    this.#handled = handled;
+    sessionStorage.setItem(HANDLED_KEY, JSON.stringify(handled));
   }
 
   #remember(name: string) {
@@ -51,12 +59,18 @@ class Setups {
     localStorage.setItem(LAST_SETUP_KEY, name);
   }
 
-  async open(name: string) {
-    if (!name) return;
+  /** Gives false when it could not be opened. */
+  async open(name: string): Promise<boolean> {
+    if (!name) return false;
+    let opened = false;
     await core.run(async () => {
       await invoke("open_setup", { name });
       this.#remember(name);
+      opened = true;
     }, true);
+    // Opened by hand after all: then the line about it is right again.
+    if (opened && this.#handled?.failed && this.#handled.name === name) this.#setHandled({ id: this.#handled.id, name });
+    return opened;
   }
 
   /** "Save…": fill in the chosen setup, so updating it is one click. */

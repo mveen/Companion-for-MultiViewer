@@ -4,8 +4,10 @@
 //! een nieuwe onboard openen op precies dezelfde plek maar verborgen achter de oude (die
 //! ligt even bovenop), gedempt, wachten tot hij speelt, met MultiViewer's sync gelijkzetten
 //! met het hoofdbeeld en controleren dat dat lukte (een nieuwe speler begint vaak bij het
-//! begin van de uitzending), geluid overnemen, naar voren halen en dan de oude sluiten.
-//! Het laden zie je zo niet: de oude onboard blijft in beeld tot de nieuwe klaar is.
+//! begin van de uitzending), weer laten spelen, geluid overnemen, naar voren halen en dan de
+//! oude sluiten. Het laden zie je zo niet: de oude onboard blijft in beeld tot de nieuwe klaar
+//! is. Komt hij niet gelijk te staan, dan gaat de wissel niet door: liever geen wissel dan het
+//! begin van de uitzending in beeld.
 //!
 //! Welke coureur er komt, beslist het regisseurvenster (`src/lib/director.ts`).
 
@@ -27,7 +29,6 @@ const APPEAR_MAX: Duration = Duration::from_secs(10);
 /// Zo lang wachten we hooguit tot hij echt speelt.
 const PLAY_MAX: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(150);
-/// Kleinere verschillen met de oude onboard laten we zo (spoelen geeft zelf een hapering).
 /// Zo lang na een wissel zet de gewone synchronisatie niet alles opnieuw gelijk.
 const QUIET_SYNC: Duration = Duration::from_secs(30);
 /// Na een sync zo lang wachten voordat we kijken of hij aankwam.
@@ -37,7 +38,7 @@ const SYNC_TRIES: u32 = 3;
 /// Binnen zoveel seconden van het hoofdbeeld telt de nieuwe onboard als gelijk.
 const LINED_UP_S: f64 = 5.0;
 /// Zo lang liggen nieuw en oud even op elkaar, zodat het nieuwe beeld al getekend is.
-const REVEAL_PAUSE: Duration = Duration::from_millis(300);
+const REVEAL_PAUSE: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MvPlayer {
@@ -270,22 +271,32 @@ impl Director {
         }
 
         let known: Vec<String> = before.iter().map(|p| p.id.clone()).collect();
-        let fresh = match self.wait_until_playing(&known, &old).await {
-            Ok(fresh) => fresh,
-            Err((id, why)) => {
-                // Mislukt: de half geopende speler weer sluiten, de oude blijft staan.
-                if let Some(id) = id {
-                    let _ = self.delete(&id).await;
-                }
-                self.restore_old(&old).await;
-                return Err(why);
-            }
+        let (mut fresh, playing) = match self.wait_until_playing(&known, tla).await {
+            Ok(found) => found,
+            Err((id, why)) => return self.abandon(&old, id, why).await,
         };
+        let sync_lead = lead.as_ref().filter(|_| !fresh.live);
+        if !playing {
+            // Speelt hij niet zolang hij bedekt is, dan moet hij naar voren. Eerst nog zeggen
+            // waar hij moet zijn, zodat het begin van de uitzending niet in beeld komt.
+            if let Some(lead) = sync_lead {
+                self.sync(&lead.id).await;
+            }
+            let _ = self.set_on_top(&fresh.id, true).await;
+            match self.wait_moving(&fresh.id, self.play_max).await {
+                Some(p) => fresh = p,
+                None => return self.abandon(&old, Some(fresh.id.clone()), "notPlaying".to_string()).await,
+            }
+        }
         let mut seeked = 0.0;
-        if !fresh.live
-            && let Some(lead) = &lead
-        {
-            seeked = self.line_up(&fresh.id, lead).await;
+        if let Some(lead) = sync_lead {
+            match self.line_up(&fresh.id, lead).await {
+                Some(by) => seeked = by,
+                // Nooit een onboard laten zien die ergens anders in de uitzending zit.
+                None => return self.abandon(&old, Some(fresh.id.clone()), "notSynced".to_string()).await,
+            }
+            // Na het spoelen eerst weer echt laten spelen: anders zie je nog even het oude beeld.
+            let _ = self.wait_moving(&fresh.id, self.play_max / 3).await;
         }
         // Geluid zoals de oude onboard had, zodat er niet ineens een motor door de kamer brult.
         let _ = self.set_muted(&fresh.id, old.muted).await;
@@ -297,7 +308,10 @@ impl Director {
         // Nu pas in beeld: bovenop de oude, dan de oude weg.
         let _ = self.set_on_top(&fresh.id, true).await;
         tokio::time::sleep(REVEAL_PAUSE).await;
-        self.delete(&old.id).await?;
+        if !self.close(&old.id).await {
+            // De oude gaat niet dicht: liever de oude houden dan twee onboards open laten staan.
+            return self.abandon(&old, Some(fresh.id.clone()), "notClosed".to_string()).await;
+        }
         if !old.always_on_top {
             let _ = self.set_on_top(&fresh.id, false).await;
         }
@@ -312,6 +326,15 @@ impl Director {
 
     async fn set_muted(&self, id: &str, muted: bool) -> Result<Value, String> {
         self.post("mutation($id: ID!, $m: Boolean) { playerSetMuted(id: $id, muted: $m) }", json!({ "id": id, "m": muted })).await
+    }
+
+    /// Mislukt: de half geopende speler weer sluiten, de oude blijft staan zoals hij was.
+    async fn abandon(&self, old: &MvPlayer, id: Option<String>, why: String) -> Result<Cut, String> {
+        if let Some(id) = id {
+            let _ = self.delete(&id).await;
+        }
+        self.restore_old(old).await;
+        Err(why)
     }
 
     /// Na een mislukte wissel: de oude onboard zoals hij was.
@@ -329,84 +352,98 @@ impl Director {
         Some(a - b)
     }
 
+    async fn sync(&self, lead: &str) {
+        let _ = self.post("mutation($id: ID!) { playerSync(id: $id) }", json!({ "id": lead })).await;
+        tokio::time::sleep(self.after_sync).await;
+    }
+
     /// Zet de nieuwe onboard gelijk met het hoofdbeeld: met MultiViewer's eigen sync, en
     /// gecontroleerd. Een nieuwe speler begint vaak bij het begin van de uitzending en negeert
     /// soms de eerste sync. Lukt het met sync niet, dan spoelen we hem zelf naar de tijd van het
-    /// hoofdbeeld en syncen nog eens. Geeft terug hoeveel seconden er zelf gespoeld is.
-    async fn line_up(&self, id: &str, lead: &MvPlayer) -> f64 {
+    /// hoofdbeeld en syncen nog eens. Geeft terug hoeveel seconden er zelf gespoeld is, of
+    /// niets als hij niet gelijk kwam te staan.
+    async fn line_up(&self, id: &str, lead: &MvPlayer) -> Option<f64> {
         let mut seeked = 0.0;
         for attempt in 1..=SYNC_TRIES {
-            let _ = self.post("mutation($id: ID!) { playerSync(id: $id) }", json!({ "id": lead.id })).await;
-            tokio::time::sleep(self.after_sync).await;
+            self.sync(&lead.id).await;
             let ahead = self.ahead(id, &lead.id).await;
             if lined_up(ahead) {
-                return seeked;
+                return Some(seeked);
             }
             if attempt == SYNC_TRIES - 1
                 && let Some(by) = ahead.map(|a| -a)
             {
                 let query = "mutation($id: ID!, $by: Float) { playerSeekTo(id: $id, relative: $by) }";
                 if self.post(query, json!({ "id": id, "by": by })).await.is_ok() {
-                    seeked = by;
+                    seeked += by;
                     tokio::time::sleep(self.after_sync).await;
                 }
             }
         }
-        seeked
+        None
     }
 
     async fn delete(&self, id: &str) -> Result<Value, String> {
         self.post("mutation($id: ID!) { playerDelete(id: $id) }", json!({ "id": id })).await
     }
 
-    /// Wacht tot er een nieuwe speler is en zijn beeld loopt (de tijd loopt twee metingen
-    /// achter elkaar door). Laadt hij niet zolang hij verborgen achter de oude ligt, dan halen
-    /// we hem naar voren en wachten nog eens. Bij een fout: de id (als die er al was) en de reden.
-    async fn wait_until_playing(&self, known: &[String], old: &MvPlayer) -> Result<MvPlayer, (Option<String>, String)> {
-        let start = Instant::now();
-        let mut seen: Option<String> = None;
-        let mut last: Option<f64> = None;
-        let mut steady = 0u32;
-        let mut revealed = false;
-        let mut seen_at: Option<Instant> = None;
-        loop {
-            tokio::time::sleep(POLL).await;
-            let players = self.players().await.unwrap_or_default();
-            let fresh = players.iter().find(|p| !known.contains(&p.id)).cloned();
-            // Staat alles op pauze, dan loopt de tijd niet: een bekende tijd is dan genoeg.
-            let all_paused = players.iter().find(|p| p.id == old.id).is_some_and(|p| p.paused);
-            match fresh {
-                None if seen.is_none() && start.elapsed() >= self.appear_max => {
-                    return Err((None, "notOpened".to_string()));
-                }
-                None => {}
-                Some(p) => {
-                    if seen.is_none() {
-                        seen = Some(p.id.clone());
-                        seen_at = Some(Instant::now());
-                        let _ = self.set_muted(&p.id, true).await;
-                    }
-                    let moving = match (p.time, last) {
-                        (Some(t), Some(before)) => t > before + 0.02,
-                        _ => false,
-                    };
-                    let known_time = p.time.is_some();
-                    steady = if moving || (known_time && (p.live || all_paused)) { steady + 1 } else { 0 };
-                    if steady >= 2 {
-                        return Ok(p);
-                    }
-                    last = p.time.or(last);
-                    if !revealed && seen_at.is_some_and(|at| at.elapsed() >= self.play_max / 3) {
-                        // Mogelijk laadt MultiViewer een bedekt venster niet: naar voren ermee.
-                        revealed = true;
-                        let _ = self.set_on_top(&p.id, true).await;
-                    }
-                }
+    /// Sluit een speler, zo nodig met een tweede poging. Is hij al weg (de gebruiker sloot
+    /// hem), dan is dat ook goed.
+    async fn close(&self, id: &str) -> bool {
+        for _ in 0..2 {
+            if self.delete(id).await.is_ok() {
+                return true;
             }
-            if start.elapsed() >= self.appear_max + self.play_max {
-                return Err((seen, "notPlaying".to_string()));
+            if self.players().await.is_ok_and(|all| all.iter().all(|p| p.id != id)) {
+                return true;
             }
         }
+        false
+    }
+
+    /// Wacht tot de nieuwe onboard van `tla` er is (meteen gedempt) en zijn beeld loopt. Andere
+    /// nieuwe schermen zijn van de gebruiker: daar blijven we af. Loopt het na
+    /// een derde van de wachttijd nog niet, dan geven we hem terug met `false`: misschien laadt
+    /// MultiViewer een bedekt venster niet. Bij een fout: de id (als die er al was) en de reden.
+    async fn wait_until_playing(&self, known: &[String], tla: &str) -> Result<(MvPlayer, bool), (Option<String>, String)> {
+        let start = Instant::now();
+        let fresh = loop {
+            tokio::time::sleep(POLL).await;
+            let players = self.players().await.unwrap_or_default();
+            if let Some(p) = players.into_iter().find(|p| p.onboard && p.tla == tla && !known.contains(&p.id)) {
+                break p;
+            }
+            if start.elapsed() >= self.appear_max {
+                return Err((None, "notOpened".to_string()));
+            }
+        };
+        let _ = self.set_muted(&fresh.id, true).await;
+        match self.wait_moving(&fresh.id, self.play_max / 3).await {
+            Some(p) => Ok((p, true)),
+            None => Ok((fresh, false)),
+        }
+    }
+
+    /// Wacht tot het beeld van speler `id` loopt: de tijd loopt twee metingen achter elkaar
+    /// door. Live, of als alles op pauze staat, is een bekende tijd genoeg.
+    async fn wait_moving(&self, id: &str, max: Duration) -> Option<MvPlayer> {
+        let start = Instant::now();
+        let mut last: Option<f64> = None;
+        let mut steady = 0u32;
+        while start.elapsed() < max {
+            tokio::time::sleep(POLL).await;
+            let players = self.players().await.unwrap_or_default();
+            let Some(p) = players.iter().find(|p| p.id == id) else { continue };
+            let all_paused = players.iter().any(|o| o.id != id && o.paused) && players.iter().filter(|o| o.id != id).all(|o| o.paused);
+            let moving = matches!((p.time, last), (Some(t), Some(before)) if t > before + 0.02);
+            let still_ok = p.time.is_some() && (p.live || all_paused);
+            steady = if moving || still_ok { steady + 1 } else { 0 };
+            if steady >= 2 {
+                return Some(p.clone());
+            }
+            last = p.time.or(last);
+        }
+        None
     }
 }
 

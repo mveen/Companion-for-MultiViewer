@@ -3,10 +3,13 @@
   import { onMount } from "svelte";
   import {
     candidates,
+    chosenShot,
     cutDone,
     decide,
     MIN_SHOT_MS,
     newMemory,
+    QUIET_SHOT_MS,
+    STOPPED_SHOT_MS,
     nextByHand,
     observe,
     TRIGGERS,
@@ -16,12 +19,13 @@
     type StoppedMessage,
     type Trigger,
   } from "../../lib/director";
+  import { readSessionType } from "../../lib/configView";
+  import { triggerText } from "../../lib/directorText";
   import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { MessageKey } from "../../lib/i18n/locales/en";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { isUnderway, seconds } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
@@ -61,8 +65,13 @@
   const others = $derived((screens ?? []).filter((s) => !s.director).map((s) => s.tla));
 
   $effect(() => {
-    // Before lights out the order can still change: no overtakes then.
-    observe(memory, connected ? live.field : null, neutral || !isUnderway(live.snapshot?.session), Date.now());
+    observe(memory, connected ? live.field : null, Date.now(), {
+      id: readSessionType(live.sessionType)?.id,
+      session: live.snapshot?.session,
+      track: live.snapshot?.track,
+      safetyCarEnding: live.snapshot?.safetyCarEnding,
+      mine: settings.value.drivers.filter((n) => n !== ""),
+    });
   });
 
   const reasonText = (r: Reason) => i18n.t(r.key as MessageKey, r.params);
@@ -77,7 +86,7 @@
       log = [{ at: Date.now(), tla: c.tla, colour: c.colour, reason: c.reason }, ...log].slice(0, LOG_LINES);
     } catch (e) {
       const reason = String(e);
-      const known = ["notOpened", "notPlaying", "noContent", "noOnboard", "shown"].includes(reason);
+      const known = ["notOpened", "notPlaying", "notSynced", "notClosed", "noContent", "noOnboard", "shown"].includes(reason);
       failure = i18n.t("director.failed", {
         tla: c.tla,
         reason: known ? i18n.t(`director.reason.${reason}` as MessageKey) : reason,
@@ -115,8 +124,9 @@
       quali: live.quali,
       battle: settings.value.battle,
       triggers: settings.value.directorTriggers,
+      mine: settings.value.drivers.filter((n) => n !== ""),
     });
-    const decision = decide(memory, list, shot, skip(), now, held || paused || videoPaused);
+    const decision = decide(list, shot, skip(), now, held || paused || videoPaused);
     next = decision.next;
     if (decision.cut && !cutting && screen) void cut(decision.cut);
   }
@@ -134,6 +144,10 @@
   async function choose(id: string) {
     await invoke("director_choose", { id });
     await refreshScreens();
+    const tla = screen?.tla ?? "";
+    if (tla === shot?.tla) return;
+    shot = chosenShot(tla, Date.now());
+    colour = live.field?.cars.find((c) => c.tla === tla)?.colour ?? "";
   }
 
   onMount(() => {
@@ -157,8 +171,9 @@
       : "",
   );
   const waiting = $derived(waitingKey(live.connection, true));
-  const left = $derived(shot ? Math.max(0, Math.ceil((MIN_SHOT_MS - (now - shot.since)) / 1000)) : 0);
-  const progress = $derived(shot ? Math.min(1, (now - shot.since) / MIN_SHOT_MS) : 0);
+  const length = $derived(shot?.trigger === "stopped" ? STOPPED_SHOT_MS : shot?.trigger === "quiet" ? QUIET_SHOT_MS : MIN_SHOT_MS);
+  const left = $derived(shot ? Math.max(0, Math.ceil((length - (now - shot.since)) / 1000)) : 0);
+  const progress = $derived(shot ? Math.min(1, (now - shot.since) / length) : 0);
   const status = $derived(
     cutting
       ? i18n.t("director.switching", { tla: cutting })
@@ -169,13 +184,10 @@
           : videoPaused
             ? i18n.t("director.videoPaused")
             : shot && left > 0
-              ? i18n.t("director.stays", { s: MIN_SHOT_MS / 1000, left })
+              ? i18n.t("director.stays", { s: length / 1000, left })
               : "",
   );
-  const triggerLabel = (t: Trigger) =>
-    t === "battle"
-      ? i18n.t("director.trigger.battle", { s: seconds(settings.value.battle.nowGap) })
-      : i18n.t(`director.trigger.${t}` as MessageKey);
+  const triggerLabel = (t: Trigger) => triggerText(t, settings.value.battle.nowGap);
   const clock = (at: number) => formatClock(at, i18n.locale, { seconds: true });
   const tint = (c: string) => (c ? readableColour(c) : "inherit");
 </script>

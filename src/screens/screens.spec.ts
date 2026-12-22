@@ -305,6 +305,21 @@ describe("the configuration window", () => {
     await check(opened);
   });
 
+  it.concurrent("explains the director, with its switches", async () => {
+    const opened = await openConfig();
+    const { page } = opened;
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings") ?? "{}"));
+    await page.locator("#tile-director .pick").click();
+    await page.getByRole("button", { name: /View and change/ }).click();
+    await page.getByRole("heading", { name: "How the director works" }).waitFor();
+    expect(await page.locator("main").innerText()).toContain("Lights out and restarts");
+    await page.getByRole("switch", { name: "First car on intermediates or wets" }).click();
+    expect((await saved()).directorTriggers.rain).toBe(false);
+    await page.getByRole("button", { name: "Back to settings" }).click();
+    await page.locator("#tile-tyres").waitFor();
+    await check(opened);
+  });
+
   it.concurrent("follows the app menu, also while another view is open", async ({ expect }) => {
     const opened = await openConfig({ open_backup: null });
     const { page } = opened;
