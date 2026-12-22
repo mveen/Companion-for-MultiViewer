@@ -14,7 +14,7 @@ use crate::openf1;
 use crate::passes::PassTracker;
 use crate::pit_topics::PitTopics;
 use crate::pits::PitLog;
-use crate::positions::Positions;
+use crate::positions::{self, Positions};
 use crate::profiles::session_type;
 use crate::publish::{EventSink, Publisher};
 use crate::quali::QualiTracker;
@@ -157,7 +157,10 @@ impl Session {
         }
         // Zonder zichtbare overlay kijkt niemand.
         let positions = if active { self.positions.fetch(mv).await } else { None };
-        out.set("positions", |s| &mut s.positions, positions);
+        if let Some(positions) = &positions {
+            self.detector.note_positions(positions);
+        }
+        out.set("positions", |s| &mut s.positions, positions.filter(|_| positions::wanted()));
         out.remaining(session_remaining(&state, epoch_ms()));
         // Zonder zichtbare overlay geen `CarData`, dus ook geen crashdetectie.
         let now_ms = self.started_at.elapsed().as_millis() as u64;

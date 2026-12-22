@@ -1,8 +1,9 @@
-//! Waar de auto's op de baan zijn, voor de circuitweergave van het sectorvenster.
+//! Waar de auto's op de baan zijn, voor de crashdetectie en de circuitweergave van het
+//! sectorvenster.
 //!
-//! Een losse vraag aan MultiViewer, alleen zolang het venster erom vraagt: de rest van
-//! Companion heeft de posities niet nodig, en een MultiViewer die ze niet kent mag de
-//! andere gegevens niet tegenhouden.
+//! Een losse vraag aan MultiViewer: een MultiViewer die de posities niet kent mag de andere
+//! gegevens niet tegenhouden. De kaart wil ze bij elke meting, de crashdetectie heeft genoeg
+//! aan één keer per seconde.
 
 use crate::crash::utc_seconds;
 use crate::multiviewer::MultiViewer;
@@ -14,6 +15,8 @@ use std::time::{Duration, Instant};
 const QUERY: &str = "{ f1LiveTimingState { Position } }";
 /// Na een fout pas na deze tijd opnieuw vragen.
 const RETRY: Duration = Duration::from_secs(30);
+/// Zo vaak vragen we de posities als alleen de crashdetectie ze nodig heeft.
+const CRASH_EVERY: Duration = Duration::from_secs(1);
 
 static WANTED: AtomicBool = AtomicBool::new(false);
 
@@ -62,17 +65,26 @@ pub fn newest(position: &Value) -> Option<CarPositions> {
     Some(CarPositions { at, cars })
 }
 
-/// Vraagt de posities op zolang iemand ze wil zien.
+/// Toont het sectorvenster nu auto's op de kaart?
+pub fn wanted() -> bool {
+    WANTED.load(Ordering::Relaxed)
+}
+
+/// Vraagt de posities op.
 #[derive(Default)]
 pub struct Positions {
+    asked: Option<Instant>,
     failed: Option<Instant>,
 }
 
 impl Positions {
     pub async fn fetch(&mut self, mv: &MultiViewer) -> Option<CarPositions> {
-        if !WANTED.load(Ordering::Relaxed) || self.failed.is_some_and(|at| at.elapsed() < RETRY) {
+        if self.failed.is_some_and(|at| at.elapsed() < RETRY)
+            || (!wanted() && self.asked.is_some_and(|at| at.elapsed() < CRASH_EVERY))
+        {
             return None;
         }
+        self.asked = Some(Instant::now());
         match mv.ask(QUERY).await {
             Ok(body) if body.get("errors").is_none() => {
                 self.failed = None;

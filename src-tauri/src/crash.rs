@@ -21,9 +21,15 @@
 //! - Een melding blijft `display_ms` staan (standaard 30 seconden) zolang de auto
 //!   niet wegrijdt. Rijdt hij weer, of is hij in de pitstraat, dan verdwijnt ze.
 //!   Ze komt niet opnieuw zolang de auto stilstaat.
+//! - Bij een harde klap kan de telemetrie blijven hangen: Bearman stond in Japan 2026 al
+//!   stil terwijl `CarData` nog 35 seconden 93 km/u gaf. Daarom kijken we ook naar de
+//!   GPS-positie (`note_positions`). Beweegt een auto `STILL_MS` niet en staat ook zijn
+//!   telemetrie zo lang stil, dan is dat een melding. Alleen de positie is niet genoeg:
+//!   die kan zelf haperen terwijl de auto rijdt.
 
 use serde::Serialize;
 use crate::model::{messages, RaceControlMessage};
+use crate::positions::CarPositions;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -64,6 +70,16 @@ pub const HISTORY_GUARD_MS: u64 = 150_000;
 pub const HISTORY_WINDOW_SECS: f64 = 15.0 * 60.0;
 /// Een sprong in de meettijd groter dan dit (seconden) is terugspoelen of vooruitspoelen.
 pub const SEEK_JUMP_SECS: f64 = 10.0;
+/// Zo lang moeten positie en telemetrie allebei stilstaan voor een melding. Valt het signaal
+/// van een rijdende auto even weg, dan hangen ze ook allebei: in races van 2026 tot 5,3
+/// seconden (OpenF1). Bij een echte klap bleef het minstens 35 seconden zo.
+pub const STILL_MS: i64 = 8_000;
+/// Zo lang op dezelfde plek: de auto telt niet meer als rijdend.
+const PARKED_MS: i64 = 1_000;
+/// Een verschuiving tot 1,5 meter (de eenheid is 10 cm) is ruis van een stilstaande auto.
+const STILL_RADIUS: i32 = 15;
+/// Lopen de posities verder dan dit achter op de telemetrie, dan gebruiken we ze niet.
+const POSITION_LAG_MS: i64 = 5_000;
 /// Snelheid (km/u) waarboven een auto "rijdt" bij het herkennen van lichten uit.
 const MOVING_SPEED: f64 = 60.0;
 
@@ -127,6 +143,37 @@ struct DriverTrack {
     seen_moving: bool,
 }
 
+/// Waar een auto is en sinds wanneer (baantijd in ms).
+#[derive(Debug, Clone, Copy)]
+struct Place {
+    x: i32,
+    y: i32,
+    since: i64,
+    at: i64,
+    /// De auto is van plaats veranderd sinds we kijken.
+    moved: bool,
+}
+
+/// De laatste snelheid en het toerental, en sinds wanneer die precies zo zijn (baantijd in ms).
+#[derive(Debug, Clone, Copy)]
+struct Telemetry {
+    speed: f64,
+    rpm: Option<f64>,
+    since: i64,
+}
+
+/// Wat positie en telemetrie samen zeggen over een auto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Motion {
+    /// Geen bruikbare positie: alleen de telemetrie telt.
+    Unknown,
+    Driving,
+    /// Staat stil of de telemetrie hangt, maar nog niet zeker genoeg voor een melding.
+    Doubtful,
+    /// Staat stil terwijl ook de telemetrie hangt.
+    Stuck,
+}
+
 #[derive(Debug, Clone)]
 pub struct CrashDetector {
     config: CrashConfig,
@@ -155,6 +202,8 @@ pub struct CrashDetector {
     /// Auto's gelden als "al rijdend gezien" (normaal). Na een sprong in de tijd niet:
     /// dan moet een auto eerst rijden voordat hij gemeld kan worden.
     assume_moving: bool,
+    places: HashMap<String, Place>,
+    telemetry: HashMap<String, Telemetry>,
 }
 
 impl Default for CrashDetector {
@@ -333,6 +382,8 @@ impl CrashDetector {
             extra_laps: 0,
             resumed: true,
             assume_moving: true,
+            places: HashMap::new(),
+            telemetry: HashMap::new(),
         }
     }
 
@@ -353,6 +404,58 @@ impl CrashDetector {
         self.extra_laps = 0;
         self.resumed = true;
         self.assume_moving = true;
+        self.places.clear();
+        self.telemetry.clear();
+    }
+
+    /// Onthoudt waar de auto's zijn. Mag minder vaak komen dan `update`.
+    pub fn note_positions(&mut self, positions: &CarPositions) {
+        let at = positions.at;
+        for car in &positions.cars {
+            let fresh = Place { x: car.x, y: car.y, since: at, at, moved: false };
+            let place = self.places.entry(car.number.clone()).or_insert(fresh);
+            if at < place.at || (at - place.at) as f64 > SEEK_JUMP_SECS * 1000.0 {
+                *place = fresh;
+            } else if (car.x - place.x).abs() > STILL_RADIUS || (car.y - place.y).abs() > STILL_RADIUS {
+                *place = Place { moved: true, ..fresh };
+            } else {
+                place.at = at;
+            }
+        }
+    }
+
+    /// Onthoudt sinds wanneer snelheid en toerental precies gelijk zijn.
+    fn note_telemetry(&mut self, cars: &Map<String, Value>, now: i64) {
+        for number in cars.keys() {
+            let Some(speed) = channel(cars, number, 2) else {
+                self.telemetry.remove(number);
+                continue;
+            };
+            let rpm = channel(cars, number, 0);
+            let known = self.telemetry.entry(number.clone()).or_insert(Telemetry { speed, rpm, since: now });
+            if known.speed != speed || known.rpm != rpm {
+                *known = Telemetry { speed, rpm, since: now };
+            }
+        }
+    }
+
+    fn motion(&self, number: &str, now: Option<i64>) -> Motion {
+        let (Some(place), Some(telemetry), Some(now)) = (self.places.get(number), self.telemetry.get(number), now)
+        else {
+            return Motion::Unknown;
+        };
+        if (now - place.at).abs() > POSITION_LAG_MS {
+            return Motion::Unknown;
+        }
+        let still = place.at - place.since;
+        let hangs = now - telemetry.since >= STILL_MS;
+        if hangs && still >= STILL_MS {
+            Motion::Stuck
+        } else if hangs || still >= PARKED_MS || !place.moved {
+            Motion::Doubtful
+        } else {
+            Motion::Driving
+        }
     }
 
     /// De meldingen die nu zichtbaar zijn, oudste eerst.
@@ -369,13 +472,22 @@ impl CrashDetector {
         self.release_utc = utc.map(str::to_string);
         let lines = state.get("TimingData").and_then(|t| t.get("Lines"));
         let needed = self.config.samples_to_recover;
+        let now = utc.and_then(utc_millis);
+        // Een hangende snelheid is geen wegrijden.
+        let doubtful: HashSet<String> = self
+            .shown
+            .iter()
+            .map(|s| s.alert.number.clone())
+            .filter(|n| matches!(self.motion(n, now), Motion::Doubtful | Motion::Stuck))
+            .collect();
         self.shown.retain_mut(|shown| {
             let number = &shown.alert.number;
             if flag(lines.and_then(|l| l.get(number)), "InPit") {
                 return false;
             }
             let driving = matches!(channel(cars, number, 2), Some(v) if v > SPEED_LIMIT_RACE)
-                && channel(cars, number, 0) != Some(0.0);
+                && channel(cars, number, 0) != Some(0.0)
+                && !doubtful.contains(number);
             shown.moving = if driving { shown.moving + 1 } else { 0 };
             shown.moving < needed
         });
@@ -497,7 +609,11 @@ impl CrashDetector {
             self.grid_seen = false;
         }
         self.scan_messages(state, now_ms, is_race, now_secs);
+        let now_track = utc.as_deref().and_then(utc_millis);
         if let Some((cars, _)) = latest {
+            if let Some(now) = now_track {
+                self.note_telemetry(cars, now);
+            }
             self.release_moved(state, cars, utc.as_deref());
         }
 
@@ -576,6 +692,15 @@ impl CrashDetector {
             return self.alerts();
         }
 
+        // Hangen er veel auto's tegelijk, dan hapert de verbinding en is het geen crash.
+        let motions: HashMap<String, Motion> = field
+            .iter()
+            .filter(|d| !flag(lines.and_then(|l| l.get(&d.number)), "InPit"))
+            .map(|d| (d.number.clone(), self.motion(&d.number, now_track)))
+            .collect();
+        let stuck = motions.values().filter(|m| **m == Motion::Stuck).count();
+        let feed_hangs = stuck >= 5 || (stuck >= 2 && stuck * 2 >= motions.len());
+
         let is_race_session = is_race;
         let assume_moving = self.assume_moving;
         for driver in field {
@@ -603,13 +728,19 @@ impl CrashDetector {
                 continue;
             }
 
-            let weird = rpm == Some(0.0) || speed <= limit;
+            let motion = motions.get(&driver.number).copied().unwrap_or(Motion::Unknown);
+            let stuck = motion == Motion::Stuck && !feed_hangs;
+            let weird = stuck || rpm == Some(0.0) || speed <= limit;
             if weird {
                 track.ok = 0;
                 if track.weird == 0 {
                     track.excused = flag(timing, "Retired") || flag(timing, "Stopped");
                 }
                 track.weird = track.weird.saturating_add(1);
+                if stuck {
+                    // De lange stilstand is al de bevestiging.
+                    track.weird = track.weird.max(self.config.samples_to_confirm);
+                }
                 if track.weird >= self.config.samples_to_confirm
                     && !track.latched
                     && !track.excused
@@ -635,6 +766,11 @@ impl CrashDetector {
                 }
             } else {
                 track.weird = 0;
+                if matches!(motion, Motion::Doubtful | Motion::Stuck) {
+                    // De snelheid zegt "rijdt", maar de positie of een hangende waarde niet.
+                    track.ok = 0;
+                    continue;
+                }
                 track.ok = track.ok.saturating_add(1);
                 if track.ok >= self.config.samples_to_recover {
                     track.latched = false;
@@ -645,6 +781,11 @@ impl CrashDetector {
 
         self.alerts()
     }
+}
+
+/// Tijdstip in ms sinds 1970, zoals `CarPositions::at`.
+fn utc_millis(text: &str) -> Option<i64> {
+    utc_seconds(text).map(|t| (t * 1000.0).round() as i64)
 }
 
 /// Een bericht dat een herstart met formatieronde(n) aankondigt.
@@ -699,6 +840,7 @@ pub fn utc_seconds(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::positions::CarPosition;
     use serde_json::json;
 
     const STEP_MS: u64 = 250;
@@ -1526,6 +1668,107 @@ mod tests {
         assert_eq!(d - c, 2.0 + 86_400.0); // 2028 is a leap year
         for bad in ["", "kapot", "2026-08-23", "2026-13-01T00:00:00", "2026-08-23T15:33", "x-y-zT1:2:3"] {
             assert_eq!(utc_seconds(bad), None, "{bad}");
+        }
+    }
+
+    fn at_positions(utc: &str, cars: &[(&str, i32, i32)]) -> CarPositions {
+        CarPositions {
+            at: utc_millis(utc).unwrap(),
+            cars: cars.iter().map(|&(n, x, y)| CarPosition { number: n.into(), x, y }).collect(),
+        }
+    }
+
+    /// Eén seconde: vier metingen en één keer de posities.
+    fn second(rig: &mut Rig, cars: &[Car], places: &[(&str, i32, i32)]) -> Vec<CrashAlert> {
+        rig.det.note_positions(&at_positions(&iso(rig.n + 1), places));
+        rig.ticks(4, cars)
+    }
+
+    /// Een auto met een snelheid en toerental die per meting verschillen, zoals tijdens het rijden.
+    fn driving(num: &'static str, n: u32) -> Car {
+        Car { rpm: 9_000.0 + f64::from(n % 7) * 100.0, ..car(num, 200.0 + f64::from(n % 5)) }
+    }
+
+    /// Bearman, Japan 2026 (OpenF1): vanaf 05:47:50 staat de auto stil, maar tot 05:48:25
+    /// blijft de telemetrie hangen op 93 km/u en 9843 toeren.
+    fn hanging_crash() -> (Rig, Vec<u32>) {
+        let mut rig = Rig::race();
+        let mut reported = Vec::new();
+        for (x, y) in [(-10856, 657), (-11446, 1369), (-11778, 2125), (-11919, 2436)] {
+            let cars = [driving("1", rig.n), driving("44", rig.n)];
+            assert!(second(&mut rig, &cars, &[("1", x, y), ("44", x + 900, y)]).is_empty());
+        }
+        for s in 1..=20 {
+            let cars = [Car { rpm: 9_843.0, ..car("1", 93.0) }, driving("44", s)];
+            let alerts = second(&mut rig, &cars, &[("1", -11936 - (s as i32 % 2), 2475), ("44", s as i32 * 600, 0)]);
+            assert!(alerts.iter().all(|a| a.number == "1"));
+            if !alerts.is_empty() {
+                reported.push(s);
+            }
+        }
+        (rig, reported)
+    }
+
+    #[test]
+    fn a_crash_with_hanging_telemetry_is_reported_from_the_position() {
+        let (mut rig, reported) = hanging_crash();
+        assert!((8..=11).contains(&reported[0]), "{reported:?}");
+        // De melding blijft staan: 93 km/u is geen wegrijden.
+        assert_eq!(reported.len() as u32, 21 - reported[0]);
+        // Als de telemetrie alsnog op 0 springt, komt er geen tweede melding.
+        for s in 0..40 {
+            let cars = [Car { rpm: 0.0, ..car("1", 0.0) }, driving("44", s)];
+            second(&mut rig, &cars, &[("1", -11936, 2475), ("44", s as i32 * 600, 0)]);
+        }
+        assert_eq!(rig.det.next_id, 2);
+    }
+
+    #[test]
+    fn a_hanging_position_or_hanging_telemetry_alone_is_no_crash() {
+        let mut rig = Rig::race();
+        for s in 0..30 {
+            // 1: de positie hangt maar de telemetrie leeft. 44: andersom.
+            let cars = [driving("1", s), car("44", 250.0)];
+            let places = [("1", 100, 100), ("44", s as i32 * 600, 0)];
+            assert!(second(&mut rig, &cars, &places).is_empty());
+        }
+    }
+
+    /// Gasly, Australië 2026: elke paar ronden viel het hele signaal een paar seconden weg.
+    #[test]
+    fn a_signal_that_drops_out_for_a_few_seconds_is_no_crash() {
+        let mut rig = Rig::race();
+        let mut x = 0;
+        for s in 0..60 {
+            let lost = s % 12 >= 6;
+            if !lost {
+                x += 600;
+            }
+            let gas = if lost { Car { rpm: 11_420.0, ..car("1", 330.0) } } else { driving("1", s) };
+            let places = [("1", x, 0), ("44", s as i32 * 600, 0)];
+            assert!(second(&mut rig, &[gas, driving("44", s)], &places).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_feed_that_hangs_for_everyone_is_no_crash() {
+        let mut rig = Rig::race();
+        let cars = field_with_stopped(&[]);
+        for s in 0..30 {
+            let x = s.min(5) * 600;
+            let places: Vec<_> = cars.iter().map(|c| (c.num, x, 0)).collect();
+            assert!(second(&mut rig, &cars, &places).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_parked_car_with_hanging_telemetry_is_not_news_after_a_seek() {
+        let (mut rig, _) = hanging_crash();
+        jump_forward(&mut rig, 120);
+        for s in 0..20 {
+            let cars = [Car { rpm: 9_843.0, ..car("1", 93.0) }, driving("44", s)];
+            // De eerste posities na de sprong komen pas na de eerste metingen.
+            assert!(second(&mut rig, &cars, &[("1", -11936, 2475), ("44", s as i32 * 600, 0)]).is_empty());
         }
     }
 
