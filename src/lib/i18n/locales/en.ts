@@ -658,7 +658,7 @@ export const en = {
   "longruns.noteShort": "6+ laps on one set · corrected for the car getting lighter ({s} s per lap) · open dots not counted · dashed = second driver of a team · click rows to choose (up to 6)",
   "longruns.note": "Long run = at least 6 laps on one set within 3 s of the stint's typical lap. In and out laps and laps behind the Safety Car or VSC are left out; laps under yellow or far off the pace are shown as open dots and not counted. As fuel burns off, the car gets about {s} s per lap faster; times are corrected for that, so tyre wear is not hidden. How much fuel a team starts with is unknown, so a fast run may simply be a light car: compare with care. Click rows to choose up to six drivers for the chart; the second driver of a team is dashed.",
   "config.window.longruns": "Long runs",
-  "config.window.longruns.hint": "Practice: every long run with average pace and wear per lap, lap by lap in a chart. In the race a reference for race pace; My driver also shows it",
+  "config.window.longruns.hint": "Practice: every long run with average pace and wear per lap, lap by lap in a chart. My driver compares that pace with the race",
   "driver.practicePace": "Practice",
   "driver.paceVsNowTitle": "Places ahead of (▲) or behind (▼) where the long runs in practice put him",
   "driver.noRunOn": "no long run on {tyre}",

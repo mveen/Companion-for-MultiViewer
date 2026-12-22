@@ -657,7 +657,7 @@ export const nl: Record<MessageKey, string> = {
   "longruns.noteShort": "6+ ronden op één set · gecorrigeerd voor de auto die lichter wordt ({s} s per ronde) · open stip telt niet · gestippeld = tweede coureur van een team · klik op rijen om te kiezen (tot 6)",
   "longruns.note": "Long run = minstens 6 ronden op één set, binnen 3 s van de gewone ronde in die stint. In- en uitronden en ronden achter de Safety Car of VSC tellen niet; ronden onder geel of ver van het tempo staan als open stip in de grafiek en tellen niet mee. Door verbruik van brandstof wordt de auto zo'n {s} s per ronde sneller; daarvoor zijn de tijden gecorrigeerd, zodat bandenslijtage niet verborgen blijft. Met hoeveel brandstof een team begint is onbekend, dus een snelle run kan ook een lichte auto zijn: vergelijk met beleid. Klik op rijen om tot zes coureurs in de grafiek te kiezen; de tweede coureur van een team is gestippeld.",
   "config.window.longruns": "Long runs",
-  "config.window.longruns.hint": "Vrije training: elke long run met gemiddeld tempo en slijtage per ronde, ronde voor ronde in een grafiek. In de race een maatstaf voor het racetempo; Mijn coureur toont het ook",
+  "config.window.longruns.hint": "Vrije training: elke long run met gemiddeld tempo en slijtage per ronde, ronde voor ronde in een grafiek. Mijn coureur zet dat tempo in de race af tegen de positie",
   "driver.practicePace": "Training",
   "driver.paceVsNowTitle": "Plaatsen vóór (▲) of achter (▼) waar de long runs uit de training hem zetten",
   "driver.noRunOn": "geen long run op {tyre}",
