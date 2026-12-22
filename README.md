@@ -229,7 +229,8 @@ while you open the list or move the mouse over the line. In Moments it stays und
 
 Overtakes are not sent by F1: Companion sees them in the running order. A change of
 places counts only when it happened on track, so not through a pit stop, a car
-retiring, or under a Safety Car, VSC or red flag. Checked against two races of 2026
+retiring, under a Safety Car, VSC or red flag, or on the grid and in the formation
+lap. Checked against two races of 2026
 (São Paulo and Qatar), 98% of the overtakes Companion found were also found
 independently by OpenF1.
 

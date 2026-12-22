@@ -208,6 +208,16 @@ export function isRecent(at: number | null, now: number, seconds: number): boole
 
 type Translate = (key: MessageKey, params?: Params) => string;
 
+/** What a moment says, in the app's language. Every window uses this one. */
+export function momentText(m: Moment, t: Translate): string {
+  if (m.tag === "overtake") {
+    return t("moments.overtake", { a: m.drivers[0]?.tla ?? "", b: m.drivers[1]?.tla ?? "", n: m.position ?? "" });
+  }
+  // Seen by Companion itself: only a stop on track says "stopped on track".
+  if (m.detected && m.tag === "stop") return t("moments.stopped", { name: m.text });
+  return splitMessage(m.text).join(" – ");
+}
+
 /** What a row says, in the app's language. */
 export function rowText(row: MissedRow, t: Translate): string {
   if (row.kind === "pit") {
@@ -216,12 +226,7 @@ export function rowText(row: MissedRow, t: Translate): string {
     const lane = `${s.official ? "" : "~"}${s.pitLane.toFixed(1)} s`;
     return t("moments.pit", { name: s.tla, lane, from: s.positionBefore, to: s.positionAfter });
   }
-  const m = row.moment;
-  if (m.tag === "overtake") {
-    return t("moments.overtake", { a: m.drivers[0]?.tla ?? "", b: m.drivers[1]?.tla ?? "", n: m.position ?? "" });
-  }
-  if (m.detected) return t("moments.stopped", { name: m.text });
-  return splitMessage(m.text).join(" – ");
+  return momentText(row.moment, t);
 }
 
 /** Colours each driver's three-letter name in their team colour (first match each). */

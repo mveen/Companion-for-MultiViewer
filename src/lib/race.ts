@@ -211,6 +211,21 @@ export function openPenalties(moments: readonly Moment[], number: string): Penal
   return open;
 }
 
+/**
+ * Whether cars can be racing. In a race F1 only sets the session status to "Started"
+ * at lights out; on the grid and in the formation lap it is "Inactive", when stopped
+ * "Aborted". An unknown status counts as underway. Same rule as `underway` in model.rs.
+ */
+export const isUnderway = (session: string | undefined): boolean => session !== "Inactive" && session !== "Aborted";
+
+/** The newest messages about one car, newest first. Overtakes are not race control messages. */
+export function messagesFor(moments: readonly Moment[], number: string, max: number): Moment[] {
+  return moments
+    .filter((m) => m.tag !== "overtake" && m.drivers.some((d) => d.number === number))
+    .slice(-max)
+    .reverse();
+}
+
 export type MomentFilter = "all" | "incidents" | "penalties" | "mine";
 export const MOMENT_FILTERS: readonly MomentFilter[] = ["all", "incidents", "penalties", "mine"];
 

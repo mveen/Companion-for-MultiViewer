@@ -44,6 +44,16 @@ pub struct Snapshot {
     pub safety_car_ending: bool,
 }
 
+impl Snapshot {
+    /// Of er geracet kan worden. F1 zet de sessiestatus bij een race pas op "Started"
+    /// als de lichten uitgaan: op de grid en in de formatieronde is het "Inactive", bij
+    /// een onderbreking "Aborted". Een onbekende status telt als onderweg. Zelfde regel
+    /// als `isUnderway` in src/lib/race.ts.
+    pub fn underway(&self) -> bool {
+        !matches!(self.session.as_str(), "Inactive" | "Aborted")
+    }
+}
+
 /// Een bericht van de wedstrijdleiding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -712,6 +722,7 @@ mod tests {
         assert_eq!(snap.track, TrackState::SafetyCar);
         assert_eq!(snap.track_message, "SCDeployed");
         assert_eq!(snap.session, "Started");
+        assert!(snap.underway());
     }
 
     #[test]
@@ -729,6 +740,7 @@ mod tests {
         let snap = parse_snapshot(&state).expect("snapshot");
         assert_eq!(snap.track, TrackState::Unknown);
         assert_eq!(snap.session, "Inactive");
+        assert!(!snap.underway());
     }
 
     #[test]

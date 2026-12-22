@@ -21,7 +21,7 @@
   import type { MessageKey } from "../../lib/i18n/locales/en";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { seconds } from "../../lib/race";
+  import { isUnderway, seconds } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
@@ -60,7 +60,8 @@
   const others = $derived((screens ?? []).filter((s) => !s.director).map((s) => s.tla));
 
   $effect(() => {
-    observe(memory, connected ? live.field : null, neutral, Date.now());
+    // Before lights out the order can still change: no overtakes then.
+    observe(memory, connected ? live.field : null, neutral || !isUnderway(live.snapshot?.session), Date.now());
   });
 
   const reasonText = (r: Reason) => i18n.t(r.key as MessageKey, r.params);

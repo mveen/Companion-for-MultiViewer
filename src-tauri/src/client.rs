@@ -620,6 +620,7 @@ async fn run_inner<S: EventSink>(
                                 | TrackState::VirtualSafetyCarEnding
                         );
                         let track_state = snapshot.track;
+                        let underway = snapshot.underway();
                         set_connection(&sink, &shared, ConnectionState::Connected);
                         set_snapshot(&sink, &shared, Some(snapshot));
                         let jumps = hint.as_ref().map_or(0, TrackHint::jumps);
@@ -664,7 +665,7 @@ async fn run_inner<S: EventSink>(
                             state.get("liveTimingClock").and_then(|c| crate::sync::track_now(c, epoch_ms()))
                         });
                         crate::away::note_track(track);
-                        let overtakes = passes.update(&field, neutralised, track);
+                        let overtakes = passes.update(&field, underway, neutralised, track);
                         // Elke meting, want de afvalbord-tracker moet elke sectortijd zien.
                         let qualifying = quali.update(&state, track);
                         crate::lap_log::write(&quali.take_log());

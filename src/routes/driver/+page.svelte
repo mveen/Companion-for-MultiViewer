@@ -8,8 +8,9 @@
   import SafetyCarLadder from "../../lib/SafetyCarLadder.svelte";
   import { ladder as gapLadder, neutralPhase, stopCost } from "../../lib/safetyCar";
   import { currentStop, rejoinAfterEntry, type Rejoin } from "../../lib/pits";
-  import { closingRate, openPenalties, seconds, type Penalty } from "../../lib/race";
-  import { readableColour, splitMessage } from "../../lib/rcm";
+  import { momentText } from "../../lib/missed";
+  import { closingRate, messagesFor, openPenalties, seconds, type Penalty } from "../../lib/race";
+  import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { lossText, rateText, rowFor } from "../../lib/tyres";
@@ -118,14 +119,7 @@
   });
 
   const penalties = $derived(connected ? openPenalties(live.moments, number) : []);
-  const messages = $derived(
-    connected
-      ? live.moments
-          .filter((m) => m.drivers.some((d) => d.number === number))
-          .slice(-4)
-          .reverse()
-      : [],
-  );
+  const messages = $derived(connected ? messagesFor(live.moments, number, 4) : []);
 </script>
 
 <Panel {label} name={i18n.t("window.driver")} {badge} min={MIN} right={lapText} scale={[27, 38]}>
@@ -222,7 +216,7 @@
       {#each messages as m (m.id)}
         <li>
           {#if m.lap !== null}<span class="lap">{i18n.t("raceControl.lap", { lap: m.lap })}</span>{/if}
-          {m.detected ? i18n.t("moments.stopped", { name: m.text }) : splitMessage(m.text).join(" – ")}
+          {momentText(m, i18n.t)}
         </li>
       {:else}
         <li class="none">{i18n.t("driver.noMessages")}</li>
