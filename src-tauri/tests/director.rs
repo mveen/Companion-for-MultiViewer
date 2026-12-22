@@ -1,6 +1,8 @@
 //! De regisseur wisselt een onboard tegen een nagebootste MultiViewer.
 
+use companion_for_multiviewer_lib::desktops::SystemWindow;
 use companion_for_multiviewer_lib::director::Director;
+use companion_for_multiviewer_lib::geometry::Rect;
 use companion_for_multiviewer_lib::sync::{Syncer, Timing};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -334,6 +336,27 @@ async fn the_chosen_screen_is_switched_and_other_onboards_stay() {
     assert_eq!(tlas, ["", "VER", "PIA"]);
     // Een coureur die al op een ander scherm staat, komt er niet nog eens bij.
     assert_eq!(director.cut(&syncer, "VER").await.unwrap_err(), "shown");
+}
+
+/// De onboard uit `onboard()` staat op een bureaublad dat niet te zien is.
+fn on_another_desktop() -> Vec<SystemWindow> {
+    vec![SystemWindow { rect: Rect::new(1280.0, 0.0, 640.0, 360.0), on_screen: false }]
+}
+
+fn on_this_desktop() -> Vec<SystemWindow> {
+    vec![SystemWindow { on_screen: true, ..on_another_desktop()[0].clone() }]
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_onboard_on_another_desktop_is_left_alone_until_you_are_back() {
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
+    let away = director.clone().with_windows(on_another_desktop);
+    assert!(!away.screens().await.unwrap()[0].on_screen);
+    assert_eq!(away.cut(&syncer, "LEC").await.unwrap_err(), "otherDesktop");
+    assert!(log(&mock).is_empty(), "nothing opened or changed");
+    let back = director.with_windows(on_this_desktop);
+    assert!(back.screens().await.unwrap()[0].on_screen);
+    assert_eq!(back.cut(&syncer, "LEC").await.unwrap().tla, "LEC");
 }
 
 #[tokio::test(flavor = "multi_thread")]

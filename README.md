@@ -234,7 +234,10 @@ The settings window shows this list with its switches under **How the director
 works**. Incident messages and overtakes are not used: by the time they come, the
 moment is over. **Hold this shot** stops all switching until you release it, **Next** switches
 right away, **Pause** stops the director. Drivers already on another onboard screen
-are skipped. While the video is paused, nothing switches.
+are skipped. While the video is paused, nothing switches. The same goes while the
+director screen is on a macOS desktop you are not looking at (or minimised):
+MultiViewer opens new windows on the visible desktop, so the director waits until
+you are back.
 
 MultiViewer cannot change the driver of an open onboard, so a switch opens the new
 onboard in exactly the same place, but hidden behind the old one and muted. Once it

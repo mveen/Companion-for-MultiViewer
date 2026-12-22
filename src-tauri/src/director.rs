@@ -9,9 +9,14 @@
 //! is. Komt hij niet gelijk te staan, dan gaat de wissel niet door: liever geen wissel dan het
 //! begin van de uitzending in beeld.
 //!
+//! MultiViewer opent een nieuw venster altijd op het zichtbare bureaublad. Staat de onboard op
+//! een ander bureaublad, dan wisselt de regisseur niet tot je terug bent (`desktops.rs`).
+//!
 //! Welke coureur er komt, beslist het regisseurvenster (`src/lib/director.ts`).
 
 use crate::common::http_client;
+use crate::desktops::{self, SystemWindow};
+use crate::geometry::Rect;
 use crate::graphql;
 use crate::sync::Syncer;
 use serde::Serialize;
@@ -139,6 +144,14 @@ pub fn create_input(old: &MvPlayer, content_id: &str, tla: &str) -> Value {
     input
 }
 
+/// Is deze onboard nu te zien, of staat hij op een ander bureaublad (of geminimaliseerd)?
+/// Bij twijfel (plek onbekend, schermvullend) telt hij als zichtbaar.
+pub fn is_on_screen(player: &MvPlayer, windows: &[SystemWindow]) -> bool {
+    let num = |k: &str| player.bounds.get(k).and_then(Value::as_f64);
+    let (Some(x), Some(y), Some(w), Some(h)) = (num("x"), num("y"), num("width"), num("height")) else { return true };
+    player.fullscreen || desktops::on_screen(windows, &Rect::new(x, y, w, h)).unwrap_or(true)
+}
+
 /// Een coureurscode zoals F1 die gebruikt: drie letters.
 pub fn valid_tla(tla: &str) -> bool {
     tla.len() == 3 && tla.chars().all(|c| c.is_ascii_uppercase())
@@ -151,6 +164,8 @@ pub struct Screen {
     pub tla: String,
     /// Dit is het regisseurscherm.
     pub director: bool,
+    /// Staat op een bureaublad dat nu te zien is.
+    pub on_screen: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -172,6 +187,7 @@ pub struct Director {
     appear_max: Duration,
     play_max: Duration,
     after_sync: Duration,
+    windows: fn() -> Vec<SystemWindow>,
 }
 
 impl Director {
@@ -184,12 +200,18 @@ impl Director {
             appear_max: APPEAR_MAX,
             play_max: PLAY_MAX,
             after_sync: AFTER_SYNC,
+            windows: desktops::multiviewer_windows,
         }
     }
 
-    /// Met kortere wachttijden (voor tests).
+    /// Met kortere wachttijden, en los van wat er op deze computer open staat (voor tests).
     pub fn with_limits(url: String, appear_max: Duration, play_max: Duration) -> Self {
-        Director { appear_max, play_max, after_sync: Duration::from_millis(200), ..Director::new(url) }
+        Director { appear_max, play_max, after_sync: Duration::from_millis(200), windows: Vec::new, ..Director::new(url) }
+    }
+
+    /// Met een nagebootste lijst vensters (voor tests).
+    pub fn with_windows(self, windows: fn() -> Vec<SystemWindow>) -> Self {
+        Director { windows, ..self }
     }
 
     async fn post(&self, query: &str, variables: Value) -> Result<Value, String> {
@@ -219,10 +241,11 @@ impl Director {
         let players = self.players().await?;
         let chosen = self.chosen();
         let screen = pick_screen(&players, chosen.as_deref()).map(|p| p.id.clone());
+        let windows = (self.windows)();
         Ok(players
             .iter()
             .filter(|p| p.onboard)
-            .map(|p| Screen { id: p.id.clone(), tla: p.tla.clone(), director: Some(&p.id) == screen.as_ref() })
+            .map(|p| Screen { id: p.id.clone(), tla: p.tla.clone(), director: Some(&p.id) == screen.as_ref(), on_screen: is_on_screen(p, &windows) })
             .collect())
     }
 
@@ -246,6 +269,9 @@ impl Director {
         }
         if before.iter().any(|p| p.onboard && p.tla == tla) {
             return Err("shown".to_string());
+        }
+        if !is_on_screen(&old, &(self.windows)()) {
+            return Err("otherDesktop".to_string());
         }
         let content = old
             .content_id
