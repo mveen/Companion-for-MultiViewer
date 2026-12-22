@@ -204,9 +204,9 @@ impl Director {
         }
     }
 
-    /// Met kortere wachttijden (voor tests).
+    /// Met kortere wachttijden, en los van wat er op deze computer open staat (voor tests).
     pub fn with_limits(url: String, appear_max: Duration, play_max: Duration) -> Self {
-        Director { appear_max, play_max, after_sync: Duration::from_millis(200), ..Director::new(url) }
+        Director { appear_max, play_max, after_sync: Duration::from_millis(200), windows: Vec::new, ..Director::new(url) }
     }
 
     /// Met een nagebootste lijst vensters (voor tests).
