@@ -8,7 +8,7 @@ import process from "node:process";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cameBack, crashed, flags, practised, quali, race, safetyCar, sync, waiting, type Capture } from "./data";
+import { cameBack, crashed, flags, onCircuit, practised, quali, race, safetyCar, sync, waiting, type Capture } from "./data";
 import { SUPPORTED_LOCALES } from "../lib/i18n/core";
 import { installFakeCore, type FakeCore, type FakeWindow } from "./fakeCore";
 
@@ -98,6 +98,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       set_shortcuts: {},
       set_menu_texts: null,
       set_crash_display_seconds: null,
+      set_car_positions: null,
       set_sync_config: null,
       director_screens: [{ id: "4", tla: "VER", director: true }],
       director_cut: { ok: true },
@@ -181,6 +182,61 @@ it.concurrent.each([true, false])("shows the two-compound column only when wante
   await opened.page.getByText("HAM").first().waitFor();
   expect(await opened.page.getByText("Two compounds").count()).toBe(tyresShowRule ? 1 : 0);
   await check(opened);
+});
+
+describe("the sector overview as a circuit", () => {
+  const visible = { overlay_visibility: { sectors: true } };
+  const first = (onCircuit.shared.field as { cars: { tla: string; number: string }[] }).cars[0];
+  const openMap = async (sectorsDrivers: string, more: object = {}) => {
+    const opened = await open("sectors", "en", onCircuit, null, { sectorsView: "circuit", sectorsDrivers, ...more }, visible);
+    await opened.page.setViewportSize({ width: 560, height: 440 });
+    await opened.page.locator('[data-sector="5"]').waitFor({ state: "attached" });
+    return opened;
+  };
+  const wanted = async (page: Page) =>
+    (await page.evaluate(() => (window as unknown as FakeWindow).__calls)).filter((c) => c.command === "set_car_positions").at(-1)?.args;
+
+  it.concurrent.for([
+    { drivers: "none", cars: 0, names: [] as string[], asks: false },
+    { drivers: "mine", cars: 2, names: [first.tla, "HAM"], asks: true },
+    { drivers: "all", cars: 9, names: [first.tla, "HAM"], asks: true },
+  ])("shows the flags and the chosen cars ($drivers)", async ({ drivers, cars, names, asks }, { expect }) => {
+    const opened = await openMap(drivers);
+    const { page } = opened;
+    expect(await page.locator("[data-flag]").evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.flag))).toEqual(["doubleYellow", "slippery"]);
+    expect(await page.locator("[data-car]").count()).toBe(cars);
+    expect((await page.locator(".name").allTextContents()).map((t) => t.trim()).sort()).toEqual([...names].sort());
+    await expect.poll(() => wanted(page)).toEqual({ wanted: asks });
+    await check(opened);
+  });
+
+  it.concurrent("moves a car when a new position comes in, and stops asking when the window closes", async ({ expect }) => {
+    const opened = await openMap("all");
+    const { page } = opened;
+    const place = () => page.locator(`[data-car="${first.tla}"]`).getAttribute("style");
+    const before = await place();
+    const positions = onCircuit.shared.positions as { at: number; cars: { number: string; x: number; y: number }[] };
+    const next = { at: positions.at + 1000, cars: positions.cars.map((c) => (c.number === first.number ? { ...c, x: 0, y: -5000 } : c)) };
+    const send = ({ name, payload }: { name: string; payload: unknown }) => (window as unknown as FakeWindow).__emit(name, payload);
+    await page.evaluate(send, { name: "positions", payload: next });
+    await expect.poll(place).not.toBe(before);
+    expect(await page.locator("svg").getAttribute("style")).toContain("--glide: 1000ms");
+    await page.evaluate(send, { name: "overlay-visibility", payload: { label: "sectors", visible: false } });
+    await expect.poll(() => wanted(page)).toEqual({ wanted: false });
+    await check(opened);
+  });
+
+  it.concurrent("falls back to the blocks in a low window and without the shape", async () => {
+    const low = await openMap("mine");
+    await low.page.setViewportSize({ width: 560, height: 90 });
+    await low.page.locator("ol li").nth(11).waitFor();
+    expect(await low.page.locator("svg").count()).toBe(0);
+    await check(low);
+    const unknown = { ...onCircuit, shared: { ...onCircuit.shared, trackShape: null } };
+    const opened = await open("sectors", "en", unknown, null, { sectorsView: "circuit" }, visible);
+    await opened.page.locator("ol li").nth(11).waitFor();
+    await check(opened);
+  });
 });
 
 describe("the configuration window", () => {
@@ -281,6 +337,18 @@ describe("the configuration window", () => {
     expect((await saved()).drivers).toEqual(["44", "16", "", ""]);
     await page.getByRole("button", { name: "Dark" }).click();
     expect((await saved()).appearance).toBe("dark");
+    await check(opened);
+  });
+
+  it.concurrent("lets the sector overview be a circuit, with drivers", async () => {
+    const opened = await openConfig();
+    const { page } = opened;
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings") ?? "{}"));
+    await page.locator("#tile-sectors .pick").click();
+    expect(await page.getByLabel("Drivers on the circuit").count()).toBe(0);
+    await page.getByLabel("Show sectors as").selectOption("circuit");
+    await page.getByLabel("Drivers on the circuit").selectOption("all");
+    expect(await saved()).toMatchObject({ sectorsView: "circuit", sectorsDrivers: "all" });
     await check(opened);
   });
 

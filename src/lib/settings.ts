@@ -6,6 +6,7 @@ import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
 import { LEAD_IN_DEFAULT, LEAD_IN_MAX, LEAD_IN_MIN, normalizeShortcuts, DEFAULT_SHORTCUTS, type ShortcutKeys } from "./shortcuts";
+import { MAP_DRIVERS, SECTOR_VIEWS, type MapDrivers, type SectorView } from "./sectors";
 import { normalizeFollows, normalizeTextSize, TEXT_SIZE_DEFAULT } from "./textSize";
 import { DRIVER_SLOTS, TEXT_FOLLOWS } from "./windows";
 
@@ -62,6 +63,10 @@ export type Settings = {
   skipLeadIn: number;
   /** Tyre wear: show the column about the two-compound rule. */
   tyresShowRule: boolean;
+  /** Sector overview: blocks in a row, or the shape of the circuit. */
+  sectorsView: SectorView;
+  /** Which cars the circuit shows. */
+  sectorsDrivers: MapDrivers;
 };
 
 export type OwnPitLoss = { normal: number | null; vsc: number | null };
@@ -153,6 +158,8 @@ export const DEFAULT_SETTINGS: Settings = {
   directorTriggers: { ...DEFAULT_TRIGGERS },
   shortcuts: { ...DEFAULT_SHORTCUTS },
   tyresShowRule: true,
+  sectorsView: "blocks",
+  sectorsDrivers: "mine",
   skipLeadIn: LEAD_IN_DEFAULT,
 };
 
@@ -235,6 +242,8 @@ export function normalizeSettings(raw: unknown): Settings {
     shortcuts: normalizeShortcuts(input.shortcuts),
     skipLeadIn: clampInt(input.skipLeadIn, LEAD_IN_MIN, LEAD_IN_MAX, DEFAULT_SETTINGS.skipLeadIn),
     tyresShowRule: typeof input.tyresShowRule === "boolean" ? input.tyresShowRule : DEFAULT_SETTINGS.tyresShowRule,
+    sectorsView: SECTOR_VIEWS.find((v) => v === input.sectorsView) ?? DEFAULT_SETTINGS.sectorsView,
+    sectorsDrivers: MAP_DRIVERS.find((d) => d === input.sectorsDrivers) ?? DEFAULT_SETTINGS.sectorsDrivers,
   };
 }
 

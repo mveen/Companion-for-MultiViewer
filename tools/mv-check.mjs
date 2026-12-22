@@ -28,6 +28,7 @@ const QUERIES = {
   "beste sectortijden (afvalbord)": "{ f1LiveTimingState { TimingStats } }",
   "pitstraattijden (pitstopbord)": "{ f1LiveTimingState { PitLaneTimeCollection } }",
   "stilstandtijden (pitstopbord)": "{ f1LiveTimingState { PitStopSeries } }",
+  "autoposities (sectoroverzicht)": "{ f1LiveTimingState { Position } }",
   "Live Timing-klok": "{ liveTimingClock: f1LiveTimingClock { paused systemTime trackTime liveTimingStartTime } }",
   "spelers (gelijk houden)":
     "{ players { id type state { paused live currentTime interpolatedCurrentTime } streamData { title } driverData { tla } } }",
@@ -45,7 +46,7 @@ const MUTATIONS = {
 };
 
 // Kent niet elke MultiViewer; Companion werkt dan zonder (alleen dat onderdeel blijft leeg).
-const OPTIONAL = new Set(["pitstraattijden (pitstopbord)", "stilstandtijden (pitstopbord)"]);
+const OPTIONAL = new Set(["autoposities (sectoroverzicht)", "pitstraattijden (pitstopbord)", "stilstandtijden (pitstopbord)"]);
 
 let failed = 0;
 const ok = (label, extra = "") => console.log(`  OK    ${label}${extra ? `: ${extra}` : ""}`);

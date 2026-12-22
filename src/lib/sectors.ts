@@ -1,6 +1,13 @@
 // Rows of the sector overview. Pure functions, covered by sectors.test.ts.
 import type { Tone } from "./tone";
 
+/** How the window shows the sectors. */
+export const SECTOR_VIEWS = ["blocks", "circuit"] as const;
+export type SectorView = (typeof SECTOR_VIEWS)[number];
+/** Which cars the circuit shows; "mine" also shows the cars in a sector with a flag. */
+export const MAP_DRIVERS = ["none", "mine", "all"] as const;
+export type MapDrivers = (typeof MAP_DRIVERS)[number];
+
 export type SectorFlag = "yellow" | "doubleYellow" | "slippery";
 export type SectorOverview = {
   highest: number;

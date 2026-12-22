@@ -21,6 +21,7 @@ pub mod passes;
 pub mod pit_topics;
 pub mod pits;
 pub mod placement;
+pub mod positions;
 pub mod profile_windows;
 pub mod profiles;
 pub mod publish;
@@ -228,6 +229,12 @@ fn set_crash_display_seconds(seconds: u64) {
     crash::set_display_seconds(seconds);
 }
 
+/// Het sectorvenster toont de auto's op de kaart, of niet meer.
+#[tauri::command]
+fn set_car_positions(wanted: bool) {
+    positions::set_wanted(wanted);
+}
+
 /// Start de app opnieuw, na het installeren van een update. Eerst bewaren de
 /// vensters die nog niet zijn vastgezet hun plek, net als bij Stop.
 #[tauri::command]
@@ -322,6 +329,7 @@ pub fn run() {
             shortcuts::set_shortcuts,
             app_menu::set_menu_texts,
             set_crash_display_seconds,
+            set_car_positions,
             set_sync_config,
             sync_status,
             sync_now,

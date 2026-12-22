@@ -14,6 +14,7 @@ use crate::openf1;
 use crate::passes::PassTracker;
 use crate::pit_topics::PitTopics;
 use crate::pits::PitLog;
+use crate::positions::Positions;
 use crate::profiles::session_type;
 use crate::publish::{EventSink, Publisher};
 use crate::quali::QualiTracker;
@@ -52,6 +53,7 @@ pub struct Session {
     /// Blijft ook zonder sessie: bij dezelfde sessie is de lijst nog geldig.
     moments: MomentLog,
     pit_topics: PitTopics,
+    positions: Positions,
     detector: CrashDetector,
     messages: MessageTracker,
     laps: LapTracker,
@@ -74,6 +76,7 @@ impl Session {
             lap_memory: LapMemory::default(),
             moments: MomentLog::default(),
             pit_topics: PitTopics::default(),
+            positions: Positions::default(),
             detector: CrashDetector::new(crash_config),
             messages: MessageTracker::default(),
             laps: LapTracker::default(),
@@ -114,6 +117,7 @@ impl Session {
         self.reset(Reset::NoSession);
         out.set("snapshot", |s| &mut s.snapshot, None);
         out.set("sectors", |s| &mut s.sectors, None);
+        out.set("positions", |s| &mut s.positions, None);
         out.remaining(None);
         out.crashes(Vec::new());
         out.set("field", |s| &mut s.field, None);
@@ -151,6 +155,9 @@ impl Session {
         if let Some(session) = session_type(&state) {
             out.set("sessionType", |s| &mut s.session_type, Some(session));
         }
+        // Zonder zichtbare overlay kijkt niemand.
+        let positions = if active { self.positions.fetch(mv).await } else { None };
+        out.set("positions", |s| &mut s.positions, positions);
         out.remaining(session_remaining(&state, epoch_ms()));
         // Zonder zichtbare overlay geen `CarData`, dus ook geen crashdetectie.
         let now_ms = self.started_at.elapsed().as_millis() as u64;
@@ -206,10 +213,13 @@ impl Session {
     /// Welke baan het is en waar gevlagd wordt.
     fn update_circuit<S: EventSink>(&self, state: &Value, out: &Publisher<S>) {
         let mut overview = sector_overview(state);
-        if let Some(circuit) = circuit_ref(state) {
+        let circuit = circuit_ref(state);
+        if let Some(circuit) = circuit {
             out.set("circuit", |s| &mut s.circuit, Some(circuit.key));
-            overview.total = self.circuits.sectors(circuit);
         }
+        let known = circuit.and_then(|c| self.circuits.get(c));
+        overview.total = known.as_ref().map(|c| c.sectors);
+        out.set("trackShape", |s| &mut s.track_shape, known.and_then(|c| c.shape));
         out.set("sectors", |s| &mut s.sectors, Some(overview));
     }
 

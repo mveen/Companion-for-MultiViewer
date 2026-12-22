@@ -3,6 +3,7 @@
   "identifier": "visibility",
   "description": "Windows that only work while open: ask which windows are visible",
   "windows": [
+    "sectors",
     "radar",
     "crossover"
   ],
