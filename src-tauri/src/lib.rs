@@ -10,9 +10,12 @@ pub mod desktops;
 pub mod director;
 pub mod geometry;
 pub mod graphql;
+pub mod hue;
 pub mod lap_archive;
 pub mod lap_log;
 pub mod laps;
+pub mod lights;
+pub mod lights_task;
 pub mod model;
 pub mod multiviewer;
 pub mod on_top;
@@ -167,7 +170,7 @@ pub(crate) fn show_overlay_quietly(app: &AppHandle, label: &str) -> Result<(), S
     Ok(())
 }
 
-/// Seintje voor de verbinding met MultiViewer, die zonder zichtbare overlay
+/// Seintje voor de verbinding met MultiViewer, die zonder zichtbare overlay of lampen
 /// rustiger aan doet (zie `client::Demand`).
 struct OverlayWake(std::sync::Arc<tokio::sync::Notify>);
 
@@ -236,11 +239,18 @@ fn set_car_positions(wanted: bool) {
     positions::set_wanted(wanted);
 }
 
+/// Wacht heel even tot de lampen terug zijn (als Companion ze veranderd had).
+fn put_lights_back(app: &AppHandle) {
+    let lights = app.state::<lights_task::Lights>().inner().clone();
+    tauri::async_runtime::block_on(lights.close());
+}
+
 /// Start de app opnieuw, na het installeren van een update. Eerst bewaren de
 /// vensters die nog niet zijn vastgezet hun plek, net als bij Stop.
 #[tauri::command]
 fn restart_app(app: AppHandle) {
     placement::save_all_placing(&app);
+    put_lights_back(&app);
     app.restart();
 }
 
@@ -260,6 +270,7 @@ pub fn run() {
         .manage(SharedState::default())
         .manage(OverlayWake(std::sync::Arc::default()))
         .manage(Syncer::new(client::url(), sync::Timing::default()))
+        .manage(lights_task::Lights::default())
         .manage(director::Director::new(client::url()))
         .manage(placement::SavedGeometry::default())
         .manage(placement::Placing::default())
@@ -298,11 +309,26 @@ pub fn run() {
                 weekend_fetch::set_path(dir.join("weekend.json"));
             }
             let visible_app = app.handle().clone();
+            lights_task::restore(app.handle());
+            let lights = app.state::<lights_task::Lights>().inner().clone();
+            let lights_need = lights.clone();
             let demand = client::Demand {
-                visible: Box::new(move || any_overlay_visible(&visible_app)),
+                need: Box::new(move || client::Need {
+                    overlay: any_overlay_visible(&visible_app),
+                    lights: lights_need.wants_live(),
+                    crashes: lights_need.wants_crashes(),
+                }),
                 wake: app.state::<OverlayWake>().0.clone(),
                 idle_interval: client::IDLE_INTERVAL,
             };
+            // De lampen (Philips Hue) volgen dezelfde gegevens, los van de vensters.
+            let (lights_shared, lights_app) = (shared.clone(), app.handle().clone());
+            tauri::async_runtime::spawn(async move {
+                let tell = |status: &lights_task::LightsStatus| {
+                    let _ = lights_app.emit("lights", status);
+                };
+                lights.run(lights_shared, lights_task::Pace::default(), tell).await
+            });
             tauri::async_runtime::spawn(client::run(sink, shared, syncer.track_hint(), demand));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -356,7 +382,14 @@ pub fn run() {
             backup::read_settings_files,
             backup::save_backup,
             backup::open_backup,
-            backup::apply_backup
+            backup::apply_backup,
+            lights_task::set_lights_config,
+            lights_task::lights_status,
+            lights_task::lights_find,
+            lights_task::lights_pair,
+            lights_task::lights_forget,
+            lights_task::lights_rooms,
+            lights_task::lights_preview
         ])
         .build(tauri::generate_context!())
         .expect("fout bij het starten van de applicatie")
@@ -364,6 +397,8 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 placement::save_all_placing(app);
+                // En de lampen terug: je kamer mag niet rood blijven.
+                put_lights_back(app);
             }
         });
 }

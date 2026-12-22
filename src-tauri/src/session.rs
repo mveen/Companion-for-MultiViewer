@@ -126,7 +126,8 @@ impl Session {
         out.set("quali", |s| &mut s.quali, None);
     }
 
-    /// Verwerkt één meting en werkt de vensters bij.
+    /// Verwerkt één meting en werkt de vensters bij. `active`: er is een overlay zichtbaar;
+    /// `cars`: de meting heeft `CarData`, voor een overlay of voor de lampen.
     pub async fn update<S: EventSink>(
         &mut self,
         mut state: Value,
@@ -134,6 +135,7 @@ impl Session {
         out: &Publisher<S>,
         mv: &MultiViewer,
         active: bool,
+        cars: bool,
     ) {
         let track_state = snapshot.track;
         let neutralised = matches!(
@@ -155,20 +157,20 @@ impl Session {
         if let Some(session) = session_type(&state) {
             out.set("sessionType", |s| &mut s.session_type, Some(session));
         }
-        // Zonder zichtbare overlay kijkt niemand.
-        let positions = if active { self.positions.fetch(mv).await } else { None };
+        // Alleen als iemand ze gebruikt.
+        let positions = if cars { self.positions.fetch(mv).await } else { None };
         if let Some(positions) = &positions {
             self.detector.note_positions(positions);
         }
         out.set("positions", |s| &mut s.positions, positions.filter(|_| positions::wanted()));
         out.remaining(session_remaining(&state, epoch_ms()));
-        // Zonder zichtbare overlay geen `CarData`, dus ook geen crashdetectie.
+        // Zonder `CarData` geen crashdetectie.
         let now_ms = self.started_at.elapsed().as_millis() as u64;
-        let crashes = if active { self.detector.update(&state, now_ms) } else { Vec::new() };
+        let crashes = if cars { self.detector.update(&state, now_ms) } else { Vec::new() };
 
         let mut field = parse_field(&state);
         for car in &mut field.cars {
-            car.stopped = active && self.detector.is_standing(&car.number);
+            car.stopped = cars && self.detector.is_standing(&car.number);
         }
         self.laps.update(&mut field, neutralised);
         self.lap_memory.update(&state, track_state);

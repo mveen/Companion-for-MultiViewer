@@ -2,6 +2,7 @@
 // Pure functions (no Svelte, no browser) so they are covered by settings.test.ts.
 
 import { DEFAULT_TRIGGERS, normalizeTriggers, type Triggers } from "./director";
+import { DEFAULT_LIGHTS, normalizeLights, type LightsSettings } from "./lights";
 import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
@@ -69,6 +70,8 @@ export type Settings = {
   sectorsDrivers: MapDrivers;
   /** How far the circuit is turned clockwise, in degrees, per F1 circuit key. Not there = north at the top. */
   sectorsTurn: Record<string, number>;
+  /** Philips Hue: which room, what it goes back to, and the light per situation. */
+  lights: LightsSettings;
 };
 
 export type OwnPitLoss = { normal: number | null; vsc: number | null };
@@ -178,6 +181,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sectorsDrivers: "mine",
   sectorsTurn: {},
   skipLeadIn: LEAD_IN_DEFAULT,
+  lights: DEFAULT_LIGHTS,
 };
 
 function lossShare(value: unknown, fallback: number): number {
@@ -262,6 +266,7 @@ export function normalizeSettings(raw: unknown): Settings {
     sectorsView: SECTOR_VIEWS.find((v) => v === input.sectorsView) ?? DEFAULT_SETTINGS.sectorsView,
     sectorsDrivers: MAP_DRIVERS.find((d) => d === input.sectorsDrivers) ?? DEFAULT_SETTINGS.sectorsDrivers,
     sectorsTurn: turns(input.sectorsTurn),
+    lights: normalizeLights(input.lights),
   };
 }
 

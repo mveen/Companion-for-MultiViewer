@@ -3,7 +3,7 @@
 
 use companion_for_multiviewer_lib::positions;
 use companion_for_multiviewer_lib::client::{
-    run_with_circuits, run_with_config, run_with_demand, run_with_url, Demand, EventSink, SharedState,
+    run_with_circuits, run_with_config, run_with_demand, run_with_url, Demand, EventSink, Need, SharedState,
 };
 use companion_for_multiviewer_lib::contract::Issue;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -846,7 +846,7 @@ async fn qualifying_is_shared_and_works_without_timing_stats() {
 /// Een `Demand` die doet wat `open` zegt, met een seintje dat de test zelf geeft.
 fn demand(open: &Arc<AtomicBool>, wake: &Arc<Notify>, idle: Duration) -> Demand {
     let open = open.clone();
-    Demand { visible: Box::new(move || open.load(Ordering::SeqCst)), wake: wake.clone(), idle_interval: idle }
+    Demand { need: Box::new(move || Need::overlay(open.load(Ordering::SeqCst))), wake: wake.clone(), idle_interval: idle }
 }
 
 fn asks_car_data(log: &RequestLog) -> Vec<bool> {
@@ -894,6 +894,28 @@ async fn without_a_visible_overlay_it_asks_less_and_without_car_data() {
     assert!(opened.elapsed() < Duration::from_millis(400), "na {:?}", opened.elapsed());
 
     task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_lights_get_live_data_without_any_overlay() {
+    for crashes in [false, true] {
+        let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(10, "2026-03-07T05:00:00", vec![]))));
+        let (url, log) = start_logged_server(mode).await;
+        let need = move || Need { overlay: false, lights: true, crashes };
+        let task = tokio::spawn(run_with_demand(
+            Recorder::default(),
+            SharedState::default(),
+            url,
+            Duration::from_millis(20),
+            CrashConfig::default(),
+            Demand { need: Box::new(need), wake: Arc::default(), idle_interval: Duration::from_secs(60) },
+        ));
+        wait_until("snel, zonder overlay", || log.lock().unwrap().len() >= 6).await;
+        // De allereerste vraag kan al onderweg zijn; de snelheden alleen als de crashmelding aan staat.
+        let cars = asks_car_data(&log);
+        assert_eq!(cars.last(), Some(&crashes), "{cars:?}");
+        task.abort();
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

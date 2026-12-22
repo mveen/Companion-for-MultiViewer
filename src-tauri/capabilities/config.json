@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "config",
-  "description": "Configuration window: opens and arranges other windows, settings, setups and backups, checks for and installs updates",
+  "description": "Configuration window: opens and arranges other windows, settings, setups and backups, pairs with a Philips Hue Bridge, checks for and installs updates",
   "windows": [
     "config"
   ],
@@ -33,6 +33,13 @@
     "allow-read-settings-files",
     "allow-save-backup",
     "allow-open-backup",
-    "allow-apply-backup"
+    "allow-apply-backup",
+    "allow-set-lights-config",
+    "allow-lights-status",
+    "allow-lights-find",
+    "allow-lights-pair",
+    "allow-lights-forget",
+    "allow-lights-rooms",
+    "allow-lights-preview"
   ]
 }

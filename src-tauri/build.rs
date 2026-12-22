@@ -37,6 +37,13 @@ const COMMANDS: &[&str] = &[
     "save_backup",
     "open_backup",
     "apply_backup",
+    "set_lights_config",
+    "lights_status",
+    "lights_find",
+    "lights_pair",
+    "lights_forget",
+    "lights_rooms",
+    "lights_preview",
 ];
 
 fn main() {

@@ -102,6 +102,8 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       set_crash_display_seconds: null,
       set_car_positions: null,
       set_sync_config: null,
+      set_lights_config: null,
+      lights_status: { bridge: null, error: null, showing: null },
       director_screens: [{ id: "4", tla: "VER", director: true, onScreen: true }],
       director_cut: { ok: true },
       set_window_bounds: null,
@@ -454,6 +456,78 @@ describe("the configuration window", () => {
     await page.keyboard.press("Tab");
     expect(await gap.inputValue()).toBe("1.5");
     await check(opened);
+  });
+
+  const hue = { bridge: { name: "Hue Bridge", model: "BSB002", address: "192.168.1.20" }, error: null, showing: null };
+  const rooms = [
+    { id: "g1", name: "Living room", zone: false, scenes: [{ id: "s1", name: "Relax", smart: false }, { id: "s2", name: "Natural light", smart: true }] },
+    { id: "g2", name: "Beamer", zone: true, scenes: [] },
+  ];
+
+  it.concurrent("finds a Hue Bridge and pairs with it", async ({ expect }) => {
+    const opened = await openConfig({ lights_find: [{ id: "a", address: "192.168.1.20" }], lights_pair: hue, lights_rooms: rooms });
+    const { page } = opened;
+    expect(await page.getByRole("switch", { name: "Lights (Philips Hue)" }).isDisabled()).toBe(true);
+    await page.getByRole("button", { name: "Set up lights" }).click();
+    expect(await page.locator("#lv-rules").count()).toBe(0);
+    await page.getByRole("button", { name: "Find my Bridge" }).click();
+    expect(await sent(page, () => page.getByRole("button", { name: "Pair with 192.168.1.20" }).click())).toEqual([
+      ["lights_pair", { address: "192.168.1.20" }],
+      ["lights_rooms", {}],
+    ]);
+    await page.locator("#lv-group").waitFor();
+    await check(opened);
+  });
+
+  it.concurrent("sets the room, the scene to go back to and the light per situation", async ({ expect }) => {
+    const opened = await openConfig({ lights_status: hue, lights_rooms: rooms, lights_preview: null });
+    const { page } = opened;
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings") ?? "{}").lights);
+    const config = async (work: () => Promise<unknown>) => (await sent(page, work)).filter(([c]) => c === "set_lights_config").at(-1)?.[1] as { config: Record<string, unknown> };
+    await page.getByText("Choose a room and what the lights go back to.").waitFor();
+    await page.getByRole("button", { name: "Set up lights" }).click();
+    await page.locator("#lv-group").selectOption("Living room");
+    await page.locator("#lv-base").selectOption("Relax");
+    const { config: on } = await config(() => page.getByRole("switch", { name: "Lights (Philips Hue)" }).click());
+    expect(on).toMatchObject({ enabled: true, group: "g1", base: { kind: "scene", id: "s1", smart: false } });
+
+    const red = page.locator("tr", { has: page.locator("#lv-red") });
+    await red.locator(".hex").fill("AA0000");
+    await red.getByRole("spinbutton").fill("65");
+    await red.locator("select").selectOption("A set time");
+    await red.getByRole("spinbutton").nth(1).fill("12");
+    await page.keyboard.press("Tab");
+    expect((await saved()).rules.red).toEqual({ on: true, colour: "#aa0000", brightness: 65, hold: false, seconds: 12 });
+    // Something that is no colour goes back to what it was.
+    await red.locator(".hex").fill("blood");
+    await page.keyboard.press("Tab");
+    expect(await red.locator(".hex").inputValue()).toBe("#aa0000");
+    // A moment has a length, but cannot last.
+    expect(await page.locator("tr", { has: page.locator("#lv-green") }).locator("select").count()).toBe(0);
+    expect(await sent(page, () => page.getByRole("button", { name: "Try: Red flag" }).click())).toEqual([["lights_preview", { situation: "red" }]]);
+    expect(await sent(page, () => page.getByRole("button", { name: "Turn on now" }).click())).toEqual([["lights_preview", { situation: null }]]);
+
+    // Another room has other scenes: choose again before the lights do anything.
+    await page.locator("#lv-group").selectOption("Beamer");
+    expect(await saved()).toMatchObject({ enabled: false, group: "g2", base: null });
+    await check(opened);
+  });
+
+  it.concurrent("says in every language how the lights are doing", async ({ expect }) => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const lights = { enabled: true, group: "g1", base: { kind: "scene", id: "gone", smart: false } };
+      const opened = await open("config", locale, race, null, { lights }, { ...answers, lights_status: hue, lights_rooms: rooms });
+      const { page } = opened;
+      const send = (payload: unknown) => page.evaluate((p) => (window as unknown as FakeWindow).__emit("lights", p), payload);
+      await expect.poll(() => send({ ...hue, showing: "red" })).toBeGreaterThan(0);
+      await page.locator(".lights .say.ok").waitFor();
+      await send({ ...hue, error: "unreachable" });
+      await page.locator(".lights .say.warn").waitFor();
+      await page.locator("#lights-open").click();
+      // The scene was removed in the Hue app: it says so instead of showing nothing.
+      await expect.poll(() => page.locator("#lv-base").inputValue()).toBe("gone");
+      await check(opened);
+    }
   });
 
   it.concurrent("explains the director, with its switches", async () => {

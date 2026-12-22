@@ -7,11 +7,28 @@ use std::path::Path;
 /// Schrijft eerst een tijdelijk bestand en zet dat daarna op zijn plek. Stopt de app
 /// halverwege, dan blijft het oude bestand heel. Maakt de map aan als die ontbreekt.
 pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+    write(path, text, |temp: &Path| fs::File::create(temp))
+}
+
+/// Zoals `write_atomic`, maar alleen leesbaar voor jouw gebruiker: voor een sleutel.
+pub fn write_private(path: &Path, text: &str) -> io::Result<()> {
+    write(path, text, |temp: &Path| {
+        // Een achtergebleven tijdelijk bestand zou zijn oude rechten houden.
+        let _ = fs::remove_file(temp);
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(temp)
+    })
+}
+
+fn write(path: &Path, text: &str, create: impl Fn(&Path) -> io::Result<fs::File>) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
     let temp = path.with_extension("tmp");
-    let mut file = fs::File::create(&temp)?;
+    let mut file = create(&temp)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()?;
     drop(file);
@@ -36,6 +53,20 @@ mod tests {
         write_atomic(&path, "second").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "second");
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_key_is_only_readable_by_its_owner() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = folder("private");
+        let path = dir.join("settings.json");
+        write_atomic(&path, "old").unwrap();
+        fs::write(path.with_extension("tmp"), "left behind").unwrap();
+        write_private(&path, "secret").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "secret");
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         fs::remove_dir_all(dir).unwrap();
     }
 

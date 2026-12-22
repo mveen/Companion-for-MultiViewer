@@ -109,6 +109,7 @@ describe("the About view texts", () => {
       }
     }
     for (const s of STORED) expect(en).toHaveProperty([s.text]);
+    for (const c of CONNECTIONS) expect(en).toHaveProperty([`about.conn.${c.transport}`]);
   });
 
   it("show the permissions as built in", () => {
