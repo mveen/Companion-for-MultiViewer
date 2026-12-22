@@ -9,7 +9,10 @@ import {
   nextByHand,
   normalizeTriggers,
   observe,
+  LAPPING_MS,
+  PIT_EXIT_MS,
   PIT_MS,
+  START_MS,
   QUIET_MIN_MS,
   QUIET_SHOT_MS,
   quietCars,
@@ -135,6 +138,126 @@ describe("quiet moments", () => {
   });
 });
 
+describe("start and restart", () => {
+  it("at lights out: my first driver until 10 s after the green", () => {
+    const m = newMemory();
+    const f = field(grid(), 1);
+    observe(m, f, 0, { session: "Inactive", track: "allClear", mine: ["7", "3"] });
+    observe(m, f, 1000, { session: "Started", track: "allClear", mine: ["7", "3"] });
+    expect(candidates(m, input({ now: 2000 }))).toMatchObject([{ tla: "D7", trigger: "start", reason: { key: "director.why.start" } }]);
+    expect(candidates(m, input({ now: 1000 + START_MS }))).toEqual([]);
+  });
+
+  it("without my driver: the car in second", () => {
+    const m = newMemory();
+    observe(m, field(grid(), 1), 0, { session: "Inactive" });
+    observe(m, field(grid(), 1), 1000, { session: "Started" });
+    expect(candidates(m, input({ now: 2000 })).map((c) => c.tla)).toEqual(["D2"]);
+  });
+
+  it("a restart: from Safety Car in this lap until 10 s after the green", () => {
+    const m = newMemory();
+    const status = { session: "Started", mine: ["5"] };
+    observe(m, field(grid(), 10), 0, { ...status, track: "safetyCar" });
+    expect(candidates(m, input({ now: 500 }))).toEqual([]);
+    observe(m, field(grid(), 11), 1000, { ...status, track: "safetyCar", safetyCarEnding: true });
+    observe(m, field(grid(), 11), 40_000, { ...status, track: "safetyCar", safetyCarEnding: true });
+    observe(m, field(grid(), 12), 60_000, { ...status, track: "allClear" });
+    expect(candidates(m, input({ now: 60_000 + START_MS - 1 }))).toMatchObject([{ tla: "D5", trigger: "start", reason: { key: "director.why.restart" } }]);
+    expect(candidates(m, input({ now: 60_000 + START_MS }))).toEqual([]);
+  });
+
+  it("not when the app starts in the middle of a race", () => {
+    const m = newMemory();
+    observe(m, field(grid()), 0, { session: "Started", track: "allClear" });
+    observe(m, field(grid()), 1000, { session: "Started", track: "allClear" });
+    expect(candidates(m, input({ now: 2000 }))).toEqual([]);
+  });
+});
+
+describe("out of the pits", () => {
+  it("a car that rejoins right next to another one", () => {
+    const m = newMemory();
+    const inPit = grid().map((c) => (c.number === "7" ? { ...c, inPit: true } : c));
+    const out = grid().map((c) => (c.number === "8" ? { ...c, gap: 0.6 } : c));
+    seen(m, field(inPit), field(out));
+    const pitExit = candidates(m, input({ now: 2000, field: field(out) })).filter((c) => c.trigger === "pitExit");
+    expect(pitExit).toMatchObject([{ tla: "D7", reason: { key: "director.why.pitExit", params: { tla: "D8" } } }]);
+    // Far from anyone, or too long ago: nothing.
+    const m2 = newMemory();
+    seen(m2, field(inPit), field(grid()));
+    expect(candidates(m2, input({ now: 2000, field: field(grid()) })).filter((c) => c.trigger === "pitExit")).toEqual([]);
+    observe(m, field(out), 1000 + PIT_EXIT_MS);
+    expect(candidates(m, input({ now: 1000 + PIT_EXIT_MS, field: field(out) })).filter((c) => c.trigger === "pitExit")).toEqual([]);
+  });
+});
+
+describe("last lap", () => {
+  const onLap = (cars: Car[], laps: number) => cars.map((c) => ({ ...c, laps }));
+
+  it("the fight for the win, or else the leader, and then the winner", () => {
+    const close = onLap(grid(), 49).map((c) => (c.number === "2" ? { ...c, gap: 1.2 } : c));
+    const list = candidates(newMemory(), input({ field: field(close, 50) }));
+    expect(list.filter((c) => c.trigger === "lastLap").map((c) => [c.tla, c.reason.key])).toEqual([
+      ["D2", "director.why.lastLapFight"], ["D1", "director.why.lastLap"],
+    ]);
+    const alone = candidates(newMemory(), input({ field: field(onLap(grid(), 49), 50) }));
+    expect(alone.filter((c) => c.trigger === "lastLap").map((c) => c.tla)).toEqual(["D1"]);
+    expect(candidates(newMemory(), input({ field: field(onLap(grid(), 48), 49) }))).toEqual([]);
+
+    const m = newMemory();
+    seen(m, field(onLap(grid(), 49), 50), field(onLap(grid(), 50).map((c) => (c.number === "1" ? c : { ...c, laps: 49 })), 50));
+    expect(candidates(m, input({ now: 2000 }))[0]).toMatchObject({ tla: "D1", trigger: "lastLap", reason: { key: "director.why.winner" } });
+  });
+});
+
+describe("last lap timing", () => {
+  it("counts from 10 s before the leader is expected at the line", () => {
+    const m = newMemory();
+    const before = grid().map((c) => ({ ...c, laps: 48 }));
+    const last = grid().map((c) => ({ ...c, laps: 49, lastLap: 80 }));
+    observe(m, field(before, 49), 0);
+    observe(m, field(last, 50), 1000);
+    const at = (now: number) => candidates(m, input({ now, field: field(last, 50) })).filter((c) => c.trigger === "lastLap");
+    expect(at(60_000)).toEqual([]);
+    expect(at(1000 + 70_000).map((c) => c.tla)).toEqual(["D1"]);
+  });
+});
+
+describe("team-mates", () => {
+  it("a battle between team-mates comes before other battles; switched off it is a battle", () => {
+    const cars = grid().map((c) =>
+      c.number === "3" ? { ...c, gap: 0.5 } : c.number === "8" ? { ...c, gap: 0.6, team: "Ferrari" } : c.number === "7" ? { ...c, team: "Ferrari" } : c,
+    );
+    expect(candidates(newMemory(), input({ field: field(cars) })).map((c) => [c.tla, c.trigger])).toEqual([["D8", "teammates"], ["D3", "battle"]]);
+    const off = candidates(newMemory(), input({ field: field(cars), triggers: { ...DEFAULT_TRIGGERS, quiet: false, teammates: false } }));
+    expect(off.map((c) => [c.tla, c.trigger])).toEqual([["D3", "battle"], ["D8", "battle"]]);
+  });
+});
+
+describe("lapping", () => {
+  it("a blue flag for a car a lap down: the leader", () => {
+    const cars = grid().map((c) => (c.number === "12" ? { ...c, laps: 19 } : c));
+    const flag = { number: "12", tla: "D12", colour: "", at: 1000 };
+    const list = candidates(newMemory(), input({ now: 2000, field: field(cars), blueFlags: [flag] }));
+    expect(list).toMatchObject([{ tla: "D1", trigger: "lapping", reason: { key: "director.why.lapping", params: { tla: "D12" } } }]);
+    expect(candidates(newMemory(), input({ now: 1001 + LAPPING_MS, field: field(cars), blueFlags: [flag] }))).toEqual([]);
+    // A blue flag for a car on the lead lap (being passed by a faster car on a different strategy): nothing.
+    expect(candidates(newMemory(), input({ now: 2000, field: field(grid()), blueFlags: [flag] }))).toEqual([]);
+  });
+});
+
+describe("rain", () => {
+  it("only the first car on intermediates", () => {
+    const m = newMemory();
+    const inters = (n: string[]) => grid().map((c) => (n.includes(c.number) ? { ...c, compound: "INTERMEDIATE" } : c));
+    seen(m, field(grid()), field(inters(["9"])));
+    expect(candidates(m, input({ now: 2000 }))).toMatchObject([{ tla: "D9", trigger: "rain", reason: { key: "director.why.inters" } }]);
+    observe(m, field(inters(["9", "4"])), 2000);
+    expect(candidates(m, input({ now: 3000 })).map((c) => c.tla)).toEqual(["D9"]);
+  });
+});
+
 describe("qualifying", () => {
   function qcar(n: number, best: number | null, extra: Partial<QualiCar> = {}): QualiCar {
     return {
@@ -184,6 +307,26 @@ describe("decide", () => {
     expect(decide([c("VER", "pit"), c("NOR", "battle")], shot("NOR", "battle"), [], 1000, false).cut?.tla).toBe("VER");
     expect(decide([c("VER", "pit")], shot("ALB", "stopped"), [], 1000, false).cut).toBeNull();
     expect(decide([c("PIA", "pit"), c("VER", "pit")], shot("PIA", "pit"), [], 5000, false).cut).toBeNull();
+  });
+
+  it("lights out or the last lap cut in right away, and stay on their car", () => {
+    expect(decide([c("VER", "start")], shot("NOR", "battle"), [], 1000, false).cut?.tla).toBe("VER");
+    const last = [c("PIA", "lastLap", 0), c("VER", "lastLap", 1)];
+    expect(decide(last, shot("VER", "lastLap"), [], 60_000, false).cut).toBeNull();
+    // A pit stop does not break into the start, but a stopped car does.
+    expect(decide([c("HAM", "pit")], shot("VER", "start"), [], 1000, false).cut).toBeNull();
+    expect(decide([c("ALB", "stopped")], shot("VER", "start"), [], 1000, false).cut?.tla).toBe("ALB");
+  });
+
+  it("a pit stop higher up takes over from one lower down", () => {
+    expect(decide([c("VER", "pit", 2), c("ALB", "pit", 10)], shot("ALB", "pit"), [], 3000, false).cut?.tla).toBe("VER");
+    expect(decide([c("VER", "pit", 2), c("ALB", "pit", 10)], shot("VER", "pit"), [], 3000, false).cut).toBeNull();
+  });
+
+  it("a lapping shot may end after 8 s", () => {
+    expect(decide([c("NOR", "battle")], shot("VER", "lapping"), [], LAPPING_MS - 1, false).cut).toBeNull();
+    expect(decide([c("NOR", "battle")], shot("VER", "lapping"), [], LAPPING_MS, false).cut?.tla).toBe("NOR");
+    expect(decide([c("HAM", "quiet")], shot("VER", "lapping"), [], LAPPING_MS, false).cut?.tla).toBe("HAM");
   });
 
   it("stays on a car that still has an equally good reason", () => {

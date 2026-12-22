@@ -75,6 +75,7 @@ class Live {
   /** What MultiViewer no longer delivers as expected (raw; see configView.readDataIssues). */
   dataIssues = $state.raw<unknown>([]);
   #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
+  #blueFlagHandlers = new Set<(message: RaceControlMessage) => void>();
   /** Cars that seem to have crashed and are still on screen (oldest first). */
   crashes = $state<Crash[]>([]);
 
@@ -82,6 +83,12 @@ class Live {
   onRaceControl(handler: (message: RaceControlMessage) => void): () => void {
     this.#raceControlHandlers.add(handler);
     return () => this.#raceControlHandlers.delete(handler);
+  }
+
+  /** Blue flags for a driver (only for the director; the race control window does not get them). */
+  onBlueFlag(handler: (message: RaceControlMessage) => void): () => void {
+    this.#blueFlagHandlers.add(handler);
+    return () => this.#blueFlagHandlers.delete(handler);
   }
 
   /** Starts listening. Returns a function that stops again. */
@@ -99,6 +106,9 @@ class Live {
         }),
         listen<RaceControlMessage>("raceControl", (e) => {
           this.#raceControlHandlers.forEach((handler) => handler(e.payload));
+        }),
+        listen<RaceControlMessage>("blueFlag", (e) => {
+          this.#blueFlagHandlers.forEach((handler) => handler(e.payload));
         }),
         listen<SectorOverview | null>("sectors", (e) => {
           this.sectors = e.payload;

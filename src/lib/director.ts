@@ -3,13 +3,27 @@
 // new field, then `decide`; the Rust core does the actual switch in MultiViewer.
 import type { Crash } from "./crash";
 import { buildBoard, type Quali } from "./quali";
-import { findBattles, type BattleRules, type Field } from "./race";
+import { findBattles, type BattleRules, type Car, type Field } from "./race";
 
 /** Kinds of moments, most important first. "quiet": nothing happens, so my drivers and the top 3 take turns. */
-export const TRIGGERS = ["stopped", "pit", "quali", "battle", "quiet"] as const;
+export const TRIGGERS = [
+  "stopped",
+  "start",
+  "pitExit",
+  "pit",
+  "lastLap",
+  "quali",
+  "rain",
+  "teammates",
+  "battle",
+  "lapping",
+  "quiet",
+] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 export type Triggers = Record<Trigger, boolean>;
-export const DEFAULT_TRIGGERS: Triggers = { stopped: true, pit: true, quali: true, battle: true, quiet: true };
+export const DEFAULT_TRIGGERS: Triggers = Object.fromEntries(TRIGGERS.map((t) => [t, true])) as Triggers;
+/** These cut in right away; the others wait until the current shot had its time. */
+export const URGENT: readonly Trigger[] = ["stopped", "start", "pit", "pitExit", "lastLap"];
 
 /** Why a car is worth showing: a text key with its values. */
 export type Reason = { key: string; params: Record<string, string | number> };
@@ -34,6 +48,20 @@ export const QUIET_SHOT_MS = 30_000;
 export const QUIET_MIN_MS = 10_000;
 /** A pit stop: from entering the pit lane, for this long. */
 export const PIT_MS = 25_000;
+/** Lights out or a restart: my first driver until this long after the green. */
+export const START_MS = 10_000;
+/** A car that rejoins from the pits next to another: watched for this long after leaving. */
+export const PIT_EXIT_MS = 15_000;
+/** The winner after the chequered flag: this long. */
+export const WINNER_MS = 20_000;
+/** On the last lap, the car in second this close to the leader is a fight for the win. */
+export const LAST_LAP_GAP = 2.0;
+/** A blue flag counts for this long; a shot for it may end after that (the lapping is done by then). */
+export const LAPPING_MS = 8_000;
+/** The last lap counts from this long before the leader is expected at the line. */
+export const LAST_LAP_LEAD_MS = 10_000;
+/** The first car on intermediates or wets: worth a look for this long. */
+export const RAIN_MS = 60_000;
 /** "Car stopped" from race control counts for this long. */
 export const STOPPED_MESSAGE_MS = 30_000;
 /** Only pit stops of cars this high up. */
@@ -41,7 +69,8 @@ export const PIT_TOP = 10;
 /** The top this many take turns with my drivers when nothing happens. */
 export const QUIET_TOP = 3;
 
-type Seen = { position: number; inPit: boolean };
+type Seen = { position: number; inPit: boolean; compound: string; laps: number };
+const WET = ["INTERMEDIATE", "WET"];
 type Event = Candidate & { until: number };
 
 /** What the director remembers between two looks at the field. */
@@ -53,18 +82,53 @@ export type Memory = {
   stoppedDone: Set<string>;
   /** Battles that were "now" last time (see findBattles). */
   running: Set<string>;
+  /** Cars that just left the pits, until when they count. */
+  exits: Map<string, number>;
+  /** The first car on wet-weather tyres was shown (once a session). */
+  rainDone: boolean;
+  /** Last session status and track status seen, to notice a start or a restart. */
+  session: string | null;
+  track: string | null;
+  /** When the leader started the last lap, and how long his lap before took. */
+  lastLap: { at: number; seconds: number | null } | null;
 };
 
 export function newMemory(): Memory {
-  return { lap: null, cars: new Map(), events: [], stoppedDone: new Set(), running: new Set() };
+  return {
+    lap: null, cars: new Map(), events: [], stoppedDone: new Set(), running: new Set(), exits: new Map(),
+    rainDone: false, session: null, track: null, lastLap: null,
+  };
+}
+
+/** What the window knows about the session besides the field. */
+export type Status = {
+  session?: string;
+  track?: string;
+  /** Safety Car, and race control said "SAFETY CAR IN THIS LAP". */
+  safetyCarEnding?: boolean;
+  /** Racing numbers of "my drivers", in order. */
+  mine?: readonly string[];
+};
+const NEUTRAL = ["safetyCar", "red", "virtualSafetyCar", "virtualSafetyCarEnding", "unknown"];
+
+function event(car: Car, trigger: Trigger, key: string, params: Reason["params"], rank: number, until: number): Event {
+  return { tla: car.tla, number: car.number, colour: car.colour, trigger, reason: { key, params }, rank, until };
 }
 
 /**
- * Looks at a new field: who just entered the pits. A jump in the lap count (rewind,
+ * Looks at a new field: lights out or a restart, who just entered or left the pits,
+ * the winner, and the first car on wet-weather tyres. A jump in the lap count (rewind,
  * jump to a moment) starts over.
  */
-export function observe(memory: Memory, field: Field | null, now: number): void {
+export function observe(memory: Memory, field: Field | null, now: number, status: Status = {}): void {
   memory.events = memory.events.filter((e) => e.until > now);
+  for (const [n, until] of memory.exits) if (until <= now) memory.exits.delete(n);
+  const session = status.session ?? null;
+  const track = status.track ?? null;
+  const wasSession = memory.session;
+  const wasTrack = memory.track;
+  memory.session = session;
+  memory.track = track;
   if (!field || !field.race) {
     memory.cars.clear();
     memory.lap = null;
@@ -75,29 +139,63 @@ export function observe(memory: Memory, field: Field | null, now: number): void 
   if (jumped) {
     memory.cars.clear();
     memory.events = [];
+    memory.exits.clear();
     memory.stoppedDone.clear();
+    memory.rainDone = false;
+    memory.lastLap = null;
   }
   const before = memory.cars;
+  const leader = field.cars.find((c) => c.position === 1 && !c.out);
+  const add = (e: Event) => {
+    memory.events = memory.events.filter((o) => o.number !== e.number || o.trigger !== e.trigger);
+    memory.events.push(e);
+  };
+
+  // Lights out (also after a red flag), or a restart after the Safety Car: my first driver
+  // (or else the car in second) from "Safety Car in this lap" until 10 s after the green.
+  const lightsOut = wasSession !== null && wasSession !== "Started" && session === "Started";
+  const restart = (!jumped && wasTrack === "safetyCar" && track !== null && !NEUTRAL.includes(track)) || (track === "safetyCar" && status.safetyCarEnding === true);
+  const firstMine = (status.mine ?? []).map((n) => field.cars.find((c) => c.number === n && !c.out)).find((c) => c !== undefined);
+  const starter = firstMine ?? field.cars.find((c) => c.position === 2 && !c.out);
+  if (starter && (lightsOut || restart)) {
+    const known = memory.events.find((e) => e.trigger === "start");
+    const key = lightsOut || known?.reason.key === "director.why.start" ? "director.why.start" : "director.why.restart";
+    add(event(starter, "start", key, {}, 0, now + START_MS));
+  }
+
+  // The leader starts the last lap: remember when, and how long his lap before took.
+  const total = field.totalLaps;
+  const wasLeader = leader ? before.get(leader.number) : undefined;
+  if (leader && total !== null && wasLeader && wasLeader.laps < total - 1 && leader.laps === total - 1) {
+    memory.lastLap = { at: now, seconds: leader.lastLap ?? null };
+  }
+  // The leader crosses the line at the end: the winner.
+  if (leader && total !== null && wasLeader && wasLeader.laps < total && leader.laps >= total) {
+    add(event(leader, "lastLap", "director.why.winner", {}, -1, now + WINNER_MS));
+  }
+
+  let firstWet: Car | null = null;
   for (const car of field.cars) {
     const was = before.get(car.number);
-    if (!was || !car.inPit || was.inPit || car.out || was.position > PIT_TOP) continue;
-    memory.events = memory.events.filter((e) => e.number !== car.number);
-    memory.events.push({
-      tla: car.tla,
-      number: car.number,
-      colour: car.colour,
-      trigger: "pit",
-      reason: { key: "director.why.pit", params: { position: was.position } },
-      rank: was.position,
-      until: now + PIT_MS,
-    });
+    if (!was || car.out) continue;
+    if (car.inPit && !was.inPit && was.position <= PIT_TOP) {
+      add(event(car, "pit", "director.why.pit", { position: was.position }, was.position, now + PIT_MS));
+    }
+    if (!car.inPit && was.inPit) memory.exits.set(car.number, now + PIT_EXIT_MS);
+    if (WET.includes(car.compound) && !WET.includes(was.compound) && !firstWet) firstWet = car;
   }
-  memory.cars = new Map(field.cars.map((c) => [c.number, { position: c.position, inPit: c.inPit }]));
+  // Only the very first car of the session: the others follow anyway.
+  if (firstWet && !memory.rainDone && !field.cars.some((c) => WET.includes(before.get(c.number)?.compound ?? ""))) {
+    memory.rainDone = true;
+    add(event(firstWet, "rain", firstWet.compound === "WET" ? "director.why.wets" : "director.why.inters", {}, 0, now + RAIN_MS));
+  }
+  memory.cars = new Map(field.cars.map((c) => [c.number, { position: c.position, inPit: c.inPit, compound: c.compound, laps: c.laps }]));
   memory.lap = lap;
 }
 
-/** "Car 23 (ALB) stopped" from race control, with when it came in. */
+/** "Car 23 (ALB) stopped" (or a blue flag for car 23) from race control, with when it came in. */
 export type StoppedMessage = { number: string; tla: string; colour: string; at: number };
+export type FlagMessage = StoppedMessage;
 
 export type Input = {
   now: number;
@@ -105,6 +203,8 @@ export type Input = {
   neutral: boolean;
   crashes: readonly Crash[];
   stoppedMessages: readonly StoppedMessage[];
+  /** Blue flags: the car that is about to be lapped. */
+  blueFlags?: readonly FlagMessage[];
   quali: Quali | null;
   battle: BattleRules;
   triggers: Triggers;
@@ -117,6 +217,7 @@ export function candidates(memory: Memory, input: Input): Candidate[] {
   const { now, field, triggers } = input;
   const found: Candidate[] = [];
   const add = (c: Candidate) => {
+    if (c.trigger === "teammates" && !triggers.teammates) c = { ...c, trigger: "battle", reason: { ...c.reason, key: "director.why.battle" } };
     if (c.tla && triggers[c.trigger]) found.push(c);
   };
 
@@ -149,6 +250,40 @@ export function candidates(memory: Memory, input: Input): Candidate[] {
   }
 
   if (field) {
+    const nowGap = input.battle.nowGap;
+    const racing = field.cars.filter((c) => !c.out);
+
+    // A car back from the pits right next to another one.
+    for (const [number] of memory.exits) {
+      const i = racing.findIndex((c) => c.number === number);
+      const car = racing[i];
+      if (!car || car.inPit) continue;
+      const ahead = racing[i - 1];
+      const behind = racing[i + 1];
+      const near =
+        ahead && !ahead.inPit && car.gap !== null && car.gap <= nowGap
+          ? ahead
+          : behind && !behind.inPit && behind.gap !== null && behind.gap <= nowGap
+            ? behind
+            : null;
+      if (!near) continue;
+      add({ tla: car.tla, number: car.number, colour: car.colour, trigger: "pitExit", reason: { key: "director.why.pitExit", params: { tla: near.tla } }, rank: car.position });
+    }
+
+    // The last lap, from 10 s before the leader is expected at the line (his lap before as
+    // a guide; unknown: the whole lap): a fight for the win, or else the leader.
+    const total = field.totalLaps;
+    const [first, second] = racing;
+    const lap = memory.lastLap;
+    const nearFlag = !lap || lap.seconds === null || now >= lap.at + lap.seconds * 1000 - LAST_LAP_LEAD_MS;
+    if (first && total !== null && field.lap === total && first.laps < total && first.position === 1 && nearFlag) {
+      if (second && second.gap !== null && second.gap <= LAST_LAP_GAP && !second.inPit) {
+        const params = { gap: second.gap.toFixed(1), tla: first.tla };
+        add({ tla: second.tla, number: second.number, colour: second.colour, trigger: "lastLap", reason: { key: "director.why.lastLapFight", params }, rank: 0 });
+      }
+      add({ tla: first.tla, number: first.number, colour: first.colour, trigger: "lastLap", reason: { key: "director.why.lastLap", params: {} }, rank: 1 });
+    }
+
     // Every battle within the gap right now, not only the rows the battle radar shows.
     const result = findBattles(field, { ...input.battle, maxRows: field.cars.length }, input.neutral, memory.running);
     memory.running = result.running;
@@ -158,15 +293,25 @@ export function candidates(memory: Memory, input: Input): Candidate[] {
       for (let i = 1; i < b.cars.length; i++) {
         const [ahead, chaser] = [b.cars[i - 1], b.cars[i]];
         const gap = chaser.gap ?? b.gap;
+        const team = ahead.team !== "" && ahead.team === chaser.team;
         add({
           tla: chaser.tla,
           number: chaser.number,
           colour: chaser.colour,
-          trigger: "battle",
-          reason: { key: "director.why.battle", params: { position: ahead.position, gap: gap.toFixed(1), tla: ahead.tla } },
+          trigger: team ? "teammates" : "battle",
+          reason: { key: team ? "director.why.teammates" : "director.why.battle", params: { position: ahead.position, gap: gap.toFixed(1), tla: ahead.tla } },
           rank: ahead.position * 10 + gap,
         });
       }
+    }
+
+    // A blue flag for a car a lap or more down: the leader is about to lap it.
+    const leader = first?.position === 1 ? first : undefined;
+    for (const m of input.blueFlags ?? []) {
+      if (!leader || input.neutral || now - m.at > LAPPING_MS) continue;
+      const backmarker = racing.find((c) => c.number === m.number);
+      if (!backmarker || backmarker.laps >= leader.laps || backmarker.number === leader.number) continue;
+      add({ tla: leader.tla, number: leader.number, colour: leader.colour, trigger: "lapping", reason: { key: "director.why.lapping", params: { tla: backmarker.tla } }, rank: 0 });
     }
   }
 
@@ -205,7 +350,8 @@ const rankOf = (t: Trigger) => TRIGGERS.indexOf(t);
  * Whether to cut, and to whom. `shown` are drivers already on another onboard screen
  * (no need to show them twice). `held`: keep the current shot whatever happens.
  *  - a stopped car: right away, once, for 20 s;
- *  - a pit stop of a top-10 car: right away, unless a stopped car is on;
+ *  - lights out or a restart, a pit stop of a top-10 car, a car rejoining next to
+ *    another, the last lap: right away, unless a more important one is on;
  *  - a flying lap or a battle: after the current shot had 20 s, and only if the
  *    current car has no reason that is at least as good;
  *  - nothing else: my drivers and the top 3 take turns, 30 s each.
@@ -228,19 +374,26 @@ export function decide(
   if (shot.trigger === "stopped" && age < STOPPED_SHOT_MS) return none;
   if (best.trigger === "stopped") return { cut: best, next };
   const current = usable.find((c) => c.tla === shot.tla);
-  if (best.trigger === "pit") {
-    // A car in the pits stays on until its stop is over or 20 s passed.
-    if (shot.trigger === "pit" && current?.trigger === "pit" && age < MIN_SHOT_MS) return none;
+  if (URGENT.includes(best.trigger)) {
+    // Stays: a car that still has an urgent reason at least as good (a car still in the
+    // pits, the leader on the last lap), or a shot that started for such a reason just now.
+    // A pit stop of a car higher up takes over from a pit stop lower down.
+    const higherPit = best.trigger === "pit" && (current?.trigger ?? shot.trigger) === "pit" && best.rank < (current?.rank ?? Infinity);
+    if (!higherPit) {
+      if (current && rankOf(current.trigger) <= rankOf(best.trigger)) return none;
+      if (URGENT.includes(shot.trigger) && age < MIN_SHOT_MS && rankOf(shot.trigger) <= rankOf(best.trigger)) return none;
+    }
     return { cut: best, next };
   }
   if (best.trigger !== "quiet") {
-    if (age < (shot.trigger === "quiet" ? QUIET_MIN_MS : MIN_SHOT_MS)) return none;
+    const least = shot.trigger === "quiet" ? QUIET_MIN_MS : shot.trigger === "lapping" ? LAPPING_MS : MIN_SHOT_MS;
+    if (age < least) return none;
     if (current && rankOf(current.trigger) <= rankOf(best.trigger)) return none;
     return { cut: best, next };
   }
   // Nothing happens. A shot that still has a better reason stays; otherwise take turns.
   if (current && current.trigger !== "quiet") return none;
-  const limit = shot.trigger === "quiet" ? QUIET_SHOT_MS : MIN_SHOT_MS;
+  const limit = shot.trigger === "quiet" ? QUIET_SHOT_MS : shot.trigger === "lapping" ? LAPPING_MS : MIN_SHOT_MS;
   if (age < limit) return none;
   const quiet = usable.filter((c) => c.trigger === "quiet");
   const at = quiet.findIndex((c) => c.tla === shot.tla);

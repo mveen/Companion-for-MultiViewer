@@ -18,13 +18,13 @@
     type StoppedMessage,
     type Trigger,
   } from "../../lib/director";
+  import { triggerText } from "../../lib/directorText";
   import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { MessageKey } from "../../lib/i18n/locales/en";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { seconds } from "../../lib/race";
-  import { readableColour } from "../../lib/rcm";
+    import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
   import { minSize } from "../../lib/windows";
@@ -46,6 +46,7 @@
   // What the director remembers between looks; not reactive on purpose.
   const memory = newMemory();
   let stoppedMessages: StoppedMessage[] = [];
+  let blueFlags: StoppedMessage[] = [];
   const blocked = new Map<string, number>();
 
   let now = $state(Date.now());
@@ -63,7 +64,12 @@
   const others = $derived((screens ?? []).filter((s) => !s.director).map((s) => s.tla));
 
   $effect(() => {
-    observe(memory, connected ? live.field : null, Date.now());
+    observe(memory, connected ? live.field : null, Date.now(), {
+      session: live.snapshot?.session,
+      track: live.snapshot?.track,
+      safetyCarEnding: live.snapshot?.safetyCarEnding,
+      mine: settings.value.drivers.filter((n) => n !== ""),
+    });
   });
 
   const reasonText = (r: Reason) => i18n.t(r.key as MessageKey, r.params);
@@ -113,6 +119,7 @@
       neutral,
       crashes: live.crashes,
       stoppedMessages,
+      blueFlags,
       quali: live.quali,
       battle: settings.value.battle,
       triggers: settings.value.directorTriggers,
@@ -143,11 +150,15 @@
       if (m.kind !== "carStopped") return;
       for (const d of m.drivers) stoppedMessages = [...stoppedMessages.slice(-9), { number: d.number, tla: d.tla, colour: d.colour, at: Date.now() }];
     });
+    const stopBlue = live.onBlueFlag((m) => {
+      for (const d of m.drivers) blueFlags = [...blueFlags.slice(-9), { number: d.number, tla: d.tla, colour: d.colour, at: Date.now() }];
+    });
     void refreshScreens();
     const ticker = setInterval(look, 1000);
     const poller = setInterval(() => void refreshScreens(), 2000);
     return () => {
       stopMessages();
+      stopBlue();
       clearInterval(ticker);
       clearInterval(poller);
     };
@@ -175,10 +186,7 @@
               ? i18n.t("director.stays", { s: length / 1000, left })
               : "",
   );
-  const triggerLabel = (t: Trigger) =>
-    t === "battle"
-      ? i18n.t("director.trigger.battle", { s: seconds(settings.value.battle.nowGap) })
-      : i18n.t(`director.trigger.${t}` as MessageKey);
+  const triggerLabel = (t: Trigger) => triggerText(t, settings.value.battle.nowGap);
   const clock = (at: number) => formatClock(at, i18n.locale, { seconds: true });
   const tint = (c: string) => (c ? readableColour(c) : "inherit");
 </script>

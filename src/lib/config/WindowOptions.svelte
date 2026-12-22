@@ -4,6 +4,7 @@
   import { i18n } from "../i18n/i18n.svelte";
   import { pitLossRows } from "../pitLossTable";
   import type { BattleRules } from "../race";
+  import { TRIGGERS } from "../director";
   import { CIRCUITS } from "../radar/circuits";
   import { RANGES_KM } from "../radar/geo";
   import {
@@ -137,6 +138,14 @@
   <div class="row">
     <span id="s-pitdriver">{i18n.t("config.pitDriver")}</span>
     <DriverSelect value={settings.value.pitDriver} labelledby="s-pitdriver" none={i18n.t("config.pitDriverAuto")} onchange={(n) => settings.update({ pitDriver: n })} />
+  </div>
+{:else if name === "director"}
+  <div class="row">
+    <span id="s-director">
+      {i18n.t("director.help.open")}
+      <small class="row-note">{i18n.t("director.help.summary", { on: TRIGGERS.filter((t) => settings.value.directorTriggers[t]).length, all: TRIGGERS.length })}</small>
+    </span>
+    <button class="ghost" aria-describedby="s-director" onclick={() => showView("director")}>{i18n.t("pitTable.open")} ›</button>
   </div>
 {/if}
 
