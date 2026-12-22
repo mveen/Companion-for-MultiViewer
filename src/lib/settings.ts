@@ -67,6 +67,8 @@ export type Settings = {
   sectorsView: SectorView;
   /** Which cars the circuit shows. */
   sectorsDrivers: MapDrivers;
+  /** How far the circuit is turned clockwise, in degrees, per F1 circuit key. Not there = north at the top. */
+  sectorsTurn: Record<string, number>;
 };
 
 export type OwnPitLoss = { normal: number | null; vsc: number | null };
@@ -86,6 +88,20 @@ function ownLosses(raw: unknown): Record<string, OwnPitLoss> {
     const v = value as Record<string, unknown>;
     const entry = { normal: ownLoss(v.normal), vsc: ownLoss(v.vsc) };
     if (entry.normal !== null || entry.vsc !== null) out[key] = entry;
+  }
+  return out;
+}
+
+export const TURN_MAX = 180;
+export const TURN_STEP = 5;
+
+function turns(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof raw !== "object" || raw === null) return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{1,4}$/.test(key)) continue;
+    const degrees = clampInt(value, -TURN_MAX, TURN_MAX, 0);
+    if (degrees !== 0) out[key] = degrees;
   }
   return out;
 }
@@ -160,6 +176,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tyresShowRule: true,
   sectorsView: "blocks",
   sectorsDrivers: "mine",
+  sectorsTurn: {},
   skipLeadIn: LEAD_IN_DEFAULT,
 };
 
@@ -244,6 +261,7 @@ export function normalizeSettings(raw: unknown): Settings {
     tyresShowRule: typeof input.tyresShowRule === "boolean" ? input.tyresShowRule : DEFAULT_SETTINGS.tyresShowRule,
     sectorsView: SECTOR_VIEWS.find((v) => v === input.sectorsView) ?? DEFAULT_SETTINGS.sectorsView,
     sectorsDrivers: MAP_DRIVERS.find((d) => d === input.sectorsDrivers) ?? DEFAULT_SETTINGS.sectorsDrivers,
+    sectorsTurn: turns(input.sectorsTurn),
   };
 }
 

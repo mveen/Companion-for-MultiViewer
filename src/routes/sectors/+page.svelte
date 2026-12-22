@@ -101,6 +101,7 @@
     <div class="map">
       <TrackMap
         {shape}
+        turned={settings.value.sectorsTurn[shape.key] ?? 0}
         {rows}
         {width}
         height={mapHeight}

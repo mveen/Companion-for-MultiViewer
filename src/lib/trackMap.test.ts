@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Car, Field } from "./race";
 import { buildRows, type SectorOverview } from "./sectors";
-import { CarsOnMap, glideMs, inkOn, layoutTrack, sectorAt, type Point, type TrackShape } from "./trackMap";
+import { CarsOnMap, glideMs, inkOn, layoutTrack, officialTurn, sectorAt, type Point, type TrackShape } from "./trackMap";
 
 /** A round circuit, 1000 across, with eight equal sectors. */
 const at = (part: number): Point => [500 * Math.cos(part * 2 * Math.PI), 500 * Math.sin(part * 2 * Math.PI)];
@@ -12,7 +12,7 @@ const shape: TrackShape = {
   rotation: 0,
 };
 const rows = (flagged: SectorOverview["flagged"] = []) => buildRows({ highest: 0, total: 8, flagged });
-const layout = (flagged: SectorOverview["flagged"] = [], width = 500, height = 400) => layoutTrack(shape, rows(flagged), width, height, 12);
+const layout = (flagged: SectorOverview["flagged"] = [], width = 500, height = 400) => layoutTrack(shape, 0, rows(flagged), width, height, 12);
 const yellow3 = [{ sector: 3, flag: "yellow" as const }];
 
 const car = (number: string, more: Partial<Car> = {}): Car => ({
@@ -56,13 +56,49 @@ describe("layoutTrack", () => {
     labels.forEach((a, i) => labels.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(12)));
   });
 
-  it("turns the circuit as on television, with north up when it is not turned", () => {
-    const [x, y] = layout().place([0, 500]);
-    expect(x).toBeCloseTo(250);
-    expect(y).toBeLessThan(200);
-    const turned = layoutTrack({ ...shape, rotation: 90 }, rows(), 500, 400, 12).place([500, 0]);
-    expect(turned[0]).toBeCloseTo(250);
-    expect(turned[1]).toBeLessThan(200);
+  it("has north at the top, and turns clockwise", () => {
+    // From the middle of the circuit to its northern edge.
+    const north = (degrees: number) => {
+      const l = layoutTrack(shape, degrees, rows(), 500, 400, 12);
+      const [from, to] = [l.place([0, 0]), l.place([0, 500])];
+      return [to[0] - from[0], to[1] - from[1]].map((d) => Math.round(d / Math.hypot(to[0] - from[0], to[1] - from[1])) + 0);
+    };
+    expect([0, 90, 180, -90].map(north)).toEqual([[0, -1], [1, 0], [0, 1], [-1, 0]]);
+  });
+
+  it("lets the N of the compass point the same way as north on the map", () => {
+    for (const degrees of [0, 45, -130, 180]) {
+      const l = layoutTrack(shape, degrees, rows(), 500, 400, 12);
+      const [from, to] = [l.place([0, 0]), l.place([0, 500])];
+      expect(Math.atan2(l.compass.letter.y, l.compass.letter.x)).toBeCloseTo(Math.atan2(to[1] - from[1], to[0] - from[0]));
+    }
+  });
+
+  it("keeps the compass at the top left, clear of the track and the numbers", () => {
+    // A square circuit fills the corners.
+    const square: TrackShape = {
+      ...shape,
+      points: Array.from({ length: 160 }, (_, i): Point => {
+        const x = -500 + (i % 40) * 25;
+        return ([[x, 500], [500, -x], [-x, -500], [-500, x]] as Point[])[Math.floor(i / 40)];
+      }),
+    };
+    for (const [width, height] of [[500, 400], [400, 400], [250, 200], [140, 90]]) {
+      for (const degrees of [0, 30, 45]) {
+        const l = layoutTrack(square, degrees, rows(yellow3), width, height, Math.max(9, width / 42));
+        const { x, y, radius } = l.compass;
+        const size = `${width}x${height}, ${degrees}`;
+        expect(x, size).toBeLessThan(width / 4);
+        for (const p of l.line) expect(Math.hypot(p[0] - x, p[1] - y), size).toBeGreaterThan(radius + l.track / 2);
+        for (const s of l.sectors) if (s.label) expect(Math.hypot(s.label.x - x, s.label.y - y), size).toBeGreaterThan(radius);
+      }
+    }
+  });
+});
+
+describe("officialTurn", () => {
+  it("turns the other way round, between -179 and 180", () => {
+    expect([0, 49, 92, 280, 180, 357].map((rotation) => officialTurn({ ...shape, rotation }))).toEqual([0, -49, -92, 80, 180, 3]);
   });
 });
 

@@ -6,6 +6,7 @@
 
   let {
     shape,
+    turned,
     rows,
     width,
     height,
@@ -16,6 +17,8 @@
     mine,
   }: {
     shape: TrackShape;
+    /** Degrees clockwise; 0 = north at the top. */
+    turned: number;
     rows: SectorRow[];
     width: number;
     height: number;
@@ -28,15 +31,15 @@
     mine: string[];
   } = $props();
 
-  const layout = $derived(layoutTrack(shape, rows, width, height, text));
+  const layout = $derived(layoutTrack(shape, turned, rows, width, height, text));
   const memory = new CarsOnMap();
   const cars = $derived(positions && field ? memory.update(layout, positions, field, drivers, mine) : []);
 
-  // Glide to a new measurement, but do not when only the window changed size.
+  // Glide to a new measurement, but do not when only the window changed size or the map was turned.
   let glide = $state(0);
   let last: number | null = null;
   $effect.pre(() => {
-    void [width, height];
+    void [width, height, turned];
     glide = 0;
   });
   $effect.pre(() => {
@@ -71,6 +74,14 @@
       <text class="num" class:on={s.flag !== "clear"} x={s.label.x} y={s.label.y}>{s.sector}</text>
     {/if}
   {/each}
+  <g class="compass" style="transform: translate({layout.compass.x}px, {layout.compass.y}px); font-size: {layout.compass.radius * 0.95}px">
+    <circle r={layout.compass.radius} />
+    <g transform="rotate({turned}) scale({layout.compass.radius})">
+      <path class="north" d="M0,-0.8L0.32,0H-0.32Z" />
+      <path class="south" d="M0,0.8L0.32,0H-0.32Z" />
+    </g>
+    <text x={layout.compass.letter.x} y={layout.compass.letter.y}>N</text>
+  </g>
   {#each cars as car (car.number)}
     <g class="car" class:pit={car.inPit} data-car={car.tla} style={move(car.x, car.y)}>
       {#if car.label}
@@ -137,6 +148,20 @@
   }
   .plate {
     fill: var(--flag-yellow);
+  }
+  .compass circle {
+    fill: var(--panel-raised);
+    stroke: var(--text-muted);
+    stroke-width: 1;
+  }
+  .compass .north {
+    fill: var(--f1-red);
+  }
+  .compass .south {
+    fill: var(--text-muted);
+  }
+  .compass text {
+    fill: var(--text);
   }
   .car,
   .name {
