@@ -816,7 +816,7 @@ export const nl: Record<MessageKey, string> = {
 
   "about.security.title": "Beveiliging",
   "about.security.csp": "Elk venster draait onder een strikt Content Security Policy: scripts mogen alleen uit de app zelf komen, en verbindingen kunnen alleen naar de adressen hierboven. Er wordt geen code, lettertype of opmaak van internet geladen.",
-  "about.security.permissions": "Elk soort venster mag de app alleen vragen wat het nodig heeft. Overlay-vensters mogen verplaatsen, van maat veranderen en klikken doorlaten; het instellingenvenster mag vensters naar voren halen en een update installeren die jij hebt goedgekeurd. Geen enkel venster kan zelf bestanden lezen of schrijven, programma's starten of webpagina's openen: alleen Instellingen exporteren en importeren schrijven of lezen één bestand, het bestand dat jij kiest in het venster van macOS.",
+  "about.security.permissions": "Elk soort venster mag de app alleen vragen wat het nodig heeft. Overlay-vensters mogen verplaatsen, van maat veranderen, klikken doorlaten en de live gegevens lezen, en een paar mogen ook de video laten springen of van onboard wisselen; alleen het instellingenvenster kan andere vensters openen en neerzetten, instellingen exporteren of terugzetten en een update installeren die jij hebt goedgekeurd. Geen enkel venster kan zelf bestanden lezen of schrijven, programma's starten of webpagina's openen: alleen Instellingen exporteren en importeren schrijven of lezen één bestand, het bestand dat jij kiest in het venster van macOS.",
   "about.security.rust": "Elke internetverbinding buiten het radarvenster maakt de Rust-kern van de app zelf, via HTTPS met rustls (open-source versleuteling in Rust): met Mozilla's lijst met vertrouwde certificaten, en voor het zoeken naar updates met de certificaten die je Mac vertrouwt.",
   "about.security.local": "De verbinding met MultiViewer gaat alleen naar 127.0.0.1, je eigen Mac, en nooit over je netwerk.",
   "about.security.files": "Instellingsbestanden worden veilig geschreven (eerst naar een tijdelijk bestand), zodat een crash nooit een half geschreven bestand achterlaat. Logboeken blijven elk rond de 1 MB.",
@@ -827,6 +827,7 @@ export const nl: Record<MessageKey, string> = {
   "about.security.permissionsLabel": "Rechten",
   "about.security.config": "Instellingenvenster",
   "about.security.overlays": "Overlay-vensters",
+  "about.security.extra": "Alleen deze overlay-vensters",
 
   "about.libs.title": "Open-sourcesoftware",
   "about.libs.intro": "Companion is opgebouwd uit de pakketten hieronder. De lijst wordt bij elke build automatisch gemaakt uit de pakketten die echt in de app terechtkomen, dus hij klopt altijd met deze versie.",

@@ -817,7 +817,7 @@ export const en = {
 
   "about.security.title": "Security",
   "about.security.csp": "Every window runs under a strict Content Security Policy: scripts may only come from the app itself, and connections are only possible to the addresses listed above. No code, fonts or styles are loaded from the internet.",
-  "about.security.permissions": "Each kind of window may only ask the app for what it needs. Overlay windows may move, resize and let clicks through; the settings window may bring windows to the front and install an update you have approved. No window can read or write files by itself, run programs or open web pages: only Export settings and Import settings write or read one file, the one you pick in the macOS file window.",
+  "about.security.permissions": "Each kind of window may only ask the app for what it needs. Overlay windows may move, resize, let clicks through and read the live data, and a few may also jump the video or switch the onboard; only the settings window can open and arrange other windows, export or restore settings and install an update you have approved. No window can read or write files by itself, run programs or open web pages: only Export settings and Import settings write or read one file, the one you pick in the macOS file window.",
   "about.security.rust": "Every internet connection outside the radar window is made by the app's own Rust core, over HTTPS with rustls (open-source encryption written in Rust): with Mozilla's list of trusted certificates, and for the update check with the certificates your Mac trusts.",
   "about.security.local": "The connection to MultiViewer only goes to 127.0.0.1, your own Mac, and never over your network.",
   "about.security.files": "Settings files are written safely (first to a temporary file), so a crash never leaves a half-written file. Logs are limited to about 1 MB each.",
@@ -828,6 +828,7 @@ export const en = {
   "about.security.permissionsLabel": "Permissions",
   "about.security.config": "Settings window",
   "about.security.overlays": "Overlay windows",
+  "about.security.extra": "Only these overlay windows",
 
   "about.libs.title": "Open-source software",
   "about.libs.intro": "Companion is built from the packages below. The list is made automatically each time the app is built, from the packages that really end up in it, so it always matches this version.",

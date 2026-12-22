@@ -200,12 +200,6 @@ pub fn restore(app: &AppHandle) {
     *lock(&app.state::<SavedGeometry>()) = saved;
 }
 
-/// Heeft de gebruiker voor dit venster al een plek gekozen?
-#[tauri::command]
-pub fn overlay_placed(state: tauri::State<'_, SavedGeometry>, label: String) -> bool {
-    lock(&state).contains_key(&label)
-}
-
 /// Plek en grootte van het aanroepende venster in logische punten (om mee te slepen).
 #[tauri::command]
 pub fn window_bounds(window: WebviewWindow) -> Result<[f64; 4], String> {

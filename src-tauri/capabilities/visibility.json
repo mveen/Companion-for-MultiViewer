@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "visibility",
+  "description": "Windows that only work while open: ask which windows are visible",
+  "windows": [
+    "radar",
+    "crossover"
+  ],
+  "permissions": [
+    "allow-overlay-visibility"
+  ]
+}

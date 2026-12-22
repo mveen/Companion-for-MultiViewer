@@ -264,6 +264,15 @@
           </ul>
         </div>
       {/each}
+      <div class="place">
+        <h3>{i18n.t("about.security.extra")}</h3>
+        {#each CAPABILITIES.extra as cap (cap.permissions[0])}
+          <p class="hint">{cap.windows.map((w) => i18n.t(`window.${w}` as MessageKey)).join(", ")}</p>
+          <ul class="mono selectable perms">
+            {#each cap.permissions as perm (perm)}<li>{perm}</li>{/each}
+          </ul>
+        {/each}
+      </div>
     </div>
   </section>
 

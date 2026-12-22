@@ -57,8 +57,9 @@ pub fn utc_ms(text: &str) -> Option<i64> {
     let t = text.trim();
     let (local, offset) = if let Some(stripped) = t.strip_suffix('Z') {
         (stripped, "00:00")
-    } else if t.len() > 19 && (t[19..].starts_with('+') || t[19..].starts_with('-')) {
-        (&t[..19], &t[19..])
+    // `split_at_checked`: een kapotte datum met een teken van meer bytes mag de app niet laten crashen.
+    } else if let Some((local, offset)) = t.split_at_checked(19).filter(|(_, o)| o.starts_with(['+', '-'])) {
+        (local, offset)
     } else {
         (t, "00:00")
     };
@@ -286,6 +287,13 @@ mod tests {
         assert_eq!(utc_ms("2026-08-23T13:00:00Z"), Some(1_787_490_000_000));
         assert_eq!(utc_ms("2026-08-23T13:00:00"), Some(1_787_490_000_000));
         assert_eq!(utc_ms("nonsense"), None);
+    }
+
+    #[test]
+    fn a_damaged_date_with_a_wide_character_is_refused_without_crashing() {
+        // Byte 19 valt hier midden in de "é".
+        assert_eq!(utc_ms("2026-12-04T09:30:0é+00:00"), None);
+        assert_eq!(utc_ms("ééééééééééééé"), None);
     }
 
     #[test]
