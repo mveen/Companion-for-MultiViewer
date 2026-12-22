@@ -8,6 +8,7 @@ pub mod director;
 pub mod lap_log;
 pub mod laps;
 pub mod geometry;
+pub mod graphql;
 pub mod model;
 pub mod on_top;
 pub mod openf1;

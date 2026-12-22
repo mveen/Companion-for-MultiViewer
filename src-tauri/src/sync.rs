@@ -14,16 +14,18 @@
 //! timing achterlopen (bijvoorbeeld als je zelf in het beeld spoelt). De `Heartbeat`
 //! uit de gegevens gebruiken we niet: die staat in MultiViewer uren naast de klok.
 
+use crate::graphql::{self, CLOCK, OLD_CLOCK};
 use crate::model::as_millis;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const DEFAULT_LEAD: &str = "F1 LIVE";
 const QUERY: &str = "{ players { id state { paused live currentTime interpolatedCurrentTime } streamData { title } } \
-     liveTimingClock { paused systemTime trackTime } }";
+     liveTimingClock: f1LiveTimingClock { paused systemTime trackTime } }";
 /// Twee metingen van de verschuiving zijn "gelijk" binnen zoveel ms.
 const STABLE_MS: f64 = 500.0;
 /// Zelf gespoeld: het beeld sprong meer dan zoveel seconden.
@@ -45,7 +47,7 @@ const SEARCH_PRECISION_MS: i64 = 4_000;
 /// Een zoekstap is "aangekomen" als de klok van de live timing zo dicht bij het doel staat.
 const PROBE_FOLLOW_MS: i64 = 8_000;
 const INFO_QUERY: &str = "{ f1LiveTimingState { SessionInfo RaceControlMessages } }";
-const STATE_QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus } liveTimingClock { paused systemTime trackTime } }";
+const STATE_QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus } liveTimingClock: f1LiveTimingClock { paused systemTime trackTime } }";
 
 /// Waarnaar `Syncer::skip` zoekt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
@@ -264,6 +266,8 @@ struct Inner {
 pub struct Syncer {
     url: String,
     http: reqwest::Client,
+    /// Deze MultiViewer kent alleen de oude naam van de klok (zie `graphql`).
+    old_clock: Arc<AtomicBool>,
     timing: Timing,
     inner: Arc<Mutex<Inner>>,
     hint: Arc<Mutex<Option<Hint>>>,
@@ -335,6 +339,7 @@ impl Syncer {
         Syncer {
             url,
             http,
+            old_clock: Arc::default(),
             timing,
             inner: Arc::new(Mutex::new(Inner {
                 status: SyncStatus { enabled: true, lead: DEFAULT_LEAD.to_string(), ..SyncStatus::default() },
@@ -418,19 +423,31 @@ impl Syncer {
 
     async fn post(&self, body: Value) -> Result<Value, String> {
         let response = self.http.post(&self.url).json(&body).send().await.map_err(|e| e.to_string())?;
-        if !response.status().is_success() {
-            return Err(format!("HTTP {}", response.status()));
-        }
-        let body: Value = response.json().await.map_err(|e| e.to_string())?;
+        let body = graphql::read(response).await?;
         match body.pointer("/errors/0/message").and_then(Value::as_str) {
             Some(message) => Err(message.to_string()),
             None => Ok(body),
         }
     }
 
+    /// Een vraag met de klok erin. Kent MultiViewer de naam van de klok niet, dan proberen
+    /// we de andere en onthouden die.
+    async fn ask(&self, query: &str) -> Result<Value, String> {
+        let with = |old: bool| if old { query.replace(CLOCK, OLD_CLOCK) } else { query.to_string() };
+        let old = self.old_clock.load(Ordering::Relaxed);
+        match self.post(json!({ "query": with(old) })).await {
+            Err(e) if e.contains("iveTimingClock") => {
+                let body = self.post(json!({ "query": with(!old) })).await?;
+                self.old_clock.store(!old, Ordering::Relaxed);
+                Ok(body)
+            }
+            answer => answer,
+        }
+    }
+
     /// Spelers en klok; werkt de status bij.
     async fn look(&self) -> Result<(Vec<Player>, Value), String> {
-        let body = match self.post(json!({ "query": QUERY })).await {
+        let body = match self.ask(QUERY).await {
             Ok(body) => body,
             Err(e) => {
                 let mut inner = self.inner();
@@ -530,7 +547,7 @@ impl Syncer {
 
     /// Eerste gebeurtenis in de live timing (ms), als MultiViewer die geeft.
     async fn timing_start(&self) -> Option<i64> {
-        let body = self.post(json!({ "query": "{ liveTimingClock { liveTimingStartTime } }" })).await.ok()?;
+        let body = self.ask("{ liveTimingClock: f1LiveTimingClock { liveTimingStartTime } }").await.ok()?;
         crate::model::as_millis(body.pointer("/data/liveTimingClock/liveTimingStartTime")).map(|v| v as i64)
     }
 
@@ -611,7 +628,7 @@ impl Syncer {
         let mut last: Option<f64> = None;
         tokio::time::sleep(self.timing.after_seek).await;
         while Instant::now() < deadline {
-            if let Ok(body) = self.post(json!({ "query": QUERY })).await
+            if let Ok(body) = self.ask(QUERY).await
                 && let Some(p) = parse_players(&body).into_iter().find(|p| p.id == lead_id)
                 && let Some(t) = p.time
             {
@@ -1116,7 +1133,7 @@ impl Syncer {
             let deadline = Instant::now() + self.timing.video_max;
             while Instant::now() < deadline {
                 tokio::time::sleep(self.timing.poll).await;
-                let body = self.post(json!({ "query": STATE_QUERY })).await?;
+                let body = self.ask(STATE_QUERY).await?;
                 let clock = body.pointer("/data/liveTimingClock").cloned().unwrap_or(Value::Null);
                 let Some(now) = track_now(&clock, epoch_ms()) else { continue };
                 // Het beeld loopt door tijdens het laden: een paar seconden verschil mag.
@@ -1138,7 +1155,7 @@ impl Syncer {
 
     /// De stand van de live timing nu.
     async fn timing_state(&self) -> Result<Value, String> {
-        let body = self.post(json!({ "query": STATE_QUERY })).await?;
+        let body = self.ask(STATE_QUERY).await?;
         Ok(body.pointer("/data/f1LiveTimingState").cloned().unwrap_or(Value::Null))
     }
 

@@ -13,6 +13,7 @@ use companion_for_multiviewer_lib::contract;
 use companion_for_multiviewer_lib::crash::{CrashConfig, CrashDetector};
 use companion_for_multiviewer_lib::model::{circuit_ref, displayable_messages, parse_snapshot, TrackState};
 use companion_for_multiviewer_lib::profiles::session_type;
+use companion_for_multiviewer_lib::quali::{Quali, QualiTracker};
 use companion_for_multiviewer_lib::timing::parse_field;
 use flate2::read::GzDecoder;
 use serde_json::Value;
@@ -122,6 +123,36 @@ fn bundled_recording_shows_the_red_flag() {
     let last = parse_snapshot(states.last().unwrap()).unwrap();
     assert_eq!(last.track, TrackState::Red);
     assert_eq!(last.session, "Aborted");
+}
+
+/// Het afvalbord en Potential aan het eind van een meegeleverde opname.
+fn quali_board(name: &str) -> Quali {
+    let mut tracker = QualiTracker::default();
+    let mut board = None;
+    for state in read(&fixtures().join(name)) {
+        board = tracker.update(&state, None);
+    }
+    board.expect("geen bord")
+}
+
+/// Q1 van de kwalificatie op Spa 2026: 22 auto's, waarvan er 16 doorgaan.
+#[test]
+fn recorded_qualifying_fills_the_knockout_board() {
+    let board = quali_board("spa-2026-quali.jsonl.gz");
+    assert_eq!((board.part, board.through, board.practice), (Some(1), Some(16), false));
+    assert_eq!((board.cars.len(), board.out.len()), (22, 0));
+    assert_eq!(board.cars.iter().filter(|c| c.best.is_some()).count(), 16, "auto's met een rondetijd");
+    assert!(board.cars.iter().all(|c| c.best_sectors.iter().any(Option::is_some)), "beste sectoren");
+}
+
+/// Vrije training 3 op Spa 2026: geen delen en geen grens, wel ronden voor Potential.
+#[test]
+fn recorded_practice_fills_the_potential_window() {
+    let board = quali_board("spa-2026-practice.jsonl.gz");
+    assert_eq!((board.part, board.through, board.practice), (None, None, true));
+    assert_eq!(board.cars.len(), 22);
+    assert!(board.cars.iter().any(|c| c.session_best.is_some()), "geen enkele rondetijd");
+    assert!(board.cars.iter().any(|c| c.best_sectors.iter().all(Option::is_some)), "geen enkele beste sector");
 }
 
 /// Een gewijzigde MultiViewer (hier: `DriverList` hernoemd) moet de test laten falen.

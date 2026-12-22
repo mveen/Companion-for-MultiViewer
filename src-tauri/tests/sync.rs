@@ -14,6 +14,9 @@ const STREAM_LEAD: f64 = 600.0;
 #[derive(Default)]
 struct Mock {
     players: Vec<Value>,
+    /// Een oudere MultiViewer, die `f1LiveTimingClock` nog niet kent; en hoe vaak daarnaar gevraagd is.
+    old_clock: bool,
+    refused: u32,
     mutations: Vec<(String, Value)>,
     /// Beeldtijd (s) van alle spelers bij de laatste sprong; `None` = oude mock zonder beeldtijd.
     /// Het beeld loopt in echte tijd door vanaf `time_at`.
@@ -99,7 +102,10 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                 let query = body["query"].as_str().unwrap_or("").to_string();
                 let answer = {
                     let mut m = mock.lock().unwrap();
-                    if query.starts_with("mutation") {
+                    if m.old_clock && query.contains("f1LiveTimingClock") {
+                        m.refused += 1;
+                        json!({ "errors": [{ "message": "Cannot query field \"f1LiveTimingClock\" on type \"Query\"." }] })
+                    } else if query.starts_with("mutation") {
                         let name = if query.contains("playerSeekTo") {
                             "seek"
                         } else if query.contains("playerSetPaused") {
@@ -195,8 +201,10 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                     }
                 }
                 .to_string();
+                // Zoals de echte MultiViewer: een onbekend onderdeel geeft HTTP 400.
+                let status = if answer.starts_with("{\"errors\"") { "400 Bad Request" } else { "200 OK" };
                 let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
                     answer.len()
                 );
                 let _ = socket.write_all(response.as_bytes()).await;
@@ -246,6 +254,17 @@ async fn it_keeps_syncing_to_the_f1_live_screen() {
     assert!(done.iter().all(|id| id == "2"), "{done:?}");
     assert_eq!(syncer.status().state, SyncState::Ready);
     assert!(syncer.status().last_sync.is_some());
+}
+
+/// Alleen de eerste vraag wordt geweigerd; daarna onthoudt Companion de oude naam.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_multiviewer_with_the_old_clock_name_still_syncs() {
+    let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false)]).await;
+    mock.lock().unwrap().old_clock = true;
+    run_for(&syncer, 600).await;
+    assert!(!syncs(&mock).is_empty());
+    assert_eq!(syncer.status().state, SyncState::Ready);
+    assert_eq!(mock.lock().unwrap().refused, 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

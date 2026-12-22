@@ -28,7 +28,7 @@ const QUERIES = {
   "beste sectortijden (afvalbord)": "{ f1LiveTimingState { TimingStats } }",
   "pitstraattijden (pitstopbord)": "{ f1LiveTimingState { PitLaneTimeCollection } }",
   "stilstandtijden (pitstopbord)": "{ f1LiveTimingState { PitStopSeries } }",
-  "Live Timing-klok": "{ liveTimingClock { paused systemTime trackTime liveTimingStartTime } }",
+  "Live Timing-klok": "{ liveTimingClock: f1LiveTimingClock { paused systemTime trackTime liveTimingStartTime } }",
   "spelers (gelijk houden)":
     "{ players { id type state { paused live currentTime interpolatedCurrentTime } streamData { title } driverData { tla } } }",
 };

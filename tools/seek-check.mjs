@@ -25,7 +25,7 @@ const timeOf = (p) => p?.state?.interpolatedCurrentTime ?? p?.state?.currentTime
 
 async function look(leadId) {
   const { players } = await gql("{ players { id state { paused live currentTime interpolatedCurrentTime } streamData { title } } }");
-  const { liveTimingClock: c } = await optional("{ liveTimingClock { paused systemTime trackTime } }");
+  const { liveTimingClock: c } = await optional("{ liveTimingClock: f1LiveTimingClock { paused systemTime trackTime } }");
   const { f1LiveTimingState: s } = await optional("{ f1LiveTimingState { Heartbeat LapCount } }");
   const now = Date.now();
   const lead =

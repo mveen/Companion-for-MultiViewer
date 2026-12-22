@@ -22,6 +22,8 @@ enum Mode {
     Body(Value),
     /// GraphQL-fout zodra naar de spelerklok wordt gevraagd; anders dit lichaam.
     NoClock(Value),
+    /// Als de echte MultiViewer (HTTP 400) die de nieuwe naam van de klok niet kent.
+    OldClock(Value),
     /// GraphQL-fout zodra naar `TimingStats` wordt gevraagd; anders dit lichaam.
     NoStats(Value),
     /// HTTP-foutcode.
@@ -78,6 +80,10 @@ async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
                 let (status, body) = match mode {
                     Mode::NoClock(_) if asked_clock => (200, json!({"errors": [{"message": "no clock"}], "data": null}).to_string()),
                     Mode::NoClock(v) => (200, v.to_string()),
+                    Mode::OldClock(_) if String::from_utf8_lossy(&buf).contains("f1LiveTimingClock") => {
+                        (400, json!({"errors": [{"message": "Cannot query field \"f1LiveTimingClock\" on type \"Query\"."}]}).to_string())
+                    }
+                    Mode::OldClock(v) => (200, v.to_string()),
                     Mode::NoStats(_) if asked_stats => (200, json!({"errors": [{"message": "unknown field"}], "data": null}).to_string()),
                     Mode::NoStats(v) => (200, v.to_string()),
                     Mode::Body(v) => (200, v.to_string()),
@@ -691,6 +697,24 @@ async fn session_time_is_sent_and_removed_when_multiviewer_disappears() {
     assert_eq!(recorder.count("remaining"), 1, "a paused replay sends the time once");
     *mode.lock().unwrap() = Mode::Close;
     wait_for(None).await;
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_multiviewer_still_gives_the_clock_under_its_old_name() {
+    let body = json!({"data": {
+        "f1LiveTimingState": {
+            "TrackStatus": {"Status": "1", "Message": "AllClear"},
+            "SessionStatus": {"Status": "Started"},
+            "ExtrapolatedClock": {"Utc": "2026-08-23T13:33:00Z", "Remaining": "01:58:00", "Extrapolating": true}
+        },
+        "liveTimingClock": {"paused": true, "systemTime": "1796301945615", "trackTime": "1787492411190"}
+    }});
+    let url = start_server(Arc::new(Mutex::new(Mode::OldClock(body)))).await;
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(Recorder::default(), shared.clone(), url, Duration::from_millis(20)));
+    wait_until("resterende tijd", || shared.lock().unwrap().remaining.is_some()).await;
+    assert_eq!(shared.lock().unwrap().connection, Some(ConnectionState::Connected));
     task.abort();
 }
 

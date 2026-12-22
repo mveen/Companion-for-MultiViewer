@@ -16,7 +16,7 @@ const file = process.argv[2] ?? path.join(os.homedir(), "Downloads", `crash-opna
 const every = Number(process.env.EVERY ?? 0.25) * 1000;
 if (!(every >= 100)) { console.error("EVERY moet een aantal seconden zijn, minstens 0.1."); process.exit(1); }
 const TOPICS = "TrackStatus SessionStatus SessionInfo RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock";
-const CLOCK = "liveTimingClock { paused systemTime trackTime }";
+const CLOCK = "liveTimingClock: f1LiveTimingClock { paused systemTime trackTime }";
 // Kent deze MultiViewer een onderdeel niet, dan net als de app de volgende vraag.
 const queries = [
   `{ f1LiveTimingState { ${TOPICS} TimingStats } ${CLOCK} }`,

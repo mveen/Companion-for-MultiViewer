@@ -27,7 +27,7 @@ async function snapshot() {
     "{ players { id type state { paused live currentTime interpolatedCurrentTime } driverData { tla } streamData { title } } }",
   );
   const optional = (q) => gql(q).catch(() => ({}));
-  const { liveTimingClock: c } = await optional("{ liveTimingClock { paused systemTime trackTime } }");
+  const { liveTimingClock: c } = await optional("{ liveTimingClock: f1LiveTimingClock { paused systemTime trackTime } }");
   const { f1LiveTimingState: s } = await optional("{ f1LiveTimingState { Heartbeat } }");
   const now = Date.now();
   const clock = c ? { paused: c.paused, time: (Number(c.trackTime) + (c.paused ? 0 : now - Number(c.systemTime))) / 1000 } : null;
