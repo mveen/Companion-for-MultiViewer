@@ -605,7 +605,7 @@ fn crash_body(utc: u32, speed: f64) -> Value {
                                "LastName": "Verstappen", "TeamColour": "3671C6" } },
         "CarData": { "Entries": [ { "Utc": format!("u{utc:06}"),
                                     "Cars": { "1": { "Channels": { "0": 10500, "2": speed, "3": 5 } } } } ] },
-        "TimingData": { "Lines": { "1": { "InPit": false, "PitOut": false } } }
+        "TimingData": { "Lines": { "1": { "Position": "1", "InPit": false, "PitOut": false } } }
     } } })
 }
 
@@ -663,6 +663,9 @@ async fn a_stopped_car_is_reported_once_and_disappears_after_the_display_time() 
     drive(&mode, &mut n, 0.0, 25).await;
     assert!(shared.lock().unwrap().crashes.is_empty());
     assert_eq!(recorder.count("crashes"), 2); // verschijnen + verdwijnen
+    // In het veld (My driver) blijft hij stilstaan tot hij wegrijdt.
+    let stopped = || shared.lock().unwrap().field.as_ref().is_some_and(|f| f.cars[0].stopped);
+    wait_until("stil in het veld", stopped).await;
 
     // 4. Weer rijden en opnieuw stilvallen: een nieuwe melding met een nieuw nummer.
     drive(&mode, &mut n, 250.0, 8).await;

@@ -10,6 +10,7 @@ import { preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cameBack, crashed, flags, onCircuit, practised, quali, race, safetyCar, sync, waiting, type Capture } from "./data";
 import { SUPPORTED_LOCALES } from "../lib/i18n/core";
+import type { Field } from "../lib/race";
 import { installFakeCore, type FakeCore, type FakeWindow } from "./fakeCore";
 
 type Screen = {
@@ -167,6 +168,14 @@ describe("My driver behind the Safety Car", () => {
     const text = await check(opened);
     expect(text).toContain("0.6 s");
     expect(text).not.toContain("In overtake range");
+  });
+
+  it.concurrent("says that a crashed car stands on track instead of what a stop costs", async () => {
+    const field = safetyCar.shared.field as Field;
+    const cars = field.cars.map((c) => (c.number === "44" ? { ...c, stopped: true } : c));
+    const opened = await open("driver", "en", { ...safetyCar, shared: { ...safetyCar.shared, field: { ...field, cars } } });
+    await opened.page.getByText("Stopped on track").waitFor();
+    expect(await check(opened)).not.toMatch(/Safety Car|After the stop/);
   });
 
   it.concurrent("shows the overtake range again when the track is clear", async () => {
