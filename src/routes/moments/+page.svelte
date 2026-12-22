@@ -5,9 +5,9 @@
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
   import { filterMoments, MOMENT_FILTERS, type Moment, type MomentFilter } from "../../lib/race";
-  import { missedRows, placeChanges, rowSegments, type MissedRow } from "../../lib/missed";
+  import { missedRows, momentText, placeChanges, rowSegments, type MissedRow } from "../../lib/missed";
   import { shortcutLabel } from "../../lib/shortcuts";
-  import { segments, splitMessage } from "../../lib/rcm";
+  import { segments } from "../../lib/rcm";
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
@@ -131,8 +131,7 @@
       ? i18n.t("raceControl.lap", { lap: m.lap })
       : formatClock(m.at, i18n.locale);
 
-  const line = (m: Moment) =>
-    m.detected ? i18n.t("moments.stopped", { name: m.text }) : splitMessage(m.text).join(" – ");
+  const line = (m: Moment) => momentText(m, i18n.t);
 
   function jumpRow(r: MissedRow) {
     current = r.id;

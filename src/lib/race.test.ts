@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closingRate, filterMoments, findBattles, openPenalties, type Car, type Field, type Moment } from "./race";
+import { closingRate, filterMoments, findBattles, isUnderway, messagesFor, openPenalties, type Car, type Field, type Moment } from "./race";
 import { DEFAULT_SETTINGS } from "./settings";
 
 const rules = DEFAULT_SETTINGS.battle;
@@ -124,5 +124,33 @@ describe("moments", () => {
     expect(filterMoments(list, "incidents", []).map((m) => m.at)).toEqual([4]);
     expect(filterMoments(list, "penalties", []).map((m) => m.at)).toEqual([3, 2, 1]);
     expect(filterMoments(list, "mine", ["5"]).map((m) => m.at)).toEqual([4]);
+  });
+});
+
+describe("messages about one car (My driver)", () => {
+  const m = (at: number, tag: Moment["tag"], number = "3"): Moment => ({
+    id: String(at),
+    at,
+    lap: 1,
+    tag,
+    text: "",
+    detected: tag === "overtake" || tag === "stop",
+    drivers: [{ number, tla: "VER", colour: "#fff" }],
+  });
+
+  it("leaves out overtakes, so they do not push real messages away", () => {
+    const list = [m(1, "penalty"), m(2, "stop"), m(3, "check", "44"), m(4, "overtake"), m(5, "overtake"), m(6, "overtake"), m(7, "overtake")];
+    expect(messagesFor(list, "3", 4).map((x) => x.at)).toEqual([2, 1]);
+  });
+
+  it("keeps the newest ones, newest first", () => {
+    expect(messagesFor([1, 2, 3, 4, 5].map((at) => m(at, "check")), "3", 4).map((x) => x.at)).toEqual([5, 4, 3, 2]);
+  });
+});
+
+describe("isUnderway", () => {
+  it("is false on the grid, in the formation lap and when stopped", () => {
+    expect(["Inactive", "Aborted"].map(isUnderway)).toEqual([false, false]);
+    expect(["Started", "Finished", "", undefined].map(isUnderway)).toEqual([true, true, true, true]);
   });
 });

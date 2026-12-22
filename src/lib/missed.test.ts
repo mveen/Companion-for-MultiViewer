@@ -6,6 +6,7 @@ import {
   autoCloseSeconds,
   isRecent,
   missedRows,
+  momentText,
   normalizeAway,
   placeChanges,
   rowSegments,
@@ -165,5 +166,18 @@ describe("missed", () => {
     expect(isRecent(1_000, 40_000, 30)).toBe(false);
     expect(isRecent(null, 40_000, 30)).toBe(false);
     expect(isRecent(50_000, 40_000, 30)).toBe(false);
+  });
+});
+
+describe("momentText", () => {
+  it("only says 'stopped on track' for a car that stopped", () => {
+    const stop = moment("s", 1, "stop", "Max Verstappen", { detected: true });
+    expect(momentText(stop, t)).toBe("Max Verstappen stopped on track");
+    const pass = moment("p", 1, "overtake", "BOR passes VER for P9", {
+      detected: true,
+      position: 9,
+      drivers: [{ number: "5", tla: "BOR", colour: "#f00" }, { number: "3", tla: "VER", colour: "#00f" }],
+    });
+    expect(momentText(pass, t)).toBe("BOR passes VER for P9");
   });
 });
