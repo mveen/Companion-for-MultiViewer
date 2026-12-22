@@ -224,7 +224,7 @@
     cursor: default;
   }
   button:focus-visible {
-    outline: 2px solid #8fb0ee;
+    outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
   nav {
@@ -243,7 +243,7 @@
     font-size: 0.85em;
   }
   nav button.on {
-    border-color: #4f7fd6;
+    border-color: var(--control-on);
     background: var(--message-blue);
   }
   /* "What I missed" stands out: yellow, like a flag you should look at. */
@@ -351,7 +351,7 @@
   .tag.penalty {
     border-color: var(--flag-red);
     background: var(--flag-red);
-    color: #fff;
+    color: var(--text);
   }
   .tag.flag,
   .tag.safetyCar {
@@ -362,7 +362,7 @@
   .tag.overtake {
     border-color: var(--flag-blue);
     background: var(--flag-blue);
-    color: #fff;
+    color: var(--text);
   }
   .tag.pit {
     border-color: var(--text-soft);

@@ -43,7 +43,7 @@
   }
   .switch.on .knob {
     left: 22px;
-    background: #fff;
+    background: var(--c-on-accent);
   }
   .switch:disabled {
     opacity: 0.4;

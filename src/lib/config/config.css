@@ -13,6 +13,7 @@
   --c-muted: #a5aabb;
   --c-field: #161823;
   --c-accent: #3d64d8;
+  --c-on-accent: #ffffff;
   --c-accent-line: #6d8ff0;
   --c-btn-line: #555b72;
   --c-off: #9095a8;
@@ -32,7 +33,7 @@
   --c-warn-line: #8f7224;
   --c-warn-text: #f4d681;
   --c-warn-dot: #e0a93a;
-  --c-focus: #8fb0ee;
+  --c-focus: var(--focus);
   --c-error: #ff8a80;
 }
 :root[data-theme="light"] {
@@ -149,7 +150,7 @@ body {
 }
 .cfg .segmented button[aria-pressed="true"] {
   background: var(--c-accent);
-  color: #fff;
+  color: var(--c-on-accent);
 }
 .cfg .segmented.icons button {
   width: 36px;
@@ -168,7 +169,7 @@ body {
 .cfg .primary {
   background: var(--c-accent);
   border: 1px solid var(--c-accent);
-  color: #fff;
+  color: var(--c-on-accent);
   font-weight: 600;
 }
 .cfg .ghost {

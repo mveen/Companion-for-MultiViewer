@@ -395,7 +395,7 @@
   }
   /* Green as the faster tyre, yellow as a warning: the other tyre is faster than him. */
   .good {
-    color: #5be584;
+    color: var(--good);
   }
   .warn {
     color: var(--alert-yellow);

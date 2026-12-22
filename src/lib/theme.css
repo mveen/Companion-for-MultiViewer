@@ -29,6 +29,19 @@
   /* Race control bar: background equal to the F1 TV timing table rows (colour and see-through level) */
   --message-bg: rgba(27, 28, 39, 0.85);
   --alert-yellow: #f0d62a;
+  /* Better and worse: gained or lost time, places, tyres */
+  --good: #5be584;
+  --bad: #ff8a7a;
+  /* The same as a label, with doubt in between: background and text */
+  --good-bg: #1f5e37;
+  --good-soft: #b8f5c9;
+  --doubt-bg: #5e4c13;
+  --doubt-soft: #ffe9a0;
+  --bad-bg: #6b2a1c;
+  --bad-soft: #ffc9b8;
+  /* Buttons: the ring around the one with the keyboard, and the edge of one that is switched on */
+  --focus: #8fb0ee;
+  --control-on: #4f7fd6;
   /* A car in the pit lane or on its out lap (My driver) */
   --pit-orange: #f0a82a;
 

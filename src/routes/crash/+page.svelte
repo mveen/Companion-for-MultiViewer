@@ -137,7 +137,7 @@
     0%,
     49.9% {
       background: var(--f1-red);
-      box-shadow: inset 0 0 0 0.08em #fff;
+      box-shadow: inset 0 0 0 0.08em var(--text);
     }
     50%,
     100% {
@@ -148,7 +148,7 @@
   @keyframes alert-text {
     0%,
     49.9% {
-      color: #fff;
+      color: var(--text);
     }
   }
 </style>

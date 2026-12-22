@@ -177,10 +177,10 @@
     fill: var(--alert-yellow);
   }
   .trend.steady {
-    color: #5be584;
+    color: var(--good);
   }
   .trend.rising {
-    color: #ff8a7a;
+    color: var(--bad);
   }
   .trend.collecting {
     color: var(--text-muted);
@@ -204,7 +204,7 @@
     color: var(--text-muted);
   }
   .rule.done {
-    color: #5be584;
+    color: var(--good);
   }
   footer {
     flex: none;

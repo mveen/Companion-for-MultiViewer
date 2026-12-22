@@ -194,7 +194,7 @@
   /* The FIA flag for a slippery surface: yellow with red stripes. */
   li.slippery {
     background: repeating-linear-gradient(90deg, var(--flag-yellow) 0 18%, var(--flag-red) 18% 36%);
-    color: #fff;
+    color: var(--text);
   }
   li.slippery .num {
     padding: 0.05em 0.2em;
@@ -216,6 +216,6 @@
   }
   .chip.tone-red {
     background: var(--flag-red);
-    color: #fff;
+    color: var(--text);
   }
 </style>

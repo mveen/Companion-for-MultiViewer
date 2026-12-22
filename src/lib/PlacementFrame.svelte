@@ -57,7 +57,7 @@
     padding: 5px 8px;
     border-radius: 8px;
     background: rgba(0, 0, 0, 0.9);
-    color: #fff;
+    color: var(--text);
     font-size: 12px;
     pointer-events: none;
   }
@@ -74,7 +74,7 @@
     border: 0;
     border-radius: 6px;
     background: #2a9d4b;
-    color: #fff;
+    color: var(--text);
     font: inherit;
     font-weight: 700;
     cursor: pointer;

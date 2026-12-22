@@ -105,16 +105,16 @@
     font-weight: 700;
   }
   .verdict.free {
-    background: #1f5e37;
-    color: #b8f5c9;
+    background: var(--good-bg);
+    color: var(--good-soft);
   }
   .verdict.tight {
-    background: #5e4c13;
-    color: #ffe9a0;
+    background: var(--doubt-bg);
+    color: var(--doubt-soft);
   }
   .verdict.costs {
-    background: #6b2a1c;
-    color: #ffc9b8;
+    background: var(--bad-bg);
+    color: var(--bad-soft);
   }
   .track {
     position: relative;

@@ -203,7 +203,7 @@
     cursor: pointer;
   }
   button:focus-visible {
-    outline: 2px solid #8fb0ee;
+    outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
   nav {
@@ -226,7 +226,7 @@
     font-size: 0.8em;
   }
   nav button.on {
-    border-color: #4f7fd6;
+    border-color: var(--control-on);
     background: var(--message-blue);
   }
   nav button.team {

@@ -130,7 +130,7 @@
     cursor: pointer;
   }
   form button[type="submit"] {
-    border-color: #4f7fd6;
+    border-color: var(--control-on);
     background: var(--message-blue);
   }
   .edit {
@@ -141,6 +141,6 @@
   }
   .error {
     flex-basis: 100%;
-    color: #ff8a7a;
+    color: var(--bad);
   }
 </style>

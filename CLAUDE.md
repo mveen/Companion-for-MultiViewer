@@ -26,13 +26,26 @@ publishing; this file holds the agreements that are easy to miss.
 - When changing the README or other texts, also correct what is outdated around it.
 - All windows work the same way: opened in placement mode, locked with Done or Esc.
 
+## Where things are
+
+- `src-tauri/src/client.rs` is the polling loop; `multiviewer.rs` asks the questions,
+  `session.rs` holds everything remembered during a session (with one `reset`), and
+  `publish.rs` tells the windows what changed.
+- `src/lib/config` holds the parts of the settings window, `src/lib/windows.ts` the list
+  of all overlay windows.
+- Colours used in more than one place have a name in `src/lib/theme.css` (settings
+  window: `src/lib/config/config.css`).
+
 ## Adding a window
 
-Add the label in each of these places; tests catch most omissions:
+Start with an entry in `src/lib/windows.ts`: name, smallest size, when it is useful. Then
+run `npm test`; it names every place that is still missing:
 
-- `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json`,
-  `src-tauri/src/windows.rs` (label, smallest size and the page in the test)
-- `src/lib/placing.ts`, `src/lib/configView.ts`, `src/lib/configIcons.ts`, and
-  `src/lib/textSize.ts` when the text should grow with the window by default
-- `src/routes/config/+page.svelte`, both locale files
-- `src/screens/screens.spec.ts`, and the README
+- `src-tauri/src/windows.rs`, `src-tauri/tauri.conf.json` and
+  `src-tauri/capabilities/default.json`
+- its page in `src/routes` (with `minSize`), its icon in `src/lib/configIcons.ts`, both
+  locale files, and the README
+
+The screen tests also need an entry in `src/screens/screens.spec.ts`. Settings for that
+window only go in `src/lib/config/WindowOptions.svelte`. A new Rust command also goes in
+`src-tauri/build.rs` and in a file in `src-tauri/capabilities`.

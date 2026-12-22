@@ -413,7 +413,7 @@
     width: 0.9em;
     height: 0.9em;
     border-radius: 50%;
-    background: #fff;
+    background: var(--text);
     transition: left 0.15s;
   }
   .toggle input:checked {

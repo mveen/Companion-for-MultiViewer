@@ -378,7 +378,7 @@
     stroke-width: 1;
   }
   circle.spot {
-    fill: #fff;
+    fill: var(--text);
     stroke: var(--f1-red);
     stroke-width: 3;
   }
@@ -468,7 +468,7 @@
     background: var(--f1-red);
   }
   .timeline i.now {
-    box-shadow: 2px 0 0 0 #fff;
+    box-shadow: 2px 0 0 0 var(--text);
   }
   /* The frame on screen: a thin white marker at its right edge. */
   .timeline i.on {
@@ -481,7 +481,7 @@
     right: -1px;
     bottom: -4px;
     width: 3px;
-    background: #fff;
+    background: var(--text);
   }
   .axis {
     display: flex;
