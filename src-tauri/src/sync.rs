@@ -14,6 +14,7 @@
 //! timing achterlopen (bijvoorbeeld als je zelf in het beeld spoelt). De `Heartbeat`
 //! uit de gegevens gebruiken we niet: die staat in MultiViewer uren naast de klok.
 
+use crate::common::{epoch_ms, http_client};
 use crate::graphql::{self, CLOCK, OLD_CLOCK};
 use crate::model::as_millis;
 use serde::Serialize;
@@ -21,7 +22,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 pub const DEFAULT_LEAD: &str = "F1 LIVE";
 const QUERY: &str = "{ players { id state { paused live currentTime interpolatedCurrentTime } streamData { title } } \
@@ -290,10 +291,6 @@ pub struct Syncer {
     archive_url: Arc<Mutex<String>>,
 }
 
-fn epoch_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
-}
-
 fn normalise(title: &str) -> String {
     title.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase()
 }
@@ -332,13 +329,9 @@ pub fn track_now(clock: &Value, now_ms: u64) -> Option<i64> {
 
 impl Syncer {
     pub fn new(url: String, timing: Timing) -> Self {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(5))
-            .build()
-            .expect("http-client voor synchroniseren kon niet worden aangemaakt");
         Syncer {
             url,
-            http,
+            http: http_client(Duration::from_secs(5)),
             old_clock: Arc::default(),
             timing,
             inner: Arc::new(Mutex::new(Inner {
@@ -1006,7 +999,7 @@ impl Syncer {
         let archive = match crate::openf1::session_ref(&state) {
             Some(wanted) => {
                 let base = self.archive_url.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let http = reqwest::Client::builder().timeout(timeline::TIMEOUT).build().map_err(|e| e.to_string())?;
+                let http = http_client(timeline::TIMEOUT);
                 timeline::fetch(&http, &base, &wanted).await
             }
             None => Err("noSession".to_string()),

@@ -1,0 +1,81 @@
+//! Vult ronden aan die Companion niet zelf zag, uit het archief van OpenF1.
+
+use crate::common::{epoch_ms, http_client};
+use crate::laps::{LapMemory, LapRecord};
+use crate::openf1;
+use serde_json::Value;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Na een mislukte of lege vraag aan het archief pas na deze tijd opnieuw.
+const ARCHIVE_RETRY: Duration = Duration::from_secs(10 * 60);
+
+/// Ontbrekende ronden uit het archief van OpenF1 (alleen bij replays), op de achtergrond.
+#[derive(Default)]
+struct State {
+    /// Sessie waarvoor het archief al gelezen is.
+    done: Option<String>,
+    in_flight: bool,
+    last_attempt: Option<(String, Instant)>,
+    /// Klaar om in het rondegeheugen te zetten: sessie en ronden.
+    ready: Option<(String, Vec<(String, LapRecord)>)>,
+}
+
+pub struct LapArchive {
+    http: reqwest::Client,
+    base: String,
+    state: Arc<Mutex<State>>,
+}
+
+impl LapArchive {
+    /// Adres van OpenF1: `COMPANION_OPENF1_URL` of het standaardadres.
+    pub fn from_env() -> Self {
+        let base = std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| openf1::DEFAULT_URL.to_string());
+        LapArchive { http: http_client(openf1::TIMEOUT), base, state: Arc::default() }
+    }
+
+    /// Verbinding en adres, voor wie nog meer van OpenF1 nodig heeft.
+    pub fn source(&self) -> (&reqwest::Client, &str) {
+        (&self.http, &self.base)
+    }
+
+    /// Vraagt het archief als er ronden ontbreken, het een replay is en de sessie nog
+    /// niet gelezen is. Zet klaarstaande ronden in het geheugen.
+    pub fn fill(&self, state: &Value, memory: &mut LapMemory, active: bool) {
+        let Some(session) = memory.session().map(str::to_string) else { return };
+        let mut a = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((for_session, records)) = a.ready.take() {
+            memory.merge_archive(&for_session, records);
+        }
+        if !active || a.in_flight || a.done.as_deref() == Some(session.as_str()) || !memory.has_gaps() {
+            return;
+        }
+        if !openf1::archive_ready(state, epoch_ms() as i64) {
+            return;
+        }
+        if let Some((last, at)) = &a.last_attempt
+            && *last == session
+            && at.elapsed() < ARCHIVE_RETRY
+        {
+            return;
+        }
+        let Some(wanted) = openf1::session_ref(state) else { return };
+        a.in_flight = true;
+        a.last_attempt = Some((session.clone(), Instant::now()));
+        drop(a);
+        let (archive, http, base) = (self.state.clone(), self.http.clone(), self.base.clone());
+        tokio::spawn(async move {
+            let result = openf1::fetch(&http, &base, &wanted).await;
+            let mut a = archive.lock().unwrap_or_else(|e| e.into_inner());
+            a.in_flight = false;
+            match result {
+                Ok(records) if !records.is_empty() => {
+                    a.done = Some(session.clone());
+                    a.ready = Some((session, records));
+                }
+                Ok(_) => eprintln!("[companion] OpenF1 has no laps for this session yet"),
+                Err(reason) => eprintln!("[companion] cannot get laps from OpenF1: {reason}"),
+            }
+        });
+    }
+}

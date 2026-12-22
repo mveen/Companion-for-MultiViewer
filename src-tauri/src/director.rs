@@ -9,6 +9,8 @@
 //!
 //! Welke coureur er komt, beslist het regisseurvenster (`src/lib/director.ts`).
 
+use crate::common::http_client;
+use crate::graphql;
 use crate::sync::Syncer;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -173,13 +175,9 @@ pub struct Director {
 
 impl Director {
     pub fn new(url: String) -> Self {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(5))
-            .build()
-            .expect("http-client voor de regisseur kon niet worden aangemaakt");
         Director {
             url,
-            http,
+            http: http_client(Duration::from_secs(5)),
             screen: Arc::default(),
             busy: Arc::default(),
             appear_max: APPEAR_MAX,
@@ -196,10 +194,7 @@ impl Director {
     async fn post(&self, query: &str, variables: Value) -> Result<Value, String> {
         let body = json!({ "query": query, "variables": variables });
         let response = self.http.post(&self.url).json(&body).send().await.map_err(|e| e.to_string())?;
-        if !response.status().is_success() && response.status().as_u16() != 400 {
-            return Err(format!("HTTP {}", response.status()));
-        }
-        let body: Value = response.json().await.map_err(|e| e.to_string())?;
+        let body = graphql::read(response).await?;
         match body.pointer("/errors/0/message").and_then(Value::as_str) {
             Some(message) => Err(message.to_string()),
             None => Ok(body),
