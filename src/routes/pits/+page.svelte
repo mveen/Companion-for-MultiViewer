@@ -229,7 +229,7 @@
               <td>
                 <span class="tyres">
                   {#if r.compound}<Tyre compound={r.compound} />{/if}
-                  {#if r.tyreAge !== null}<span class="muted">{i18n.t("sc.laps", { n: r.tyreAge })}</span>{/if}
+                  {#if r.tyreAge !== null}<span class="muted">{r.tyreAge === 1 ? i18n.t("sc.lapOne") : i18n.t("sc.laps", { n: r.tyreAge })}</span>{/if}
                 </span>
               </td>
               <td><b>{r.rejoin === null ? "–" : `P${r.rejoin}`}</b></td>
@@ -331,7 +331,7 @@
             <small class="muted">{i18n.t("pits.gapTitle", { tla: name(duel.attacker) })}</small>
             {#each shownLaps(duel) as l (l.lap)}
               <div class="lapRow">
-                <span class="muted">L{l.lap}</span>
+                <span class="muted">{i18n.t("pits.lapShort", { lap: l.lap })}</span>
                 <span class="bar" class:ahead={l.gap > 0} style="width: {Math.max(0.3, (Math.abs(l.gap) / biggest) * 7)}em"></span>
                 <b>{l.gap > 0 ? "+" : l.gap < 0 ? "−" : ""}{seconds(Math.abs(l.gap))} s</b>
                 <span class="muted">{lapNote(duel, l.lap)}</span>

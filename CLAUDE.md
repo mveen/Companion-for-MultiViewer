@@ -16,7 +16,9 @@ publishing; this file holds the agreements that are easy to miss.
 
 - Pull request titles are in British English: they appear as "what's new" in the app.
 - English texts in the app are British, with a 24-hour clock and international dates.
-  Every text exists in English and Dutch (`src/lib/i18n/locales`), with the same keys.
+  Every text exists in English, Dutch, German, French and Spanish
+  (`src/lib/i18n/locales`), with the same keys. Never write a text straight into a page.
+- Numbers have a decimal point in every language, as in F1 timing.
 - Open pull requests as ready for review. The owner merges.
 - Tell the owner build numbers or dates, never commit hashes.
 - Build commands for the owner always start with
@@ -43,7 +45,7 @@ run `npm test`; it names every place that is still missing:
 
 - `src-tauri/src/windows.rs`, `src-tauri/tauri.conf.json` and
   `src-tauri/capabilities/default.json`
-- its page in `src/routes` (with `minSize`), its icon in `src/lib/configIcons.ts`, both
+- its page in `src/routes` (with `minSize`), its icon in `src/lib/configIcons.ts`, all
   locale files, and the README
 
 The screen tests also need an entry in `src/screens/screens.spec.ts`. Settings for that

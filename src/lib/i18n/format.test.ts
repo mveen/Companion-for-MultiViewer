@@ -10,12 +10,15 @@ describe("international date and time", () => {
   it("writes English as British English", () => {
     expect(intlLocale("en")).toBe("en-GB");
     expect(intlLocale("nl")).toBe("nl-NL");
+    expect(intlLocale("de")).toBe("de-DE");
+    expect(intlLocale("fr")).toBe("fr-FR");
+    expect(intlLocale("es")).toBe("es-ES");
     expect(intlLocale("xx")).toBe("en-GB");
   });
 
   it("always uses a 24-hour clock", () => {
     expect(formatClock(t, "en", { timeZone: tz })).toBe("14:50");
-    expect(formatClock(t, "nl", { timeZone: tz })).toBe("14:50");
+    for (const locale of ["nl", "de", "fr", "es"]) expect(formatClock(t, locale, { timeZone: tz }), locale).toBe("14:50");
     expect(formatClock(t, "en", { seconds: true, timeZone: tz })).toBe("14:50:07");
     expect(formatClock(late, "en", { timeZone: tz })).toBe("00:05");
     expect(formatClock(new Date(t), "en", { timeZone: tz })).not.toMatch(/AM|PM/i);

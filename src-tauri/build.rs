@@ -8,6 +8,7 @@ const COMMANDS: &[&str] = &[
     "toggle_away",
     "restart_app",
     "set_shortcuts",
+    "set_menu_texts",
     "set_crash_display_seconds",
     "set_sync_config",
     "sync_status",
