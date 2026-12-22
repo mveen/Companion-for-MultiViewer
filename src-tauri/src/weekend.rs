@@ -1,6 +1,5 @@
-//! Weekendgeheugen: de long runs uit de vrije trainingen en de bandensets die elke
-//! coureur dit weekend al gebruikte. Voor het venster "Long runs" en twee regels in
-//! "My driver" (tempo uit de trainingen en banden die nog over zijn).
+//! Weekendgeheugen: de long runs uit de vrije trainingen. Voor het venster "Long runs"
+//! en de regel in "My driver" met het tempo uit de trainingen.
 //! Zonder Tauri en netwerk, dus met `cargo test` te controleren; het ophalen bij
 //! OpenF1 staat in `weekend_fetch`.
 //!
@@ -183,64 +182,6 @@ pub fn running(number: &str, laps: &[&LapRecord], stint: usize, in_pit: bool, fu
     })
 }
 
-/// Eén keer dat een set werd gebruikt (één stint).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SetUse {
-    pub compound: String,
-    /// Nieuw gemonteerd (F1: `New`, OpenF1: leeftijd 0 bij het begin).
-    pub new: bool,
-    pub age_start: Option<u32>,
-    pub age_end: Option<u32>,
-}
-
-impl SetUse {
-    pub fn from_stint(s: &Stint) -> SetUse {
-        let new = s.new.unwrap_or(false) || s.start_laps == Some(0);
-        SetUse { compound: s.compound.clone(), new, age_start: s.start_laps, age_end: s.total_laps }
-    }
-}
-
-/// Een set die de coureur dit weekend gebruikte.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TyreSet {
-    pub compound: String,
-    /// Ronden erop (ook ronden uit eerdere sessies).
-    pub laps: u32,
-    /// Dit weekend nieuw gemonteerd gezien. `false`: al gebruikt voordat we het zagen.
-    pub seen_new: bool,
-}
-
-/// Maakt van alle stints van het weekend (op volgorde) de lijst sets. F1 geeft sets
-/// geen nummer: een gebruikte set herkennen we aan band en leeftijd.
-pub fn sets(uses: &[SetUse]) -> Vec<TyreSet> {
-    let mut out: Vec<TyreSet> = Vec::new();
-    for u in uses {
-        if u.compound.is_empty() {
-            continue;
-        }
-        let end = u.age_end.or(u.age_start).unwrap_or(0);
-        if u.new {
-            out.push(TyreSet { compound: u.compound.clone(), laps: end, seen_new: true });
-            continue;
-        }
-        let start = u.age_start.unwrap_or(0);
-        // Dezelfde band met precies die leeftijd, anders de dichtstbijzijnde jongere.
-        let pick = out
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.compound == u.compound && s.laps <= start)
-            .max_by_key(|(_, s)| s.laps)
-            .map(|(i, _)| i);
-        match pick {
-            Some(i) => out[i].laps = out[i].laps.max(end),
-            None => out.push(TyreSet { compound: u.compound.clone(), laps: end, seen_new: false }),
-        }
-    }
-    out
-}
-
 /// Soort sessie in het weekend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -305,8 +246,6 @@ pub struct Session {
     #[serde(default)]
     pub runs: BTreeMap<String, Vec<LongRun>>,
     #[serde(default)]
-    pub sets: BTreeMap<String, Vec<SetUse>>,
-    #[serde(default)]
     pub drivers: BTreeMap<String, Driver>,
 }
 
@@ -341,7 +280,6 @@ impl Store {
                 if let Some(o) = old.remove(&s.key) {
                     s.state = o.state;
                     s.runs = o.runs;
-                    s.sets = o.sets;
                     s.drivers = o.drivers;
                 }
                 s
@@ -374,7 +312,6 @@ pub struct DriverWeekend {
     pub team: String,
     pub colour: String,
     pub runs: Vec<LongRun>,
-    pub sets: Vec<TyreSet>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -383,8 +320,6 @@ pub struct WeekendBoard {
     /// De sessie die nu in MultiViewer draait.
     pub current: Option<u64>,
     pub current_kind: Option<Kind>,
-    /// Een sprintweekend (voor de bandenallocatie).
-    pub sprint: bool,
     pub fuel_per_lap: f64,
     pub sessions: Vec<SessionSummary>,
     pub drivers: Vec<DriverWeekend>,
@@ -428,7 +363,6 @@ pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> Weeken
         })
         .collect();
     let mut drivers: BTreeMap<String, DriverWeekend> = BTreeMap::new();
-    let mut uses: BTreeMap<String, Vec<SetUse>> = BTreeMap::new();
     let mut summaries: Vec<SessionSummary> = Vec::new();
     let entry = |drivers: &mut BTreeMap<String, DriverWeekend>, number: &str, info: Option<&Driver>| {
         let d = drivers.entry(number.to_string()).or_insert_with(|| DriverWeekend {
@@ -438,7 +372,6 @@ pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> Weeken
             team: String::new(),
             colour: String::new(),
             runs: Vec::new(),
-            sets: Vec::new(),
         });
         if let Some(i) = info {
             if !i.tla.is_empty() {
@@ -465,9 +398,6 @@ pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> Weeken
                 d.runs.extend(runs.iter().cloned());
             }
         }
-        for (number, list) in &s.sets {
-            uses.entry(number.clone()).or_default().extend(list.iter().cloned());
-        }
         let ready = s.end_ms.map(|e| e + READY_AFTER_END_MS);
         let state = match s.state {
             State::Waiting | State::Missing if ready.is_some_and(|r| now_ms < r) => State::Waiting,
@@ -490,7 +420,6 @@ pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> Weeken
         let mut count = 0;
         for car in &n.cars {
             entry(&mut drivers, &car.number, Some(&car.driver));
-            uses.entry(car.number.clone()).or_default().extend(car.stints.iter().map(SetUse::from_stint));
             if kind != Kind::Practice {
                 continue;
             }
@@ -515,21 +444,18 @@ pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> Weeken
             runs: count,
         });
     }
-    for (number, list) in &uses {
-        if let Some(d) = drivers.get_mut(number) {
-            d.sets = sets(list);
-        }
-    }
-    let sprint = store.sessions.iter().any(|s| s.kind == Kind::Sprint)
-        || now.is_some_and(|n| Kind::from_name(&n.name) == Kind::Sprint || n.name.to_lowercase().contains("sprint"));
     running_now.sort_by(|a, b| a.average.total_cmp(&b.average));
+    // Wie nu aan een run bezig is hoort er ook bij: het venster haalt zijn naam hier vandaan.
+    let drivers = drivers
+        .into_values()
+        .filter(|d| !d.runs.is_empty() || running_now.iter().any(|r| r.number == d.number))
+        .collect();
     WeekendBoard {
         current,
         current_kind,
-        sprint,
         fuel_per_lap: fuel,
         sessions: summaries,
-        drivers: drivers.into_values().filter(|d| !d.runs.is_empty() || !d.sets.is_empty()).collect(),
+        drivers,
         running: running_now,
     }
 }
@@ -637,24 +563,6 @@ mod tests {
     }
 
     #[test]
-    fn sets_are_followed_over_the_weekend() {
-        let u = |c: &str, new: bool, a: u32, b: u32| SetUse { compound: c.into(), new, age_start: Some(a), age_end: Some(b) };
-        let uses = vec![
-            u("SOFT", true, 0, 4),   // FP1
-            u("MEDIUM", true, 0, 12), // FP2
-            u("SOFT", false, 4, 7),  // FP3: de soft van FP1 weer
-            u("SOFT", true, 0, 3),   // Q1
-            u("HARD", false, 2, 9),  // nooit nieuw gezien
-        ];
-        let s = sets(&uses);
-        assert_eq!(s.len(), 4);
-        assert_eq!(s[0], TyreSet { compound: "SOFT".into(), laps: 7, seen_new: true });
-        assert_eq!(s[1].laps, 12);
-        assert_eq!(s[2], TyreSet { compound: "SOFT".into(), laps: 3, seen_new: true });
-        assert_eq!(s[3], TyreSet { compound: "HARD".into(), laps: 9, seen_new: false });
-    }
-
-    #[test]
     fn session_kinds_are_read_from_their_names() {
         assert_eq!(Kind::from_name("Practice 1"), Kind::Practice);
         assert_eq!(Kind::from_name("Sprint Qualifying"), Kind::Qualifying);
@@ -673,7 +581,6 @@ mod tests {
             end_ms: Some(start + 3_600_000),
             state: State::Waiting,
             runs: BTreeMap::new(),
-            sets: BTreeMap::new(),
             drivers: BTreeMap::new(),
         }
     }

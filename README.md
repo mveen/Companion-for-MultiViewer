@@ -60,8 +60,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   and how fast they wear, the gaps ahead and behind and how fast they change,
   penalties not yet served, and race control messages about that car. From the
   weekend it shows the driver's long-run rank in practice (in a race also whether
-  they are now ahead of or behind that pace) and the tyre sets still in hand. Under a
-  Safety Car or VSC it also shows whether a stop now would cost places. During a
+  they are now ahead of or behind that pace). Under a Safety Car or VSC it also shows
+  whether a stop now would cost places, and between which two cars it would come out. During a
   pit stop the title bar says **Pit**, then **Out lap**; in a race a block shows
   the time in the pit lane, where the car went in and where it should rejoin,
   and on the out lap the result: places and tyres before and after.
@@ -77,7 +77,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   car would rejoin if it pitted now.
 - **Tyre wear**: per driver how much time each lap costs on the current set, a
   **CLIFF?** warning when the lap times suddenly climb, and in a race whether the
-  driver has used two dry compounds yet.
+  driver has used two dry compounds yet (that column can be switched off in the
+  settings window).
 - **Long runs**: the race simulations from free practice. Each driver's best long
   run per tyre in a table, the laps of up to four drivers in a chart, and who is on
   a long run right now. Practice sessions you did not watch are filled in afterwards.
@@ -191,12 +192,6 @@ after they end, as long as MultiViewer shows a session of that weekend and a
 Companion window is open. Only earlier sessions of the
 same weekend are used, so a replay never shows what is still to come. The weekend
 is kept in the app's cache until the next race weekend.
-
-**Tyres left** in My driver counts the new sets: the allocation (8 soft, 3 medium and
-2 hard; 6, 4 and 2 on a sprint weekend; adjustable under Long runs in the settings
-window) minus the sets used so far this weekend; the used sets follow, faded, with
-their laps. F1 does not publish which sets a team has handed back, so a used set
-still counts as in hand.
 
 ### Director
 
@@ -362,7 +357,7 @@ local MultiViewer API on your own Mac. Besides that it only goes online for:
 - lap times from [OpenF1](https://openf1.org/) (`api.openf1.org`; open source,
   free for non-commercial use): in a replay when lap times are missing after a jump
   forward, its race control messages when you press Skip red flag or Jump to session
-  start, and during a race weekend the practice sessions you did not watch (about 15
+  start, and during a race weekend the practice sessions you did not watch (at most 13
   small requests per weekend, only while MultiViewer shows a session of that weekend
   and a Companion window is open). Only the session or weekend number is sent;
 - while the rain radar window is open: radar images from

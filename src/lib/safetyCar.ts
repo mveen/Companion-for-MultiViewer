@@ -82,6 +82,8 @@ export type FreeStop = CarRef & {
   rejoin: number | null;
   /** Cars that would get past him during the stop. */
   passedBy: CarRef[];
+  /** The car he would come out behind, and by how much. */
+  ahead: (CarRef & { margin: number }) | null;
   /** The car he would come out in front of, and by how much. */
   behind: (CarRef & { margin: number }) | null;
 };
@@ -106,6 +108,7 @@ export function freeStops(field: Field | null, board: PitBoard | null, loss: num
       tyreAge: car.tyreAge,
       rejoin: null,
       passedBy: [],
+      ahead: null,
       behind: null,
     };
     if (car.inPit) return { ...base, verdict: "inPit" as const };
@@ -119,10 +122,12 @@ export function freeStops(field: Field | null, board: PitBoard | null, loss: num
       .sort((a, b) => (a.gap ?? Infinity) - (b.gap ?? Infinity));
     const front = others.filter((o) => o.gap !== null && o.gap < projected);
     const passedBy = front.filter((o) => o.gap! >= mine).map((o) => ref(o.car));
+    const last = front.at(-1);
+    const ahead = last ? { ...ref(last.car), margin: round(projected - last.gap!) } : null;
     const next = others.find((o) => o.gap !== null && o.gap >= projected);
     const behind = next ? { ...ref(next.car), margin: round(next.gap! - projected) } : null;
     const verdict: Verdict = passedBy.length > 0 ? "costs" : behind && behind.margin < TIGHT_MARGIN ? "tight" : "free";
-    return { ...base, verdict, rejoin: front.length + 1, passedBy, behind };
+    return { ...base, verdict, rejoin: front.length + 1, passedBy, ahead, behind };
   });
 }
 

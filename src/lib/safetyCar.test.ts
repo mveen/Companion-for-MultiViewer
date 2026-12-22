@@ -61,10 +61,15 @@ describe("freeStops", () => {
   const by = (n: string) => freeStops(field(cars), board(gaps), 12).find((s) => s.number === n)!;
 
   it("says who loses places and to whom", () => {
-    expect(by("16")).toMatchObject({ verdict: "costs", rejoin: 4, behind: { number: "63", margin: 1.6 } });
+    expect(by("16")).toMatchObject({ verdict: "costs", rejoin: 4, ahead: { number: "81", margin: 10.9 }, behind: { number: "63", margin: 1.6 } });
     expect(by("16").passedBy.map((c) => c.number)).toEqual(["81"]);
     expect(by("12").passedBy.map((c) => c.number)).toEqual(["23", "6"]);
     expect(by("1")).toMatchObject({ verdict: "costs", rejoin: 2 });
+  });
+
+  it("has nobody ahead when he keeps the lead", () => {
+    const [leader] = freeStops(field(cars.slice(0, 1)), board(gaps.slice(0, 1)), 12);
+    expect(leader).toMatchObject({ verdict: "free", rejoin: 1, ahead: null, behind: null });
   });
 
   it("marks a free stop, and a tight one with less than 1.5 s to spare", () => {

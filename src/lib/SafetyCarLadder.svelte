@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The "gap ladder" under the driver's name while a Safety Car or VSC is out:
-  // the bar is the gap in seconds, the yellow zone is what a stop costs now, and
-  // every car inside it would get past him if he pitted now.
+  // Under the driver's name while a Safety Car or VSC is out: what a stop costs now and
+  // where he would come out: his new place, and the cars just ahead and behind.
+  // A wide window also has the "gap ladder": the bar is the gap in seconds, the yellow
+  // zone is what a stop costs, and every car inside it would get past him.
   import { i18n } from "./i18n/i18n.svelte";
   import { seconds } from "./race";
   import { readableColour } from "./rcm";
@@ -16,12 +17,11 @@
 
   let width = $state(0);
   /**
-   * Names only for the cars that matter: him, the cars that would get past, and
-   * the car he comes out ahead of. Each goes above or below the bar, wherever
-   * there is room; without room the dot stays unnamed rather than overlap.
+   * Names only for him and the two cars he would come out between. Each goes above or
+   * below the bar, wherever there is room; without room the dot stays unnamed.
    */
   const placed = $derived.by(() => {
-    const named = new Set([...stop.passedBy.map((c) => c.number), stop.behind?.number, stop.number]);
+    const named = new Set([stop.ahead?.number, stop.behind?.number, stop.number]);
     // Room one label needs, as a share of the bar (a name is about three letters wide).
     const room = width > 0 ? 42 / width : 0.12;
     const taken: Record<"above" | "below", number[]> = { above: [], below: [] };
@@ -47,7 +47,8 @@
 
 <section class="ladder">
   <div class="head">
-    <span class="what">{i18n.t(`sc.bar.${phase}`, { s: seconds(loss) })}</span>
+    <span class="what long">{i18n.t(`sc.bar.${phase}`, { s: seconds(loss) })}</span>
+    <span class="what short">{i18n.t(`sc.barShort.${phase}`, { s: seconds(loss) })}</span>
     <span class="verdict {stop.verdict}">{verdict}</span>
   </div>
   <div class="track" aria-hidden="true" bind:clientWidth={width}>
@@ -59,21 +60,27 @@
       {#if c.row}<div class="label" class:below={c.row === "below"} class:me={c.me} style="left: {pct(c.at)}; color: {c.me ? 'var(--text)' : colour(c.colour)}">{name(c)}</div>{/if}
     {/each}
   </div>
-  <p class="line">
-    {#if stop.rejoin !== null}<b class="rejoin">{i18n.t("sc.rejoinsAt", { p: stop.rejoin })}</b>{/if}
-    {#if stop.passedBy.length}
-      {i18n.t("sc.wouldPass", { tlas: stop.passedBy.map(name).join(", ") })}
-    {/if}
-    {#if stop.behind}
-      {i18n.t("sc.comesOut", { s: seconds(stop.behind.margin), tla: name(stop.behind) })}
-    {:else}
-      {i18n.t("sc.nobodyBehind")}
-    {/if}
-  </p>
+  <div class="after">
+    <div>
+      <small>{i18n.t("sc.afterStop")}</small>
+      <b class="rejoin">P{stop.rejoin ?? "–"}</b>
+    </div>
+    {#each [{ side: "ahead", car: stop.ahead }, { side: "behind", car: stop.behind }] as const as n (n.side)}
+      <div>
+        <small>{i18n.t(`driver.${n.side}`)}</small>
+        {#if n.car}
+          <span class="car"><b style="color: {colour(n.car.colour)}">{name(n.car)}</b> <span class="gap">{seconds(n.car.margin)} s</span></span>
+        {:else}
+          <span class="none">{i18n.t("sc.nobody")}</span>
+        {/if}
+      </div>
+    {/each}
+  </div>
 </section>
 
 <style>
   .ladder {
+    container-type: inline-size;
     padding: 0.5em 0.8em 0.6em;
     border-bottom: 1px solid var(--hairline);
   }
@@ -87,6 +94,9 @@
   .what {
     color: var(--alert-yellow);
     font-weight: 700;
+  }
+  .what.short {
+    display: none;
   }
   .verdict {
     flex: none;
@@ -163,13 +173,60 @@
   .label.below {
     top: 2.6em;
   }
-  .line {
-    margin: 0.2em 0 0;
-    font-size: 0.8em;
-    color: var(--text-soft);
+  .after {
+    display: grid;
+    grid-template-columns: auto 1fr 1fr;
+    gap: 0 1.1em;
+    margin-top: 0.4em;
+    font-variant-numeric: tabular-nums;
   }
-  .rejoin {
-    margin-right: 0.3em;
+  .after > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .after > div + div {
+    padding-left: 0.8em;
+    border-left: 1px solid var(--hairline);
+  }
+  .after small {
+    color: var(--text-muted);
+    font-size: 0.75em;
+    white-space: nowrap;
+  }
+  .after .rejoin {
     color: var(--alert-yellow);
+    font-size: 1.3em;
+    line-height: 1.2;
+  }
+  .car,
+  .none {
+    margin-block: auto;
+    white-space: nowrap;
+  }
+  .gap {
+    color: var(--text-soft);
+    font-size: 0.9em;
+  }
+  .none {
+    color: var(--text-muted);
+  }
+  /* Too narrow for a bar that can be read: only the outcome. */
+  @container (max-width: 36em) {
+    .track,
+    .what.long {
+      display: none;
+    }
+    .what.short {
+      display: inline;
+    }
+  }
+  @container (max-width: 21em) {
+    .after {
+      gap: 0 0.5em;
+    }
+    .after > div + div {
+      padding-left: 0.5em;
+    }
   }
 </style>

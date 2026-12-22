@@ -25,7 +25,7 @@
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
   import { driverSlot, findSetup, PROFILE_KINDS, USEFUL_IN, USEFUL_ORDER, WINDOW_ORDER, type WindowRow, autoStatus, dataIssueBar, readDataIssues, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
-  import { ALLOCATION_MAX, APPEARANCES, type Appearance } from "../../lib/settings";
+  import { APPEARANCES, type Appearance } from "../../lib/settings";
   import { DRY, type Dry } from "../../lib/weekend";
   import { CIRCUITS } from "../../lib/radar/circuits";
   import { RANGES_KM } from "../../lib/radar/geo";
@@ -442,12 +442,6 @@
 
   function setFollows(kind: string, value: boolean) {
     settings.update({ textFollowsWindow: { ...settings.value.textFollowsWindow, [kind]: value } });
-  }
-
-  function setAllocation(kind: "normal" | "sprint", compound: Dry, n: number) {
-    if (!Number.isFinite(n)) return;
-    const current = settings.value.tyreAllocation;
-    settings.update({ tyreAllocation: { ...current, [kind]: { ...current[kind], [compound]: n } } });
   }
 
   function setRule(key: keyof BattleRules, value: number) {
@@ -1062,20 +1056,11 @@
                 <button class="ghost" onclick={() => settings.update({ battle: { ...DEFAULT_SETTINGS.battle } })}>{i18n.t("config.reset")}</button>
               </div>
             </details>
-          {:else if tile === "longruns"}
-            <details>
-              <summary>{i18n.t("config.allocation")}</summary>
-              <p class="muted">{i18n.t("config.allocationHint")}</p>
-              {#each ["normal", "sprint"] as const as kind (kind)}
-                <h4 class="sub">{i18n.t(`config.allocation.${kind}`)}</h4>
-                {#each DRY as c (c)}
-                  {@render stepRow(`s-alloc-${kind}-${c}`, i18n.t(`config.allocation.${c}`), settings.value.tyreAllocation[kind][c], 0, ALLOCATION_MAX, (n) => setAllocation(kind, c, n))}
-                {/each}
-              {/each}
-              <div class="end">
-                <button class="ghost" onclick={() => settings.update({ tyreAllocation: structuredClone(DEFAULT_SETTINGS.tyreAllocation) })}>{i18n.t("config.reset")}</button>
-              </div>
-            </details>
+          {:else if tile === "tyres"}
+            <div class="row">
+              <span id="s-tyrerule">{i18n.t("config.tyresShowRule")}</span>
+              {@render toggle(settings.value.tyresShowRule, "", () => settings.update({ tyresShowRule: !settings.value.tyresShowRule }), false, "s-tyrerule")}
+            </div>
           {:else if tile === "pits"}
             {@render stepRow("s-pitloss", i18n.t("config.pitLoss"), settings.value.pitLoss, PIT_LOSS_MIN, PIT_LOSS_MAX, (n) => Number.isFinite(n) && settings.update({ pitLoss: n }), PIT_LOSS_STEP)}
             {@const lossRows = pitLossRows(settings.value)}
@@ -1976,15 +1961,6 @@
     border-bottom: 1px solid var(--c-line);
     color: var(--c-soft);
     cursor: pointer;
-  }
-  details > .muted {
-    margin: 10px 0 0;
-  }
-  h4.sub {
-    margin: 14px 0 0;
-    color: var(--c-soft);
-    font-size: 13px;
-    font-weight: 600;
   }
 
   /* No room beside the title: "Always on top" gets its own line below it. */

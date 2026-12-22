@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closingRate, filterMoments, findBattles, isUnderway, messagesFor, openPenalties, type Car, type Field, type Moment } from "./race";
+import { closingRate, filterMoments, findBattles, isNeutralised, isUnderway, messagesFor, openPenalties, type Car, type Field, type Moment } from "./race";
 import { DEFAULT_SETTINGS } from "./settings";
 
 const rules = DEFAULT_SETTINGS.battle;
@@ -15,6 +15,13 @@ function car(number: string, position: number, gaps: number[] = [], ahead = "", 
 }
 const field = (cars: Car[], extra: Partial<Field> = {}): Field => ({ race: true, lap: 20, totalLaps: 50, cars, ...extra });
 const leader = car("1", 1);
+
+describe("isNeutralised", () => {
+  it("is true whenever overtaking is not allowed", () => {
+    for (const t of ["safetyCar", "virtualSafetyCar", "virtualSafetyCarEnding", "red"] as const) expect(isNeutralised(t)).toBe(true);
+    for (const t of ["allClear", "yellow", "unknown", undefined] as const) expect(isNeutralised(t)).toBe(false);
+  });
+});
 
 describe("closingRate", () => {
   it("averages the last three clean laps", () => {

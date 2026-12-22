@@ -11,7 +11,6 @@ import {
   runRows,
   teams,
   toggle,
-  tyresLeft,
   wearText,
   type DriverWeekend,
   type LongRun,
@@ -24,13 +23,12 @@ function run(compound: string, average: number, session = "Practice 2"): LongRun
 }
 
 function driver(number: string, team: string, runs: LongRun[]): DriverWeekend {
-  return { number, tla: `D${number}`, name: `Driver ${number}`, team, colour: "FF8000", runs, sets: [] };
+  return { number, tla: `D${number}`, name: `Driver ${number}`, team, colour: "FF8000", runs };
 }
 
 const board: WeekendBoard = {
   current: 3,
   currentKind: "race",
-  sprint: false,
   fuelPerLap: 0.04,
   sessions: [],
   running: [],
@@ -81,27 +79,6 @@ describe("practice pace", () => {
     expect(againstPace(3, 2)).toBe(1);
     expect(againstPace(null, 2)).toBeNull();
     expect(againstPace(3, 0)).toBeNull();
-  });
-});
-
-describe("tyres left", () => {
-  it("counts new sets against the allocation and lists used sets", () => {
-    const d: DriverWeekend = {
-      ...driver("4", "McLaren", []),
-      sets: [
-        { compound: "SOFT", laps: 7, seenNew: true },
-        { compound: "MEDIUM", laps: 12, seenNew: true },
-        { compound: "SOFT", laps: 3, seenNew: true },
-        { compound: "HARD", laps: 9, seenNew: false },
-        { compound: "INTERMEDIATE", laps: 5, seenNew: true },
-      ],
-    };
-    const left = tyresLeft(d, { SOFT: 8, MEDIUM: 3, HARD: 2 });
-    expect(left?.fresh).toEqual({ SOFT: 6, MEDIUM: 2, HARD: 2 });
-    expect(left?.used.map((s) => `${s.compound[0]}${s.laps}`)).toEqual(["S3", "S7", "M12", "H9"]);
-    expect(tyresLeft({ ...d, sets: [] }, { SOFT: 8, MEDIUM: 3, HARD: 2 })).toBeNull();
-    // Never below zero.
-    expect(tyresLeft(d, { SOFT: 1, MEDIUM: 0, HARD: 0 })?.fresh).toEqual({ SOFT: 0, MEDIUM: 0, HARD: 0 });
   });
 });
 

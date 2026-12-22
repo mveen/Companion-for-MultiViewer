@@ -3,6 +3,7 @@
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
   import { readableColour } from "../../lib/rcm";
+  import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { lossText, rateText, sparkPath, type TyreRow } from "../../lib/tyres";
   import { waitingKey } from "../../lib/windowData";
@@ -13,6 +14,8 @@
   const connected = $derived(live.connection?.kind === "connected");
   const board = $derived(connected ? live.tyres : null);
   const rows = $derived(board?.rows ?? []);
+
+  const showRule = $derived(board?.rule === true && settings.value.tyresShowRule);
 
   const waiting = $derived.by(() => {
     const key = waitingKey(live.connection, rows.length > 0);
@@ -53,7 +56,7 @@
             <th>{i18n.t("tyres.loss")}</th>
             <th>{i18n.t("tyres.stint")}</th>
             <th>{i18n.t("tyres.trend")}</th>
-            {#if board?.rule}<th>{i18n.t("tyres.rule")}</th>{/if}
+            {#if showRule}<th>{i18n.t("tyres.rule")}</th>{/if}
           </tr>
         </thead>
         <tbody>
@@ -83,7 +86,7 @@
                 {#if r.trend === "cliff"}<span class="tag">{i18n.t("tyres.cliff")}</span>{/if}
                 {trendText(r)}
               </td>
-              {#if board?.rule}
+              {#if showRule}
                 <td class="rule {r.rule ?? ''}">
                   {#if r.rule === "done"}✓ {i18n.t("tyres.ruleDone")}{:else if r.rule === "needed"}{i18n.t("tyres.ruleNeeded")}{:else if r.rule === "wet"}{i18n.t("tyres.ruleWet")}{/if}
                 </td>

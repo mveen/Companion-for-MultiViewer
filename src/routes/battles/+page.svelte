@@ -2,7 +2,7 @@
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { findBattles, seconds, type Battle, type Field } from "../../lib/race";
+  import { findBattles, isNeutralised, seconds, type Battle, type Field } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
@@ -12,9 +12,7 @@
 
   const connected = $derived(live.connection?.kind === "connected");
   const field = $derived(connected ? live.field : null);
-  const neutral = $derived(
-    ["safetyCar", "red", "virtualSafetyCar", "virtualSafetyCarEnding"].includes(live.snapshot?.track ?? ""),
-  );
+  const neutral = $derived(isNeutralised(live.snapshot?.track));
 
   let battles = $state<Battle[]>([]);
   // Pairs that were fighting last time; not reactive on purpose.

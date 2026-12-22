@@ -1,4 +1,4 @@
-// The Long runs window and the two weekend lines in "My driver": types of the board the
+// The Long runs window and the practice line in "My driver": types of the board the
 // core sends (weekend.rs) and the small pure helpers around it. Covered by weekend.test.ts.
 
 export type RunLap = { lap: number; time: number; corrected: number; counted: boolean };
@@ -16,8 +16,6 @@ export type LongRun = {
   wear: number | null;
 };
 
-export type TyreSet = { compound: string; laps: number; seenNew: boolean };
-
 export type DriverWeekend = {
   number: string;
   tla: string;
@@ -26,7 +24,6 @@ export type DriverWeekend = {
   /** Without "#", as F1 sends it. */
   colour: string;
   runs: LongRun[];
-  sets: TyreSet[];
 };
 
 export type SessionKind = "practice" | "qualifying" | "sprint" | "race";
@@ -47,7 +44,6 @@ export type Running = { number: string; compound: string; laps: number; average:
 export type WeekendBoard = {
   current: number | null;
   currentKind: SessionKind | null;
-  sprint: boolean;
   fuelPerLap: number;
   sessions: SessionSummary[];
   drivers: DriverWeekend[];
@@ -56,14 +52,11 @@ export type WeekendBoard = {
 
 export const DRY = ["SOFT", "MEDIUM", "HARD"] as const;
 export type Dry = (typeof DRY)[number];
-export type Allocation = Record<Dry, number>;
 export type TyreFilter = "all" | Dry;
 export const TYRE_FILTERS: readonly TyreFilter[] = ["all", ...DRY];
 
 /** One row of the table: a driver's best long run (on the chosen tyre). */
 export type RunRow = { driver: DriverWeekend; run: LongRun; gap: number | null };
-
-const isDry = (c: string): c is Dry => (DRY as readonly string[]).includes(c);
 
 /** The driver's best run (lowest average), optionally on one tyre only. */
 export function bestRun(driver: DriverWeekend, filter: TyreFilter): LongRun | null {
@@ -130,25 +123,6 @@ export function practicePace(board: WeekendBoard | null, number: string): Practi
 export function againstPace(rank: number | null, position: number | null | undefined): number | null {
   if (rank === null || position == null || position <= 0) return null;
   return rank - position;
-}
-
-export type TyresLeft = { fresh: Allocation; used: TyreSet[] };
-
-/**
- * New sets left = this weekend's allocation minus the new sets fitted so far. F1 does not
- * say which sets are handed back to Pirelli, so `used` can include sets already returned.
- */
-export function tyresLeft(driver: DriverWeekend | null | undefined, allocation: Allocation): TyresLeft | null {
-  if (!driver || driver.sets.length === 0) return null;
-  const fresh = { ...allocation };
-  for (const s of driver.sets) {
-    if (s.seenNew && isDry(s.compound)) fresh[s.compound] = Math.max(0, fresh[s.compound] - 1);
-  }
-  const order = (c: string) => (isDry(c) ? DRY.indexOf(c) : DRY.length);
-  const used = driver.sets
-    .filter((s) => isDry(s.compound) && s.laps > 0)
-    .sort((a, b) => order(a.compound) - order(b.compound) || a.laps - b.laps);
-  return { fresh, used };
 }
 
 /** Teams with their drivers, in the order of the table (for "both drivers of a team"). */
