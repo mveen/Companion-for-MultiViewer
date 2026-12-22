@@ -9,7 +9,10 @@ import {
   nextByHand,
   normalizeTriggers,
   observe,
-  OVERTAKE_MS,
+  PIT_MS,
+  QUIET_MIN_MS,
+  QUIET_SHOT_MS,
+  quietCars,
   STOPPED_SHOT_MS,
   type Candidate,
   type Input,
@@ -32,73 +35,41 @@ const grid = () => Array.from({ length: 12 }, (_, i) => car(String(i + 1), i + 1
 function input(extra: Partial<Input> = {}): Input {
   return {
     now: 0, field: null, neutral: false, crashes: [], stoppedMessages: [], quali: null,
-    battle: DEFAULT_SETTINGS.battle, triggers: { ...DEFAULT_TRIGGERS }, ...extra,
+    battle: DEFAULT_SETTINGS.battle, triggers: { ...DEFAULT_TRIGGERS, quiet: false }, mine: [], ...extra,
   };
 }
 
-/** Puts `a` ahead of `b` (both by number) and returns the new field. */
-function swap(cars: Car[], a: string, b: string): Car[] {
-  const ca = cars.find((c) => c.number === a)!;
-  const cb = cars.find((c) => c.number === b)!;
-  return cars.map((c) => (c === ca ? { ...c, position: cb.position } : c === cb ? { ...c, position: ca.position } : c));
-}
-
 function seen(memory: Memory, ...fields: Field[]) {
-  fields.forEach((f, i) => observe(memory, f, false, i * 1000));
+  fields.forEach((f, i) => observe(memory, f, i * 1000));
 }
-
-describe("overtakes", () => {
-  it("a car that passes the car ahead on track is worth a shot for a while", () => {
-    const m = newMemory();
-    const start = grid();
-    seen(m, field(start), field(swap(start, "5", "4")));
-    const list = candidates(m, input({ now: 2000 }));
-    expect(list[0]).toMatchObject({ tla: "D5", trigger: "overtake", reason: { key: "director.why.overtake", params: { tla: "D4", position: 4 } } });
-    expect(candidates(m, input({ now: 1000 + OVERTAKE_MS + 1 }))).toEqual([]);
-  });
-
-  it("gaining a place because someone pits or retires is no overtake", () => {
-    const m = newMemory();
-    const start = grid();
-    const pitted = start.map((c) => (c.number === "4" ? { ...c, inPit: true, position: 9 } : c.position > 4 && c.position <= 9 ? { ...c, position: c.position - 1 } : c));
-    seen(m, field(start), field(pitted));
-    expect(candidates(m, input({ now: 2000 })).filter((c) => c.trigger === "overtake")).toEqual([]);
-
-    const m2 = newMemory();
-    const out = start.map((c) => (c.number === "3" ? { ...c, out: true, position: 12 } : c.position > 3 ? { ...c, position: c.position - 1 } : c));
-    seen(m2, field(start), field(out));
-    expect(candidates(m2, input({ now: 2000 })).filter((c) => c.trigger === "overtake")).toEqual([]);
-  });
-
-  it("a rewind or a jump to another lap does not count as overtakes", () => {
-    const m = newMemory();
-    const start = grid();
-    seen(m, field(start, 30), field(swap(start, "5", "4"), 12));
-    expect(candidates(m, input({ now: 2000 }))).toEqual([]);
-  });
-
-  it("not behind the Safety Car", () => {
-    const m = newMemory();
-    const start = grid();
-    observe(m, field(start), true, 0);
-    observe(m, field(swap(start, "5", "4")), true, 1000);
-    expect(candidates(m, input({ now: 2000 }))).toEqual([]);
-  });
-});
 
 describe("pit stops", () => {
-  it("only cars in the top ten, and only when switched on", () => {
+  it("only cars in the top ten, for a while, and only when switched on", () => {
     const m = newMemory();
     const start = grid();
     const next = start.map((c) => (c.number === "3" || c.number === "11" ? { ...c, inPit: true } : c));
     seen(m, field(start), field(next));
+    expect(candidates(m, input({ now: 2000 })).map((c) => c.tla)).toEqual(["D3"]);
+    expect(candidates(m, input({ now: 2000, triggers: { ...DEFAULT_TRIGGERS, quiet: false, pit: false } }))).toEqual([]);
+    observe(m, field(next), 1000 + PIT_MS + 1);
+    expect(candidates(m, input({ now: 1000 + PIT_MS + 1 }))).toEqual([]);
+  });
+
+  it("a rewind or a jump to another lap does not count as a pit stop", () => {
+    const m = newMemory();
+    const start = grid();
+    seen(m, field(start, 30), field(start.map((c) => (c.number === "3" ? { ...c, inPit: true } : c)), 12));
     expect(candidates(m, input({ now: 2000 }))).toEqual([]);
-    const list = candidates(m, input({ now: 2000, triggers: { ...DEFAULT_TRIGGERS, pit: true } }));
-    expect(list.map((c) => c.tla)).toEqual(["D3"]);
   });
 });
 
 describe("battles", () => {
+  it("every battle within the gap, also below the rows of the battle radar", () => {
+    const cars = grid().map((c) => (Number(c.number) > 1 ? { ...c, gap: 0.5 } : c));
+    const list = candidates(newMemory(), input({ field: field(cars), battle: { ...DEFAULT_SETTINGS.battle, maxRows: 2 } }));
+    expect(list).toHaveLength(11);
+  });
+
   it("the chasing car of a battle within the gap, the highest place first", () => {
     const cars = grid().map((c) => (c.number === "6" ? { ...c, gap: 0.4 } : c.number === "3" ? { ...c, gap: 0.8 } : c));
     const list = candidates(newMemory(), input({ field: field(cars) }));
@@ -108,7 +79,7 @@ describe("battles", () => {
 
   it("switched off: nothing", () => {
     const cars = grid().map((c) => (c.number === "6" ? { ...c, gap: 0.4 } : c));
-    expect(candidates(newMemory(), input({ field: field(cars), triggers: { ...DEFAULT_TRIGGERS, battle: false } }))).toEqual([]);
+    expect(candidates(newMemory(), input({ field: field(cars), triggers: { ...DEFAULT_TRIGGERS, quiet: false, battle: false } }))).toEqual([]);
   });
 });
 
@@ -124,12 +95,43 @@ describe("stopped cars", () => {
     expect(candidates(newMemory(), input({ now: 60_000, stoppedMessages: [{ number: "23", tla: "ALB", colour: "", at: 1000 }] }))).toEqual([]);
   });
 
-  it("are shown once: after a while the director moves on", () => {
+  it("are shown once, also when race control reports them again later", () => {
     const m = newMemory();
     const [first] = candidates(m, input({ crashes: [crash] }));
     cutDone(m, first, 0);
-    expect(candidates(m, input({ now: STOPPED_SHOT_MS - 1, crashes: [crash] }))).toHaveLength(1);
-    expect(candidates(m, input({ now: STOPPED_SHOT_MS, crashes: [crash] }))).toEqual([]);
+    expect(candidates(m, input({ now: 40_000, crashes: [crash] }))).toEqual([]);
+    expect(candidates(m, input({ now: 45_000, stoppedMessages: [{ number: "23", tla: "ALB", colour: "", at: 40_000 }] }))).toEqual([]);
+  });
+
+  it("after a jump in time they can be shown again", () => {
+    const m = newMemory();
+    cutDone(m, candidates(m, input({ crashes: [crash] }))[0], 0);
+    seen(m, field(grid(), 30), field(grid(), 10));
+    expect(candidates(m, input({ crashes: [crash] })).map((c) => c.tla)).toEqual(["ALB"]);
+  });
+});
+
+describe("quiet moments", () => {
+  it("my drivers and the top 3 take turns, each car once", () => {
+    const f = field(grid());
+    expect(quietCars(f, ["8", "2"]).map((c) => [c.tla, c.reason.key])).toEqual([
+      ["D8", "director.why.mine"], ["D1", "director.why.top"],
+      ["D2", "director.why.mine"], ["D2", "director.why.top"], ["D3", "director.why.top"],
+    ]);
+    const list = candidates(newMemory(), input({ field: f, mine: ["8", "2"], triggers: { ...DEFAULT_TRIGGERS } }));
+    expect(list.map((c) => c.tla)).toEqual(["D8", "D1", "D2", "D3"]);
+  });
+
+  it("come after anything that happens, and not when switched off", () => {
+    const cars = grid().map((c) => (c.number === "6" ? { ...c, gap: 0.4 } : c));
+    const list = candidates(newMemory(), input({ field: field(cars), mine: ["9"], triggers: { ...DEFAULT_TRIGGERS } }));
+    expect(list.map((c) => [c.tla, c.trigger])).toEqual([["D6", "battle"], ["D9", "quiet"], ["D1", "quiet"], ["D2", "quiet"], ["D3", "quiet"]]);
+    expect(candidates(newMemory(), input({ field: field(grid()), mine: ["9"] }))).toEqual([]);
+  });
+
+  it("cars that are out or in the pits do not get a turn as top 3", () => {
+    const cars = grid().map((c) => (c.number === "1" ? { ...c, inPit: true } : c.number === "9" ? { ...c, out: true } : c));
+    expect(quietCars(field(cars), ["9"]).map((c) => c.tla)).toEqual(["D2", "D3"]);
   });
 });
 
@@ -162,31 +164,53 @@ describe("decide", () => {
   const shot = (tla: string, trigger: Candidate["trigger"], since = 0): Shot => ({ tla, trigger, reason: { key: "x", params: {} }, since });
 
   it("starts with the best car, skipping cars already on another screen", () => {
-    expect(decide(newMemory(), [c("VER", "battle"), c("NOR", "battle")], null, ["VER"], 0, false).cut?.tla).toBe("NOR");
+    expect(decide([c("VER", "battle"), c("NOR", "battle")], null, ["VER"], 0, false).cut?.tla).toBe("NOR");
   });
 
-  it("keeps a shot at least the minimum time", () => {
-    const d = decide(newMemory(), [c("NOR", "overtake")], shot("VER", "battle"), [], MIN_SHOT_MS - 1, false);
+  it("keeps a battle at least the minimum time", () => {
+    const d = decide([c("NOR", "quali")], shot("VER", "battle"), [], MIN_SHOT_MS - 1, false);
     expect(d.cut).toBeNull();
     expect(d.next.map((x) => x.tla)).toEqual(["NOR"]);
-    expect(decide(newMemory(), [c("NOR", "overtake")], shot("VER", "battle"), [], MIN_SHOT_MS, false).cut?.tla).toBe("NOR");
+    expect(decide([c("NOR", "quali")], shot("VER", "battle"), [], MIN_SHOT_MS, false).cut?.tla).toBe("NOR");
   });
 
-  it("a stopped car cuts in after a few seconds", () => {
-    expect(decide(newMemory(), [c("ALB", "stopped")], shot("VER", "battle"), [], 4000, false).cut).toBeNull();
-    expect(decide(newMemory(), [c("ALB", "stopped")], shot("VER", "battle"), [], 6000, false).cut?.tla).toBe("ALB");
+  it("a stopped car cuts in right away and stays on for its time", () => {
+    expect(decide([c("ALB", "stopped")], shot("VER", "battle"), [], 1000, false).cut?.tla).toBe("ALB");
+    expect(decide([c("SAI", "stopped"), c("VER", "pit")], shot("ALB", "stopped"), [], STOPPED_SHOT_MS - 1, false).cut).toBeNull();
+    expect(decide([c("VER", "pit")], shot("ALB", "stopped"), [], STOPPED_SHOT_MS, false).cut?.tla).toBe("VER");
+  });
+
+  it("a pit stop cuts in right away, but not over a stopped car or another pit stop", () => {
+    expect(decide([c("VER", "pit"), c("NOR", "battle")], shot("NOR", "battle"), [], 1000, false).cut?.tla).toBe("VER");
+    expect(decide([c("VER", "pit")], shot("ALB", "stopped"), [], 1000, false).cut).toBeNull();
+    expect(decide([c("PIA", "pit"), c("VER", "pit")], shot("PIA", "pit"), [], 5000, false).cut).toBeNull();
   });
 
   it("stays on a car that still has an equally good reason", () => {
     const list = [c("NOR", "battle", 1), c("VER", "battle", 2)];
-    expect(decide(newMemory(), list, shot("VER", "battle"), [], MIN_SHOT_MS * 3, false).cut).toBeNull();
+    expect(decide(list, shot("VER", "battle"), [], MIN_SHOT_MS * 3, false).cut).toBeNull();
     // A better reason elsewhere wins once the minimum time is over.
-    expect(decide(newMemory(), [c("NOR", "overtake"), ...list], shot("VER", "battle"), [], MIN_SHOT_MS, false).cut?.tla).toBe("NOR");
+    expect(decide([c("NOR", "quali"), ...list], shot("VER", "battle"), [], MIN_SHOT_MS, false).cut?.tla).toBe("NOR");
+  });
+
+  it("when nothing happens, the quiet cars take turns", () => {
+    const quiet = [c("HAM", "quiet", 0), c("VER", "quiet", 1), c("LEC", "quiet", 2)];
+    expect(decide(quiet, shot("VER", "quiet"), [], QUIET_SHOT_MS - 1, false).cut).toBeNull();
+    expect(decide(quiet, shot("VER", "quiet"), [], QUIET_SHOT_MS, false).cut?.tla).toBe("LEC");
+    expect(decide(quiet, shot("LEC", "quiet"), [], QUIET_SHOT_MS, false).cut?.tla).toBe("HAM");
+    // After a battle is over: the first in turn, once the battle had its time.
+    expect(decide(quiet, shot("NOR", "battle"), [], MIN_SHOT_MS, false).cut?.tla).toBe("HAM");
+  });
+
+  it("a battle takes over from a quiet turn after a short while", () => {
+    const list = [c("NOR", "battle"), c("VER", "quiet")];
+    expect(decide(list, shot("VER", "quiet"), [], QUIET_MIN_MS - 1, false).cut).toBeNull();
+    expect(decide(list, shot("VER", "quiet"), [], QUIET_MIN_MS, false).cut?.tla).toBe("NOR");
   });
 
   it("holding the shot or nothing to show changes nothing", () => {
-    expect(decide(newMemory(), [c("ALB", "stopped")], shot("VER", "battle"), [], 60_000, true).cut).toBeNull();
-    expect(decide(newMemory(), [], shot("VER", "battle"), [], 60_000, false).cut).toBeNull();
+    expect(decide([c("ALB", "stopped")], shot("VER", "battle"), [], 60_000, true).cut).toBeNull();
+    expect(decide([], shot("VER", "battle"), [], 60_000, false).cut).toBeNull();
   });
 
   it("next by hand skips the current car and cars on other screens", () => {
@@ -198,7 +222,7 @@ describe("decide", () => {
 
 describe("normalizeTriggers", () => {
   it("keeps valid switches and fills in the rest", () => {
-    expect(normalizeTriggers({ pit: true, battle: "yes", bogus: true })).toEqual({ ...DEFAULT_TRIGGERS, pit: true });
+    expect(normalizeTriggers({ pit: false, battle: "yes", overtake: true })).toEqual({ ...DEFAULT_TRIGGERS, pit: false });
     expect(normalizeTriggers(null)).toEqual(DEFAULT_TRIGGERS);
   });
 });

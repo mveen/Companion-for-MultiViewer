@@ -88,8 +88,9 @@ Updates installed this way do not need the **Open Anyway** step again.
   places that gained. The first signal comes from the out lap's second sector, not
   after two laps. When watching live it also shows the rain outlook.
 - **Director**: puts one MultiViewer onboard on the most exciting moment by
-  itself: a car stopped on track, an overtake, a flying lap that changes the
-  knockout board, a battle, or a pit stop. You choose which of these count.
+  itself: a car stopped on track, a pit stop, a flying lap that changes the
+  knockout board, or a battle. When nothing happens, your drivers and the top 3
+  take turns. You choose which of these count.
 
 ### Pit stops
 
@@ -199,25 +200,31 @@ is kept in the app's cache until the next race weekend.
 
 Open one onboard in MultiViewer and then the Director window: that onboard becomes
 the director screen (with more onboards open, pick which one in the window). The
-director switches it to the car with the best reason, in this order: a car stopped
-on track (from the crash detection or a "car stopped" message from race control),
-an overtake that just happened, a flying lap that gets a car through the cut-off
-(or on for pole in Q3), a battle within the gap from the battle radar settings, and
-a pit stop of a top-10 car (off by default). Incident messages are not used: they
-usually come laps later.
+director switches it to the car with the best reason, in this order:
 
-A shot stays at least 20 seconds; only a stopped car may cut in after 5 seconds,
-and it is shown once, for 20 seconds, because its onboard often shows a still
-picture. **Hold this shot** stops all switching until you release it, **Next**
-switches right away, **Pause** stops the director. Drivers already on another
-onboard screen are skipped. While the video is paused, nothing switches.
+- a car stopped on track (from the crash detection or a "car stopped" message from
+  race control): right away, once, for 20 seconds. Later messages about the same car
+  do not bring it back;
+- a pit stop of a top-10 car: right away, unless a stopped car is on;
+- a flying lap that gets a car through the cut-off (or on for pole in Q3) and every
+  battle within the gap from the battle radar settings (also a train of cars, and
+  also below the rows the battle radar shows): once the current shot had 20 seconds;
+- nothing of that: your drivers (from My driver) and the top 3 take turns, 30 seconds
+  each. A battle or flying lap takes over from such a turn after 10 seconds.
+
+Incident messages and overtakes are not used: by the time they come, the moment is
+over. **Hold this shot** stops all switching until you release it, **Next** switches
+right away, **Pause** stops the director. Drivers already on another onboard screen
+are skipped. While the video is paused, nothing switches.
 
 MultiViewer cannot change the driver of an open onboard, so a switch opens the new
 onboard in exactly the same place, but hidden behind the old one and muted. Once it
 plays, MultiViewer's own sync lines it up with the main feed (a new onboard usually
-starts at the beginning of the broadcast); Companion checks that this worked and
-tries again if not. Only then does the new onboard come to the front, with the sound
-setting of the old one, and the old one closes. You keep seeing the old onboard while
+starts at the beginning of the broadcast); Companion checks that this worked, tries
+again if not, and waits until the new onboard plays at its new place. Only then does
+it come to the front, with the sound setting of the old one, and the old one closes.
+If it cannot be lined up, the switch is called off and the old onboard stays: the
+start of the broadcast never comes into view. You keep seeing the old onboard while
 the new one loads; a switch takes a few seconds and the other screens may stutter
 briefly during the sync.
 

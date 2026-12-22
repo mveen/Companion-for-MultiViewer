@@ -5,11 +5,11 @@ import type { Crash } from "./crash";
 import { buildBoard, type Quali } from "./quali";
 import { findBattles, type BattleRules, type Field } from "./race";
 
-/** Kinds of moments, most important first. */
-export const TRIGGERS = ["stopped", "overtake", "quali", "battle", "pit"] as const;
+/** Kinds of moments, most important first. "quiet": nothing happens, so my drivers and the top 3 take turns. */
+export const TRIGGERS = ["stopped", "pit", "quali", "battle", "quiet"] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 export type Triggers = Record<Trigger, boolean>;
-export const DEFAULT_TRIGGERS: Triggers = { stopped: true, overtake: true, quali: true, battle: true, pit: false };
+export const DEFAULT_TRIGGERS: Triggers = { stopped: true, pit: true, quali: true, battle: true, quiet: true };
 
 /** Why a car is worth showing: a text key with its values. */
 export type Reason = { key: string; params: Record<string, string | number> };
@@ -24,22 +24,24 @@ export type Candidate = {
 };
 export type Shot = { tla: string; trigger: Trigger; reason: Reason; since: number };
 
-/** A shot stays at least this long, so the picture does not flicker. */
+/** A battle or flying lap stays at least this long, so the picture does not flicker. */
 export const MIN_SHOT_MS = 20_000;
-/** A stopped car may cut in sooner, but not before the current shot had this long. */
-export const URGENT_AFTER_MS = 5_000;
-/** A stopped car's onboard often shows a still picture: after this long, move on. */
+/** A stopped car is shown right away, once, for this long (its onboard often shows a still picture). */
 export const STOPPED_SHOT_MS = 20_000;
-/** An overtake is worth showing for this long after it happened. */
-export const OVERTAKE_MS = 15_000;
+/** When nothing happens, each of my drivers and the top 3 get this long in turn. */
+export const QUIET_SHOT_MS = 30_000;
+/** A battle or flying lap may take over from such a turn after this long. */
+export const QUIET_MIN_MS = 10_000;
 /** A pit stop: from entering the pit lane, for this long. */
 export const PIT_MS = 25_000;
 /** "Car stopped" from race control counts for this long. */
 export const STOPPED_MESSAGE_MS = 30_000;
 /** Only pit stops of cars this high up. */
 export const PIT_TOP = 10;
+/** The top this many take turns with my drivers when nothing happens. */
+export const QUIET_TOP = 3;
 
-type Seen = { position: number; inPit: boolean; out: boolean; tla: string; colour: string };
+type Seen = { position: number; inPit: boolean };
 type Event = Candidate & { until: number };
 
 /** What the director remembers between two looks at the field. */
@@ -47,21 +49,21 @@ export type Memory = {
   lap: number | null;
   cars: Map<string, Seen>;
   events: Event[];
-  /** Stopped cars: when their shot started (a stopped car is shown once). */
-  stoppedShown: Map<string, number>;
+  /** Stopped cars that already had their shot: never again (until a jump in time). */
+  stoppedDone: Set<string>;
   /** Battles that were "now" last time (see findBattles). */
   running: Set<string>;
 };
 
 export function newMemory(): Memory {
-  return { lap: null, cars: new Map(), events: [], stoppedShown: new Map(), running: new Set() };
+  return { lap: null, cars: new Map(), events: [], stoppedDone: new Set(), running: new Set() };
 }
 
 /**
- * Looks at a new field: who overtook whom, who just entered the pits. A jump in the
- * lap count (rewind, jump to a moment) starts over, so it is not seen as overtakes.
+ * Looks at a new field: who just entered the pits. A jump in the lap count (rewind,
+ * jump to a moment) starts over.
  */
-export function observe(memory: Memory, field: Field | null, neutral: boolean, now: number): void {
+export function observe(memory: Memory, field: Field | null, now: number): void {
   memory.events = memory.events.filter((e) => e.until > now);
   if (!field || !field.race) {
     memory.cars.clear();
@@ -73,51 +75,25 @@ export function observe(memory: Memory, field: Field | null, neutral: boolean, n
   if (jumped) {
     memory.cars.clear();
     memory.events = [];
+    memory.stoppedDone.clear();
   }
   const before = memory.cars;
-  if (before.size > 0 && !neutral) {
-    for (const car of field.cars) {
-      const was = before.get(car.number);
-      if (!was || car.out || car.inPit || was.inPit) continue;
-      if (car.position < was.position) {
-        // The car it passed on track: right behind it now, also not in the pits, and lost a place.
-        const passed = field.cars.find((c) => c.position === car.position + 1);
-        const passedWas = passed ? before.get(passed.number) : undefined;
-        if (!passed || !passedWas || passed.inPit || passedWas.inPit || passed.out || passedWas.position >= passed.position) continue;
-        addEvent(memory, {
-          tla: car.tla,
-          number: car.number,
-          colour: car.colour,
-          trigger: "overtake",
-          reason: { key: "director.why.overtake", params: { tla: passed.tla, position: car.position } },
-          rank: car.position,
-          until: now + OVERTAKE_MS,
-        });
-      }
-    }
-    for (const car of field.cars) {
-      const was = before.get(car.number);
-      if (!was || !car.inPit || was.inPit || car.out || was.position > PIT_TOP) continue;
-      addEvent(memory, {
-        tla: car.tla,
-        number: car.number,
-        colour: car.colour,
-        trigger: "pit",
-        reason: { key: "director.why.pit", params: { position: was.position } },
-        rank: was.position,
-        until: now + PIT_MS,
-      });
-    }
+  for (const car of field.cars) {
+    const was = before.get(car.number);
+    if (!was || !car.inPit || was.inPit || car.out || was.position > PIT_TOP) continue;
+    memory.events = memory.events.filter((e) => e.number !== car.number);
+    memory.events.push({
+      tla: car.tla,
+      number: car.number,
+      colour: car.colour,
+      trigger: "pit",
+      reason: { key: "director.why.pit", params: { position: was.position } },
+      rank: was.position,
+      until: now + PIT_MS,
+    });
   }
-  memory.cars = new Map(
-    field.cars.map((c) => [c.number, { position: c.position, inPit: c.inPit, out: c.out, tla: c.tla, colour: c.colour }]),
-  );
+  memory.cars = new Map(field.cars.map((c) => [c.number, { position: c.position, inPit: c.inPit }]));
   memory.lap = lap;
-}
-
-function addEvent(memory: Memory, event: Event) {
-  memory.events = memory.events.filter((e) => !(e.number === event.number && e.trigger === event.trigger));
-  memory.events.push(event);
 }
 
 /** "Car 23 (ALB) stopped" from race control, with when it came in. */
@@ -132,9 +108,11 @@ export type Input = {
   quali: Quali | null;
   battle: BattleRules;
   triggers: Triggers;
+  /** Racing numbers of "my drivers", in order. */
+  mine: readonly string[];
 };
 
-/** Everything worth showing right now, best first. */
+/** Everything worth showing right now: best first, then the "quiet" cars in their turn order. */
 export function candidates(memory: Memory, input: Input): Candidate[] {
   const { now, field, triggers } = input;
   const found: Candidate[] = [];
@@ -142,22 +120,15 @@ export function candidates(memory: Memory, input: Input): Candidate[] {
     if (c.tla && triggers[c.trigger]) found.push(c);
   };
 
-  // A stopped car: from the crash detection, or from race control. Shown once, for a while.
+  // A stopped car: from the crash detection, or from race control. Shown once.
   const stopped: Candidate[] = [];
-  input.crashes.forEach((c, i) =>
-    stopped.push({ tla: c.tla, number: c.number, colour: c.color, trigger: "stopped", reason: { key: "director.why.stopped", params: {} }, rank: i }),
-  );
+  const why = { key: "director.why.stopped", params: {} };
+  input.crashes.forEach((c, i) => stopped.push({ tla: c.tla, number: c.number, colour: c.color, trigger: "stopped", reason: why, rank: i }));
   for (const m of input.stoppedMessages) {
     if (now - m.at > STOPPED_MESSAGE_MS || stopped.some((s) => s.number === m.number)) continue;
-    stopped.push({ tla: m.tla, number: m.number, colour: m.colour, trigger: "stopped", reason: { key: "director.why.stopped", params: {} }, rank: 100 });
+    stopped.push({ tla: m.tla, number: m.number, colour: m.colour, trigger: "stopped", reason: why, rank: 100 });
   }
-  for (const number of [...memory.stoppedShown.keys()]) {
-    if (!stopped.some((s) => s.number === number)) memory.stoppedShown.delete(number);
-  }
-  for (const s of stopped) {
-    const since = memory.stoppedShown.get(s.number);
-    if (since === undefined || now - since < STOPPED_SHOT_MS) add(s);
-  }
+  stopped.filter((s) => !memory.stoppedDone.has(s.number)).forEach(add);
 
   memory.events.filter((e) => e.until > now).forEach(({ until: _until, ...e }) => add(e));
 
@@ -165,13 +136,12 @@ export function candidates(memory: Memory, input: Input): Candidate[] {
     const board = buildBoard(input.quali, input.quali.cars.length);
     for (const row of board.rows) {
       if (!row.threat || row.now.kind !== "flying") continue;
-      const key = board.knockout ? "director.why.through" : "director.why.pole";
       add({
         tla: row.car.tla,
         number: row.car.number,
         colour: row.car.colour,
         trigger: "quali",
-        reason: { key, params: { position: row.place ?? 0 } },
+        reason: { key: board.knockout ? "director.why.through" : "director.why.pole", params: { position: row.place ?? 0 } },
         // The further into the lap, the sooner it counts.
         rank: (3 - row.now.done) * 100 + (row.place ?? 99),
       });
@@ -179,36 +149,68 @@ export function candidates(memory: Memory, input: Input): Candidate[] {
   }
 
   if (field) {
-    const result = findBattles(field, input.battle, input.neutral, memory.running);
+    // Every battle within the gap right now, not only the rows the battle radar shows.
+    const result = findBattles(field, { ...input.battle, maxRows: field.cars.length }, input.neutral, memory.running);
     memory.running = result.running;
     for (const b of result.battles) {
       if (b.inLaps !== 0) continue;
-      const [ahead, chaser] = b.cars;
-      add({
-        tla: chaser.tla,
-        number: chaser.number,
-        colour: chaser.colour,
-        trigger: "battle",
-        reason: { key: "director.why.battle", params: { position: b.position, gap: b.gap.toFixed(1), tla: ahead.tla } },
-        rank: b.position * 10 + b.gap,
-      });
+      // A train of cars: every car in it chases the one ahead.
+      for (let i = 1; i < b.cars.length; i++) {
+        const [ahead, chaser] = [b.cars[i - 1], b.cars[i]];
+        const gap = chaser.gap ?? b.gap;
+        add({
+          tla: chaser.tla,
+          number: chaser.number,
+          colour: chaser.colour,
+          trigger: "battle",
+          reason: { key: "director.why.battle", params: { position: ahead.position, gap: gap.toFixed(1), tla: ahead.tla } },
+          rank: ahead.position * 10 + gap,
+        });
+      }
     }
   }
 
   const order = (c: Candidate) => TRIGGERS.indexOf(c.trigger);
   found.sort((a, b) => order(a) - order(b) || a.rank - b.rank);
+  if (field) quietCars(field, input.mine).forEach(add);
   // One line per car: its best reason.
   return found.filter((c, i) => found.findIndex((o) => o.number === c.number) === i);
 }
 
+/** When nothing happens: my drivers and the top 3 in turn (mine 1, P1, mine 2, P2, ...). */
+export function quietCars(field: Field, mine: readonly string[]): Candidate[] {
+  const running = field.cars.filter((c) => !c.out);
+  const my = mine.map((n) => running.find((c) => c.number === n)).filter((c) => c !== undefined);
+  const top = running.filter((c) => !c.inPit && c.position >= 1 && c.position <= QUIET_TOP).sort((a, b) => a.position - b.position);
+  const turns = [];
+  for (let i = 0; i < Math.max(my.length, top.length); i++) {
+    if (my[i]) turns.push({ car: my[i], key: "director.why.mine" });
+    if (top[i]) turns.push({ car: top[i], key: "director.why.top" });
+  }
+  return turns.map(({ car, key }, i) => ({
+    tla: car.tla,
+    number: car.number,
+    colour: car.colour,
+    trigger: "quiet" as const,
+    reason: { key, params: { position: car.position } },
+    rank: i,
+  }));
+}
+
 export type Decision = { cut: Candidate | null; next: Candidate[] };
+
+const rankOf = (t: Trigger) => TRIGGERS.indexOf(t);
 
 /**
  * Whether to cut, and to whom. `shown` are drivers already on another onboard screen
  * (no need to show them twice). `held`: keep the current shot whatever happens.
+ *  - a stopped car: right away, once, for 20 s;
+ *  - a pit stop of a top-10 car: right away, unless a stopped car is on;
+ *  - a flying lap or a battle: after the current shot had 20 s, and only if the
+ *    current car has no reason that is at least as good;
+ *  - nothing else: my drivers and the top 3 take turns, 30 s each.
  */
 export function decide(
-  memory: Memory,
   list: readonly Candidate[],
   shot: Shot | null,
   shown: readonly string[],
@@ -217,26 +219,33 @@ export function decide(
 ): Decision {
   const usable = list.filter((c) => !shown.includes(c.tla));
   const next = usable.filter((c) => c.tla !== shot?.tla).slice(0, 3);
-  if (held) return { cut: null, next };
-  const best = usable[0] ?? null;
-  if (!best || best.tla === shot?.tla) return { cut: null, next };
-  if (!shot) return { cut: best, next };
+  const none = { cut: null, next };
+  if (held) return none;
+  const best = usable.find((c) => c.tla !== shot?.tla) ?? null;
+  if (!shot) return { cut: usable[0] ?? null, next };
+  if (!best) return none;
   const age = now - shot.since;
-  const rank = (t: Trigger) => TRIGGERS.indexOf(t);
-  // A stopped car cuts in early, unless a stopped car is already on.
-  const urgent = best.trigger === "stopped" && shot.trigger !== "stopped" && age >= URGENT_AFTER_MS;
-  if (!urgent && age < MIN_SHOT_MS) return { cut: null, next };
-  // The current car still has a reason at least as good: stay (no back and forth in a battle).
+  if (shot.trigger === "stopped" && age < STOPPED_SHOT_MS) return none;
+  if (best.trigger === "stopped") return { cut: best, next };
   const current = usable.find((c) => c.tla === shot.tla);
-  if (current && rank(current.trigger) <= rank(best.trigger) && !(shot.trigger === "stopped" && stoppedTooLong(memory, current, now))) {
-    return { cut: null, next };
+  if (best.trigger === "pit") {
+    // A car in the pits stays on until its stop is over or 20 s passed.
+    if (shot.trigger === "pit" && current?.trigger === "pit" && age < MIN_SHOT_MS) return none;
+    return { cut: best, next };
   }
-  return { cut: best, next };
-}
-
-function stoppedTooLong(memory: Memory, c: Candidate, now: number): boolean {
-  const since = memory.stoppedShown.get(c.number);
-  return since !== undefined && now - since >= STOPPED_SHOT_MS;
+  if (best.trigger !== "quiet") {
+    if (age < (shot.trigger === "quiet" ? QUIET_MIN_MS : MIN_SHOT_MS)) return none;
+    if (current && rankOf(current.trigger) <= rankOf(best.trigger)) return none;
+    return { cut: best, next };
+  }
+  // Nothing happens. A shot that still has a better reason stays; otherwise take turns.
+  if (current && current.trigger !== "quiet") return none;
+  const limit = shot.trigger === "quiet" ? QUIET_SHOT_MS : MIN_SHOT_MS;
+  if (age < limit) return none;
+  const quiet = usable.filter((c) => c.trigger === "quiet");
+  const at = quiet.findIndex((c) => c.tla === shot.tla);
+  const turn = quiet.slice(at + 1).concat(quiet.slice(0, at + 1)).find((c) => c.tla !== shot.tla) ?? null;
+  return { cut: turn, next };
 }
 
 /** "Next" by hand: the best car that is not on screen now. */
@@ -244,9 +253,9 @@ export function nextByHand(list: readonly Candidate[], shot: Shot | null, shown:
   return list.find((c) => c.tla !== shot?.tla && !shown.includes(c.tla)) ?? null;
 }
 
-/** After a cut: remember when a stopped car got its shot. */
+/** After a cut: a stopped car has had its shot. */
 export function cutDone(memory: Memory, c: Candidate, now: number): Shot {
-  if (c.trigger === "stopped" && !memory.stoppedShown.has(c.number)) memory.stoppedShown.set(c.number, now);
+  if (c.trigger === "stopped") memory.stoppedDone.add(c.number);
   return { tla: c.tla, trigger: c.trigger, reason: c.reason, since: now };
 }
 
