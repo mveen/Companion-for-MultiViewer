@@ -43,6 +43,8 @@ struct Mock {
     session_start: Option<i64>,
     /// Alle spelers staan op pauze (via playerSetPaused).
     paused: bool,
+    /// Wordt meegegeven als `SessionInfo` (voor OpenF1).
+    session_info: Option<Value>,
 }
 
 /// Baantijd (ms) die bij een beeldtijd hoort.
@@ -172,7 +174,10 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                             _ if red => "Aborted",
                             _ => "Started",
                         };
-                        let state = json!({ "TrackStatus": { "Status": if red { "5" } else { "1" } }, "SessionStatus": { "Status": session } });
+                        let mut state = json!({ "TrackStatus": { "Status": if red { "5" } else { "1" } }, "SessionStatus": { "Status": session } });
+                        if let Some(info) = &m.session_info {
+                            state["SessionInfo"] = info.clone();
+                        }
                         json!({ "data": { "players": players, "f1LiveTimingState": state, "liveTimingClock": { "paused": m.paused, "systemTime": sys.to_string(), "trackTime": clock.to_string(), "liveTimingStartTime": start } } })
                     } else {
                         // Baantijd staat stil op 1 000 000 ms.
@@ -669,6 +674,59 @@ async fn jumping_to_the_start_works_from_before_and_after_it() {
     syncer.skip(Skip::SessionStart, 0).await.unwrap();
     let t = video(&mock);
     assert!((t - 1_800.0).abs() < 6.0, "back: {t}");
+}
+
+/// Een nagebootst OpenF1 dat op elke vraag `rows` geeft en telt hoe vaak het gevraagd werd.
+async fn openf1(rows: Value) -> (String, Arc<Mutex<u32>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(0));
+    let count = asked.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = socket.read(&mut buffer).await;
+            *count.lock().unwrap() += 1;
+            let body = rows.to_string();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = socket.write_all(response.as_bytes()).await;
+        }
+    });
+    (url, asked)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn with_the_archive_the_start_is_one_jump_without_seeing_the_race() {
+    // De lichten doven op beeld 1 800 s; OpenF1 kent het moment al.
+    let rows = json!([
+        { "date": format!("{}+00:00", utc(track_of(700.0))), "category": "Flag", "message": "GREEN LIGHT - PIT EXIT OPEN" },
+        { "date": format!("{}.250000+00:00", utc(track_of(1_800.0))), "category": "SessionStatus", "message": "SESSION STARTED" }
+    ]);
+    let (base, asked) = openf1(rows).await;
+    let info = json!({ "Key": 9999, "Name": "Race", "StartDate": "2026-07-05T15:00:00", "EndDate": "2026-07-05T17:00:00", "GmtOffset": "00:00:00" });
+    let mock = Arc::new(Mutex::new(Mock {
+        players: vec![player("2", "F1 LIVE", false, false)],
+        time: Some(200.0),
+        time_at: Some(Instant::now()),
+        clock_on_sync: true,
+        session_start: Some(track_of(1_800.0)),
+        session_info: Some(info),
+        ..Mock::default()
+    }));
+    let syncer = Syncer::new(server(mock.clone()).await, fast()).with_openf1(base);
+    syncer.skip(Skip::SessionStart, 30).await.unwrap();
+    let t = video(&mock);
+    assert!((t - 1_770.0).abs() < 3.0, "landed at {t}");
+    // Eén sprong, geen zoekstappen voorbij de start.
+    assert_eq!(count(&mock, "seek"), 1);
+    // Een tweede keer: uit het geheugen.
+    syncer.skip(Skip::SessionStart, 20).await.unwrap();
+    assert!((video(&mock) - 1_780.0).abs() < 3.0, "{}", video(&mock));
+    assert_eq!(*asked.lock().unwrap(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

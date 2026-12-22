@@ -242,7 +242,7 @@ all MultiViewer screens at once (Companion follows):
 | --- | --- |
 | ⌃⌥ Space | Pause or resume all screens, then put them on the same picture |
 | ⌃⌥R | Skip a red flag: lands 30 seconds (adjustable) before the restart (replays only) |
-| ⌃⌥G | Jump to the start of the session (replays only) |
+| ⌃⌥G | Jump to the start of the session: in a race, 30 seconds (adjustable) before the lights go out (replays only) |
 | ⌃⌥← / ⌃⌥→ | All screens 10 seconds back or forward; press quickly several times to go further |
 | ⌃⌥B | Return to where you were before your first jump or skip |
 | ⌃⌥O | Hide all open overlays; press again to bring the same ones back |
@@ -253,10 +253,16 @@ bottom of the settings window; it also says whether each key works, or whether a
 app already uses it. The same actions are in the **Playback** menu. When a shortcut
 cannot do its job (for example, no red flag right now) macOS plays its alert sound.
 
-MultiViewer does not tell other apps when a red flag ends or a session starts (its
-own *Skip red flag* button is not in its API), so Companion looks ahead in the
-recording in growing steps and then narrows down the exact moment. The screens jump
-around for a few seconds while it searches; press the key again to stop and return.
+For the start of the session, Companion reads the moment from the race control
+messages: the ones MultiViewer already has when you are past the start, otherwise the
+whole session's messages from [OpenF1](https://openf1.org/) ("SESSION STARTED"). That
+is a single jump, so you see nothing of the race before you get there.
+
+MultiViewer does not tell other apps when a red flag ends (its own *Skip red flag*
+button is not in its API), and OpenF1 only has a replay from about an hour after the
+session. In those cases Companion looks ahead in the recording in growing steps and
+then narrows down the exact moment. The screens jump around for a few seconds while it
+searches; press the key again to stop and return.
 
 Click a window to unlock it, then drag it or its edges (in the Moments window,
 click its title bar first); press Esc or Done to lock it again. A window also
@@ -315,7 +321,8 @@ local MultiViewer API on your own Mac. Besides that it only goes online for:
   can be switched off);
 - in a replay, when lap times are missing after a jump forward: the lap times of
   that session from [OpenF1](https://openf1.org/) (`api.openf1.org`; open source,
-  free for non-commercial use). Only the session number is sent;
+  free for non-commercial use), and the race control messages of that session when
+  you jump to its start. Only the session number is sent;
 - while the rain radar window is open: radar images from
   [LibreWXR](https://librewxr.net/) (CC BY 4.0; tiles with Italian radar
   CC BY-SA 4.0), a rain forecast from [Open-Meteo](https://open-meteo.com/)

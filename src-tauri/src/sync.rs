@@ -15,6 +15,7 @@
 //! uit de gegevens gebruiken we niet: die staat in MultiViewer uren naast de klok.
 
 use crate::model::as_millis;
+use crate::openf1::{self, ControlLine};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -281,6 +282,11 @@ pub struct Syncer {
     searching: Arc<std::sync::atomic::AtomicBool>,
     /// Verzoek om die zoektocht te stoppen.
     cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// OpenF1, voor de berichten van de wedstrijdleiding die in de replay nog komen.
+    archive_http: reqwest::Client,
+    openf1_url: String,
+    /// Laatst gevonden start: sessie en baantijd (ms).
+    start_cache: Arc<Mutex<Option<(String, i64)>>>,
 }
 
 fn epoch_ms() -> u64 {
@@ -348,7 +354,19 @@ impl Syncer {
             pending_step: Arc::default(),
             searching: Arc::default(),
             cancel: Arc::default(),
+            archive_http: reqwest::Client::builder()
+                .timeout(openf1::TIMEOUT)
+                .build()
+                .expect("http-client voor OpenF1 kon niet worden aangemaakt"),
+            openf1_url: std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| openf1::DEFAULT_URL.to_string()),
+            start_cache: Arc::default(),
         }
+    }
+
+    /// Een ander adres voor OpenF1 (tests).
+    pub fn with_openf1(mut self, url: String) -> Self {
+        self.openf1_url = url;
+        self
     }
 
     /// De komende `period` geen nieuwe gelijkzetting omdat er spelers bij kwamen of weggingen.
@@ -897,9 +915,11 @@ impl Syncer {
     /// Rode vlag overslaan of naar de start van de sessie: zoekt het moment waarop de
     /// rode vlag eindigt (of de sessie begint) en springt dan `lead_in` seconden ervoor.
     ///
-    /// Companion ziet alleen de gegevens tot het huidige moment, niet de toekomst. Daarom
-    /// kijkt het met steeds grotere stappen vooruit (of terug) en zoekt dan het precieze
-    /// moment door te halveren. Elke stap verzet het beeld en de live timing.
+    /// Companion ziet alleen de gegevens tot het huidige moment, niet de toekomst. Het
+    /// begin van de sessie komt daarom liefst uit de berichten van de wedstrijdleiding
+    /// (zie `known_start`). Anders kijkt het met steeds grotere stappen vooruit (of terug)
+    /// en zoekt dan het precieze moment door te halveren. Elke stap verzet het beeld en
+    /// de live timing.
     pub async fn skip(&self, kind: Skip, lead_in: u32) -> Result<(), String> {
         use std::sync::atomic::Ordering::SeqCst;
         if self.searching.swap(true, SeqCst) {
@@ -945,6 +965,16 @@ impl Syncer {
             }
             inner.status.can_return = inner.return_to.is_some();
         }
+        // Naar de start: liefst direct, uit de berichten van de wedstrijdleiding. Zoeken
+        // verzet het beeld steeds en laat dan stukjes van de race zien.
+        if kind == Skip::SessionStart
+            && let Some((at, source)) = self.known_start(start).await
+        {
+            let label = JumpLabel { text: kind.describe().to_string(), lap: None, tag: None };
+            let land = at - i64::from(lead_in.min(600)) * 1000;
+            self.note(format!("  start {} ({source}): landing {} s before it", utc_clock(at), lead_in.min(600)));
+            return self.seek_inner(Target::At(land), Some(label)).await;
+        }
         let data_start = self.timing_start().await;
         let found = self.search(kind, start, past, data_start).await;
         let target = match found {
@@ -960,6 +990,48 @@ impl Syncer {
         let land = target - i64::from(lead_in.min(600)) * 1000;
         self.note(format!("  found {}: landing {} s before it", utc_clock(target), lead_in.min(600)));
         self.seek_inner(Target::At(land), Some(label)).await
+    }
+
+    /// Het begin van de sessie zonder te zoeken: uit de berichten die MultiViewer al heeft
+    /// (als je voorbij de start bent), anders uit het archief van OpenF1, dat de hele
+    /// sessie kent. `None`: niet bekend, dan wordt er gezocht.
+    async fn known_start(&self, now: i64) -> Option<(i64, &'static str)> {
+        let query = "{ f1LiveTimingState { SessionInfo RaceControlMessages } }";
+        let body = self.post(json!({ "query": query })).await.ok()?;
+        let state = body.pointer("/data/f1LiveTimingState").cloned().unwrap_or(Value::Null);
+        let scheduled = openf1::scheduled_start(&state);
+        let local: Vec<ControlLine> = crate::model::messages(&state)
+            .into_iter()
+            .filter_map(|m| Some((openf1::utc_ms(&m.utc)?, m.category, m.message)))
+            .collect();
+        if let Some(at) = openf1::session_start(&local, scheduled).filter(|at| *at <= now + 60_000) {
+            return Some((at, "race control in MultiViewer"));
+        }
+        let session = openf1::session_ref(&state)?;
+        if !openf1::archive_ready(&state, epoch_ms() as i64) {
+            self.note("  OpenF1: this session is not in the archive yet");
+            return None;
+        }
+        let key = format!("{session:?}");
+        if let Some((k, at)) = self.start_cache.lock().unwrap_or_else(|e| e.into_inner()).clone()
+            && k == key
+        {
+            return Some((at, "OpenF1"));
+        }
+        match openf1::race_control(&self.archive_http, &self.openf1_url, &session).await {
+            Ok(lines) => {
+                let Some(at) = openf1::session_start(&lines, scheduled) else {
+                    self.note(format!("  OpenF1: no start among {} race control messages", lines.len()));
+                    return None;
+                };
+                *self.start_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, at));
+                Some((at, "OpenF1"))
+            }
+            Err(e) => {
+                self.note(format!("  OpenF1 not reachable ({e})"));
+                None
+            }
+        }
     }
 
     /// Zoekt het moment waarop `kind` bereikt wordt. `past`: dat is nu al zo (dan terug zoeken).

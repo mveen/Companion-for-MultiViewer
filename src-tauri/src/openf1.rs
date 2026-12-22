@@ -231,6 +231,91 @@ pub async fn fetch(http: &reqwest::Client, base: &str, session: &SessionRef) -> 
     Ok(records(&laps, &stints, &control))
 }
 
+/// De geplande start van de sessie (ms, UTC) uit `SessionInfo`.
+pub fn scheduled_start(state: &Value) -> Option<i64> {
+    let info = state.get("SessionInfo")?;
+    let start = info.get("StartDate").and_then(Value::as_str)?;
+    let offset = info.get("GmtOffset").and_then(Value::as_str).unwrap_or("00:00:00");
+    local_to_utc_ms(start, offset)
+}
+
+/// "2025-11-09T17:03:14.078000+00:00" of "2025-11-09T17:03:14" (UTC) → ms sinds 1970.
+pub fn utc_ms(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let text = text.strip_suffix("+00:00").unwrap_or(text);
+    crate::crash::utc_seconds(text).map(|s| (s * 1000.0).round() as i64)
+}
+
+/// Eén bericht van de wedstrijdleiding: tijd (ms, UTC), categorie en tekst.
+pub type ControlLine = (i64, String, String);
+
+/// De berichten van OpenF1 (`race_control`) als `ControlLine`, oudste eerst.
+pub fn control_lines(rows: &Value) -> Vec<ControlLine> {
+    let mut lines: Vec<ControlLine> = rows
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            let at = utc_ms(r.get("date")?.as_str()?)?;
+            let category = r.get("category").and_then(Value::as_str).unwrap_or("").to_string();
+            Some((at, category, r.get("message")?.as_str()?.to_string()))
+        })
+        .collect();
+    lines.sort_by_key(|l| l.0);
+    lines
+}
+
+/// Het begin van de sessie volgens de wedstrijdleiding: bij een race het doven van de
+/// lichten, niet de opwarmronde.
+///
+/// - OpenF1 meldt het precies: categorie "SessionStatus", "SESSION STARTED".
+/// - De feed van MultiViewer heeft dat bericht niet. Daar is het "GREEN LIGHT - PIT EXIT
+///   OPEN" op het moment van de start (zelfde seconde, gezien in São Paulo 2025). Bij een
+///   race gaat de pituitgang ook ruim een half uur eerder open (verkenningsronden), dus
+///   tellen alleen berichten vanaf vijf minuten vóór de geplande start.
+pub fn session_start(lines: &[ControlLine], scheduled: Option<i64>) -> Option<i64> {
+    // Nooit ver buiten de geplande sessie (een bericht van een andere dag of sessie).
+    let plausible = |at: i64| scheduled.is_none_or(|s| at >= s - 30 * 60_000 && at <= s + 5 * 3_600_000);
+    let started = lines
+        .iter()
+        .find(|(at, category, message)| {
+            category.eq_ignore_ascii_case("SessionStatus") && message.to_uppercase().contains("SESSION STARTED") && plausible(*at)
+        })
+        .map(|l| l.0);
+    started.or_else(|| {
+        let s = scheduled?;
+        lines
+            .iter()
+            .find(|(at, _, message)| *at >= s - 5 * 60_000 && message.to_uppercase().contains("PIT EXIT OPEN") && plausible(*at))
+            .map(|l| l.0)
+    })
+}
+
+/// De berichten van de wedstrijdleiding van een hele sessie, ook wat in de replay nog
+/// moet komen. `Ok(vec![])`: (nog) niets in het archief.
+pub async fn race_control(http: &reqwest::Client, base: &str, session: &SessionRef) -> Result<Vec<ControlLine>, String> {
+    let base = base.trim_end_matches('/');
+    let mut rows = Value::Array(Vec::new());
+    if let Some(k) = session.key {
+        rows = get(http, &format!("{base}/race_control?session_key={k}")).await?;
+    }
+    // Ander nummer bij OpenF1: zoek de sessie op jaar, baan en naam.
+    if is_empty(&rows)
+        && let (Some(year), Some(circuit)) = (session.year, session.circuit_key)
+        && !session.name.is_empty()
+    {
+        tokio::time::sleep(SPACING).await;
+        let name: String = session.name.chars().map(|c| if c == ' ' { '+' } else { c }).collect();
+        let found = get(http, &format!("{base}/sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
+        let other = found.as_array().and_then(|a| a.first()).and_then(|s| s.get("session_key")).and_then(Value::as_u64);
+        if let Some(k) = other.filter(|k| Some(*k) != session.key) {
+            tokio::time::sleep(SPACING).await;
+            rows = get(http, &format!("{base}/race_control?session_key={k}")).await?;
+        }
+    }
+    Ok(control_lines(&rows))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,5 +395,37 @@ mod tests {
         let s = session_ref(&state).unwrap();
         assert_eq!(s, SessionRef { key: Some(11353), year: Some(2026), circuit_key: Some(55), name: "Race".into() });
         assert!(session_ref(&json!({ "SessionInfo": { "Name": "Race" } })).is_none());
+    }
+
+    #[test]
+    fn the_start_is_session_started_or_the_pit_exit_opening_at_the_start() {
+        // São Paulo 2025 (OpenF1, sessie 9869): gepland 14:00 plaatselijk = 17:00 UTC.
+        let rows = json!([
+            { "date": "2025-11-09T16:20:01+00:00", "category": "Flag", "message": "GREEN LIGHT - PIT EXIT OPEN" },
+            { "date": "2025-11-09T16:30:01+00:00", "category": "Other", "message": "PIT EXIT CLOSED" },
+            { "date": "2025-11-09T16:57:08+00:00", "category": "Drs", "message": "DRS DISABLED" },
+            { "date": "2025-11-09T17:03:14.078000+00:00", "category": "SessionStatus", "message": "SESSION STARTED" },
+            { "date": "2025-11-09T17:03:14+00:00", "category": "Flag", "message": "GREEN LIGHT - PIT EXIT OPEN" },
+            { "date": "2025-11-09T17:04:58+00:00", "category": "SafetyCar", "message": "SAFETY CAR DEPLOYED" }
+        ]);
+        let state = json!({ "SessionInfo": { "StartDate": "2025-11-09T14:00:00", "GmtOffset": "-03:00:00" } });
+        let scheduled = scheduled_start(&state);
+        assert_eq!(scheduled, utc_ms("2025-11-09T17:00:00"));
+        let lines = control_lines(&rows);
+        assert_eq!(session_start(&lines, scheduled), utc_ms("2025-11-09T17:03:14.078"));
+        // Zonder "SESSION STARTED" (de feed van MultiViewer): de pituitgang die bij de
+        // start opengaat, niet die van de verkenningsronden.
+        let without: Vec<ControlLine> = lines.iter().filter(|l| l.1 != "SessionStatus").cloned().collect();
+        assert_eq!(session_start(&without, scheduled), utc_ms("2025-11-09T17:03:14"));
+        // Zonder geplande start durven we op de pituitgang niet te gokken.
+        assert_eq!(session_start(&without, None), None);
+        // Een training: de pituitgang gaat bij de start open, een latere opening na een
+        // rode vlag telt niet.
+        let practice = vec![
+            (utc_ms("2026-06-05T11:30:00").unwrap(), "Flag".to_string(), "GREEN LIGHT - PIT EXIT OPEN".to_string()),
+            (utc_ms("2026-06-05T11:50:00").unwrap(), "Other".to_string(), "PIT EXIT CLOSED".to_string()),
+            (utc_ms("2026-06-05T12:05:00").unwrap(), "Flag".to_string(), "GREEN LIGHT - PIT EXIT OPEN".to_string()),
+        ];
+        assert_eq!(session_start(&practice, utc_ms("2026-06-05T11:30:00")), utc_ms("2026-06-05T11:30:00"));
     }
 }
