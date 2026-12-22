@@ -223,7 +223,7 @@ impl Session {
         if let Some(circuit) = circuit {
             out.set("circuit", |s| &mut s.circuit, Some(circuit.key));
         }
-        let known = circuit.and_then(|c| self.circuits.get(c));
+        let known = circuit.and_then(|c| self.circuits.get(c)).map(|c| c.matching(overview.highest));
         overview.total = known.as_ref().map(|c| c.sectors);
         out.set("trackShape", |s| &mut s.track_shape, known.and_then(|c| c.shape));
         out.set("sectors", |s| &mut s.sectors, Some(overview));

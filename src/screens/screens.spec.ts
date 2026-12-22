@@ -246,6 +246,16 @@ describe("the sector overview as a circuit", () => {
     await check(turned);
   });
 
+  it.concurrent("names the sectors with a flag when their place is not known", async () => {
+    const trackShape = { ...(onCircuit.shared.trackShape as object), sectors: [] };
+    const unknown = { ...onCircuit, shared: { ...onCircuit.shared, trackShape } };
+    const opened = await open("sectors", "en", unknown, null, { sectorsView: "circuit", sectorsDrivers: "mine" }, visible);
+    await opened.page.setViewportSize({ width: 560, height: 440 });
+    expect(await opened.page.locator(".where").textContent()).toBe("Sector 5, 9");
+    expect(await opened.page.locator("[data-flag]").count()).toBe(0);
+    await check(opened);
+  });
+
   it.concurrent("falls back to the blocks in a low window and without the shape", async () => {
     const low = await openMap("mine");
     await low.page.setViewportSize({ width: 560, height: 90 });

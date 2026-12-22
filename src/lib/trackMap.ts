@@ -9,7 +9,10 @@ export type TrackShape = {
   key: number;
   /** One lap in driving direction; the last point joins the first. */
   points: Point[];
-  /** Where each marshal sector starts: sector 1 first. */
+  /**
+   * Where each marshal sector starts: sector 1 first. Empty if race control numbers the
+   * sectors differently from MultiViewer's circuit data (circuits.rs).
+   */
   sectors: Point[];
   /** Degrees the official map is turned, anticlockwise. */
   rotation: number;
@@ -61,12 +64,19 @@ export function sectorAt(starts: number[], points: number, index: number): numbe
   return best;
 }
 
+/** Sectors with a flag that have no place on the map: the window names them instead. */
+export function unplacedFlags(shape: TrackShape, rows: SectorRow[]): number[] {
+  return rows.filter((r) => r.flag !== "clear" && r.sector > shape.sectors.length).map((r) => r.sector);
+}
+
 type Label = { x: number; y: number };
 export type MapSector = { sector: number; flag: SectorRow["flag"]; path: string; label: Label | null };
 export type TrackLayout = {
   /** The whole lap as an SVG path. */
   outline: string;
   sectors: MapSector[];
+  /** There is a flag in a sector without a place on the map. */
+  flagElsewhere: boolean;
   /** Short lines across the track where a sector starts, and the start/finish line. */
   ticks: string;
   finish: string;
@@ -188,6 +198,7 @@ export function layoutTrack(shape: TrackShape, degrees: number, rows: SectorRow[
   return {
     outline: `${path(line)}Z`,
     sectors: sectors.map(({ sector, flag, path, label }) => ({ sector, flag, path, label })),
+    flagElsewhere: unplacedFlags(shape, rows).length > 0,
     ticks: starts.map((i) => tick(i, track / 2 + 2)).join(""),
     finish: tick(0, track / 2 + 3),
     compass: compass.rose,
@@ -255,7 +266,8 @@ export class CarsOnMap {
       const standing = car.out || positions.at - seen.movedAt >= STANDING_MS;
       // Race control often waves the flag one sector before or after a car that stands still.
       const next = [sector, (sector % count) + 1, ((sector + count - 2) % count) + 1];
-      const near = !car.inPit && (standing ? next.some((s) => flagged.has(s)) : flagged.has(sector));
+      // Of a flag without a place we only know that a car that stands still may be the reason.
+      const near = !car.inPit && (standing ? layout.flagElsewhere || next.some((s) => flagged.has(s)) : flagged.has(sector));
       if (near) seen.nearFlagAt = positions.at;
       if (!car.out) seen.cleared = false;
       else if (positions.at - seen.nearFlagAt >= CLEARED_MS) seen.cleared = true;

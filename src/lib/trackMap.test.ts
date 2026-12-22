@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Car, Field } from "./race";
 import { buildRows, type SectorOverview } from "./sectors";
-import { CarsOnMap, glideMs, inkOn, layoutTrack, officialTurn, sectorAt, type Point, type TrackShape } from "./trackMap";
+import { CarsOnMap, glideMs, inkOn, layoutTrack, officialTurn, sectorAt, unplacedFlags, type Point, type TrackShape } from "./trackMap";
 
 /** A round circuit, 1000 across, with eight equal sectors. */
 const at = (part: number): Point => [500 * Math.cos(part * 2 * Math.PI), 500 * Math.sin(part * 2 * Math.PI)];
@@ -93,6 +93,31 @@ describe("layoutTrack", () => {
         for (const s of l.sectors) if (s.label) expect(Math.hypot(s.label.x - x, s.label.y - y), size).toBeGreaterThan(radius);
       }
     }
+  });
+});
+
+describe("a circuit whose sectors race control numbers differently", () => {
+  const renumbered: TrackShape = { ...shape, sectors: [] };
+  const flags = buildRows({ highest: 21, total: 29, flagged: [{ sector: 20, flag: "yellow" }, { sector: 21, flag: "doubleYellow" }] });
+
+  it("colours nothing, and names the sectors instead", () => {
+    const l = layoutTrack(renumbered, 0, flags, 500, 400, 12);
+    expect(l.sectors).toEqual([]);
+    expect(l.ticks).toBe("");
+    expect(l.outline).not.toContain("NaN");
+    expect(unplacedFlags(renumbered, flags)).toEqual([20, 21]);
+    expect(unplacedFlags(shape, rows(yellow3))).toEqual([]);
+    // One sector more than the circuit data: only that one has no place.
+    expect(unplacedFlags(shape, buildRows({ highest: 9, total: 8, flagged: [...yellow3, { sector: 9, flag: "yellow" }] }))).toEqual([9]);
+  });
+
+  it("still marks a car that stands still, not the ones that drive by", () => {
+    const l = layoutTrack(renumbered, 0, flags, 500, 400, 12);
+    const map = new CarsOnMap();
+    const cars = field(car("1"), car("2"), car("3"));
+    map.update(l, positions(1000, { "1": 0.1, "2": 0.3, "3": 0.5 }), cars, "mine", ["1"]);
+    const later = map.update(l, positions(6000, { "1": 0.2, "2": 0.3, "3": 0.6 }), cars, "mine", ["1"]);
+    expect(later.map((c) => c.tla).sort()).toEqual(["T1", "T2"]);
   });
 });
 

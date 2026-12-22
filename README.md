@@ -49,6 +49,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   surface per marshal sector: as blocks, or drawn on the shape of the circuit with,
   if you like, your drivers or all cars on it (choose this in the window's settings).
   The circuit has north at the top; you can turn it, and every circuit remembers how.
+  Where race control numbers the sectors differently from MultiViewer's circuit data
+  (Suzuka and Abu Dhabi), the map names the sectors with a flag instead of colouring them.
 - **Crash detection**: invisible until a car stops on track, then flashes the
   driver's name. It watches speed and engine revs, and also the car's position: after
   a heavy crash the last speed can stay on screen while the car stands still.
