@@ -11,8 +11,14 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", scLossShare: 50, vscLossShare: 70, pitLossOwn: { "39": { normal: 24.5, vsc: 15 } }, textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, pauseAll: "", back: "Super+Shift+KeyJ" }, skipLeadIn: 45, directorTriggers: { stopped: false, overtake: true, quali: false, battle: true, pit: true } };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", scLossShare: 50, vscLossShare: 70, pitLossOwn: { "39": { normal: 24.5, vsc: 15 } }, textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, pauseAll: "", back: "Super+Shift+KeyJ" }, skipLeadIn: 45, directorTriggers: { stopped: false, overtake: true, quali: false, battle: true, pit: true }, tyreAllocation: { normal: { SOFT: 7, MEDIUM: 3, HARD: 3 }, sprint: { SOFT: 6, MEDIUM: 4, HARD: 2 } } };
     expect(normalizeSettings(s)).toEqual(s);
+  });
+
+  it("keeps the tyre allocation within limits", () => {
+    const n = normalizeSettings({ tyreAllocation: { normal: { SOFT: 99, MEDIUM: -1, HARD: "x" }, sprint: null } }).tyreAllocation;
+    expect(n.normal).toEqual({ SOFT: 12, MEDIUM: 0, HARD: 2 });
+    expect(n.sprint).toEqual(DEFAULT_SETTINGS.tyreAllocation.sprint);
   });
 
   it("shows messages for 4 seconds by default", () => {

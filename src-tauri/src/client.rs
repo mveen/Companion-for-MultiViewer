@@ -18,6 +18,8 @@ use crate::timing::{Field, LapTracker, Moment, MomentLog, parse_field};
 use crate::laps::{LapMemory, LapRecord};
 use crate::openf1;
 use crate::tyres::{self, TyreBoard};
+use crate::weekend::{self, WeekendBoard};
+use crate::weekend_fetch;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -164,6 +166,8 @@ pub struct Shared {
     pub pits: Option<PitBoard>,
     /// Bandenslijtage per coureur (venster "Tyre wear" en "My driver").
     pub tyres: Option<TyreBoard>,
+    /// Long runs uit de trainingen en bandensets van het weekend (venster "Long runs" en "My driver").
+    pub weekend: Option<WeekendBoard>,
     /// Soort sessie (voor het automatisch openen van een vensterprofiel). Blijft staan
     /// als de sessie stopt, zodat het profiel niet opnieuw opent bij dezelfde sessie.
     pub session_type: Option<SessionType>,
@@ -305,6 +309,52 @@ fn set_tyres<S: EventSink>(sink: &S, shared: &SharedState, tyres: Option<TyreBoa
         sink.emit("tyres", to_json(&tyres));
         state.tyres = tyres;
     }
+}
+
+fn set_weekend<S: EventSink>(sink: &S, shared: &SharedState, weekend: Option<WeekendBoard>) {
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
+    if state.weekend != weekend {
+        sink.emit("weekend", to_json(&weekend));
+        state.weekend = weekend;
+    }
+}
+
+/// Nummer van het weekend en van de sessie, naam en begin (ms, UTC) uit `SessionInfo`.
+fn session_keys(state: &Value) -> Option<(u64, u64, String, Option<i64>)> {
+    let info = state.get("SessionInfo")?;
+    let num = |v: Option<&Value>| match v? {
+        Value::Number(n) => n.as_u64(),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    };
+    let meeting = num(info.pointer("/Meeting/Key"))?;
+    let session = num(info.get("Key"))?;
+    let name = info.get("Name").and_then(Value::as_str).unwrap_or("").to_string();
+    let offset = info.get("GmtOffset").and_then(Value::as_str).unwrap_or("00:00:00");
+    let start = info.get("StartDate").and_then(Value::as_str).and_then(|d| openf1::local_to_utc_ms(d, offset));
+    Some((meeting, session, name, start))
+}
+
+/// Het weekendbord: eerdere sessies uit het archief, de sessie van nu uit het rondegeheugen.
+fn weekend_board(store: &weekend::Store, state: &Value, field: &crate::timing::Field, memory: &LapMemory) -> Option<WeekendBoard> {
+    let (_, key, name, start_ms) = session_keys(state)?;
+    let cars = field
+        .cars
+        .iter()
+        .map(|c| weekend::NowCar {
+            number: c.number.clone(),
+            stints: crate::laps::stints(state, &c.number),
+            in_pit: c.in_pit,
+            driver: weekend::Driver {
+                tla: c.tla.clone(),
+                name: c.name.clone(),
+                team: c.team.clone(),
+                colour: c.colour.trim_start_matches('#').to_string(),
+            },
+        })
+        .collect();
+    let now = weekend::Now { key, name, start_ms, memory, cars };
+    Some(weekend::board(store, Some(&now), tyres::FUEL_S_PER_LAP, epoch_ms() as i64))
 }
 
 /// Na een mislukte of lege vraag aan het archief pas na deze tijd opnieuw.
@@ -581,6 +631,7 @@ async fn run_inner<S: EventSink>(
         .build()
         .expect("http-client voor OpenF1 kon niet worden aangemaakt");
     let archive_url = openf1_base_url();
+    let weekend_state: weekend_fetch::SharedWeekend = Arc::default();
     let mut contract_watch = contract::Watch::default();
     // Na een sprong door Companion beginnen alle vensters opnieuw.
     let mut jumps_seen = hint.as_ref().map_or(0, TrackHint::jumps);
@@ -672,6 +723,15 @@ async fn run_inner<S: EventSink>(
                         if field_sent.is_none_or(|at| at.elapsed() >= FIELD_EVERY) {
                             let board = tyres::board(&state, &field, &lap_memory, tyres::FUEL_S_PER_LAP);
                             set_tyres(&sink, &shared, Some(board));
+                            if let Some((meeting, session, _, _)) = session_keys(&state) {
+                                weekend_fetch::tick(&weekend_state, &archive_http, &archive_url, meeting, session,
+                                    epoch_ms() as i64, active);
+                            }
+                            let week = {
+                                let w = weekend_state.lock().unwrap_or_else(|e| e.into_inner());
+                                weekend_board(&w.store, &state, &field, &lap_memory)
+                            };
+                            set_weekend(&sink, &shared, week);
                             set_field(&sink, &shared, Some(field));
                             set_quali(&sink, &shared, qualifying);
                             field_sent = Some(Instant::now());
@@ -713,6 +773,7 @@ async fn run_inner<S: EventSink>(
                         passes.reset();
                         set_field(&sink, &shared, None);
                         set_tyres(&sink, &shared, None);
+                        set_weekend(&sink, &shared, None);
                         quali.reset();
                         set_quali(&sink, &shared, None);
                     }
@@ -779,7 +840,7 @@ mod issue_tests {
         let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
         assert_eq!(keys, ["circuit", "connection", "crashes", "dataIssues", "field", "moments",
-                          "pits", "quali", "remaining", "sectors", "sessionType", "snapshot", "tyres"]);
+                          "pits", "quali", "remaining", "sectors", "sessionType", "snapshot", "tyres", "weekend"]);
         assert_eq!(value["sessionType"]["kind"], "race");
         let page = include_str!("../../src/lib/live.svelte.ts");
         for key in keys {
