@@ -40,6 +40,9 @@ tauri-plugin-global-shortcut = "2"
 # op zijn eigen bureaublad te houden (macOS).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+# Om te zien of de onboard van de regisseur op een zichtbaar bureaublad staat (tao gebruikt ze ook).
+core-foundation = "0.10"
+core-graphics = "0.25"
 
 [dev-dependencies]
 # Voor de integratietest met een nagebootste MultiViewer-server.

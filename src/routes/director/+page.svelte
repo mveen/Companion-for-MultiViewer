@@ -36,7 +36,7 @@
   const BLOCK_MS = 30_000;
   const LOG_LINES = 6;
 
-  type Screen = { id: string; tla: string; director: boolean };
+  type Screen = { id: string; tla: string; director: boolean; onScreen: boolean };
   type LogLine = { at: number; tla: string; colour: string; reason: Reason };
 
   const connected = $derived(live.connection?.kind === "connected");
@@ -62,6 +62,8 @@
   let log = $state<LogLine[]>([]);
 
   const screen = $derived(screens?.find((s) => s.director) ?? null);
+  /** MultiViewer would open the new onboard on the visible desktop, so the director waits. */
+  const elsewhere = $derived(screen?.onScreen === false);
   const others = $derived((screens ?? []).filter((s) => !s.director).map((s) => s.tla));
 
   $effect(() => {
@@ -86,6 +88,8 @@
       log = [{ at: Date.now(), tla: c.tla, colour: c.colour, reason: c.reason }, ...log].slice(0, LOG_LINES);
     } catch (e) {
       const reason = String(e);
+      // Not the driver's fault: try again as soon as you are back on that desktop.
+      if (reason === "otherDesktop") return;
       const known = ["notOpened", "notPlaying", "notSynced", "notClosed", "noContent", "noOnboard", "shown"].includes(reason);
       failure = i18n.t("director.failed", {
         tla: c.tla,
@@ -126,7 +130,7 @@
       triggers: settings.value.directorTriggers,
       mine: settings.value.drivers.filter((n) => n !== ""),
     });
-    const decision = decide(list, shot, skip(), now, held || paused || videoPaused);
+    const decision = decide(list, shot, skip(), now, held || paused || videoPaused || elsewhere);
     next = decision.next;
     if (decision.cut && !cutting && screen) void cut(decision.cut);
   }
@@ -134,7 +138,7 @@
   function nextNow() {
     const list = [...next];
     const c = nextByHand(list, shot, skip());
-    if (c && !cutting) void cut(c);
+    if (c && !cutting && !elsewhere) void cut(c);
   }
 
   function toggle(t: Trigger) {
@@ -183,9 +187,11 @@
           ? i18n.t("director.held")
           : videoPaused
             ? i18n.t("director.videoPaused")
-            : shot && left > 0
-              ? i18n.t("director.stays", { s: length / 1000, left })
-              : "",
+            : elsewhere
+              ? i18n.t("director.elsewhere")
+              : shot && left > 0
+                ? i18n.t("director.stays", { s: length / 1000, left })
+                : "",
   );
   const triggerLabel = (t: Trigger) => triggerText(t, settings.value.battle.nowGap);
   const clock = (at: number) => formatClock(at, i18n.locale, { seconds: true });
@@ -240,7 +246,7 @@
 
       <section class="buttons">
         <button class:on={held} onclick={() => (held = !held)}>{held ? i18n.t("director.release") : i18n.t("director.hold")}</button>
-        <button onclick={nextNow} disabled={!!cutting || next.length === 0}>{i18n.t("director.next")}</button>
+        <button onclick={nextNow} disabled={!!cutting || elsewhere || next.length === 0}>{i18n.t("director.next")}</button>
         <button class:on={paused} onclick={() => (paused = !paused)}>{paused ? i18n.t("director.resume") : i18n.t("director.pause")}</button>
       </section>
 

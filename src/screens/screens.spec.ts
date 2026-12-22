@@ -100,7 +100,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       set_crash_display_seconds: null,
       set_car_positions: null,
       set_sync_config: null,
-      director_screens: [{ id: "4", tla: "VER", director: true }],
+      director_screens: [{ id: "4", tla: "VER", director: true, onScreen: true }],
       director_cut: { ok: true },
       set_window_bounds: null,
       ...answers,
@@ -385,6 +385,16 @@ describe("the configuration window", () => {
     expect((await saved()).directorTriggers.rain).toBe(false);
     await page.getByRole("button", { name: "Back to settings" }).click();
     await page.locator("#tile-tyres").waitFor();
+    await check(opened);
+  });
+
+  it.concurrent("keeps the director waiting while its onboard is on another desktop", async ({ expect }) => {
+    const opened = await open("director", "en", race, null, {}, { director_screens: [{ id: "4", tla: "VER", director: true, onScreen: false }] });
+    const { page } = opened;
+    await page.getByText("Waiting: the onboard is on a desktop you cannot see now").waitFor();
+    await page.waitForTimeout(2500);
+    expect(await page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "director_cut"))).toEqual([]);
+    expect(await page.getByRole("button", { name: "Next", exact: true }).isDisabled()).toBe(true);
     await check(opened);
   });
 

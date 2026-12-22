@@ -6,6 +6,7 @@ pub mod client;
 pub mod common;
 pub mod contract;
 pub mod crash;
+pub mod desktops;
 pub mod director;
 pub mod geometry;
 pub mod graphql;
