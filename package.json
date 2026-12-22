@@ -15,9 +15,11 @@
     "release": "node tools/release.mjs",
     "release:setup": "node tools/release-setup.mjs",
     "test": "vitest run",
+    "test:screens": "vitest run --config vitest.screens.config.ts",
+    "screens:data": "node tools/screen-data.mjs",
     "contract": "cargo test --manifest-path src-tauri/Cargo.toml --test contract -- --nocapture",
     "mv-check": "node tools/mv-check.mjs",
-    "verify": "npm test && npm run check && npm run build && cargo test --manifest-path src-tauri/Cargo.toml && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings"
+    "verify": "npm test && npm run check && npm run build && npm run test:screens && cargo test --manifest-path src-tauri/Cargo.toml && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings"
   },
   "license": "MIT",
   "dependencies": {
@@ -35,6 +37,7 @@
     "@sveltejs/kit": "^3.5.2",
     "@sveltejs/vite-plugin-svelte": "^7.1.2",
     "@tauri-apps/cli": "^2",
+    "playwright-core": "1.63.0",
     "svelte": "^5.56.3",
     "svelte-check": "^4.6.0",
     "typescript": "~6.0.3",

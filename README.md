@@ -421,10 +421,17 @@ manager: without them, installed copies can never be updated again.
 ```
 npm install
 npm test                                         # frontend tests
+npm run build && npm run test:screens            # opens every window in Chrome with example data
 cargo test --manifest-path src-tauri/Cargo.toml  # core tests
 npm run verify                                   # everything, run before merging
 npm run tauri dev                                # run the app
 ```
+
+The screen tests open the built app in Google Chrome (or the browser `CHROME_PATH`
+points to), without internet access. A new window needs an entry in
+`src/screens/screens.spec.ts`; the test fails without one. When the core sends
+something new, renew the example data with `npm run screens:data` (about a minute
+and a half).
 
 Without MultiViewer you can use the fake server: `node tools/mock-multiviewer.mjs`
 (`MODE=race` for a race with pit stops and tyre wear, `MODE=quali` for qualifying;
@@ -441,7 +448,9 @@ The app writes logs (`jumps.log`, `laptimer.log`, `crash.log`) to
 
 To analyse a missed or false crash alert, record what MultiViewer reports while
 the moment plays: `node tools/record-session.mjs` (stop with Ctrl+C). The
-recording is saved in your Downloads folder.
+recording is saved in your Downloads folder. For a small recording to use as a test,
+take one measurement every 5 seconds (`EVERY=5 node tools/record-session.mjs`) and put
+the file in `src-tauri/tests/fixtures`.
 
 ### After a MultiViewer update
 
@@ -454,7 +463,7 @@ node tools/director-check.mjs --switch           # with a replay and one onboard
 COMPANION_RECORDINGS=~/Downloads npm run contract  # recorded sessions still give what Companion expects
 ```
 
-`npm run contract` always checks the bundled recording
+`npm run contract` always checks the bundled recordings
 (`src-tauri/tests/fixtures`); with `COMPANION_RECORDINGS` it also checks every
 `*.jsonl.gz` recording in that folder. In the app, the settings window says so
 when MultiViewer sends data Companion does not recognise (after 10 seconds),

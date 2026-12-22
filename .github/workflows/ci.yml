@@ -1,8 +1,8 @@
 # Draait bij elke pull request en bij elke push naar main dezelfde controles als
-# `npm run verify`: web-tests, svelte-check, build, Rust-tests en clippy.
+# `npm run verify`: web-tests, svelte-check, build, schermtests, Rust-tests en clippy.
 #
 # Twee taken die tegelijk lopen, zodat de totale duur die van de langzaamste is:
-#   - web:  vitest, svelte-check en de build (geen Rust nodig)
+#   - web:  vitest, svelte-check, de build en de schermtests (geen Rust nodig)
 #   - rust: clippy en cargo test (met cache van de gecompileerde afhankelijkheden)
 #
 # Draait op Linux: dat telt 1x mee in de gratis GitHub-minuten van een privé-repo
@@ -26,7 +26,7 @@ permissions:
 
 jobs:
   web:
-    name: Web (vitest, svelte-check, build)
+    name: Web (vitest, svelte-check, build, screens)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -39,6 +39,8 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: npm run build
+      # Opent elk venster van de build in de Chrome die GitHub al heeft staan.
+      - run: npm run test:screens
 
   rust:
     name: Rust (clippy, cargo test)
