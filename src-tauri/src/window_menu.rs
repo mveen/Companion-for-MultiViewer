@@ -89,11 +89,20 @@ pub(crate) fn show_on_active_desktop(window: &WebviewWindow) -> tauri::Result<()
     }
     change_desktop_behaviour(window, on_top::active_desktop);
     let result = window.show();
-    keep_on_own_desktop(window);
+    // Pas even later vastzetten: meteen erachteraan blijft het venster op zijn oude
+    // bureaublad (gemeten op macOS 27; 50 ms was daar genoeg).
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(SETTLE).await;
+        keep_on_own_desktop(&window);
+    });
     result
 }
 
-/// De stappen van `show_on_active_desktop` lopen in volgorde, via dezelfde wachtrij op de hoofddraad.
+/// Zo lang krijgt macOS om een venster dat opengaat naar het actieve bureaublad te halen.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Past het bureaubladgedrag aan, na wat er al in de wachtrij op de hoofddraad staat.
 #[cfg(target_os = "macos")]
 fn change_desktop_behaviour(window: &WebviewWindow, change: fn(usize) -> usize) {
     let target = window.clone();
