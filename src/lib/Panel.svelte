@@ -1,7 +1,8 @@
 <script lang="ts">
   // The frame of the data windows: a title bar (drag it to move the window), the
   // content, and the placing frame. `interactive` windows keep their buttons
-  // usable while locked; there only the title bar unlocks and moves.
+  // usable while locked; there only the title bar unlocks and moves. Once
+  // unlocked, every window can be dragged from anywhere.
   import { onMount, type Snippet } from "svelte";
   import { live } from "./live.svelte";
   import { createPlacing } from "./placing.svelte";
@@ -64,7 +65,7 @@
 </script>
 
 <main data-tauri-drag-region {onwheel}>
-  <div class="body" class:interactive class:fixed={!follows} style="font-size: {fontSize}" data-tauri-drag-region>
+  <div class="body" class:interactive class:placing={place.placing} class:fixed={!follows} style="font-size: {fontSize}" data-tauri-drag-region>
     <header data-tauri-drag-region>
       <div class="title">
         <h1>{name}</h1>
@@ -93,7 +94,9 @@
     flex-direction: column;
     height: 100%;
   }
-  .body:not(.interactive) > * {
+  /* Presses fall through to the body, which is a drag region: only the pressed element itself counts as one. */
+  .body:not(.interactive) > *,
+  .body.placing > * {
     pointer-events: none;
   }
   header {
