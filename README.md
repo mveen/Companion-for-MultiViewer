@@ -102,8 +102,15 @@ pit loss at that circuit, measured from clean stops in past races (built into th
 app from [TracingInsights RaceData](https://github.com/TracingInsights/RaceData),
 public domain); only at a circuit it does not know does it use the value from the
 settings window. Your own value from the broadcast (see below) goes above all of
-this. Stops under a Safety Car, VSC or red flag do not count towards it. Under a Safety Car or VSC it uses the lower cost of a stop at that
-moment (see below).
+this. Stops under a Safety Car, VSC or red flag do not count towards it. Under a
+Safety Car or VSC it uses the lower cost of a stop at that moment (see below).
+
+To see these values for every circuit, open **Pit loss per circuit** in the Pit
+stops settings. A table shows, per circuit, the pit loss and the pit loss under the
+VSC, each with where it comes from: **Race data** (with the number of stops and the
+years), **Little data** (fewer than 20 stops), **Default** (no data, so the setting
+or the VSC share is used) or **Your value**. Type a number into a box to use your
+own value, empty the box or click **Reset** to use the data again.
 
 **Safety Car** appears as an extra tab, and opens by itself, as soon as the Safety
 Car or Virtual Safety Car is out in a race. It goes away again when race control
@@ -117,8 +124,9 @@ stay about the same.
 What a stop costs then:
 
 - **Your own values** first. The broadcast shows the pit loss and the pit loss under
-  the VSC before the race; click **Enter broadcast values** under the pit loss line
-  to type them in. They are kept per circuit and go above everything else.
+  the VSC before the race; click **Enter broadcast values** under the pit loss line,
+  or use **Pit loss per circuit** in the settings, to type them in. They are kept
+  per circuit and go above everything else.
 - **Under the VSC**, at circuits where it was measured often enough: the time a stop
   under the VSC saved there in 2023–2026 (from [OpenF1](https://openf1.org), the
   change in gap to the leader against the cars that did not stop).
