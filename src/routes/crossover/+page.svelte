@@ -109,7 +109,7 @@
     const head = i18n.t(`crossover.faster.${faster}`);
     if (cross.payback === null) return `${head} · ${i18n.t("crossover.tooClose")}`;
     if (cross.lapsLeft !== null && cross.payback > cross.lapsLeft) return `${head} · ${i18n.t("crossover.tooLate")}`;
-    return `${head} · ${i18n.t("crossover.payback", { n: cross.payback })}`;
+    return `${head} · ${cross.payback === 1 ? i18n.t("crossover.paybackOne") : i18n.t("crossover.payback", { n: cross.payback })}`;
   }
 
   /** Which sectors both tyre types have done, e.g. "S2" or "S1 + S2". */
@@ -246,7 +246,7 @@
                     {#if row.done > 0 && row.done < 3 && row.difference !== null}<span class="chip early" title={i18n.t("crossover.sectorsTitle")}
                         >{row.done === 1 ? i18n.t("crossover.sectorsOne") : i18n.t("crossover.sectors", { n: row.done })}</span
                       >{/if}
-                    {#if row.box}<span class="chip box" title={i18n.t("crossover.boxTitle", { n: row.payback ?? 0 })}>{i18n.t("crossover.box")}</span>{/if}
+                    {#if row.box}<span class="chip box" title={row.payback === 1 ? i18n.t("crossover.boxTitleOne") : i18n.t("crossover.boxTitle", { n: row.payback ?? 0 })}>{i18n.t("crossover.box")}</span>{/if}
                     {#if row.gambledFirst}<span class="chip first">{i18n.t("crossover.gambled")}</span>{/if}
                   </span>
                 </td>

@@ -100,6 +100,12 @@ describe("opening a setup by itself", () => {
     expect(autoStatus(quali, null, false, setups)).toEqual({ state: "off" });
   });
 
+  it("a setup that could not open is not called opened, nor tried again", () => {
+    const failed = { id: "9551|q", name: "TV + laptop (Quali)", failed: true } as const;
+    expect(autoStatus(quali, failed, true, setups)).toEqual({ state: "failed", kind: "qualifying", name: failed.name });
+    expect(readHandled(JSON.stringify(failed))).toEqual(failed);
+  });
+
   it("a setup marked later in the same session still opens", () => {
     const later = [...setups, { name: "Laptop VT", session: "practice" as const, windows: ["sectors"], screensMatch: true }];
     expect(autoStatus({ kind: "practice", id: "p" }, null, true, later)).toEqual({ state: "open", kind: "practice", name: "Laptop VT" });

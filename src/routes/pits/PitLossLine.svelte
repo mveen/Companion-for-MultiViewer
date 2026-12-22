@@ -7,6 +7,7 @@
   import type { StopCost } from "../../lib/safetyCar";
   import { OWN_LOSS_MAX, OWN_LOSS_MIN } from "../../lib/settings";
   import { settings } from "../../lib/settings.svelte";
+  import { parseNumber } from "../../lib/numberText";
 
   let { cost, circuit, measuredStops }: { cost: StopCost; circuit: number | null; measuredStops: number } = $props();
 
@@ -40,9 +41,8 @@
 
   /** "" = not set; otherwise a number in range, with a comma or a point. */
   function read(value: string): number | null | undefined {
-    const t = value.trim().replace(",", ".");
-    if (t === "") return null;
-    const n = Number(t);
+    const n = parseNumber(value);
+    if (n === "") return null;
     return Number.isFinite(n) && n >= OWN_LOSS_MIN && n <= OWN_LOSS_MAX ? Math.round(n * 10) / 10 : undefined;
   }
 

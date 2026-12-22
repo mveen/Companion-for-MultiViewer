@@ -4,7 +4,7 @@
 import type { Locale } from "./core";
 
 /** The region each app language is written for; "en" alone would mean US English. */
-const INTL_LOCALES: Record<Locale, string> = { en: "en-GB", nl: "nl-NL" };
+const INTL_LOCALES: Record<Locale, string> = { en: "en-GB", nl: "nl-NL", de: "de-DE", fr: "fr-FR", es: "es-ES" };
 
 /** The full locale tag for Intl and for <html lang>; unknown input falls back to British English. */
 export function intlLocale(locale: string): string {

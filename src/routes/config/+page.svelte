@@ -6,6 +6,7 @@
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
   import "../../lib/config/config.css";
+  import { invoke } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
   import About from "../../lib/About.svelte";
   import { backup } from "../../lib/config/backup.svelte";
@@ -26,6 +27,7 @@
   import { listenAll } from "../../lib/events";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
+  import { menuTexts } from "../../lib/menuTexts";
   import PitLossCircuits from "../../lib/PitLossCircuits.svelte";
   import { settings } from "../../lib/settings.svelte";
   import Shortcuts from "../../lib/Shortcuts.svelte";
@@ -41,6 +43,8 @@
   // Here and not in their own parts: these also go on while another view is open.
   $effect(() => shortcutStatus.register());
   $effect(() => setups.openAutomatically());
+  // The menu bar is made by the app itself: give it its texts, again when the language changes.
+  $effect(() => void invoke("set_menu_texts", { texts: menuTexts(i18n.t) }).catch(() => {}));
 
   function showView(next: View) {
     view = next;

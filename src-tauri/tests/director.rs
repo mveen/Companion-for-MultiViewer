@@ -39,6 +39,8 @@ struct Mock {
     ignore_syncs: u32,
     /// Een bedekt venster (niet bovenop) laadt niet.
     covered_stalls: bool,
+    /// Zoveel keer mislukt het sluiten van een speler.
+    refuse_deletes: u32,
     /// Spoelen doet niets.
     ignore_seeks: bool,
 }
@@ -57,6 +59,7 @@ impl Mock {
             ignore_syncs: 0,
             covered_stalls: false,
             ignore_seeks: false,
+            refuse_deletes: 0,
         }
     }
 
@@ -156,6 +159,9 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                             m.pending.push((Instant::now() + after, p));
                         }
                         json!({ "data": { "playerCreate": new_id } })
+                    } else if query.contains("playerDelete") && m.refuse_deletes > 0 {
+                        m.refuse_deletes -= 1;
+                        json!({ "errors": [{ "message": "cannot close" }] })
                     } else if query.contains("playerDelete") {
                         m.log.push(format!("delete {id}"));
                         m.players.retain(|p| p.id != id);
@@ -354,4 +360,36 @@ async fn when_the_new_onboard_does_not_come_the_old_one_stays() {
     assert_eq!(director.cut(&syncer, "LEC").await.unwrap_err(), "notPlaying");
     assert_eq!(log(&mock), ["create LEC", "muted 10 true", "sync 1", "top 10 true", "delete 10"]);
     assert_eq!(mock.lock().unwrap().players.len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_screen_the_user_opens_during_a_cut_is_left_alone() {
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
+    let m = mock.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let mut m = m.lock().unwrap();
+        m.players.push(feed("98", "TRACKER"));
+        m.players.push(onboard("99", "HAM"));
+    });
+    director.cut(&syncer, "LEC").await.unwrap();
+    let l = log(&mock);
+    assert!(!l.iter().any(|x| x.contains(" 98") || x.contains(" 99")), "{l:?}");
+    let ids: Vec<String> = mock.lock().unwrap().players.iter().map(|p| p.id.clone()).collect();
+    assert_eq!(ids, ["1", "98", "99", "10"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_onboards_never_stay_open_when_the_old_one_does_not_close() {
+    let ids = |mock: &Arc<Mutex<Mock>>| -> Vec<String> { mock.lock().unwrap().players.iter().map(|p| p.id.clone()).collect() };
+    // Eén keer mislukt: de tweede poging lukt.
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
+    mock.lock().unwrap().refuse_deletes = 1;
+    director.cut(&syncer, "LEC").await.unwrap();
+    assert_eq!(ids(&mock), ["1", "10"]);
+    // Blijft het mislukken, dan gaat de nieuwe weer dicht.
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
+    mock.lock().unwrap().refuse_deletes = 2;
+    assert_eq!(director.cut(&syncer, "LEC").await.unwrap_err(), "notClosed");
+    assert_eq!(ids(&mock), ["1", "2"]);
 }

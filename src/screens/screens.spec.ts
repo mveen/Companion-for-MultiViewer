@@ -1,5 +1,5 @@
-// Opens every window of the built app in a real browser, with example data, in both
-// languages, and checks that it shows what it should without errors.
+// Opens every window of the built app in a real browser, with example data, in every
+// language, and checks that it shows what it should without errors.
 // Run with `npm run build && npm run test:screens`.
 // @ts-expect-error type error without @types/node package
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -9,6 +9,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cameBack, crashed, flags, onCircuit, practised, quali, race, safetyCar, sync, waiting, type Capture } from "./data";
+import { SUPPORTED_LOCALES } from "../lib/i18n/core";
 import { installFakeCore, type FakeCore, type FakeWindow } from "./fakeCore";
 
 type Screen = {
@@ -28,7 +29,7 @@ const SCREENS: Record<string, Screen> = {
   config: { data: race, shows: ["Companion"] },
   crash: { data: crashed, shows: ["Colapinto"], emptyWhileWaiting: true },
   crossover: { data: race, shows: ["S1", "S3"] },
-  director: { data: race, shows: ["VER"] },
+  director: { data: race, shows: ["LEC"] },
   driver: { data: race, shows: ["Hamilton", "Ferrari"] },
   longruns: { data: practised, shows: ["VER", "HAM"] },
   missed: { data: race, shows: ["HAM"], away: cameBack, emptyWhileWaiting: true },
@@ -95,6 +96,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       window_bounds: [0, 0, config.width, config.height],
       setups_state: { setups: [], screens: [] },
       set_shortcuts: {},
+      set_menu_texts: null,
       set_crash_display_seconds: null,
       set_car_positions: null,
       set_sync_config: null,
@@ -128,7 +130,7 @@ it("covers every window", () => {
 });
 
 describe.each(Object.entries(SCREENS))("%s", (name, screen) => {
-  it.concurrent.each(["en", "nl"])("shows its data (%s)", async (locale) => {
+  it.concurrent.each(SUPPORTED_LOCALES)("shows its data (%s)", async (locale) => {
     const opened = await open(name, locale, screen.data, screen.away);
     const { page } = opened;
     if (screen.event) {
@@ -322,6 +324,14 @@ describe("the configuration window", () => {
     await page.getByRole("spinbutton", { name: "Pit loss if the circuit is unknown" }).fill("999");
     await page.keyboard.press("Tab");
     expect((await saved()).pitLoss).toBe(40);
+    const pitLoss = page.getByRole("spinbutton", { name: "Pit loss if the circuit is unknown" });
+    expect(await pitLoss.inputValue()).toBe("40");
+    // Not a number: nothing changes, and the box shows the value again.
+    await pitLoss.fill("abc");
+    await page.keyboard.press("Tab");
+    expect(await pitLoss.inputValue()).toBe("40");
+    await pitLoss.press("ArrowDown");
+    expect((await saved()).pitLoss).toBe(39.5);
     await page.locator("#tile-driver .pick").click();
     await page.locator("#details select").nth(1).selectOption("16");
     expect((await saved()).drivers).toEqual(["44", "16", "", ""]);
@@ -339,6 +349,27 @@ describe("the configuration window", () => {
     await page.getByLabel("Show sectors as").selectOption("circuit");
     await page.getByLabel("Drivers on the circuit").selectOption("all");
     expect(await saved()).toMatchObject({ sectorsView: "circuit", sectorsDrivers: "all" });
+    await check(opened);
+  });
+
+  it.concurrent("changes the menu bar along with the language", async ({ expect }) => {
+    const opened = await openConfig();
+    const { page } = opened;
+    const quit = () =>
+      page.evaluate(() => {
+        const calls = (window as unknown as FakeWindow).__calls.filter((c) => c.command === "set_menu_texts");
+        return (calls.at(-1)?.args as { texts: Record<string, string> } | undefined)?.texts.quit;
+      });
+    await expect.poll(quit).toBe("Quit {app}");
+    await page.locator("select").first().selectOption("de");
+    await expect.poll(quit).toBe("{app} beenden");
+    // Decimals have a point in every language, and typing a comma works.
+    await page.locator("#tile-battles .pick").click();
+    await page.locator("#details summary").click();
+    const gap = page.getByRole("spinbutton", { name: "„Jetzt“" });
+    await gap.fill("1,5");
+    await page.keyboard.press("Tab");
+    expect(await gap.inputValue()).toBe("1.5");
     await check(opened);
   });
 

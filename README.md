@@ -355,7 +355,8 @@ it; click a tile to see its settings in the panel on the right (in a narrow wind
 below the tile). It also has:
 
 - **Appearance** of the settings window: Auto (follows macOS), Light or Dark.
-- **Language**: English (British English, 24-hour clock) or Dutch.
+- **Language**: English (British English), Dutch, German, French or Spanish. The macOS
+  menu bar follows. Every language uses a 24-hour clock and a decimal point, as in F1 timing.
 - **Text size**: per window, text either grows with the window or keeps one fixed
   size for all such windows, so a smaller window scrolls instead of shrinking the text.
 - **Setups**: save the windows that are open now, with their place and size, under
@@ -492,9 +493,13 @@ COMPANION_RECORDINGS=~/Downloads npm run contract  # recorded sessions still giv
 when MultiViewer sends data Companion does not recognise (after 10 seconds),
 instead of letting windows go quiet.
 
-The UI is in English (default) and Dutch; texts are in `src/lib/i18n/locales`.
-English is the source language, and every other language must have exactly the
-same keys (checked by the tests).
+The app is in English (default), Dutch, German, French and Spanish; texts are in
+`src/lib/i18n/locales`, including those of the macOS menu bar (`menu.bar.*`). English is
+the source language, and every other language must have exactly the same keys. The tests
+check this, and also that no text is written straight into a page.
+
+To add a language, create its file in `src/lib/i18n/locales` and register it in
+`src/lib/i18n/core.ts`, `src/lib/i18n/format.ts` and `src/lib/config/Flag.svelte`.
 
 When Companion gets a new connection or stores something new, also update the
 About texts in `src/lib/about.ts` and the locales: `about.test.ts` fails otherwise.

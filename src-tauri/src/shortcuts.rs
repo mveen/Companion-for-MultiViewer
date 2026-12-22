@@ -60,20 +60,6 @@ impl Action {
     pub fn from_key(key: &str) -> Option<Action> {
         Action::ALL.into_iter().find(|a| a.key() == key)
     }
-
-    /// Menuregel in het menu Playback (Brits Engels, zoals de rest van de app).
-    pub fn menu_text(self) -> &'static str {
-        match self {
-            Action::PauseAll => "Pause or Resume All Screens",
-            Action::SkipRedFlag => "Skip Red Flag",
-            Action::SessionStart => "Jump to Session Start",
-            Action::Back => "Back 10 Seconds",
-            Action::Forward => "Forward 10 Seconds",
-            Action::Return => "Return to Where I Was",
-            Action::ToggleOverlays => "Hide or Show Overlays",
-            Action::Away => "Step Away or I'm Back",
-        }
-    }
 }
 
 /// Uitkomst van het vastleggen van één sneltoets, voor de instellingen.
