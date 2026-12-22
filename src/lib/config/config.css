@@ -1,0 +1,350 @@
+/*
+  Shared look of the configuration window. The rules start with .cfg, so they do not
+  touch the other views in this window (About, Shortcuts, Pit loss), which style
+  themselves. The overlay windows keep their F1 TV look (theme.css).
+*/
+/* Colours of this window only; the overlay windows keep their F1 TV look (theme.css). */
+:root {
+  --c-bg: #141621;
+  --c-card: #1e2130;
+  --c-line: #3a3f53;
+  --c-text: #f1f2f6;
+  --c-soft: #d3d6e2;
+  --c-muted: #a5aabb;
+  --c-field: #161823;
+  --c-accent: #3d64d8;
+  --c-accent-line: #6d8ff0;
+  --c-btn-line: #555b72;
+  --c-off: #9095a8;
+  --c-off-bg: #2a2e3e;
+  --c-off-text: #8a8fa2;
+  --c-sel: #28304d;
+  --c-chip-bg: #263463;
+  --c-chip-line: #4a5fa8;
+  --c-chip-text: #d5defb;
+  --c-hidden-bg: #1a1c29;
+  --c-hidden-line: #4a4f66;
+  --c-ok-bg: #12301f;
+  --c-ok-line: #2e7d4f;
+  --c-ok-text: #c8f0d6;
+  --c-ok-dot: #3ccf7a;
+  --c-warn-bg: #352b12;
+  --c-warn-line: #8f7224;
+  --c-warn-text: #f4d681;
+  --c-warn-dot: #e0a93a;
+  --c-focus: #8fb0ee;
+  --c-error: #ff8a80;
+}
+:root[data-theme="light"] {
+  --c-bg: #f2f3f7;
+  --c-card: #ffffff;
+  --c-line: #d3d6e0;
+  --c-text: #151722;
+  --c-soft: #33374a;
+  --c-muted: #555b6c;
+  --c-field: #ffffff;
+  --c-accent: #2b4fc0;
+  --c-accent-line: #2b4fc0;
+  --c-btn-line: #b3b7c6;
+  --c-off: #8a8fa0;
+  --c-off-bg: #e6e8ee;
+  --c-off-text: #737889;
+  --c-sel: #e9eefc;
+  --c-chip-bg: #e3e9fb;
+  --c-chip-line: #b9c6ef;
+  --c-chip-text: #21409f;
+  --c-hidden-bg: #fafbfc;
+  --c-hidden-line: #b9bdcb;
+  --c-ok-bg: #e5f5ec;
+  --c-ok-line: #8fcfa9;
+  --c-ok-text: #14532d;
+  --c-ok-dot: #1d8a4b;
+  --c-warn-bg: #fbf1d9;
+  --c-warn-line: #dcb253;
+  --c-warn-text: #5e4200;
+  --c-warn-dot: #c98516;
+  --c-focus: #2b4fc0;
+  --c-error: #b3261e;
+}
+body {
+  margin: 0;
+  font-family: "Lexend", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  background: var(--c-bg);
+  color: var(--c-text);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.cfg h1,
+.cfg h2,
+.cfg p,
+.cfg ul {
+  margin: 0;
+}
+.cfg h1,
+.cfg h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.cfg h2 {
+  font-size: 14px;
+}
+.cfg .muted {
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.cfg .grow {
+  flex: 1;
+  min-width: 0;
+}
+.cfg button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.cfg button:disabled {
+  cursor: default;
+}
+.cfg button:focus-visible,
+.cfg select:focus-visible,
+.cfg input:focus-visible,
+.cfg summary:focus-visible,
+.cfg .language:focus-within {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.cfg .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-off);
+}
+.cfg .ok > .dot {
+  background: var(--c-ok-dot);
+}
+.cfg .warn > .dot {
+  background: var(--c-warn-dot);
+}
+.cfg .segmented {
+  display: flex;
+  flex: none;
+  border: 1px solid var(--c-btn-line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.cfg .segmented button {
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--c-card);
+  color: var(--c-soft);
+  white-space: nowrap;
+}
+.cfg .segmented button + button {
+  border-left: 1px solid var(--c-btn-line);
+}
+.cfg .segmented button[aria-pressed="true"] {
+  background: var(--c-accent);
+  color: #fff;
+}
+.cfg .segmented.icons button {
+  width: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.cfg .primary,
+.cfg .ghost {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.cfg .primary {
+  background: var(--c-accent);
+  border: 1px solid var(--c-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.cfg .ghost {
+  background: var(--c-card);
+  border: 1px solid var(--c-btn-line);
+  color: var(--c-text);
+}
+.cfg .ghost.active {
+  background: var(--c-sel);
+  border-color: var(--c-accent-line);
+}
+/* Grey when there is nothing to do: never a paler blue that still looks clickable. */
+.cfg .primary:disabled,
+.cfg .ghost:disabled {
+  background: var(--c-off-bg);
+  border-color: var(--c-off-bg);
+  color: var(--c-off-text);
+}
+.cfg .ghost.icon {
+  width: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.cfg .ghost.danger {
+  border-color: var(--c-error);
+  color: var(--c-error);
+}
+.cfg .link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--c-accent-line);
+  font-weight: 500;
+}
+:root[data-theme="light"] .cfg .link {
+  color: var(--c-accent);
+}
+.cfg .link:hover {
+  text-decoration: underline;
+}
+.cfg .group {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cfg .select {
+  position: relative;
+  min-width: 0;
+  flex: 0 1 220px;
+}
+.cfg .select::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -5px;
+  border-right: 1.6px solid var(--c-muted);
+  border-bottom: 1.6px solid var(--c-muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.cfg select {
+  appearance: none;
+  height: 36px;
+  width: 100%;
+  min-width: 110px;
+  box-sizing: border-box;
+  padding: 0 30px 0 10px;
+  background: var(--c-field);
+  color: var(--c-text);
+  border: 1px solid var(--c-btn-line);
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+.cfg .panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+}
+.cfg .setup-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.cfg .setup-row.sub {
+  padding-top: 10px;
+  border-top: 1px solid var(--c-line);
+  color: var(--c-soft);
+}
+.cfg .setup-row h2,
+.cfg .setup-row label {
+  flex: none;
+}
+/* A status said in words, with a coloured dot: no box. */
+.cfg .say {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--c-muted);
+}
+.cfg .say .dot {
+  position: relative;
+  top: -1px;
+}
+.cfg .say.ok {
+  color: var(--c-soft);
+}
+.cfg .say.warn {
+  color: var(--c-warn-text);
+}
+.cfg .tile-icon {
+  display: block;
+  line-height: 0;
+  color: var(--c-soft);
+}
+.cfg .chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border: 1px dashed var(--c-line);
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-line);
+}
+.cfg .chip.on {
+  border: 1px solid var(--c-chip-line);
+  background: var(--c-chip-bg);
+  color: var(--c-chip-text);
+}
+.cfg .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--c-line);
+  color: var(--c-soft);
+}
+.cfg .row-note {
+  display: block;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+.cfg .row > span {
+  min-width: 0;
+}
+.cfg .inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cfg .end {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+  margin-top: auto;
+}
+.cfg .link:disabled {
+  color: var(--c-muted);
+  text-decoration: none;
+}

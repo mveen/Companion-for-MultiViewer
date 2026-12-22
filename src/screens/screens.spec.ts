@@ -71,7 +71,7 @@ afterAll(async () => {
 
 type Opened = { page: Page; context: BrowserContext; problems: string[] };
 
-async function open(name: string, locale: string, data: Capture, away: unknown = null, settings: object = {}): Promise<Opened> {
+async function open(name: string, locale: string, data: Capture, away: unknown = null, settings: object = {}, answers: object = {}): Promise<Opened> {
   const config = windows.find((w) => w.url === `/${name}`)!;
   const context = await browser.newContext({ viewport: { width: config.width, height: config.height } });
   const page = await context.newPage();
@@ -100,6 +100,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       director_screens: [{ id: "4", tla: "VER", director: true }],
       director_cut: { ok: true },
       set_window_bounds: null,
+      ...answers,
     },
     storage: { "companion.locale": locale, "companion.settings": JSON.stringify({ drivers: ["44", "", "", ""], ...settings }) },
   };
@@ -178,4 +179,113 @@ it.concurrent.each([true, false])("shows the two-compound column only when wante
   await opened.page.getByText("HAM").first().waitFor();
   expect(await opened.page.getByText("Two compounds").count()).toBe(tyresShowRule ? 1 : 0);
   await check(opened);
+});
+
+describe("the configuration window", () => {
+  const setups = [
+    { name: "Beamer", session: "race", windows: ["racecontrol", "driver1"], screensMatch: true },
+    { name: "Laptop", session: null, windows: ["tyres"], screensMatch: true },
+  ];
+  const answers = {
+    overlay_visibility: { racecontrol: true, driver1: true },
+    placing_state: ["racecontrol"],
+    setups_state: setups,
+    open_setup: null,
+    save_setup: null,
+    delete_setup: null,
+    set_overlay_visible: null,
+    set_placing: null,
+    set_on_top: null,
+    sync_now: null,
+  };
+  const openConfig = async (more: object = {}) => {
+    const opened = await open("config", "en", race, null, {}, { ...answers, ...more });
+    await opened.page.locator("#tile-racecontrol").waitFor();
+    return opened;
+  };
+  /** What the clicks in `work` send to the core, without the reading that follows. */
+  async function sent(page: Page, work: () => Promise<unknown>) {
+    const calls = () => page.evaluate(() => (window as unknown as FakeWindow).__calls);
+    const reading = ["overlay_visibility", "placing_state", "on_top_state", "setups_state"];
+    await page.waitForTimeout(200);
+    const before = (await calls()).length;
+    await work();
+    await page.waitForTimeout(200);
+    return (await calls()).slice(before).filter((c) => !reading.includes(c.command)).map((c) => [c.command, c.args]);
+  }
+
+  it.concurrent("opens the setup for this session by itself, once", async () => {
+    const opened = await openConfig();
+    const { page } = opened;
+    await page.getByText("“Beamer” opened by itself").waitFor();
+    const all = await page.evaluate(() => (window as unknown as FakeWindow).__calls);
+    expect(all.filter((c) => c.command === "open_setup")).toEqual([{ command: "open_setup", args: { name: "Beamer" } }]);
+    await check(opened);
+  });
+
+  it.concurrent("opens, closes and moves windows", async () => {
+    const opened = await openConfig();
+    const { page } = opened;
+    const row = (name: string) => page.locator(`#tile-${name}`).getByRole("switch");
+    expect(await sent(page, () => row("tyres").click())).toEqual([["set_overlay_visible", { label: "tyres", visible: true }]]);
+    expect(await sent(page, () => row("racecontrol").click())).toEqual([["set_overlay_visible", { label: "racecontrol", visible: false }]]);
+    expect(await sent(page, () => row("driver").click())).toEqual([["set_overlay_visible", { label: "driver1", visible: false }]]);
+    expect(await sent(page, () => page.getByRole("button", { name: "Hide all" }).click())).toEqual([
+      ["set_overlay_visible", { label: "racecontrol", visible: false }],
+      ["set_overlay_visible", { label: "driver1", visible: false }],
+    ]);
+    // Only one driver is chosen, and that window is open already.
+    const shown = await sent(page, () => page.getByRole("button", { name: "Show all" }).click());
+    expect(shown).toHaveLength(13);
+    expect(JSON.stringify(shown)).not.toContain("driver");
+    expect(await sent(page, () => page.locator("header").getByRole("switch").click())).toEqual([["set_on_top", { label: "config", on: false }]]);
+    expect(await sent(page, () => page.getByRole("button", { name: "Sync now" }).click())).toEqual([["sync_now", {}]]);
+    await check(opened);
+  });
+
+  it.concurrent("saves and deletes setups", async () => {
+    const opened = await openConfig();
+    const { page } = opened;
+    const list = page.locator(".setups select").first();
+    await list.selectOption("Laptop");
+    expect(await sent(page, () => page.getByRole("button", { name: "Open", exact: true }).click())).toEqual([["open_setup", { name: "Laptop" }]]);
+    await page.getByRole("button", { name: "Save as…" }).click();
+    await page.locator("#setup-name").fill(" Office ");
+    expect(await sent(page, () => page.keyboard.press("Enter"))).toEqual([["save_setup", { name: "Office", session: null }]]);
+    await list.selectOption("Laptop");
+    await page.getByRole("button", { name: "Delete" }).click();
+    expect(await sent(page, () => page.locator(".setups .danger").click())).toEqual([["delete_setup", { name: "Laptop" }]]);
+    await check(opened);
+  });
+
+  it.concurrent("keeps changed settings, within their limits", async () => {
+    const opened = await openConfig();
+    const { page } = opened;
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings")!));
+    await page.locator("#tile-pits .pick").click();
+    await page.getByRole("spinbutton", { name: "Pit loss if the circuit is unknown" }).fill("999");
+    await page.keyboard.press("Tab");
+    expect((await saved()).pitLoss).toBe(40);
+    await page.locator("#tile-driver .pick").click();
+    await page.locator("#details select").nth(1).selectOption("16");
+    expect((await saved()).drivers).toEqual(["44", "16", "", ""]);
+    await page.getByRole("button", { name: "Dark" }).click();
+    expect((await saved()).appearance).toBe("dark");
+    await check(opened);
+  });
+
+  it.concurrent("follows the app menu, also while another view is open", async ({ expect }) => {
+    const opened = await openConfig({ open_backup: null });
+    const { page } = opened;
+    const menu = (event: string, payload: unknown = null) =>
+      page.evaluate(({ event, payload }) => (window as unknown as FakeWindow).__emit(event, payload), { event, payload });
+    await expect.poll(() => menu("show-about")).toBe(1);
+    await page.getByRole("heading", { name: "About" }).first().waitFor();
+    await menu("show-shortcuts");
+    await menu("shortcut", { action: "away", state: "failed", error: "noPlayers" });
+    expect(await page.locator("main").innerText()).toContain("no MultiViewer screen is open");
+    expect(await sent(page, () => menu("import-settings"))).toContainEqual(["open_backup", { filter: "Companion settings" }]);
+    await page.locator("#tile-tyres").waitFor();
+    await check(opened);
+  });
 });

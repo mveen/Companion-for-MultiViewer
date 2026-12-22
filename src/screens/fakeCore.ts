@@ -13,6 +13,8 @@ export type FakeCore = {
 export type FakeWindow = {
   __emit: (event: string, payload: unknown) => number;
   __unknownCommands: string[];
+  /** Every command of the app the page called, with what it sent along. */
+  __calls: { command: string; args: unknown }[];
 };
 
 export function installFakeCore({ label, answers, storage }: FakeCore) {
@@ -20,6 +22,7 @@ export function installFakeCore({ label, answers, storage }: FakeCore) {
   const callbacks = new Map<number, Handler>();
   const listeners = new Map<string, number[]>();
   const unknown: string[] = [];
+  const calls: { command: string; args: unknown }[] = [];
   let next = 1;
   for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value);
 
@@ -43,6 +46,7 @@ export function installFakeCore({ label, answers, storage }: FakeCore) {
         unknown.push(command);
         throw new Error(`unknown command: ${command}`);
       }
+      calls.push({ command, args });
       return answers[command];
     },
   };
@@ -50,6 +54,7 @@ export function installFakeCore({ label, answers, storage }: FakeCore) {
     __TAURI_INTERNALS__: internals,
     __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
     __unknownCommands: unknown,
+    __calls: calls,
     /** Sends an event to the page; returns how many listeners it reached. */
     __emit(event: string, payload: unknown) {
       const ids = listeners.get(event) ?? [];
