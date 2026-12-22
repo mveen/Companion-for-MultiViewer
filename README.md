@@ -274,7 +274,9 @@ app) and **Cmd+Q** quits.
 Right-click a window for **Reload** and **Always on top**; in a My driver window
 also for **Switch driver**. Every window, the settings window included, is on top
 by default; your choice is remembered per window. When on top, the settings window
-stays above the overlays.
+stays above the overlays. You can also switch the settings window itself with the
+**Always on top** toggle at the top of the settings window, next to the
+appearance and language controls.
 
 The settings window opens on the screen where your mouse pointer is. So does
 a window you have never placed; placed windows return to where you left them.
