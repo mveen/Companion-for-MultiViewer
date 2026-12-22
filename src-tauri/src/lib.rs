@@ -5,6 +5,7 @@ pub mod client;
 pub mod contract;
 pub mod crash;
 pub mod director;
+pub mod f1archive;
 pub mod lap_log;
 pub mod laps;
 pub mod geometry;

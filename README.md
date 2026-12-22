@@ -242,7 +242,7 @@ all MultiViewer screens at once (Companion follows):
 | --- | --- |
 | ⌃⌥ Space | Pause or resume all screens, then put them on the same picture |
 | ⌃⌥R | Skip a red flag: lands 30 seconds (adjustable) before the restart (replays only) |
-| ⌃⌥G | Jump to the start of the session (replays only) |
+| ⌃⌥G | Jump to just before the start of the session (replays only) |
 | ⌃⌥← / ⌃⌥→ | All screens 10 seconds back or forward; press quickly several times to go further |
 | ⌃⌥B | Return to where you were before your first jump or skip |
 | ⌃⌥O | Hide all open overlays; press again to bring the same ones back |
@@ -254,9 +254,13 @@ app already uses it. The same actions are in the **Playback** menu. When a short
 cannot do its job (for example, no red flag right now) macOS plays its alert sound.
 
 MultiViewer does not tell other apps when a red flag ends or a session starts (its
-own *Skip red flag* button is not in its API), so Companion looks ahead in the
-recording in growing steps and then narrows down the exact moment. The screens jump
-around for a few seconds while it searches; press the key again to stop and return.
+own *Skip red flag* button is not in its API). Companion reads it from F1's public
+live timing archive instead, so it jumps there in one go without showing anything of
+what comes next. The session start is the "RACE START" message or the first "GREEN
+LIGHT - PIT EXIT OPEN" after the planned start (about ten seconds after the lights go
+out; the start of practice and qualifying). Without the archive, Jump to session start
+uses the messages so far or the planned start time, and Skip red flag looks ahead in the
+recording step by step (press the key again to stop and return).
 
 Click a window to unlock it, then drag it or its edges (in the Moments window,
 click its title bar first); press Esc or Done to lock it again. A window also
@@ -316,6 +320,9 @@ local MultiViewer API on your own Mac. Besides that it only goes online for:
 - in a replay, when lap times are missing after a jump forward: the lap times of
   that session from [OpenF1](https://openf1.org/) (`api.openf1.org`; open source,
   free for non-commercial use). Only the session number is sent;
+- when you press Skip red flag or Jump to session start in a replay: two small files
+  from F1's public live timing archive (`livetiming.formula1.com`). Only the session's
+  path is sent;
 - while the rain radar window is open: radar images from
   [LibreWXR](https://librewxr.net/) (CC BY 4.0; tiles with Italian radar
   CC BY-SA 4.0), a rain forecast from [Open-Meteo](https://open-meteo.com/)

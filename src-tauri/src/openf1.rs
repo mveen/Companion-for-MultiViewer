@@ -59,7 +59,7 @@ pub fn archive_ready(state: &Value, now_ms: i64) -> bool {
 }
 
 /// "2026-08-23T17:00:00" plaatselijke tijd met verschuiving "02:00:00" → ms sinds 1970 (UTC).
-fn local_to_utc_ms(local: &str, offset: &str) -> Option<i64> {
+pub(crate) fn local_to_utc_ms(local: &str, offset: &str) -> Option<i64> {
     let (date, time) = local.split_once('T')?;
     let mut d = date.split('-').map(|p| p.parse::<i64>());
     let (y, m, day) = (d.next()?.ok()?, d.next()?.ok()?, d.next()?.ok()?);

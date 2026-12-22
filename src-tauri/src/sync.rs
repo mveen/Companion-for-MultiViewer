@@ -44,6 +44,7 @@ const SEARCH_MAX_MS: i64 = 4 * 3_600_000;
 const SEARCH_PRECISION_MS: i64 = 4_000;
 /// Een zoekstap is "aangekomen" als de klok van de live timing zo dicht bij het doel staat.
 const PROBE_FOLLOW_MS: i64 = 8_000;
+const INFO_QUERY: &str = "{ f1LiveTimingState { SessionInfo RaceControlMessages } }";
 const STATE_QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus } liveTimingClock { paused systemTime trackTime } }";
 
 /// Waarnaar `Syncer::skip` zoekt.
@@ -281,6 +282,8 @@ pub struct Syncer {
     searching: Arc<std::sync::atomic::AtomicBool>,
     /// Verzoek om die zoektocht te stoppen.
     cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// Adres van het F1-archief (f1archive.rs); in tests een nagebootste server.
+    archive_url: Arc<Mutex<String>>,
 }
 
 fn epoch_ms() -> u64 {
@@ -348,6 +351,7 @@ impl Syncer {
             pending_step: Arc::default(),
             searching: Arc::default(),
             cancel: Arc::default(),
+            archive_url: Arc::new(Mutex::new(crate::f1archive::DEFAULT_URL.to_string())),
         }
     }
 
@@ -358,6 +362,11 @@ impl Syncer {
 
     fn quiet(&self) -> bool {
         self.quiet_until.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|until| Instant::now() < until)
+    }
+
+    /// Haal het F1-archief hier vandaan (tests).
+    pub fn set_archive_url(&self, url: &str) {
+        *self.archive_url.lock().unwrap_or_else(|e| e.into_inner()) = url.to_string();
     }
 
     /// Schrijf het sprong-logboek naar dit bestand.
@@ -945,8 +954,7 @@ impl Syncer {
             }
             inner.status.can_return = inner.return_to.is_some();
         }
-        let data_start = self.timing_start().await;
-        let found = self.search(kind, start, past, data_start).await;
+        let found = self.find_target(kind, start, past).await;
         let target = match found {
             Ok(t) => t,
             Err(e) => {
@@ -960,6 +968,72 @@ impl Syncer {
         let land = target - i64::from(lead_in.min(600)) * 1000;
         self.note(format!("  found {}: landing {} s before it", utc_clock(target), lead_in.min(600)));
         self.seek_inner(Target::At(land), Some(label)).await
+    }
+
+    /// Waar het heen moet. Eerst uit het F1-archief: dat kent de hele sessie, dus er hoeft
+    /// niets vooruit bekeken te worden (geen spoilers). Zonder archief: naar de start via
+    /// de berichten tot nu of de geplande starttijd, en alleen terug zoeken (het verleden
+    /// verklapt niets); een rode vlag zoekt dan nog wel vooruit.
+    async fn find_target(&self, kind: Skip, start: i64, past: bool) -> Result<i64, String> {
+        use crate::f1archive;
+        let info = self.post(json!({ "query": INFO_QUERY })).await?;
+        let state = info.pointer("/data/f1LiveTimingState").cloned().unwrap_or(Value::Null);
+        let session = state.get("SessionInfo");
+        let scheduled = session.and_then(|i| {
+            let local = i.get("StartDate")?.as_str()?;
+            let offset = i.get("GmtOffset").and_then(Value::as_str).unwrap_or("00:00:00");
+            crate::openf1::local_to_utc_ms(local, offset)
+        });
+        let archive = match session.and_then(|i| i.get("Path")).and_then(Value::as_str) {
+            Some(path) => {
+                let base = self.archive_url.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let http = reqwest::Client::builder().timeout(f1archive::TIMEOUT).build().map_err(|e| e.to_string())?;
+                f1archive::fetch(&http, &base, path).await
+            }
+            None => Err("noArchivePath".to_string()),
+        };
+        match &archive {
+            Ok(a) => self.note(format!("  F1 archive: {} status lines, {} messages", a.status.len(), a.messages.len())),
+            Err(e) => self.note(format!("  F1 archive not available ({e})")),
+        }
+        match kind {
+            Skip::SessionStart => {
+                if let Ok(a) = &archive
+                    && let Some(t) = f1archive::session_start(&a.messages, f1archive::first_started(&a.status), scheduled)
+                {
+                    self.note(format!("  start from the archive: {}", utc_clock(t)));
+                    return Ok(t);
+                }
+                if past {
+                    let history = f1archive::parse_messages(state.get("RaceControlMessages").unwrap_or(&Value::Null));
+                    if let Some(t) = f1archive::session_start(&history, None, scheduled) {
+                        self.note(format!("  start from the messages so far: {}", utc_clock(t)));
+                        return Ok(t);
+                    }
+                    // Terug zoeken kijkt alleen in het verleden: verklapt niets.
+                    let data_start = self.timing_start().await;
+                    return self.search(kind, start, true, data_start).await;
+                }
+                // Nog vóór de start, zonder archief: naar de geplande start, niet verder kijken.
+                match scheduled {
+                    Some(t) if t > start => {
+                        self.note(format!("  planned start {}", utc_clock(t)));
+                        Ok(t)
+                    }
+                    _ => Err("notStartedYet".to_string()),
+                }
+            }
+            Skip::RedFlag => {
+                if let Ok(a) = &archive
+                    && let Some(t) = f1archive::red_flag_end(&a.status, start)
+                {
+                    self.note(format!("  red flag ends (archive): {}", utc_clock(t)));
+                    return Ok(t);
+                }
+                let data_start = self.timing_start().await;
+                self.search(kind, start, past, data_start).await
+            }
+        }
     }
 
     /// Zoekt het moment waarop `kind` bereikt wordt. `past`: dat is nu al zo (dan terug zoeken).

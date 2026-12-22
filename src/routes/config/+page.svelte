@@ -95,7 +95,7 @@
   });
 
   type ShortcutEvent = { action: ShortcutAction; state: "running" | "done" | "failed"; detail?: string | null; error?: string };
-  const SHORTCUT_ERRORS = ["noRedFlag", "live", "noPlayers", "noReturn", "noOverlays", "notFound", "cancelled", "busy", "timingDidNotFollow", "noClock"];
+  const SHORTCUT_ERRORS = ["noRedFlag", "live", "noPlayers", "noReturn", "noOverlays", "notFound", "cancelled", "busy", "timingDidNotFollow", "noClock", "notStartedYet"];
   function describeShortcut(e: ShortcutEvent): { text: string; tone: "ok" | "warn" | "busy" } {
     const name = i18n.t(`shortcuts.action.${e.action}` as MessageKey);
     if (e.state === "running") return { text: i18n.t("shortcuts.last.running", { name }), tone: "busy" };

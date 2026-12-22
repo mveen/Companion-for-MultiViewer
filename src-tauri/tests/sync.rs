@@ -43,6 +43,10 @@ struct Mock {
     session_start: Option<i64>,
     /// Alle spelers staan op pauze (via playerSetPaused).
     paused: bool,
+    /// `SessionInfo` zoals MultiViewer die geeft (met `Path` voor het F1-archief).
+    session_info: Option<Value>,
+    /// Race control-berichten (baantijd, tekst); MultiViewer toont alleen die tot nu.
+    messages: Vec<(i64, String)>,
 }
 
 /// Baantijd (ms) die bij een beeldtijd hoort.
@@ -172,7 +176,18 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                             _ if red => "Aborted",
                             _ => "Started",
                         };
-                        let state = json!({ "TrackStatus": { "Status": if red { "5" } else { "1" } }, "SessionStatus": { "Status": session } });
+                        let messages: Vec<Value> = m
+                            .messages
+                            .iter()
+                            .filter(|(t, _)| *t <= at)
+                            .map(|(t, text)| json!({ "Utc": utc(*t), "Message": text }))
+                            .collect();
+                        let state = json!({
+                            "TrackStatus": { "Status": if red { "5" } else { "1" } },
+                            "SessionStatus": { "Status": session },
+                            "SessionInfo": m.session_info.clone(),
+                            "RaceControlMessages": { "Messages": messages },
+                        });
                         json!({ "data": { "players": players, "f1LiveTimingState": state, "liveTimingClock": { "paused": m.paused, "systemTime": sys.to_string(), "trackTime": clock.to_string(), "liveTimingStartTime": start } } })
                     } else {
                         // Baantijd staat stil op 1 000 000 ms.
@@ -659,12 +674,11 @@ async fn without_a_red_flag_nothing_moves() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn jumping_to_the_start_works_from_before_and_after_it() {
-    // Voorbeschouwing: de sessie begint op beeld 1 800 s.
+    // Voorbeschouwing, zonder archief en zonder geplande tijd: niet vooruit kijken.
     let (mock, syncer) = replay(200.0, |m| m.session_start = Some(track_of(1_800.0))).await;
-    syncer.skip(Skip::SessionStart, 30).await.unwrap();
-    let t = video(&mock);
-    assert!((t - 1_770.0).abs() < 6.0, "forward: {t}");
-    // Al ver in de sessie: terug zoeken.
+    assert_eq!(syncer.skip(Skip::SessionStart, 30).await, Err("notStartedYet".to_string()));
+    assert!((video(&mock) - 200.0).abs() < 3.0, "{}", video(&mock));
+    // Al ver in de sessie, zonder berichten: terug zoeken (verklapt niets).
     let (mock, syncer) = replay(5_000.0, |m| m.session_start = Some(track_of(1_800.0))).await;
     syncer.skip(Skip::SessionStart, 0).await.unwrap();
     let t = video(&mock);
@@ -687,4 +701,113 @@ async fn a_second_press_stops_the_search_and_returns() {
 async fn live_video_cannot_skip() {
     let (_mock, syncer) = setup(vec![player("2", "F1 LIVE", true, false)]).await;
     assert_eq!(syncer.skip(Skip::RedFlag, 30).await, Err("live".to_string()));
+}
+
+/// Een nagebootst F1-archief: geeft per bestand een vaste tekst en telt de verzoeken.
+async fn archive_server(files: Vec<(&'static str, String)>) -> (String, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/static", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = [0u8; 4096];
+            let n = socket.read(&mut buffer).await.unwrap_or(0);
+            let head = String::from_utf8_lossy(&buffer[..n]).to_string();
+            let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
+            seen.lock().unwrap().push(path.clone());
+            let body = files.iter().find(|(f, _)| path.ends_with(f)).map(|(_, b)| b.clone());
+            let response = match body {
+                Some(b) => format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len()),
+                None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
+            };
+            let _ = socket.write_all(response.as_bytes()).await;
+        }
+    });
+    (url, asked)
+}
+
+const PATH: &str = "2026/2026-07-05_British_Grand_Prix/2026-07-05_Race/";
+
+fn info() -> Value {
+    // Gepland: 15:00 plaatselijke tijd = RACE_START (GmtOffset 0).
+    json!({ "Path": PATH, "StartDate": utc(RACE_START), "GmtOffset": "00:00:00", "Type": "Race" })
+}
+
+fn session_data(entries: &[(i64, &str, &str)]) -> String {
+    let series: Vec<Value> = entries.iter().map(|(t, k, v)| json!({ "Utc": format!("{}Z", utc(*t)), *k: v })).collect();
+    format!("\u{feff}{}", json!({ "Series": [], "StatusSeries": series }))
+}
+
+fn control(entries: &[(i64, &str)]) -> String {
+    let list: Vec<Value> = entries.iter().map(|(t, m)| json!({ "Utc": utc(*t), "Message": m })).collect();
+    format!("\u{feff}{}", json!({ "Messages": list }))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn with_the_archive_the_start_is_found_without_looking_ahead() {
+    // Lichten uit 3 min na de geplande start; pitstraat open 12 s later.
+    let lights = track_of(STREAM_LEAD) + 180_000;
+    let (url, asked) = archive_server(vec![
+        ("SessionData.json", session_data(&[(lights - 1_000, "SessionStatus", "Started")])),
+        ("RaceControlMessages.json", control(&[(lights - 2_400_000, "GREEN LIGHT - PIT EXIT OPEN"), (lights + 12_000, "GREEN LIGHT - PIT EXIT OPEN")])),
+    ])
+    .await;
+    let (mock, syncer) = replay(200.0, |m| {
+        m.session_info = Some(info());
+        m.session_start = Some(lights - 1_000);
+    })
+    .await;
+    syncer.set_archive_url(&url);
+    syncer.skip(Skip::SessionStart, 30).await.unwrap();
+    let want = STREAM_LEAD + 180.0 + 12.0 - 30.0;
+    assert!((video(&mock) - want).abs() < 3.0, "{} vs {want}", video(&mock));
+    // Eén sprong, geen proefstappen: niets van de race te zien.
+    assert_eq!(count(&mock, "seek"), 1);
+    assert!(asked.lock().unwrap().iter().any(|p| p == &format!("/static/{PATH}SessionData.json")), "{:?}", asked.lock().unwrap());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn with_the_archive_a_red_flag_is_skipped_in_one_jump() {
+    let (from, to) = (track_of(3_000.0), track_of(4_900.0));
+    let (url, _) = archive_server(vec![
+        ("SessionData.json", session_data(&[(from, "TrackStatus", "Red"), (to, "TrackStatus", "SCDeployed")])),
+        ("RaceControlMessages.json", control(&[])),
+    ])
+    .await;
+    let (mock, syncer) = replay(3_100.0, |m| {
+        m.red = Some((from, to));
+        m.session_info = Some(info());
+    })
+    .await;
+    syncer.set_archive_url(&url);
+    syncer.skip(Skip::RedFlag, 30).await.unwrap();
+    assert!((video(&mock) - 4_870.0).abs() < 3.0, "{}", video(&mock));
+    assert_eq!(count(&mock, "seek"), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_the_archive_the_start_comes_from_the_schedule_or_the_messages() {
+    // Archief onbereikbaar. Voorbeschouwing: naar de geplande start, in één keer.
+    let (mock, syncer) = replay(200.0, |m| {
+        m.session_info = Some(info());
+        m.session_start = Some(track_of(STREAM_LEAD + 180.0));
+    })
+    .await;
+    syncer.set_archive_url("http://127.0.0.1:9/static");
+    syncer.skip(Skip::SessionStart, 30).await.unwrap();
+    assert!((video(&mock) - (STREAM_LEAD - 30.0)).abs() < 3.0, "{}", video(&mock));
+    assert_eq!(count(&mock, "seek"), 1);
+    // Al in de race: het eerste "PIT EXIT OPEN" na de geplande start, uit de berichten tot nu.
+    let open = track_of(STREAM_LEAD) + 192_000;
+    let (mock, syncer) = replay(5_000.0, |m| {
+        m.session_info = Some(info());
+        m.messages = vec![(track_of(STREAM_LEAD) - 2_400_000, "GREEN LIGHT - PIT EXIT OPEN".into()), (open, "GREEN LIGHT - PIT EXIT OPEN".into())];
+    })
+    .await;
+    syncer.set_archive_url("http://127.0.0.1:9/static");
+    syncer.skip(Skip::SessionStart, 20).await.unwrap();
+    assert!((video(&mock) - (STREAM_LEAD + 192.0 - 20.0)).abs() < 3.0, "{}", video(&mock));
+    assert_eq!(count(&mock, "seek"), 1);
 }
