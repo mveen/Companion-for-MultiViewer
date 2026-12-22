@@ -22,8 +22,9 @@
     type TyreFilter,
   } from "../../lib/weekend";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 480, height: 300 };
+  const MIN = minSize("longruns");
   const PAD = { left: 52, right: 44, top: 10, bottom: 22 };
 
   const connected = $derived(live.connection?.kind === "connected");

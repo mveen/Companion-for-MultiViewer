@@ -4,6 +4,7 @@
 
 import type { SyncState } from "./race";
 import type { MessageKey } from "./i18n/locales/en";
+import type { SessionKind } from "./windows";
 
 /** Hidden; shown; shown but unlocked (yellow frame, waiting for Done); shown but other windows can cover it. */
 export type TileState = "hidden" | "shown" | "moving" | "covered";
@@ -39,51 +40,8 @@ export function syncChip(enabled: boolean, state: SyncState | undefined): SyncCh
 }
 
 /** The kinds of session a setup can open for by itself. */
-export const PROFILE_KINDS = ["practice", "qualifying", "race"] as const;
-export type ProfileKind = (typeof PROFILE_KINDS)[number];
-
-/** The rows of the window list, in the order the user chose (19 Dec 2026). */
-export const WINDOW_ORDER = [
-  "racecontrol",
-  "sectors",
-  "crash",
-  "battles",
-  "moments",
-  "pits",
-  "tyres",
-  "longruns",
-  "driver",
-  "director",
-  "radar",
-  "crossover",
-  "missed",
-  "quali",
-  "potential",
-] as const;
-export type WindowRow = (typeof WINDOW_ORDER)[number];
-
-/** The order the R / Q / P labels are shown in. */
-export const USEFUL_ORDER = ["race", "qualifying", "practice"] as const satisfies readonly ProfileKind[];
-
-const ALL: readonly ProfileKind[] = USEFUL_ORDER;
-/** In which kinds of session each window is worth having open (a sprint counts as a race). */
-export const USEFUL_IN: Record<WindowRow, readonly ProfileKind[]> = {
-  racecontrol: ALL,
-  sectors: ALL,
-  crash: ALL,
-  battles: ["race"],
-  moments: ALL,
-  pits: ["race"],
-  tyres: ["race", "practice"],
-  longruns: ALL,
-  driver: ALL,
-  director: ALL,
-  radar: ALL,
-  crossover: ALL,
-  missed: ALL,
-  quali: ["qualifying"],
-  potential: ["qualifying", "practice"],
-};
+export const PROFILE_KINDS = ["practice", "qualifying", "race"] as const satisfies readonly SessionKind[];
+export type ProfileKind = SessionKind;
 
 /** A saved setup as the core describes it. */
 export type SetupSummary = { name: string; session: ProfileKind | null; windows: string[]; screensMatch: boolean };

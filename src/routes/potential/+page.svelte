@@ -7,8 +7,9 @@
   import { readableColour } from "../../lib/rcm";
   import { formatRemaining } from "../../lib/sectors";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 520, height: 180 };
+  const MIN = minSize("potential");
 
   const connected = $derived(live.connection?.kind === "connected");
   const quali = $derived(connected ? live.quali : null);

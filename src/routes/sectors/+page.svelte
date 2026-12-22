@@ -8,10 +8,11 @@
   import { settings } from "../../lib/settings.svelte";
   import { followsWindow } from "../../lib/textSize";
   import { trackTone } from "../../lib/tone";
+  import { minSize } from "../../lib/windows";
   import "../../lib/overlay.css";
 
   const place = createPlacing("sectors");
-  const MIN = { width: 160, height: 60 };
+  const MIN = minSize("sectors");
 
   onMount(() => {
     const stopPlacing = place.start();

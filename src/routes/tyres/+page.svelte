@@ -7,8 +7,9 @@
   import Tyre from "../../lib/Tyre.svelte";
   import { lossText, rateText, sparkPath, type TyreRow } from "../../lib/tyres";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 420, height: 160 };
+  const MIN = minSize("tyres");
   const SPARK = { width: 96, height: 22 };
 
   const connected = $derived(live.connection?.kind === "connected");

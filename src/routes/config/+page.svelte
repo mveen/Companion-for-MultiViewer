@@ -24,7 +24,7 @@
   import "@fontsource/lexend/400.css";
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
-  import { driverSlot, findSetup, PROFILE_KINDS, USEFUL_IN, USEFUL_ORDER, WINDOW_ORDER, type WindowRow, autoStatus, dataIssueBar, readDataIssues, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
+  import { driverSlot, findSetup, PROFILE_KINDS, autoStatus, dataIssueBar, readDataIssues, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
   import { APPEARANCES, type Appearance } from "../../lib/settings";
   import { DRY, type Dry } from "../../lib/weekend";
   import { CIRCUITS } from "../../lib/radar/circuits";
@@ -50,11 +50,9 @@
   import type { BattleRules } from "../../lib/race";
   import { settings } from "../../lib/settings.svelte";
   import { followsWindow, TEXT_SIZE_MAX, TEXT_SIZE_MIN } from "../../lib/textSize";
-  import { DRIVER_SLOTS } from "../../lib/settings";
+  import { DRIVER_LABELS, DRIVER_SLOTS, SESSION_KINDS, usefulIn, WINDOW_NAMES, type WindowLabel, type WindowName } from "../../lib/windows";
 
-  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "tyres", "longruns", "crossover", "director"] as const;
-  type CardLabel = (typeof WINDOWS)[number];
-  type WindowLabel = CardLabel | `driver${number}`;
+  type CardLabel = Exclude<WindowName, "driver">;
   const RULES = Object.keys(DEFAULT_SETTINGS.battle) as (keyof BattleRules)[];
 
   let visible = $state<Record<string, boolean>>({});
@@ -501,16 +499,12 @@
 
   // ---- Overview + details layout ----
 
-  type Tile = CardLabel | "driver";
-  const TILES: readonly Tile[] = WINDOW_ORDER;
-  // Every window must have its row: this fails to type-check when one is missing.
-  const _everyTileHasARow = (t: Tile): WindowRow => t;
   /** The tile whose settings the panel shows. */
-  let selected = $state<Tile>("racecontrol");
+  let selected = $state<WindowName>("racecontrol");
   let detailsEl = $state<HTMLElement>();
 
   /** In a narrow window the panel sits right below the chosen tile: bring it into view. */
-  async function select(tile: Tile) {
+  async function select(tile: WindowName) {
     selected = tile;
     await tick();
     if (window.matchMedia("(max-width: 760px)").matches) detailsEl?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -520,13 +514,13 @@
    * Where the panel goes in a narrow window: right after the chosen row.
    * Rows have the even places, so this is an odd one.
    */
-  const detailsOrder = $derived(TILES.indexOf(selected) * 2 + 1);
+  const detailsOrder = $derived(WINDOW_NAMES.indexOf(selected) * 2 + 1);
   const driverSwitchTitle = $derived(settings.value.drivers.some((n) => n) ? "" : i18n.t("config.driver.pickFirst"));
 
   const driverLabels = $derived(settings.value.drivers.map((_, i) => `driver${i + 1}`));
   const driversVisible = $derived(driverLabels.filter((l) => visible[l]).length);
 
-  function stateOf(tile: Tile): TileState {
+  function stateOf(tile: WindowName): TileState {
     if (tile !== "driver") return tileState(tile, visible, placing, onTop);
     // The driver tile sums up its windows: the state that needs the user most wins.
     const states = driverLabels.map((l) => tileState(l, visible, placing, onTop));
@@ -554,7 +548,7 @@
     await refresh();
   }
 
-  const shownCount = $derived(WINDOWS.filter((l) => visible[l]).length + (driversVisible > 0 ? 1 : 0));
+  const shownCount = $derived(WINDOW_NAMES.filter((l) => visible[l]).length + (driversVisible > 0 ? 1 : 0));
 
   const chip = $derived(syncChip(settings.value.syncEnabled, live.sync?.state));
   const syncWarn = $derived(settings.value.syncEnabled && chip.tone === "warn");
@@ -658,10 +652,10 @@
   </div>
 {/snippet}
 
-{#snippet usefulChips(tile: WindowRow)}
-  {@const kinds = USEFUL_IN[tile]}
+{#snippet usefulChips(tile: WindowName)}
+  {@const kinds = usefulIn(tile)}
   <span class="chips" title={i18n.t("config.useful.summary", { list: kinds.map((k) => i18n.t(`config.profile.${k}`)).join(", ") })}>
-    {#each USEFUL_ORDER as kind (kind)}
+    {#each SESSION_KINDS as kind (kind)}
       <span class="chip" class:on={kinds.includes(kind)}>{i18n.t(`config.useful.short.${kind}`)}</span>
     {/each}
   </span>
@@ -878,7 +872,7 @@
 
   <section class="windows-head" aria-labelledby="windows-title">
     <div>
-      <h2 id="windows-title">{i18n.t("config.overlayWindows")} <span class="count">· {i18n.t("config.shownCount", { n: shownCount, total: TILES.length })}</span></h2>
+      <h2 id="windows-title">{i18n.t("config.overlayWindows")} <span class="count">· {i18n.t("config.shownCount", { n: shownCount, total: WINDOW_NAMES.length })}</span></h2>
       <p class="note" class:attention={anyPlacing}>
         {#if anyPlacing}{i18n.t("config.arrangeHint")}{:else if shownCount === 0}{i18n.t("config.arrangeEmpty")}{:else}{i18n.t("config.arrangeNote")}{/if}
       </p>
@@ -897,7 +891,7 @@
   <div class="layout">
     <div class="list-col">
     <ul class="tiles">
-      {#each TILES as tile, i (tile)}
+      {#each WINDOW_NAMES as tile, i (tile)}
         {@const st = stateOf(tile)}
         {@const name = i18n.t(`config.window.${tile}`)}
         {@const stateText = tile === "driver" && st !== "hidden" ? i18n.t("config.shownCount", { n: driversVisible, total: DRIVER_SLOTS }) : ""}
@@ -921,7 +915,7 @@
       {/each}
     </ul>
     <p class="legend">
-      {#each USEFUL_ORDER as kind (kind)}
+      {#each SESSION_KINDS as kind (kind)}
         <span><span class="chip on" aria-hidden="true">{i18n.t(`config.useful.short.${kind}`)}</span>{i18n.t(`config.profile.${kind}`)}</span>
       {/each}
       <span><span class="chip" aria-hidden="true">{i18n.t("config.useful.short.qualifying")}</span>{i18n.t("config.useful.not")}</span>
@@ -945,8 +939,8 @@
         <div class="row useful-row">
           <span class="grow">{i18n.t("config.useful.in")}</span>
           <span class="pills">
-            {#each USEFUL_ORDER as kind (kind)}
-              <span class="pill" class:on={USEFUL_IN[tile].includes(kind)}>{i18n.t(`config.profile.${kind}`)}</span>
+            {#each SESSION_KINDS as kind (kind)}
+              <span class="pill" class:on={usefulIn(tile).includes(kind)}>{i18n.t(`config.profile.${kind}`)}</span>
             {/each}
           </span>
         </div>

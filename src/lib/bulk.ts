@@ -2,7 +2,7 @@
 // same core commands as the buttons per window, one window at a time. Without
 // Tauri, so this is covered by unit tests.
 
-import { PLACEABLE, type Placeable } from "./placing";
+import { WINDOW_LABELS, type WindowLabel } from "./windows";
 
 export type BulkAction = "open" | "arrange" | "lock" | "close";
 
@@ -14,8 +14,8 @@ export interface WindowState {
 export type Invoke = (command: string, args: Record<string, unknown>) => Promise<unknown>;
 
 /** The windows this action would change. Empty means there is nothing to do. */
-export function bulkTargets(action: BulkAction, state: WindowState, skip: readonly string[] = []): Placeable[] {
-  return PLACEABLE.filter((label) => {
+export function bulkTargets(action: BulkAction, state: WindowState, skip: readonly string[] = []): WindowLabel[] {
+  return WINDOW_LABELS.filter((label) => {
     // "Show all" leaves out windows with nothing to show (a driver window without a driver).
     if (action === "open") return !state.visible[label] && !skip.includes(label);
     if (action === "arrange") return state.visible[label] === true && !state.placing.includes(label);

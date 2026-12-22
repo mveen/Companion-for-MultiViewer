@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixedLayoutFor } from "./sectors";
 import {
-  FOLLOWS_WINDOW_DEFAULT,
   followsWindow,
   normalizeFollows,
   normalizeTextSize,
@@ -10,6 +9,7 @@ import {
   TEXT_SIZE_MIN,
   textKind,
 } from "./textSize";
+import { TEXT_FOLLOWS } from "./windows";
 
 describe("text size", () => {
   it("defaults to 14 px and stays within its limits", () => {
@@ -37,7 +37,6 @@ describe("text size", () => {
     expect(followsWindow(choices, "battles")).toBe(false);
     expect(followsWindow(choices, "moments")).toBe(false);
     expect(followsWindow(choices, "radar")).toBe(false);
-    // A window that came later and is not listed yet.
     expect(followsWindow(choices, "quali")).toBe(false);
   });
 
@@ -52,7 +51,7 @@ describe("text size", () => {
     expect(normalizeFollows({ driver: "yes", "Bad Key": true, __proto__x: true })).toEqual(normalizeFollows(null));
     expect(normalizeFollows([true])).toEqual(normalizeFollows(null));
     const many = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`w${"a".repeat(i % 19)}${String.fromCharCode(97 + (i % 26))}x`, true]));
-    expect(Object.keys(normalizeFollows(many)).length).toBeLessThanOrEqual(Object.keys(FOLLOWS_WINDOW_DEFAULT).length + 20);
+    expect(Object.keys(normalizeFollows(many)).length).toBeLessThanOrEqual(Object.keys(TEXT_FOLLOWS).length + 20);
   });
 });
 

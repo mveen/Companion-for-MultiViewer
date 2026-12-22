@@ -11,8 +11,9 @@
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 300, height: 220 };
+  const MIN = minSize("moments");
   const FILTER_KEY = "companion.momentsFilter";
 
   type View = MomentFilter | "missed";

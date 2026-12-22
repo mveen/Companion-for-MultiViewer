@@ -1,29 +1,6 @@
 // Placing mode: a window is shown, can be dragged and resized, until you lock it.
 // The Rust core owns the state; these are the pure helpers around it.
 
-/** Windows that have a placing mode (all overlay windows: one control for all). */
-export const PLACEABLE = [
-  "racecontrol",
-  "sectors",
-  "crash",
-  "radar",
-  "moments",
-  "missed",
-  "battles",
-  "quali",
-  "potential",
-  "pits",
-  "tyres",
-  "longruns",
-  "crossover",
-  "director",
-  "driver1",
-  "driver2",
-  "driver3",
-  "driver4",
-] as const;
-export type Placeable = (typeof PLACEABLE)[number];
-
 /**
  * Buttons and lists marked `data-no-unlock` are for using the window, not for
  * moving it: pressing them leaves a locked window locked.

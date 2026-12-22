@@ -11,6 +11,7 @@
   import PlacementFrame from "../../lib/PlacementFrame.svelte";
   import { settings } from "../../lib/settings.svelte";
   import { followsWindow } from "../../lib/textSize";
+  import { minSize } from "../../lib/windows";
   import "../../lib/overlay.css";
 
   // A new message appears, stays for a few seconds and disappears again.
@@ -32,7 +33,7 @@
   // visible and shows an example message; drag to move, drag the edges to resize,
   // Esc locks it. Otherwise it is invisible; a click on it unlocks it again.
   const place = createPlacing("racecontrol");
-  const MIN = { width: 200, height: 28 };
+  const MIN = minSize("racecontrol");
 
   onMount(() => {
     const stopPlacing = place.start();

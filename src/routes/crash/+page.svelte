@@ -8,13 +8,14 @@
   import PlacementFrame from "../../lib/PlacementFrame.svelte";
   import { settings } from "../../lib/settings.svelte";
   import { followsWindow } from "../../lib/textSize";
+  import { minSize } from "../../lib/windows";
   import "../../lib/overlay.css";
 
   // Placing mode (started from the configuration window): the window is clearly
   // visible, you drag it to move it and drag its edges to resize it, and Esc locks
   // it. Otherwise it is invisible; a click on it unlocks it again.
   const place = createPlacing("crash");
-  const MIN = { width: 200, height: 120 };
+  const MIN = minSize("crash");
 
   onMount(() => {
     const stopLive = live.start();

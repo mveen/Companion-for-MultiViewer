@@ -18,8 +18,9 @@
   import { againstPace, practicePace, wearText } from "../../lib/weekend";
   import { waitingKey } from "../../lib/windowData";
   import { buildDriverMenu, pickedDriver, setDriverMenu } from "../../lib/windowMenu";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 260, height: 280 };
+  const MIN = minSize("driver");
   const label = getCurrentWindow().label;
   const slot = Math.max(0, Number(label.replace("driver", "")) - 1);
 

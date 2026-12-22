@@ -6,7 +6,8 @@ import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
 import { LEAD_IN_DEFAULT, LEAD_IN_MAX, LEAD_IN_MIN, normalizeShortcuts, DEFAULT_SHORTCUTS, type ShortcutKeys } from "./shortcuts";
-import { FOLLOWS_WINDOW_DEFAULT, normalizeFollows, normalizeTextSize, TEXT_SIZE_DEFAULT } from "./textSize";
+import { normalizeFollows, normalizeTextSize, TEXT_SIZE_DEFAULT } from "./textSize";
+import { DRIVER_SLOTS, TEXT_FOLLOWS } from "./windows";
 
 export type Settings = {
   /** How long a race control message stays on screen, in seconds. */
@@ -87,7 +88,6 @@ function ownLosses(raw: unknown): Record<string, OwnPitLoss> {
 export const APPEARANCES = ["auto", "dark", "light"] as const;
 export type Appearance = (typeof APPEARANCES)[number];
 
-export const DRIVER_SLOTS = 4;
 export const JUMP_SECONDS_MIN = 0;
 export const JUMP_SECONDS_MAX = 120;
 
@@ -146,7 +146,7 @@ export const DEFAULT_SETTINGS: Settings = {
   vscLossShare: 70,
   pitLossOwn: {},
   textSize: TEXT_SIZE_DEFAULT,
-  textFollowsWindow: { ...FOLLOWS_WINDOW_DEFAULT },
+  textFollowsWindow: { ...TEXT_FOLLOWS },
   appearance: "auto",
   autoProfile: true,
   checkUpdates: true,

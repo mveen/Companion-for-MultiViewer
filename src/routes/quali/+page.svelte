@@ -8,8 +8,9 @@
   import { formatRemaining } from "../../lib/sectors";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 420, height: 160 };
+  const MIN = minSize("quali");
 
   const connected = $derived(live.connection?.kind === "connected");
   // In practice the core sends the cars for the Potential window only.

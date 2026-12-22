@@ -25,8 +25,9 @@
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 360, height: 300 };
+  const MIN = minSize("director");
   /** A driver that could not be switched to is skipped for this long. */
   const BLOCK_MS = 30_000;
   const LOG_LINES = 6;

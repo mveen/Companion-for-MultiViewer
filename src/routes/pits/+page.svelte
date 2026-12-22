@@ -10,9 +10,10 @@
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
   import Strategy from "./Strategy.svelte";
 
-  const MIN = { width: 360, height: 200 };
+  const MIN = minSize("pits");
   const TAB_KEY = "companion.pitsTab";
   const TABS = ["stops", "undercut", "strategy"] as const;
   type Tab = (typeof TABS)[number];

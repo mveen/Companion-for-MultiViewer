@@ -25,10 +25,11 @@
   import { settings } from "../../lib/settings.svelte";
   import { shortcutLabel } from "../../lib/shortcuts";
   import { followsWindow } from "../../lib/textSize";
+  import { minSize } from "../../lib/windows";
   import "../../lib/overlay.css";
 
   const place = createPlacing("missed");
-  const MIN = { width: 320, height: 60 };
+  const MIN = minSize("missed");
 
   type Mode = "hidden" | "marked" | "back";
   let mode = $state<Mode>("hidden");
