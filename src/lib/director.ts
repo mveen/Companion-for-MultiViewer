@@ -56,8 +56,10 @@ export const PIT_EXIT_MS = 15_000;
 export const WINNER_MS = 20_000;
 /** On the last lap, the car in second this close to the leader is a fight for the win. */
 export const LAST_LAP_GAP = 2.0;
-/** A blue flag counts for this long; a shot for it may end after that (the lapping is done by then). */
-export const LAPPING_MS = 8_000;
+/** The leader this close behind a car he is about to lap (his last lap minus that car's gap). */
+export const LAPPING_GAP = 1.5;
+/** After the leader passed that car: this long more, then the director may switch. */
+export const LAPPED_MS = 3_000;
 /** The last lap counts from this long before the leader is expected at the line. */
 export const LAST_LAP_LEAD_MS = 10_000;
 /** The first car on intermediates or wets: worth a look for this long. */
@@ -89,6 +91,8 @@ export type Memory = {
   /** Last session status and track status seen, to notice a start or a restart. */
   session: string | null;
   track: string | null;
+  /** Cars the leader is about to lap, with how far he is behind them on track (s). */
+  lapping: Map<string, number>;
   /** When the leader started the last lap, and how long his lap before took. */
   lastLap: { at: number; seconds: number | null } | null;
 };
@@ -96,7 +100,7 @@ export type Memory = {
 export function newMemory(): Memory {
   return {
     lap: null, cars: new Map(), events: [], stoppedDone: new Set(), running: new Set(), exits: new Map(),
-    rainDone: false, session: null, track: null, lastLap: null,
+    rainDone: false, session: null, track: null, lastLap: null, lapping: new Map(),
   };
 }
 
@@ -132,6 +136,7 @@ export function observe(memory: Memory, field: Field | null, now: number, status
   if (!field || !field.race) {
     memory.cars.clear();
     memory.lap = null;
+    memory.lapping.clear();
     return;
   }
   const lap = field.lap;
@@ -143,6 +148,7 @@ export function observe(memory: Memory, field: Field | null, now: number, status
     memory.stoppedDone.clear();
     memory.rainDone = false;
     memory.lastLap = null;
+    memory.lapping.clear();
   }
   const before = memory.cars;
   const leader = field.cars.find((c) => c.position === 1 && !c.out);
@@ -189,13 +195,28 @@ export function observe(memory: Memory, field: Field | null, now: number, status
     memory.rainDone = true;
     add(event(firstWet, "rain", firstWet.compound === "WET" ? "director.why.wets" : "director.why.inters", {}, 0, now + RAIN_MS));
   }
+  // The leader about to lap a car: on the same lap, its gap to the leader is just under
+  // the leader's last lap. Once lapped, F1 gives "1 LAP" instead of seconds: passed.
+  const lapping = new Map<string, number>();
+  const lastLapTime = leader?.lastLap ?? null;
+  const clean = leader && !leader.inPit && lastLapTime !== null && !(leader.history.at(-1)?.disturbed ?? false) && (track === null || !NEUTRAL.includes(track) || track === "unknown");
+  if (leader && clean) {
+    for (const car of field.cars) {
+      if (car.number === leader.number || car.out || car.inPit) continue;
+      const behind = car.gapToLeader == null ? null : lastLapTime - car.gapToLeader;
+      if (behind !== null && behind > 0 && behind <= LAPPING_GAP) lapping.set(car.number, behind);
+      else if (memory.lapping.has(car.number) && (behind === null || behind <= 0)) {
+        add(event(leader, "lapping", "director.why.lapped", { tla: car.tla }, 0, now + LAPPED_MS));
+      }
+    }
+  }
+  memory.lapping = lapping;
   memory.cars = new Map(field.cars.map((c) => [c.number, { position: c.position, inPit: c.inPit, compound: c.compound, laps: c.laps }]));
   memory.lap = lap;
 }
 
-/** "Car 23 (ALB) stopped" (or a blue flag for car 23) from race control, with when it came in. */
+/** "Car 23 (ALB) stopped" from race control, with when it came in. */
 export type StoppedMessage = { number: string; tla: string; colour: string; at: number };
-export type FlagMessage = StoppedMessage;
 
 export type Input = {
   now: number;
@@ -203,8 +224,6 @@ export type Input = {
   neutral: boolean;
   crashes: readonly Crash[];
   stoppedMessages: readonly StoppedMessage[];
-  /** Blue flags: the car that is about to be lapped. */
-  blueFlags?: readonly FlagMessage[];
   quali: Quali | null;
   battle: BattleRules;
   triggers: Triggers;
@@ -305,13 +324,13 @@ export function candidates(memory: Memory, input: Input): Candidate[] {
       }
     }
 
-    // A blue flag for a car a lap or more down: the leader is about to lap it.
+    // The leader about to lap a car (see observe).
     const leader = first?.position === 1 ? first : undefined;
-    for (const m of input.blueFlags ?? []) {
-      if (!leader || input.neutral || now - m.at > LAPPING_MS) continue;
-      const backmarker = racing.find((c) => c.number === m.number);
-      if (!backmarker || backmarker.laps >= leader.laps || backmarker.number === leader.number) continue;
-      add({ tla: leader.tla, number: leader.number, colour: leader.colour, trigger: "lapping", reason: { key: "director.why.lapping", params: { tla: backmarker.tla } }, rank: 0 });
+    for (const [number, behind] of memory.lapping) {
+      const backmarker = racing.find((c) => c.number === number);
+      if (!leader || !backmarker || input.neutral) continue;
+      const params = { tla: backmarker.tla, gap: behind.toFixed(1) };
+      add({ tla: leader.tla, number: leader.number, colour: leader.colour, trigger: "lapping", reason: { key: "director.why.lapping", params }, rank: behind });
     }
   }
 
@@ -386,14 +405,16 @@ export function decide(
     return { cut: best, next };
   }
   if (best.trigger !== "quiet") {
-    const least = shot.trigger === "quiet" ? QUIET_MIN_MS : shot.trigger === "lapping" ? LAPPING_MS : MIN_SHOT_MS;
+    // A lapping shot ends 3 s after the pass (its reason is gone then), without the 20 s.
+    const lapped = shot.trigger === "lapping" && current?.trigger !== "lapping";
+    const least = shot.trigger === "quiet" ? QUIET_MIN_MS : lapped ? 0 : MIN_SHOT_MS;
     if (age < least) return none;
     if (current && rankOf(current.trigger) <= rankOf(best.trigger)) return none;
     return { cut: best, next };
   }
   // Nothing happens. A shot that still has a better reason stays; otherwise take turns.
   if (current && current.trigger !== "quiet") return none;
-  const limit = shot.trigger === "quiet" ? QUIET_SHOT_MS : shot.trigger === "lapping" ? LAPPING_MS : MIN_SHOT_MS;
+  const limit = shot.trigger === "quiet" ? QUIET_SHOT_MS : shot.trigger === "lapping" ? 0 : MIN_SHOT_MS;
   if (age < limit) return none;
   const quiet = usable.filter((c) => c.trigger === "quiet");
   const at = quiet.findIndex((c) => c.tla === shot.tla);

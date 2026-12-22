@@ -6,7 +6,7 @@ use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::lap_archive::LapArchive;
 use crate::laps::LapMemory;
 use crate::model::{
-    blue_flags, circuit_ref, displayable_messages, sector_overview, session_remaining, ConnectionState, MessageTracker, Snapshot,
+    circuit_ref, displayable_messages, sector_overview, session_remaining, ConnectionState, MessageTracker, Snapshot,
     TrackState,
 };
 use crate::multiviewer::MultiViewer;
@@ -54,8 +54,6 @@ pub struct Session {
     pit_topics: PitTopics,
     detector: CrashDetector,
     messages: MessageTracker,
-    /// Blauwe vlaggen, voor de regisseur.
-    blue: MessageTracker,
     laps: LapTracker,
     passes: PassTracker,
     quali: QualiTracker,
@@ -78,7 +76,6 @@ impl Session {
             pit_topics: PitTopics::default(),
             detector: CrashDetector::new(crash_config),
             messages: MessageTracker::default(),
-            blue: MessageTracker::default(),
             laps: LapTracker::default(),
             passes: PassTracker::default(),
             quali: QualiTracker::default(),
@@ -96,7 +93,6 @@ impl Session {
         }
         // Het race control-bericht laat oude berichten daarna niet opnieuw zien.
         self.messages.reset();
-        self.blue.reset();
         self.laps.reset();
         self.passes.reset();
         self.quali.reset();
@@ -150,9 +146,6 @@ impl Session {
         // Elk nieuw bericht gaat apart naar het race control-venster.
         for message in self.messages.update(&displayable_messages(&state)) {
             out.send("raceControl", &message);
-        }
-        for message in self.blue.update(&blue_flags(&state)) {
-            out.send("blueFlag", &message);
         }
         self.update_circuit(&state, out);
         if let Some(session) = session_type(&state) {

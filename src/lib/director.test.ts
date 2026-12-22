@@ -9,7 +9,7 @@ import {
   nextByHand,
   normalizeTriggers,
   observe,
-  LAPPING_MS,
+  LAPPED_MS,
   PIT_EXIT_MS,
   PIT_MS,
   START_MS,
@@ -236,14 +236,31 @@ describe("team-mates", () => {
 });
 
 describe("lapping", () => {
-  it("a blue flag for a car a lap down: the leader", () => {
-    const cars = grid().map((c) => (c.number === "12" ? { ...c, laps: 19 } : c));
-    const flag = { number: "12", tla: "D12", colour: "", at: 1000 };
-    const list = candidates(newMemory(), input({ now: 2000, field: field(cars), blueFlags: [flag] }));
-    expect(list).toMatchObject([{ tla: "D1", trigger: "lapping", reason: { key: "director.why.lapping", params: { tla: "D12" } } }]);
-    expect(candidates(newMemory(), input({ now: 1001 + LAPPING_MS, field: field(cars), blueFlags: [flag] }))).toEqual([]);
-    // A blue flag for a car on the lead lap (being passed by a faster car on a different strategy): nothing.
-    expect(candidates(newMemory(), input({ now: 2000, field: field(grid()), blueFlags: [flag] }))).toEqual([]);
+  const lap = (gap: number | null, laps = 20) =>
+    grid().map((c) => (c.number === "1" ? { ...c, lastLap: 90 } : c.number === "12" ? { ...c, gapToLeader: gap, laps } : c));
+
+  it("the leader within 1.5 s of a car he is about to lap, until 3 s after the pass", () => {
+    const m = newMemory();
+    observe(m, field(lap(80)), 0);
+    expect(candidates(m, input({ now: 0, field: field(lap(80)) }))).toEqual([]);
+    observe(m, field(lap(88.8)), 1000);
+    expect(candidates(m, input({ now: 1000, field: field(lap(88.8)) }))).toMatchObject([
+      { tla: "D1", trigger: "lapping", reason: { key: "director.why.lapping", params: { tla: "D12", gap: "1.2" } } },
+    ]);
+    // Passed: F1 shows "1 LAP" instead of seconds.
+    observe(m, field(lap(null, 19)), 9000);
+    expect(candidates(m, input({ now: 9000, field: field(lap(null, 19)) }))).toMatchObject([{ tla: "D1", reason: { key: "director.why.lapped" } }]);
+    observe(m, field(lap(null, 19)), 9000 + LAPPED_MS);
+    expect(candidates(m, input({ now: 9000 + LAPPED_MS, field: field(lap(null, 19)) }))).toEqual([]);
+  });
+
+  it("not when the leader's last lap was disturbed or behind the Safety Car", () => {
+    const m = newMemory();
+    const disturbed = lap(88.8).map((c) => (c.number === "1" ? { ...c, history: [{ lap: 19, gap: null, ahead: "", disturbed: true }] } : c));
+    observe(m, field(disturbed), 0);
+    expect(candidates(m, input({ field: field(disturbed) }))).toEqual([]);
+    observe(m, field(lap(88.8)), 1000, { track: "safetyCar" });
+    expect(candidates(m, input({ field: field(lap(88.8)) }))).toEqual([]);
   });
 });
 
@@ -323,10 +340,10 @@ describe("decide", () => {
     expect(decide([c("VER", "pit", 2), c("ALB", "pit", 10)], shot("VER", "pit"), [], 3000, false).cut).toBeNull();
   });
 
-  it("a lapping shot may end after 8 s", () => {
-    expect(decide([c("NOR", "battle")], shot("VER", "lapping"), [], LAPPING_MS - 1, false).cut).toBeNull();
-    expect(decide([c("NOR", "battle")], shot("VER", "lapping"), [], LAPPING_MS, false).cut?.tla).toBe("NOR");
-    expect(decide([c("HAM", "quiet")], shot("VER", "lapping"), [], LAPPING_MS, false).cut?.tla).toBe("HAM");
+  it("a lapping shot ends once its reason is gone, without the 20 s", () => {
+    expect(decide([c("VER", "lapping"), c("NOR", "battle")], shot("VER", "lapping"), [], 5000, false).cut).toBeNull();
+    expect(decide([c("NOR", "battle")], shot("VER", "lapping"), [], 5000, false).cut?.tla).toBe("NOR");
+    expect(decide([c("HAM", "quiet")], shot("VER", "lapping"), [], 5000, false).cut?.tla).toBe("HAM");
   });
 
   it("stays on a car that still has an equally good reason", () => {

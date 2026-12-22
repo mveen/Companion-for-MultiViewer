@@ -222,8 +222,10 @@ until the current shot had 20 seconds.
 8. Team-mates battling within the gap.
 9. Every other battle within the gap from the battle radar settings, also in a train
    of cars and below the rows the battle radar shows. Higher places first.
-10. The leader about to lap a backmarker (a blue flag for a car a lap or more down),
-    After 8 seconds the director may switch again, without the usual 20 seconds.
+10. The leader about to lap a backmarker: while he is within 1.5 seconds of it (his
+    last lap minus that car's gap; once lapped, F1 shows "1 LAP" instead of seconds),
+    until 3 seconds after the pass, without the usual 20 seconds. Not when his last
+    lap was disturbed.
 11. Nothing of that: your drivers (from My driver) and the top 3 take turns, 30
     seconds each. A battle or flying lap takes over from such a turn after 10 seconds.
 

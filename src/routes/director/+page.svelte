@@ -46,7 +46,6 @@
   // What the director remembers between looks; not reactive on purpose.
   const memory = newMemory();
   let stoppedMessages: StoppedMessage[] = [];
-  let blueFlags: StoppedMessage[] = [];
   const blocked = new Map<string, number>();
 
   let now = $state(Date.now());
@@ -119,7 +118,6 @@
       neutral,
       crashes: live.crashes,
       stoppedMessages,
-      blueFlags,
       quali: live.quali,
       battle: settings.value.battle,
       triggers: settings.value.directorTriggers,
@@ -150,15 +148,11 @@
       if (m.kind !== "carStopped") return;
       for (const d of m.drivers) stoppedMessages = [...stoppedMessages.slice(-9), { number: d.number, tla: d.tla, colour: d.colour, at: Date.now() }];
     });
-    const stopBlue = live.onBlueFlag((m) => {
-      for (const d of m.drivers) blueFlags = [...blueFlags.slice(-9), { number: d.number, tla: d.tla, colour: d.colour, at: Date.now() }];
-    });
     void refreshScreens();
     const ticker = setInterval(look, 1000);
     const poller = setInterval(() => void refreshScreens(), 2000);
     return () => {
       stopMessages();
-      stopBlue();
       clearInterval(ticker);
       clearInterval(poller);
     };

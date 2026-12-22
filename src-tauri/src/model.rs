@@ -642,20 +642,6 @@ pub fn displayable_messages(state: &Value) -> Vec<DisplayMessage> {
         .collect()
 }
 
-/// Blauwe vlaggen voor een coureur ("WAVED BLUE FLAG FOR CAR 23 (ALB) ..."): alleen voor
-/// de regisseur, niet voor het race control-venster. Oudste eerst.
-pub fn blue_flags(state: &Value) -> Vec<DisplayMessage> {
-    let driver_list = state.get("DriverList").filter(|v| !v.is_null());
-    messages(state)
-        .into_iter()
-        .filter(|m| m.flag.as_deref().is_some_and(|f| f.eq_ignore_ascii_case("BLUE")))
-        .filter_map(|m| {
-            let drivers = drivers_in(&m.message, driver_list);
-            (!drivers.is_empty()).then_some(DisplayMessage { drivers, utc: m.utc, lap: m.lap, message: m.message, kind: MessageKind::Other })
-        })
-        .collect()
-}
-
 /// Hoeveel nieuwe berichten er hooguit tegelijk worden doorgegeven (bij een grote
 /// sprong in een replay zou je anders tientallen berichten na elkaar zien).
 pub const MAX_NEW_AT_ONCE: usize = 3;
@@ -1353,19 +1339,6 @@ mod tests {
         assert!(displayable_messages(&json!({})).is_empty());
         assert!(displayable_messages(&Value::Null).is_empty());
         assert!(displayable_messages(&json!({ "RaceControlMessages": { "Messages": [] } })).is_empty());
-    }
-
-    #[test]
-    fn blue_flags_are_only_for_the_director() {
-        let mut state = feed();
-        state["RaceControlMessages"]["Messages"].as_array_mut().unwrap().push(json!({
-            "Utc": "t4", "Lap": 2, "Category": "Flag", "Flag": "BLUE", "Scope": "Driver", "RacingNumber": "43",
-            "Message": "WAVED BLUE FLAG FOR CAR 43 (COL) TIMED AT 15:42:01" }));
-        let blue = blue_flags(&state);
-        assert_eq!(blue.len(), 1);
-        assert_eq!(blue[0].drivers[0].tla, "COL");
-        assert!(displayable_messages(&state).iter().all(|m| !m.message.contains("BLUE")));
-        assert!(blue_flags(&feed()).is_empty());
     }
 
     // --- nieuwe berichten bijhouden ---
