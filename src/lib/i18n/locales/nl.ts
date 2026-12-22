@@ -909,7 +909,7 @@ export const nl: Record<MessageKey, string> = {
   "director.help.quali": "Een vliegende ronde waarmee een auto door de cut-off gaat (in Q3: op weg naar pole).",
   "director.help.teammates": "Zoals een gevecht, maar tussen teamgenoten, dus eerder. Uitgezet telt het als gewoon gevecht.",
   "director.help.battle": "Elke auto binnen de afstand tot de auto ervoor (instellingen van de gevechtenradar), ook in een treintje. Hogere posities eerst.",
-  "director.help.lapping": "Een blauwe vlag voor een auto die een ronde of meer achterstaat: de onboard van de leider, 8 s, ook als het huidige beeld zijn 20 s nog niet had.",
+  "director.help.lapping": "Een blauwe vlag voor een auto die een ronde of meer achterstaat: de onboard van de leider. Na 8 s mag de regisseur alweer wisselen, zonder de gewone 20 s af te wachten.",
   "director.help.rain": "Alleen de allereerste auto van de sessie, tot 60 s.",
   "director.help.quiet": "Mijn coureurs (uit My driver) en de top 3, om de beurt.",
   "director.failed": "Kon niet wisselen naar {tla}: {reason}",

@@ -910,7 +910,7 @@ export const en = {
   "director.help.quali": "A flying lap that gets a car through the cut-off (in Q3: on for pole).",
   "director.help.teammates": "Like a battle, but between team-mates, so it comes first. Switched off: it counts as a normal battle.",
   "director.help.battle": "Every car within the gap of the car ahead (battle radar settings), also in a train of cars. Higher places first.",
-  "director.help.lapping": "A blue flag for a car a lap or more down: the leader's onboard, for 8 s, also when the current shot has not had its 20 s.",
+  "director.help.lapping": "A blue flag for a car a lap or more down: the leader's onboard. After 8 s the director may switch again, without waiting for the usual 20 s.",
   "director.help.rain": "Only the very first car of the session, for up to 60 s.",
   "director.help.quiet": "My drivers (from My driver) and the top 3, in turn.",
   "director.failed": "Could not switch to {tla}: {reason}",

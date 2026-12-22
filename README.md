@@ -223,7 +223,7 @@ until the current shot had 20 seconds.
 9. Every other battle within the gap from the battle radar settings, also in a train
    of cars and below the rows the battle radar shows. Higher places first.
 10. The leader about to lap a backmarker (a blue flag for a car a lap or more down),
-    for 8 seconds, also when the current shot has not had its 20 seconds.
+    After 8 seconds the director may switch again, without the usual 20 seconds.
 11. Nothing of that: your drivers (from My driver) and the top 3 take turns, 30
     seconds each. A battle or flying lap takes over from such a turn after 10 seconds.
 
