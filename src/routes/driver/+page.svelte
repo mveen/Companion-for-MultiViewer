@@ -14,6 +14,8 @@
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { lossText, rateText, rowFor } from "../../lib/tyres";
+  import { lapTime } from "../../lib/quali";
+  import { againstPace, DRY, practicePace, tyresLeft, wearText } from "../../lib/weekend";
   import { waitingKey } from "../../lib/windowData";
   import { buildDriverMenu, pickedDriver, setDriverMenu } from "../../lib/windowMenu";
 
@@ -118,6 +120,14 @@
     return t === null ? "" : `${own.stop.official ? "" : "~"}${seconds(t)} s`;
   });
 
+  // From the weekend: long-run pace in practice, and the tyre sets still in hand.
+  const weekend = $derived(connected ? live.weekend : null);
+  const pace = $derived(practicePace(weekend, number));
+  const vsNow = $derived(field?.race && pace ? againstPace(pace.rank, car?.position) : null);
+  const allocation = $derived(weekend?.sprint ? settings.value.tyreAllocation.sprint : settings.value.tyreAllocation.normal);
+  const left = $derived(tyresLeft(weekend?.drivers.find((d) => d.number === number), allocation));
+  const tyreName = (c: string | null) => (c ? i18n.t(`longruns.tyreName.${c as "SOFT" | "MEDIUM" | "HARD"}`) : "");
+
   const penalties = $derived(connected ? openPenalties(live.moments, number) : []);
   const messages = $derived(connected ? messagesFor(live.moments, number, 4) : []);
 </script>
@@ -152,6 +162,41 @@
           <small class="bad">{i18n.t("tyres.rising", { s: rateText(wear.trendRate ?? 0) })}</small>
         {/if}
         {#if ruleText}<small class="muted">{ruleText}</small>{/if}
+      </section>
+    {/if}
+
+    {#if (pace || left) && !car.out}
+      <section class="weekend">
+        {#if pace}
+          <span class="side">{i18n.t("driver.practicePace")}</span>
+          <span class="line">
+            {#if pace.rank !== null}
+              <strong>P{pace.rank}</strong>
+              {#if vsNow !== null}
+                <small class:good={vsNow > 0} class:bad={vsNow < 0} title={i18n.t("driver.paceVsNowTitle")}
+                  >{vsNow > 0 ? `▲ ${vsNow}` : vsNow < 0 ? `▼ ${-vsNow}` : "="}</small
+                >
+              {/if}
+            {:else}
+              <span class="muted">{i18n.t("driver.noRunOn", { tyre: tyreName(pace.compound) })}</span>
+            {/if}
+            {#if pace.run}
+              <span class="detail"><Tyre compound={pace.run.compound} />{lapTime(pace.run.average)} · {wearText(pace.run.wear)} {i18n.t("driver.perLap")}</span>
+            {/if}
+          </span>
+        {/if}
+        {#if left}
+          <span class="side">{i18n.t("driver.tyresLeft")}</span>
+          <span class="line sets">
+            {#each DRY as c (c)}
+              {#each Array(left.fresh[c]) as _, i (i)}<Tyre compound={c} />{/each}
+            {/each}
+            <small class="muted">{i18n.t("driver.newSets")}</small>
+            {#each left.used as set, i (i)}
+              <span class="used"><Tyre compound={set.compound} /><small>{set.laps}</small></span>
+            {/each}
+          </span>
+        {/if}
       </section>
     {/if}
 
@@ -400,6 +445,52 @@
   }
   .muted {
     color: var(--text-muted);
+  }
+  .weekend {
+    display: grid;
+    grid-template-columns: 5.5em 1fr;
+    align-items: center;
+    gap: 0.35em 0.6em;
+    padding: 0.5em 0.8em;
+    border-bottom: 1px solid var(--hairline);
+    font-variant-numeric: tabular-nums;
+  }
+  .weekend .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25em 0.5em;
+  }
+  .weekend strong {
+    font-size: 1.15em;
+  }
+  .weekend small {
+    font-size: 0.8em;
+  }
+  .weekend .good {
+    color: #4fd08a;
+    font-weight: 700;
+  }
+  .weekend .bad {
+    color: #ff8a7a;
+    font-weight: 700;
+  }
+  .weekend .detail {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+    color: var(--text-soft);
+    font-size: 0.85em;
+  }
+  .weekend .sets {
+    gap: 0.2em;
+  }
+  .weekend .used {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15em;
+    margin-left: 0.3em;
+    opacity: 0.5;
   }
   h3 {
     padding: 0.6em 0.9em 0.2em;

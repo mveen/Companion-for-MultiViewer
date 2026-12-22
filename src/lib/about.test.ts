@@ -81,7 +81,7 @@ describe("the About view tells the truth about stored data", () => {
       .map((m) => m[1])
       // Names used only in the Rust unit tests.
       .filter((n) => !["settings.json"].includes(n));
-    const listed = STORED.filter((s) => s.place === "support" || s.place === "logs").map((s) => s.name);
+    const listed = STORED.filter((s) => s.place === "support" || s.place === "logs" || s.place === "cache").map((s) => s.name);
     expect([...new Set(written)].sort()).toEqual([...listed].sort());
   });
 

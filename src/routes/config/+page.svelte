@@ -25,7 +25,8 @@
   import "@fontsource/lexend/500.css";
   import "@fontsource/lexend/600.css";
   import { driverSlot, findSetup, PROFILE_KINDS, USEFUL_IN, USEFUL_ORDER, WINDOW_ORDER, type WindowRow, autoStatus, dataIssueBar, readDataIssues, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone, type ProfileKind, type SetupSummary, type TileState } from "../../lib/configView";
-  import { APPEARANCES, type Appearance } from "../../lib/settings";
+  import { ALLOCATION_MAX, APPEARANCES, type Appearance } from "../../lib/settings";
+  import { DRY, type Dry } from "../../lib/weekend";
   import { CIRCUITS } from "../../lib/radar/circuits";
   import { RANGES_KM } from "../../lib/radar/geo";
   import {
@@ -51,7 +52,7 @@
   import { followsWindow, TEXT_SIZE_MAX, TEXT_SIZE_MIN } from "../../lib/textSize";
   import { DRIVER_SLOTS } from "../../lib/settings";
 
-  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "tyres", "crossover", "director"] as const;
+  const WINDOWS = ["racecontrol", "sectors", "crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "tyres", "longruns", "crossover", "director"] as const;
   type CardLabel = (typeof WINDOWS)[number];
   type WindowLabel = CardLabel | `driver${number}`;
   const RULES = Object.keys(DEFAULT_SETTINGS.battle) as (keyof BattleRules)[];
@@ -441,6 +442,12 @@
 
   function setFollows(kind: string, value: boolean) {
     settings.update({ textFollowsWindow: { ...settings.value.textFollowsWindow, [kind]: value } });
+  }
+
+  function setAllocation(kind: "normal" | "sprint", compound: Dry, n: number) {
+    if (!Number.isFinite(n)) return;
+    const current = settings.value.tyreAllocation;
+    settings.update({ tyreAllocation: { ...current, [kind]: { ...current[kind], [compound]: n } } });
   }
 
   function setRule(key: keyof BattleRules, value: number) {
@@ -1053,6 +1060,20 @@
               {/each}
               <div class="end">
                 <button class="ghost" onclick={() => settings.update({ battle: { ...DEFAULT_SETTINGS.battle } })}>{i18n.t("config.reset")}</button>
+              </div>
+            </details>
+          {:else if tile === "longruns"}
+            <details>
+              <summary>{i18n.t("config.allocation")}</summary>
+              <p class="muted">{i18n.t("config.allocationHint")}</p>
+              {#each ["normal", "sprint"] as const as kind (kind)}
+                <h4 class="sub">{i18n.t(`config.allocation.${kind}`)}</h4>
+                {#each DRY as c (c)}
+                  {@render stepRow(`s-alloc-${kind}-${c}`, i18n.t(`config.allocation.${c}`), settings.value.tyreAllocation[kind][c], 0, ALLOCATION_MAX, (n) => setAllocation(kind, c, n))}
+                {/each}
+              {/each}
+              <div class="end">
+                <button class="ghost" onclick={() => settings.update({ tyreAllocation: structuredClone(DEFAULT_SETTINGS.tyreAllocation) })}>{i18n.t("config.reset")}</button>
               </div>
             </details>
           {:else if tile === "pits"}
@@ -1955,6 +1976,15 @@
     border-bottom: 1px solid var(--c-line);
     color: var(--c-soft);
     cursor: pointer;
+  }
+  details > .muted {
+    margin: 10px 0 0;
+  }
+  h4.sub {
+    margin: 14px 0 0;
+    color: var(--c-soft);
+    font-size: 13px;
+    font-weight: 600;
   }
 
   /* No room beside the title: "Always on top" gets its own line below it. */

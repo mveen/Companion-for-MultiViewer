@@ -1,7 +1,7 @@
 # Companion for MultiViewer
 
 Small, always-on-top live windows for [MultiViewer for F1](https://multiviewer.app/):
-race control, crash alerts, battles, undercuts, tyre wear, the knockout board and more, on top
+race control, crash alerts, battles, undercuts, tyre wear, long runs, the knockout board and more, on top
 of the video. Built natively for Apple Silicon with [Tauri 2](https://tauri.app/)
 and Svelte.
 
@@ -58,7 +58,9 @@ Updates installed this way do not need the **Open Anyway** step again.
   then one line over the video with what you missed, which opens into the full list.
 - **My driver** (up to four windows): for the driver you choose, position, tyres
   and how fast they wear, the gaps ahead and behind and how fast they change,
-  penalties not yet served, and race control messages about that car. Under a
+  penalties not yet served, and race control messages about that car. From the
+  weekend it shows the driver's long-run rank in practice (in a race also whether
+  they are now ahead of or behind that pace) and the tyre sets still in hand. Under a
   Safety Car or VSC it also shows whether a stop now would cost places. During a
   pit stop the title bar says **Pit**, then **Out lap**; in a race a block shows
   the time in the pit lane, where the car went in and where it should rejoin,
@@ -76,6 +78,9 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Tyre wear**: per driver how much time each lap costs on the current set, a
   **CLIFF?** warning when the lap times suddenly climb, and in a race whether the
   driver has used two dry compounds yet.
+- **Long runs**: the race simulations from free practice. Each driver's best long
+  run per tyre in a table, the laps of up to four drivers in a chart, and who is on
+  a long run right now. Practice sessions you did not watch are filled in afterwards.
 - **Crossover**: in a wet or drying race, slicks against intermediates (or
   intermediates against wets) per sector and per lap, per driver whether a switch
   pays back the pit loss before the finish, and who gambled first and how many
@@ -167,6 +172,31 @@ watch. Rewinding keeps them: going back to where you were shows everything again
 After a jump forward the laps in between are missing; in a replay (at least an hour
 after the session) Companion then fetches them once from
 [OpenF1](https://openf1.org/).
+
+### Long runs
+
+A **long run** is at least six laps on one set within 3 s of the stint's normal lap:
+how teams rehearse the race in practice. In and out laps and laps behind the Safety
+Car or VSC are left out; laps under yellow or far off the pace show as open dots in
+the chart and do not count. **Average** is corrected for fuel (about 0.04 s per lap;
+an estimate, as teams do not say how much fuel they carry), and **Wear / lap** is how
+much slower each lap gets; **≈0** means the laps got faster, usually because the track
+gains grip during practice. Filter by tyre, click rows to choose the drivers in the
+chart, or click a team to compare its two drivers. **On a long run now** lists the
+cars that are on one in the current session.
+
+Companion builds the long runs live while you watch a practice session. Sessions
+you missed are fetched once from [OpenF1](https://openf1.org/) about 45 minutes
+after they end, as long as MultiViewer shows a session of that weekend and a
+Companion window is open. Only earlier sessions of the
+same weekend are used, so a replay never shows what is still to come. The weekend
+is kept in the app's cache until the next race weekend.
+
+**Tyres left** in My driver counts the new sets: the allocation (8 soft, 3 medium and
+2 hard; 6, 4 and 2 on a sprint weekend; adjustable under Long runs in the settings
+window) minus the sets used so far this weekend; the used sets follow, faded, with
+their laps. F1 does not publish which sets a team has handed back, so a used set
+still counts as in hand.
 
 ### Director
 
@@ -329,10 +359,12 @@ local MultiViewer API on your own Mac. Besides that it only goes online for:
   MultiViewer's own public API (`api.multiviewer.app`);
 - at startup, one small file that says which version is the newest (from GitHub;
   can be switched off);
-- in a replay, when lap times are missing after a jump forward: the lap times of
-  that session from [OpenF1](https://openf1.org/) (`api.openf1.org`; open source,
-  free for non-commercial use), and its race control messages when you press Skip red
-  flag or Jump to session start. Only the session number is sent;
+- lap times from [OpenF1](https://openf1.org/) (`api.openf1.org`; open source,
+  free for non-commercial use): in a replay when lap times are missing after a jump
+  forward, its race control messages when you press Skip red flag or Jump to session
+  start, and during a race weekend the practice sessions you did not watch (about 15
+  small requests per weekend, only while MultiViewer shows a session of that weekend
+  and a Companion window is open). Only the session or weekend number is sent;
 - while the rain radar window is open: radar images from
   [LibreWXR](https://librewxr.net/) (CC BY 4.0; tiles with Italian radar
   CC BY-SA 4.0), a rain forecast from [Open-Meteo](https://open-meteo.com/)

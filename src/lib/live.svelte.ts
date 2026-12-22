@@ -9,6 +9,7 @@ import type { MessageKind } from "./rcmIcons";
 import { normalizeCrashes, type Crash } from "./crash";
 import type { PitBoard } from "./pits";
 import type { TyreBoard } from "./tyres";
+import type { WeekendBoard } from "./weekend";
 import type { SectorOverview } from "./sectors";
 import type { TrackState } from "./tone";
 import { NO_AWAY, normalizeAway, type AwayStatus } from "./missed";
@@ -43,6 +44,7 @@ type Shared = {
   quali: Quali | null;
   pits: PitBoard | null;
   tyres: TyreBoard | null;
+  weekend: WeekendBoard | null;
   /** The core sends its fields in camelCase (serde rename_all). */
   sessionType?: unknown;
   dataIssues?: unknown;
@@ -63,6 +65,8 @@ class Live {
   pits = $state.raw<PitBoard | null>(null);
   /** Tyre wear per driver (tyres.rs). */
   tyres = $state.raw<TyreBoard | null>(null);
+  /** Long runs from practice and the tyre sets of the weekend (weekend.rs). */
+  weekend = $state.raw<WeekendBoard | null>(null);
   sync = $state.raw<SyncStatus | null>(null);
   /** "Step away" / "I'm back" (see missed.ts). */
   away = $state.raw<AwayStatus>(NO_AWAY);
@@ -120,6 +124,9 @@ class Live {
         listen<TyreBoard | null>("tyres", (e) => {
           this.tyres = e.payload;
         }),
+        listen<WeekendBoard | null>("weekend", (e) => {
+          this.weekend = e.payload;
+        }),
         listen<unknown>("sessionType", (e) => {
           this.sessionType = e.payload;
         }),
@@ -158,6 +165,7 @@ class Live {
       if (this.moments.length === 0) this.moments = current.moments ?? [];
       this.pits ??= current.pits ?? null;
       this.tyres ??= current.tyres ?? null;
+      this.weekend ??= current.weekend ?? null;
       this.sessionType ??= current.sessionType ?? null;
       const sync = await invoke<SyncStatus>("sync_status");
       this.sync ??= sync;

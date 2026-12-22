@@ -142,7 +142,7 @@ describe("window list", () => {
     expect(new Set(WINDOW_ORDER).size).toBe(WINDOW_ORDER.length);
     expect(WINDOW_ORDER[0]).toBe("racecontrol");
     expect(WINDOW_ORDER.at(-1)).toBe("potential");
-    expect(WINDOW_ORDER.indexOf("driver")).toBe(7);
+    expect(WINDOW_ORDER.indexOf("driver")).toBe(8);
   });
 
   it("marks at least one session for each window, in R / Q / P order", () => {

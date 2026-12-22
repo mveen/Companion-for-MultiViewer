@@ -106,6 +106,7 @@ export const STORED: StoredItem[] = [
   { place: "logs", name: "jumps.log", text: "about.store.jumps" },
   { place: "logs", name: "laptimer.log", text: "about.store.laptimer" },
   { place: "logs", name: "crash.log", text: "about.store.crash" },
+  { place: "cache", name: "weekend.json", text: "about.store.weekend" },
   { place: "webkit", name: "companion.settings", text: "about.store.settings" },
   { place: "webkit", name: "companion.locale", text: "about.store.locale" },
   { place: "webkit", name: "companion.lastSetup", text: "about.store.lastSetup" },

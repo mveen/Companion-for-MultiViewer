@@ -22,6 +22,7 @@ export const FOLLOWS_WINDOW_DEFAULT: Readonly<Record<string, boolean>> = {
   moments: false,
   battles: false,
   tyres: false,
+  longruns: false,
   driver: false,
 };
 

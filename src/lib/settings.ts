@@ -6,6 +6,7 @@ import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
 import { LEAD_IN_DEFAULT, LEAD_IN_MAX, LEAD_IN_MIN, normalizeShortcuts, DEFAULT_SHORTCUTS, type ShortcutKeys } from "./shortcuts";
+import { DRY, type Allocation } from "./weekend";
 import { FOLLOWS_WINDOW_DEFAULT, normalizeFollows, normalizeTextSize, TEXT_SIZE_DEFAULT } from "./textSize";
 
 export type Settings = {
@@ -59,7 +60,21 @@ export type Settings = {
   shortcuts: ShortcutKeys;
   /** Skipping a red flag or jumping to the session start lands this many seconds before it. */
   skipLeadIn: number;
+  /**
+   * Dry tyre sets per driver for the weekend, for "tyres left" in My driver. Pirelli
+   * 2026: 2 hard, 3 medium, 8 soft; on a sprint weekend 2 hard, 4 medium, 6 soft.
+   */
+  tyreAllocation: { normal: Allocation; sprint: Allocation };
 };
+
+export const ALLOCATION_MAX = 12;
+
+function allocation(raw: unknown, fallback: Allocation): Allocation {
+  const v = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  const out = { ...fallback };
+  for (const c of DRY) out[c] = clampInt(v[c], 0, ALLOCATION_MAX, fallback[c]);
+  return out;
+}
 
 export type OwnPitLoss = { normal: number | null; vsc: number | null };
 export const OWN_LOSS_MIN = 3;
@@ -150,6 +165,7 @@ export const DEFAULT_SETTINGS: Settings = {
   checkUpdates: true,
   directorTriggers: { ...DEFAULT_TRIGGERS },
   shortcuts: { ...DEFAULT_SHORTCUTS },
+  tyreAllocation: { normal: { SOFT: 8, MEDIUM: 3, HARD: 2 }, sprint: { SOFT: 6, MEDIUM: 4, HARD: 2 } },
   skipLeadIn: LEAD_IN_DEFAULT,
 };
 
@@ -231,6 +247,10 @@ export function normalizeSettings(raw: unknown): Settings {
     directorTriggers: normalizeTriggers(input.directorTriggers),
     shortcuts: normalizeShortcuts(input.shortcuts),
     skipLeadIn: clampInt(input.skipLeadIn, LEAD_IN_MIN, LEAD_IN_MAX, DEFAULT_SETTINGS.skipLeadIn),
+    tyreAllocation: {
+      normal: allocation((input.tyreAllocation as Record<string, unknown> | undefined)?.normal, DEFAULT_SETTINGS.tyreAllocation.normal),
+      sprint: allocation((input.tyreAllocation as Record<string, unknown> | undefined)?.sprint, DEFAULT_SETTINGS.tyreAllocation.sprint),
+    },
   };
 }
 

@@ -24,6 +24,8 @@ pub mod profiles;
 pub mod timing;
 pub mod timeline;
 pub mod tyres;
+pub mod weekend;
+pub mod weekend_fetch;
 pub mod window_menu;
 pub mod windows;
 pub mod zoom;
@@ -273,6 +275,10 @@ pub fn run() {
                 panic_log::install(dir.join("crash.log"));
                 // Meting van de lopende rondetijd op het afvalbord.
                 lap_log::set_path(dir.join("laptimer.log"));
+            }
+            // Weekendgeheugen (long runs, bandensets): opnieuw op te halen, dus in de cache.
+            if let Ok(dir) = app.path().app_cache_dir() {
+                weekend_fetch::set_path(dir.join("weekend.json"));
             }
             let visible_app = app.handle().clone();
             let demand = client::Demand {
