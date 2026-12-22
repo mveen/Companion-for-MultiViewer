@@ -5,6 +5,8 @@
   import { onMount, tick } from "svelte";
   import About from "../../lib/About.svelte";
   import Shortcuts from "../../lib/Shortcuts.svelte";
+  import PitLossCircuits from "../../lib/PitLossCircuits.svelte";
+  import { pitLossRows } from "../../lib/pitLossTable";
   import type { Registration, ShortcutAction } from "../../lib/shortcuts";
   import { shortcutLabel } from "../../lib/shortcuts";
   import type { MessageKey } from "../../lib/i18n/core";
@@ -73,7 +75,7 @@
   let justSaved = $state("");
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
   /** The settings, or the About view (from the button below or the app menu). */
-  let view = $state<"settings" | "about" | "shortcuts">("settings");
+  let view = $state<"settings" | "about" | "shortcuts" | "pitLoss">("settings");
 
   // ---- Global keyboard shortcuts (shortcuts.ts, shortcuts.rs) ----
   /** Per action: did the app manage to register it? */
@@ -181,7 +183,7 @@
     }
   }
 
-  function showView(next: "settings" | "about" | "shortcuts") {
+  function showView(next: "settings" | "about" | "shortcuts" | "pitLoss") {
     view = next;
     window.scrollTo({ top: 0 });
   }
@@ -738,7 +740,9 @@
 
   <UpdateBar />
 
-  {#if view === "about"}
+  {#if view === "pitLoss"}
+  <PitLossCircuits onback={() => showView("settings")} />
+  {:else if view === "about"}
   <About onback={() => showView("settings")} />
   {:else if view === "shortcuts"}
   <Shortcuts onback={() => showView("settings")} {registration} last={lastShortcut} onrecording={(on) => (recordingKeys = on)} />
@@ -1034,6 +1038,14 @@
             </details>
           {:else if tile === "pits"}
             {@render stepRow("s-pitloss", i18n.t("config.pitLoss"), settings.value.pitLoss, PIT_LOSS_MIN, PIT_LOSS_MAX, (n) => Number.isFinite(n) && settings.update({ pitLoss: n }), PIT_LOSS_STEP)}
+            {@const lossRows = pitLossRows(settings.value)}
+            <div class="row">
+              <span id="s-pittable">
+                {i18n.t("pitTable.row")}
+                <small class="row-note">{i18n.t("pitTable.rowSummary", { n: lossRows.length, own: lossRows.filter((r) => r.own).length, check: lossRows.filter((r) => r.normalSource === "few" || r.normalSource === "default").length })}</small>
+              </span>
+              <button class="ghost" aria-describedby="s-pittable" onclick={() => showView("pitLoss")}>{i18n.t("pitTable.open")} ›</button>
+            </div>
             {@render stepRow("s-scshare", i18n.t("config.scLossShare"), settings.value.scLossShare, LOSS_SHARE_MIN, LOSS_SHARE_MAX, (n) => Number.isFinite(n) && settings.update({ scLossShare: n }), LOSS_SHARE_STEP)}
             {@render stepRow("s-vscshare", i18n.t("config.vscLossShare"), settings.value.vscLossShare, LOSS_SHARE_MIN, LOSS_SHARE_MAX, (n) => Number.isFinite(n) && settings.update({ vscLossShare: n }), LOSS_SHARE_STEP)}
             <div class="row">
@@ -1837,6 +1849,11 @@
     padding: 6px 0;
     border-bottom: 1px solid var(--c-line);
     color: var(--c-soft);
+  }
+  .row-note {
+    display: block;
+    font-size: 12px;
+    color: var(--c-muted);
   }
   .row > span {
     min-width: 0;
