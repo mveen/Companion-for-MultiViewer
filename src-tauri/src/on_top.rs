@@ -82,19 +82,23 @@ pub fn config_level(floating: isize) -> isize {
 
 /// macOS: het gedrag van een venster bij bureaubladen (`NSWindowCollectionBehavior`),
 /// zo dat het op zijn eigen bureaublad blijft. Een venster dat bovenop ligt, is voor
-/// macOS standaard "transient": het zweeft mee, en springt naar het actieve bureaublad
-/// zodra Companion naar voren komt. "Managed" is het gedrag van een gewoon venster.
+/// macOS standaard "transient": het hoort niet vast bij een bureaublad, en komt op het
+/// actieve terecht als macOS het opnieuw toont. "Managed" is het gedrag van een gewoon venster.
 /// Andere eigenschappen (zoals die voor schermvullend) blijven zoals ze waren.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn own_desktop(behaviour: usize) -> usize {
-    const CAN_JOIN_ALL_SPACES: usize = 1 << 0;
-    const MOVE_TO_ACTIVE_SPACE: usize = 1 << 1;
     const MANAGED: usize = 1 << 2;
-    const TRANSIENT: usize = 1 << 3;
-    const STATIONARY: usize = 1 << 4;
-    // macOS staat van deze groep maar één keuze tegelijk toe.
-    (behaviour & !(CAN_JOIN_ALL_SPACES | MOVE_TO_ACTIVE_SPACE | TRANSIENT | STATIONARY)) | MANAGED
+    (behaviour & !DESKTOP_CHOICES) | MANAGED
 }
+
+/// macOS: het gedrag waarmee een venster dat opengaat op het actieve bureaublad verschijnt.
+pub fn active_desktop(behaviour: usize) -> usize {
+    const MOVE_TO_ACTIVE_SPACE: usize = 1 << 1;
+    (behaviour & !DESKTOP_CHOICES) | MOVE_TO_ACTIVE_SPACE
+}
+
+/// Van deze eigenschappen kiezen we er één: op elk bureaublad, mee naar het actieve,
+/// managed, transient en stationary (de laagste vijf bits).
+const DESKTOP_CHOICES: usize = 0b11111;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
@@ -219,6 +223,9 @@ mod tests {
         // De rest blijft: hier "mag schermvullend" (1 << 7).
         assert_eq!(own_desktop(1 << 7 | 1 << 3), 1 << 7 | MANAGED);
         assert_eq!(own_desktop(own_desktop(0)), MANAGED);
+        // Openen op het actieve bureaublad, en daarna daar blijven.
+        assert_eq!(active_desktop(1 << 7 | MANAGED), 1 << 7 | 1 << 1);
+        assert_eq!(own_desktop(active_desktop(1 << 7 | MANAGED)), 1 << 7 | MANAGED);
     }
 
     #[test]
