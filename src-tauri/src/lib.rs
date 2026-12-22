@@ -256,6 +256,7 @@ pub fn run() {
         .manage(placement::SavedGeometry::default())
         .manage(placement::Placing::default())
         .manage(window_menu::OnTop::default())
+        .manage(app_menu::MenuTexts::default())
         .manage(profile_windows::SavedSetups::default())
         .on_menu_event(|app, event| {
             window_menu::handle(app, event.id().as_ref());
@@ -319,6 +320,7 @@ pub fn run() {
             toggle_away,
             restart_app,
             shortcuts::set_shortcuts,
+            app_menu::set_menu_texts,
             set_crash_display_seconds,
             set_sync_config,
             sync_status,

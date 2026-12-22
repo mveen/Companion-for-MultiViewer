@@ -4,6 +4,7 @@
   // The app registers them (src-tauri/src/shortcuts.rs); the page sends the keys.
   import { onMount } from "svelte";
   import { settings } from "./settings.svelte";
+  import Stepper from "./config/Stepper.svelte";
   import { i18n } from "./i18n/i18n.svelte";
   import type { MessageKey } from "./i18n/core";
   import {
@@ -169,11 +170,7 @@
         <span class="name" id="sc-leadin">{i18n.t("shortcuts.leadIn")}</span>
         <span class="hint">{i18n.t("shortcuts.leadInHint")}</span>
       </span>
-      <div class="stepper" role="group" aria-labelledby="sc-leadin">
-        <button type="button" aria-label={i18n.t("config.decrease")} disabled={settings.value.skipLeadIn <= LEAD_IN_MIN} onclick={() => setLeadIn(settings.value.skipLeadIn - 5)}>−</button>
-        <input type="number" min={LEAD_IN_MIN} max={LEAD_IN_MAX} step="5" value={settings.value.skipLeadIn} aria-labelledby="sc-leadin" onchange={(e) => setLeadIn(e.currentTarget.valueAsNumber)} />
-        <button type="button" aria-label={i18n.t("config.increase")} disabled={settings.value.skipLeadIn >= LEAD_IN_MAX} onclick={() => setLeadIn(settings.value.skipLeadIn + 5)}>+</button>
-      </div>
+      <Stepper id="sc-leadin" value={settings.value.skipLeadIn} min={LEAD_IN_MIN} max={LEAD_IN_MAX} step={5} set={setLeadIn} />
     </div>
   </section>
 </div>
@@ -202,8 +199,7 @@
   button:disabled {
     cursor: default;
   }
-  button:focus-visible,
-  input:focus-visible {
+  button:focus-visible {
     outline: 2px solid var(--c-focus);
     outline-offset: 2px;
   }
@@ -377,46 +373,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-  }
-  .stepper {
-    flex: none;
-    display: flex;
-    align-items: center;
-    height: 36px;
-    border: 1px solid var(--c-btn-line);
-    border-radius: 6px;
-    background: var(--c-card);
-    overflow: hidden;
-  }
-  .stepper button {
-    width: 34px;
-    height: 34px;
-    border: 0;
-    background: transparent;
-    color: var(--c-text);
-    font-size: 16px;
-  }
-  .stepper button:disabled {
-    color: var(--c-off-text);
-  }
-  .stepper input {
-    width: 48px;
-    height: 34px;
-    box-sizing: border-box;
-    padding: 0;
-    border: 0;
-    border-left: 1px solid var(--c-line);
-    border-right: 1px solid var(--c-line);
-    background: transparent;
-    color: var(--c-text);
-    font: inherit;
-    text-align: center;
-    appearance: textfield;
-  }
-  .stepper input::-webkit-outer-spin-button,
-  .stepper input::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
   }
   @media (max-width: 560px) {
     .item {

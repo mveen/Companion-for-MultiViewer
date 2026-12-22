@@ -1,17 +1,20 @@
 // Pure translation logic (no Svelte, no browser) so it can be unit-tested.
+import { de } from "./locales/de";
 import { en, type MessageKey } from "./locales/en";
+import { es } from "./locales/es";
+import { fr } from "./locales/fr";
 import { nl } from "./locales/nl";
 
 export type { MessageKey };
 export type Params = Record<string, string | number>;
 export type Dictionary = Record<MessageKey, string>;
 
-/** To add a language: create locales/<code>.ts and register it here. */
-export const locales = { en, nl } as const satisfies Record<string, Dictionary>;
+/** To add a language: create locales/<code>.ts and register it here, in format.ts and in Flag.svelte. */
+export const locales = { en, nl, de, fr, es } as const satisfies Record<string, Dictionary>;
 export type Locale = keyof typeof locales;
 
 /** Each language in its own language, for the language picker. */
-export const LOCALE_NAMES: Record<Locale, string> = { en: "English", nl: "Nederlands" };
+export const LOCALE_NAMES: Record<Locale, string> = { en: "English", nl: "Nederlands", de: "Deutsch", fr: "Français", es: "Español" };
 
 export const DEFAULT_LOCALE: Locale = "en";
 export const SUPPORTED_LOCALES = Object.keys(locales) as Locale[];

@@ -13,6 +13,7 @@
     "allow-away-status",
     "allow-restart-app",
     "allow-set-shortcuts",
+    "allow-set-menu-texts",
     "allow-set-crash-display-seconds",
     "allow-set-sync-config",
     "allow-sync-status",

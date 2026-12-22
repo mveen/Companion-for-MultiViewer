@@ -9,6 +9,7 @@
   import { settings } from "./settings.svelte";
   import { OWN_LOSS_MAX, OWN_LOSS_MIN } from "./settings";
   import { FEW_STOPS, pitLossRows, unknownCircuit, withOwn, withoutOwn, type NormalSource, type PitLossRow, type VscSource } from "./pitLossTable";
+  import { parseNumber } from "./numberText";
 
   let { onback }: { onback: () => void } = $props();
 
@@ -40,9 +41,8 @@
 
   /** "" = back to the data; otherwise seconds in range, with a comma or a point. */
   function read(text: string): number | null | undefined {
-    const t = text.trim().replace(",", ".");
-    if (t === "") return null;
-    const n = Number(t);
+    const n = parseNumber(text);
+    if (n === "") return null;
     return Number.isFinite(n) && n >= OWN_LOSS_MIN && n <= OWN_LOSS_MAX ? Math.round(n * 10) / 10 : undefined;
   }
 

@@ -33,6 +33,11 @@ describe("locales", () => {
       );
     }
   });
+
+  // Timing in Formula 1 has a decimal point everywhere, so the explanations do too.
+  it.each(SUPPORTED_LOCALES)("%s writes decimals with a point", (locale) => {
+    for (const [key, text] of Object.entries(locales[locale])) expect(text, `${locale}:${key}`).not.toMatch(/\d,\d/);
+  });
 });
 
 describe("resolveLocale", () => {
