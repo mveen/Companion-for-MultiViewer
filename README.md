@@ -50,7 +50,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   if you like, your drivers or all cars on it (choose this in the window's settings).
   The circuit has north at the top; you can turn it, and every circuit remembers how.
 - **Crash detection**: invisible until a car stops on track, then flashes the
-  driver's name.
+  driver's name. It watches speed and engine revs, and also the car's position: after
+  a heavy crash the last speed can stay on screen while the car stands still.
 - **Rain radar**: rain around the circuit over the last 10 minutes and the
   next hour, with a 3-hour rain outlook.
 - **Moments**: the race control list, filtered by incidents, penalties or your

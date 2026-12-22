@@ -19,6 +19,7 @@ const TOPICS = "TrackStatus SessionStatus SessionInfo RaceControlMessages Driver
 const CLOCK = "liveTimingClock: f1LiveTimingClock { paused systemTime trackTime }";
 // Kent deze MultiViewer een onderdeel niet, dan net als de app de volgende vraag.
 const queries = [
+  `{ f1LiveTimingState { ${TOPICS} TimingStats Position } ${CLOCK} }`,
   `{ f1LiveTimingState { ${TOPICS} TimingStats } ${CLOCK} }`,
   `{ f1LiveTimingState { ${TOPICS} } ${CLOCK} }`,
   `{ f1LiveTimingState { ${TOPICS} } }`,
@@ -30,14 +31,20 @@ const out = fs.createWriteStream(file);
 gz.pipe(out);
 out.on("error", (e) => { console.error(`\nKan niet schrijven: ${e.message}`); process.exit(1); });
 
-// Alleen wat de detectie gebruikt: van CarData de nieuwste meting.
+// Alleen wat de detectie gebruikt: van CarData en Position de nieuwste meting.
 function reduce(s) {
   if (!s) return s;
   const entries = s.CarData?.Entries;
   let latest = null;
   if (Array.isArray(entries))
     for (const e of entries) if (e?.Cars && (!latest || String(e.Utc ?? "") >= String(latest.Utc ?? ""))) latest = e;
-  return { ...s, CarData: latest ? { Entries: [latest] } : s.CarData };
+  const reduced = { ...s, CarData: latest ? { Entries: [latest] } : s.CarData };
+  const places = s.Position?.Position;
+  if (Array.isArray(places) && places.length) {
+    const newest = places.reduce((a, b) => (String(b?.Timestamp ?? "") >= String(a?.Timestamp ?? "") ? b : a));
+    reduced.Position = { Position: [newest] };
+  }
+  return reduced;
 }
 
 async function fetchState() {
