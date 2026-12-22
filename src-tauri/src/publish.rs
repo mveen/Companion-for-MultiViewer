@@ -1,10 +1,12 @@
 //! De laatst bekende toestand, en het bijwerken van de vensters. Een venster krijgt alleen
 //! een event als er echt iets veranderd is.
 
+use crate::circuits::TrackShape;
 use crate::contract::Issue;
 use crate::crash::CrashAlert;
 use crate::model::{ConnectionState, SectorOverview, Snapshot};
 use crate::pits::PitBoard;
+use crate::positions::CarPositions;
 use crate::profiles::SessionType;
 use crate::quali::Quali;
 use crate::timing::{Field, Moment};
@@ -32,6 +34,10 @@ pub struct Shared {
     /// F1-sleutel van de baan van de laatst geziene sessie (voor de regenradar).
     /// Blijft staan als de sessie stopt: het weer is er dan nog steeds.
     pub circuit: Option<u32>,
+    /// Vorm van de baan van deze sessie (sectorvenster); `None` als die onbekend is.
+    pub track_shape: Option<TrackShape>,
+    /// Waar de auto's zijn; alleen zolang het sectorvenster erom vraagt (`positions`).
+    pub positions: Option<CarPositions>,
     pub field: Option<Field>,
     pub moments: Vec<Moment>,
     /// Alleen tijdens de kwalificatie.
@@ -133,7 +139,8 @@ mod tests {
         let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
         assert_eq!(keys, ["circuit", "connection", "crashes", "dataIssues", "field", "moments",
-                          "pits", "quali", "remaining", "sectors", "sessionType", "snapshot", "tyres", "weekend"]);
+                          "pits", "positions", "quali", "remaining", "sectors", "sessionType", "snapshot",
+                          "trackShape", "tyres", "weekend"]);
         assert_eq!(value["sessionType"]["kind"], "race");
         let page = include_str!("../../src/lib/live.svelte.ts");
         for key in keys {

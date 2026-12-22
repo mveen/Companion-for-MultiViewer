@@ -51,6 +51,13 @@ const driverList = {
   "5": { Tla: "BOR", TeamColour: "52E252" },
   "1": { Tla: "VER", TeamColour: "3671C6" },
 };
+// Where the cars are, on the real circuit (internet needed, like the app itself). Without it: no positions.
+let track = null;
+if (MODE === "race")
+  fetch(`https://api.multiviewer.app/api/v1/circuits/${CIRCUIT}/2025`)
+    .then((r) => r.json())
+    .then((c) => (track = c.x.map((x, i) => [x, c.y[i]])))
+    .catch(() => {});
 const cycleLength = phases.reduce((sum, p) => sum + p.seconds, 0);
 const startedAt = Date.now();
 
@@ -264,6 +271,17 @@ function raceState() {
     TimingData: { Lines },
     TimingAppData: { Lines: Apps },
     PitLaneTimeCollection: { PitTimes },
+    Position: track && {
+      Position: [{
+        Timestamp: new Date(trackTime()).toISOString(),
+        Entries: Object.fromEntries(cars.map((c) => {
+          // 90 s of gap is one lap here.
+          const at = (((t / lapS - c.gtl / 90) % 1) + 1) % 1;
+          const [X, Y] = track[Math.floor(at * track.length)];
+          return [c.n, { Status: "OnTrack", X: Math.round(X), Y: Math.round(Y), Z: 0 }];
+        })),
+      }],
+    },
   };
 }
 

@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import type { Car, Field } from "./race";
+import { buildRows, type SectorOverview } from "./sectors";
+import { CarsOnMap, glideMs, inkOn, layoutTrack, sectorAt, type Point, type TrackShape } from "./trackMap";
+
+/** A round circuit, 1000 across, with eight equal sectors. */
+const at = (part: number): Point => [500 * Math.cos(part * 2 * Math.PI), 500 * Math.sin(part * 2 * Math.PI)];
+const shape: TrackShape = {
+  key: 1,
+  points: Array.from({ length: 160 }, (_, i) => at(i / 160)),
+  sectors: Array.from({ length: 8 }, (_, i) => at(i / 8)),
+  rotation: 0,
+};
+const rows = (flagged: SectorOverview["flagged"] = []) => buildRows({ highest: 0, total: 8, flagged });
+const layout = (flagged: SectorOverview["flagged"] = [], width = 500, height = 400) => layoutTrack(shape, rows(flagged), width, height, 12);
+const yellow3 = [{ sector: 3, flag: "yellow" as const }];
+
+const car = (number: string, more: Partial<Car> = {}): Car => ({
+  number, tla: `T${number}`, name: "", team: "", colour: "#3671C6", position: Number(number), gap: null,
+  laps: 5, inPit: false, out: false, compound: "SOFT", tyreAge: 1, history: [], ...more,
+});
+const field = (...cars: Car[]): Field => ({ race: true, lap: 5, totalLaps: 50, cars });
+/** Cars at a part of the lap: { "1": 0.3 }. */
+const positions = (time: number, places: Record<string, number>) => ({
+  at: time,
+  cars: Object.entries(places).map(([number, part]) => ({ number, x: at(part)[0], y: at(part)[1] })),
+});
+
+describe("layoutTrack", () => {
+  it("keeps the circuit and every number inside the window", () => {
+    for (const [width, height] of [[500, 400], [1000, 300], [340, 900], [140, 90]]) {
+      const l = layout(yellow3, width, height);
+      const places = [...l.line, ...l.sectors.flatMap((s): Point[] => (s.label ? [[s.label.x, s.label.y]] : []))];
+      for (const [x, y] of places) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(width);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThanOrEqual(height);
+      }
+    }
+  });
+
+  it("puts each flag on its own sector", () => {
+    const l = layout(yellow3);
+    expect(l.sectors.map((s) => s.flag)).toEqual(["clear", "clear", "yellow", "clear", "clear", "clear", "clear", "clear"]);
+    expect(l.starts).toEqual([0, 20, 40, 60, 80, 100, 120, 140]);
+  });
+
+  it("numbers all sectors, but in a small window only those with a flag", () => {
+    expect(layout(yellow3).sectors.every((s) => s.label)).toBe(true);
+    expect(layout(yellow3, 250, 200).sectors.filter((s) => s.label).map((s) => s.sector)).toEqual([3]);
+  });
+
+  it("does not put two numbers on top of each other", () => {
+    const labels = layout().sectors.map((s) => s.label!);
+    labels.forEach((a, i) => labels.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(12)));
+  });
+
+  it("turns the circuit as on television, with north up when it is not turned", () => {
+    const [x, y] = layout().place([0, 500]);
+    expect(x).toBeCloseTo(250);
+    expect(y).toBeLessThan(200);
+    const turned = layoutTrack({ ...shape, rotation: 90 }, rows(), 500, 400, 12).place([500, 0]);
+    expect(turned[0]).toBeCloseTo(250);
+    expect(turned[1]).toBeLessThan(200);
+  });
+});
+
+describe("sectorAt", () => {
+  it("finds the sector, also across the finish line", () => {
+    // Sector 1 starts just before the line, as at Zandvoort.
+    const starts = [155, 40, 90];
+    expect([155, 159, 0, 39, 40, 89, 90, 154].map((i) => sectorAt(starts, 160, i))).toEqual([1, 1, 1, 1, 2, 2, 3, 3]);
+  });
+});
+
+describe("CarsOnMap", () => {
+  const names = (cars: { tla: string }[]) => cars.map((c) => c.tla).sort();
+  const everyone = field(car("1"), car("2"), car("3"));
+  // Car 2 is in sector 3 (0.25 to 0.375).
+  const places = { "1": 0.05, "2": 0.3, "3": 0.8, "241": 0.5 };
+
+  it("shows nobody, my drivers and those at a flag, or everyone the field knows", () => {
+    const l = layout(yellow3);
+    const p = positions(1000, places);
+    expect(new CarsOnMap().update(l, p, everyone, "none", ["1"])).toEqual([]);
+    expect(names(new CarsOnMap().update(l, p, everyone, "mine", ["1", "", ""]))).toEqual(["T1", "T2"]);
+    const all = new CarsOnMap().update(l, p, everyone, "all", ["1"]);
+    expect(names(all)).toEqual(["T1", "T2", "T3"]);
+    expect(names(all.filter((c) => c.label))).toEqual(["T1", "T2"]);
+    expect(names(new CarsOnMap().update(layout(), p, everyone, "mine", ["1"]))).toEqual(["T1"]);
+  });
+
+  it("leaves out a car in the pits next to a flag", () => {
+    const f = field(car("1"), car("2", { inPit: true }));
+    expect(names(new CarsOnMap().update(layout(yellow3), positions(1000, places), f, "mine", []))).toEqual([]);
+  });
+
+  it("shows a car that stands still one sector past the flag, but not one that drives there", () => {
+    const l = layout(yellow3);
+    const map = new CarsOnMap();
+    const seen = [0, 2000, 4000].map((t) => names(map.update(l, positions(1000 + t, { "2": 0.39, "3": 0.39 + t / 40_000 }), everyone, "mine", [])));
+    expect(seen).toEqual([[], [], ["T2"]]);
+  });
+
+  it("forgets a retired car once its flag is gone, even when a new flag comes there", () => {
+    const f = field(car("2", { out: true }));
+    const map = new CarsOnMap();
+    const show = (t: number, flagged: SectorOverview["flagged"]) => names(map.update(layout(flagged), positions(t, { "2": 0.3 }), f, "all", ["2"]));
+    expect(show(1000, yellow3)).toEqual(["T2"]);
+    expect(show(11_000, [])).toEqual([]);
+    expect(show(21_000, yellow3)).toEqual(["T2"]);
+    for (const t of [31_000, 41_000, 51_000]) expect(show(t, [])).toEqual([]);
+    expect(show(61_000, yellow3)).toEqual([]);
+    // Rewound to before it was cleared.
+    expect(show(2000, yellow3)).toEqual(["T2"]);
+  });
+
+  it("does not put names on top of each other, and leaves out names without room", () => {
+    const cars = Array.from({ length: 20 }, (_, i) => car(String(i + 1)));
+    const queue = Object.fromEntries(cars.map((c, i) => [c.number, 0.26 + i * 0.005]));
+    const shown = new CarsOnMap().update(layout(yellow3), positions(1000, queue), field(...cars), "all", ["20"]);
+    expect(shown).toHaveLength(20);
+    const named = shown.filter((c) => c.label).map((c) => ({ tla: c.tla, x: c.x + c.label!.x, y: c.y + c.label!.y }));
+    expect(named.length).toBeLessThan(20);
+    expect(named.map((n) => n.tla)).toContain("T20");
+    named.forEach((a, i) =>
+      named.slice(i + 1).forEach((b) => expect(Math.abs(a.x - b.x) >= 36 || Math.abs(a.y - b.y) >= 18, `${a.tla} ${b.tla}`).toBe(true)),
+    );
+  });
+
+  it("keeps a name on the same side while the car hardly moves", () => {
+    const map = new CarsOnMap();
+    const l = layout();
+    const sides = Array.from({ length: 10 }, (_, i) => map.update(l, positions(1000 + i * 250, { "1": 0.1 + i * 0.001 }), everyone, "mine", ["1"])[0].label);
+    expect(new Set(sides.map((s) => JSON.stringify(s))).size).toBe(1);
+  });
+});
+
+describe("glideMs", () => {
+  it("takes as long as the measurements lie apart, and jumps after a gap or a rewind", () => {
+    expect([glideMs(null, 5000), glideMs(5000, 6000), glideMs(5000, 5050), glideMs(5000, 7500), glideMs(5000, 9000), glideMs(5000, 4000)]).toEqual([0, 1000, 200, 1500, 0, 0]);
+  });
+});
+
+describe("inkOn", () => {
+  it("is readable on every team colour", () => {
+    expect(["#FF8000", "#27F4D2", "#B6BABD", "#E8002D", "#1868DB", ""].map(inkOn)).toEqual(["dark", "dark", "dark", "light", "light", "light"]);
+  });
+});

@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "restart_app",
     "set_shortcuts",
     "set_crash_display_seconds",
+    "set_car_positions",
     "set_sync_config",
     "sync_status",
     "sync_now",

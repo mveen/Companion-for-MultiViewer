@@ -1,13 +1,17 @@
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import { createPlacing } from "../../lib/placing.svelte";
   import PlacementFrame from "../../lib/PlacementFrame.svelte";
-  import { buildRows, fixedLayoutFor, formatRemaining, layoutFor } from "../../lib/sectors";
+  import { buildRows, fixedLayoutFor, formatRemaining, layoutFor, PAD } from "../../lib/sectors";
   import { settings } from "../../lib/settings.svelte";
   import { followsWindow } from "../../lib/textSize";
   import { trackTone } from "../../lib/tone";
+  import TrackMap from "../../lib/TrackMap.svelte";
+  import { MAP_MIN } from "../../lib/trackMap";
   import { minSize } from "../../lib/windows";
   import "../../lib/overlay.css";
 
@@ -18,7 +22,20 @@
     const stopPlacing = place.start();
     const stopLive = live.start();
     const stopSettings = settings.start();
+    let alive = true;
+    let unlisten: (() => void) | undefined;
+    void listen<{ label: string; visible: boolean }>("overlay-visibility", (e) => {
+      if (e.payload.label === "sectors") open = e.payload.visible;
+    }).then((fn) => {
+      if (alive) unlisten = fn;
+      else fn();
+    });
+    void invoke<Record<string, boolean>>("overlay_visibility")
+      .then((v) => (open = v.sectors === true))
+      .catch(() => {});
     return () => {
+      alive = false;
+      unlisten?.();
       stopPlacing();
       stopLive();
       stopSettings();
@@ -38,11 +55,26 @@
   let width = $state(300);
   let height = $state(130);
   // Either the cells grow with the window, or the numbers keep the app's text size.
+  const follows = $derived(followsWindow(settings.value.textFollowsWindow, "sectors"));
   const layout = $derived(
-    followsWindow(settings.value.textFollowsWindow, "sectors")
+    follows
       ? layoutFor(rows.length, width, height)
       : fixedLayoutFor(rows.length, width, settings.value.textSize),
   );
+  // The circuit, if the user chose it, its shape is known and there is room for it.
+  const mapHeight = $derived(height - layout.head - PAD);
+  const shape = $derived(
+    settings.value.sectorsView === "circuit" && connected && rows.length > 0 && width >= MAP_MIN.width && mapHeight >= MAP_MIN.height
+      ? live.trackShape
+      : null,
+  );
+  const mapText = $derived(follows ? Math.max(9, Math.min(width / 42, mapHeight / 26)) : settings.value.textSize);
+  // The core only asks MultiViewer where the cars are while this window shows them.
+  let open = $state(false);
+  const wantsCars = $derived(open && shape !== null && settings.value.sectorsDrivers !== "none");
+  $effect(() => {
+    void invoke("set_car_positions", { wanted: wantsCars }).catch(() => {});
+  });
   const slippery = $derived(connected && rows.some((row) => row.flag === "slippery"));
   const bannerTone = $derived(
     connected && live.snapshot ? trackTone(live.snapshot.track) : "neutral",
@@ -65,6 +97,20 @@
   </header>
   {#if connected && rows.length === 0}
     <p class="empty">{i18n.t("sectors.waiting")}</p>
+  {:else if shape}
+    <div class="map">
+      <TrackMap
+        {shape}
+        {rows}
+        {width}
+        height={mapHeight}
+        text={mapText}
+        positions={live.positions}
+        field={live.field}
+        drivers={settings.value.sectorsDrivers}
+        mine={settings.value.drivers}
+      />
+    </div>
   {:else}
     <ol>
       {#each rows as row (row.sector)}
@@ -149,6 +195,9 @@
     text-align: center;
     color: var(--text-muted);
     font-size: calc(var(--head) * 0.4);
+  }
+  .map {
+    margin: 0 calc(-1 * var(--pad));
   }
   ol {
     list-style: none;

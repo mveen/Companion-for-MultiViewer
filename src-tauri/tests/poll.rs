@@ -1,6 +1,7 @@
 //! Integratietest: de echte verbindingslogica tegen een nagebootste
 //! MultiViewer-server (gewone TCP-server, geen Tauri nodig).
 
+use companion_for_multiviewer_lib::positions;
 use companion_for_multiviewer_lib::client::{
     run_with_circuits, run_with_config, run_with_demand, run_with_url, Demand, EventSink, SharedState,
 };
@@ -552,6 +553,42 @@ async fn unreachable_circuit_data_does_not_disturb_the_rest() {
     assert_eq!(state.sectors.as_ref().unwrap().total, None);
     drop(state);
 
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_shape_of_the_circuit_and_the_cars_on_it_reach_the_window_that_asks() {
+    let mut body = state_on_circuit(55, "2025-08-29T12:30:00", vec![]);
+    body["data"]["f1LiveTimingState"]["Position"] = json!({ "Position": [
+        { "Timestamp": "2025-08-31T14:12:25.584Z", "Entries": { "16": { "Status": "OnTrack", "X": 1537, "Y": 2714, "Z": 5 } } }
+    ] });
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(body)));
+    let url = start_server(mode.clone()).await;
+    let line: Vec<u32> = (0..60).collect();
+    let sectors: Vec<Value> = (1..=3).map(|n| json!({ "number": n, "trackPosition": { "x": n, "y": n } })).collect();
+    let (circuit_url, _) = start_counting_server(json!({ "x": line, "y": line, "rotation": 0, "marshalSectors": sectors })).await;
+
+    let shared = SharedState::default();
+    let recorder = Recorder::default();
+    let task = tokio::spawn(run_with_circuits(
+        recorder.clone(),
+        shared.clone(),
+        url,
+        Duration::from_millis(20),
+        CrashConfig::default(),
+        circuit_url,
+    ));
+    wait_until("baanvorm", || shared.lock().unwrap().track_shape.is_some()).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(recorder.count("trackShape"), 1);
+    // Niemand vroeg nog om de auto's.
+    assert_eq!(recorder.count("positions"), 0);
+
+    positions::set_wanted(true);
+    wait_until("autoposities", || shared.lock().unwrap().positions.is_some()).await;
+    assert_eq!(recorder.last("positions").unwrap()["cars"], json!([{ "number": "16", "x": 1537, "y": 2714 }]));
+    positions::set_wanted(false);
+    wait_until("geen posities meer", || shared.lock().unwrap().positions.is_none()).await;
     task.abort();
 }
 

@@ -46,7 +46,8 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Race control message**: each new message from race control (including DRS,
   overtake and pit lane), shown briefly over the video.
 - **Sector overview**: session time left, track status, and flags and slippery
-  surface per marshal sector.
+  surface per marshal sector: as blocks, or drawn on the shape of the circuit with,
+  if you like, your drivers or all cars on it (choose this in the window's settings).
 - **Crash detection**: invisible until a car stops on track, then flashes the
   driver's name.
 - **Rain radar**: rain around the circuit over the last 10 minutes and the
@@ -377,7 +378,7 @@ normal. The window remembers its size.
 No account, no analytics, no telemetry and no personal data. Companion reads the
 local MultiViewer API on your own Mac. Besides that it only goes online for:
 
-- the circuit layout (the number of marshal sectors), once per circuit, from
+- the circuit layout (its shape and marshal sectors), once per circuit, from
   MultiViewer's own public API (`api.multiviewer.app`);
 - at startup, one small file that says which version is the newest (from GitHub;
   can be switched off);

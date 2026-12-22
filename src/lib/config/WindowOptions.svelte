@@ -25,6 +25,7 @@
     QUALI_ROWS_MAX,
     QUALI_ROWS_MIN,
   } from "../settings";
+  import { MAP_DRIVERS, SECTOR_VIEWS } from "../sectors";
   import { settings } from "../settings.svelte";
   import { shortcutLabel } from "../shortcuts";
   import type { WindowName } from "../windows";
@@ -64,6 +65,43 @@
   <div class="end">
     <button class="ghost" onclick={showTestMessage}>{i18n.t("config.testMessage")}</button>
   </div>
+{:else if name === "sectors"}
+  <div class="row">
+    <span id="s-sectorsview">
+      {i18n.t("config.sectorsView")}
+      {#if settings.value.sectorsView === "circuit"}<small class="row-note">{i18n.t("config.sectorsView.note")}</small>{/if}
+    </span>
+    <div class="select">
+      <select
+        aria-labelledby="s-sectorsview"
+        value={settings.value.sectorsView}
+        onchange={(e) => settings.update({ sectorsView: SECTOR_VIEWS.find((v) => v === e.currentTarget.value) })}
+      >
+        {#each SECTOR_VIEWS as v (v)}
+          <option value={v}>{i18n.t(`config.sectorsView.${v}`)}</option>
+        {/each}
+      </select>
+    </div>
+  </div>
+  {#if settings.value.sectorsView === "circuit"}
+    <div class="row">
+      <span id="s-sectorsdrivers">
+        {i18n.t("config.sectorsDrivers")}
+        {#if settings.value.sectorsDrivers !== "none"}<small class="row-note">{i18n.t(`config.sectorsDrivers.${settings.value.sectorsDrivers}.note`)}</small>{/if}
+      </span>
+      <div class="select">
+        <select
+          aria-labelledby="s-sectorsdrivers"
+          value={settings.value.sectorsDrivers}
+          onchange={(e) => settings.update({ sectorsDrivers: MAP_DRIVERS.find((d) => d === e.currentTarget.value) })}
+        >
+          {#each MAP_DRIVERS as d (d)}
+            <option value={d}>{i18n.t(`config.sectorsDrivers.${d}`)}</option>
+          {/each}
+        </select>
+      </div>
+    </div>
+  {/if}
 {:else if name === "crash"}
   <StepRow id="s-crash" text={i18n.t("config.crashSeconds")} value={settings.value.crashDisplaySeconds} min={CRASH_SECONDS_MIN} max={CRASH_SECONDS_MAX} set={(n) => settings.update({ crashDisplaySeconds: n })} />
 {:else if name === "radar"}

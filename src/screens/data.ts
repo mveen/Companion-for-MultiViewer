@@ -94,6 +94,34 @@ export const safetyCar: Capture = {
   },
 };
 
+/** A made-up round circuit with twelve sectors: 5 double yellow, 9 slippery, and the race's cars spread over it. */
+const around = (part: number, radius = 5000): [number, number] => [
+  Math.round(radius * 1.6 * Math.cos(part * 2 * Math.PI)),
+  Math.round(radius * Math.sin(part * 2 * Math.PI)),
+];
+export const onCircuit: Capture = {
+  ...race,
+  shared: {
+    ...race.shared,
+    sectors: { highest: 9, total: 12, flagged: [{ sector: 5, flag: "doubleYellow" }, { sector: 9, flag: "slippery" }] },
+    trackShape: {
+      key: 1,
+      points: Array.from({ length: 240 }, (_, i) => around(i / 240)),
+      sectors: Array.from({ length: 12 }, (_, i) => around(i / 12)),
+      rotation: 0,
+    },
+    // The first car is in the middle of sector 5, the others are at least a sector away.
+    positions: {
+      at: raceFile.at,
+      cars: raceFile.shared.field.cars.map((c, i) => {
+        const [x, y] = around(i === 0 ? 4.5 / 12 : 0.05 + i * 0.03);
+        return { number: c.number, x, y };
+      }),
+    },
+    field: { ...raceFile.shared.field, cars: raceFile.shared.field.cars.map((c) => ({ ...c, inPit: false, out: false })) },
+  },
+};
+
 const crashes: Crash[] = [{ id: 1, number: "43", name: "Franco Colapinto", tla: "COL", color: "#2293D1" }];
 export const crashed: Capture = { ...race, shared: { ...race.shared, crashes } };
 

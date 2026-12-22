@@ -11,6 +11,7 @@ import type { PitBoard } from "./pits";
 import type { TyreBoard } from "./tyres";
 import type { WeekendBoard } from "./weekend";
 import type { SectorOverview } from "./sectors";
+import type { CarPositions, TrackShape } from "./trackMap";
 import type { TrackState } from "./tone";
 import { NO_AWAY, normalizeAway, type AwayStatus } from "./missed";
 
@@ -39,6 +40,8 @@ type Shared = {
   crashes: Crash[];
   remaining: number | null;
   circuit: number | null;
+  trackShape?: TrackShape | null;
+  positions?: CarPositions | null;
   field: Field | null;
   moments: Moment[];
   quali: Quali | null;
@@ -58,6 +61,10 @@ class Live {
   remaining = $state<number | null>(null);
   /** F1 key of the session's circuit; stays after the session ends. */
   circuit = $state<number | null>(null);
+  /** Shape of the session's circuit; null while unknown (circuits.rs). */
+  trackShape = $state.raw<TrackShape | null>(null);
+  /** Where the cars are, only while the sector overview asks for them (positions.rs). */
+  positions = $state.raw<CarPositions | null>(null);
   field = $state.raw<Field | null>(null);
   moments = $state.raw<Moment[]>([]);
   /** During qualifying, and in practice for the Potential window (`practice`). */
@@ -109,6 +116,12 @@ class Live {
         listen<number>("circuit", (e) => {
           this.circuit = e.payload;
         }),
+        listen<TrackShape | null>("trackShape", (e) => {
+          this.trackShape = e.payload;
+        }),
+        listen<CarPositions | null>("positions", (e) => {
+          this.positions = e.payload;
+        }),
         listen<Field | null>("field", (e) => {
           this.field = e.payload;
         }),
@@ -152,6 +165,8 @@ class Live {
       // A window that has just opened asks once for the last known state.
       const current = await invoke<Shared>("current_state");
       this.circuit ??= current.circuit;
+      this.trackShape ??= current.trackShape ?? null;
+      this.positions ??= current.positions ?? null;
       if (this.connection === null) {
         this.connection = current.connection;
         this.snapshot = current.snapshot;
