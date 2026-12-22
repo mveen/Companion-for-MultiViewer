@@ -117,6 +117,19 @@ pub fn placed_on(monitor: Rect, offset: Rect) -> Rect {
     )
 }
 
+/// Het venster minstens `w` x `h` groot gemaakt, zo nodig opgeschoven zodat het op het
+/// scherm blijft waar het nu het meest op staat. Het wordt nooit groter dan
+/// dat scherm.
+pub fn grown(rect: Rect, w: f64, h: f64, monitors: &[Rect]) -> Rect {
+    let wanted = Rect::new(rect.x, rect.y, rect.w.max(w), rect.h.max(h));
+    let screen = monitors
+        .iter()
+        .filter(|m| m.overlap_area(&rect) > 0.0)
+        .max_by(|a, b| a.overlap_area(&rect).total_cmp(&b.overlap_area(&rect)));
+    let Some(m) = screen else { return wanted };
+    placed_on(*m, Rect::new(rect.x - m.x, rect.y - m.y, wanted.w, wanted.h))
+}
+
 /// Is het grootste deel van het venster op een van de schermen te zien?
 /// Zo niet (scherm losgekoppeld, andere indeling), dan vragen we de gebruiker
 /// opnieuw om een plek te kiezen in plaats van een onvindbaar venster te tonen.
@@ -192,6 +205,22 @@ mod tests {
         assert_eq!((r.w, r.h), (20_000.0, 20_000.0));
         assert_eq!(clamp_rect(Rect::new(f64::NAN, 0.0, 300.0, 300.0), 200.0, 120.0), None);
         assert_eq!(clamp_rect(Rect::new(0.0, 0.0, f64::INFINITY, 300.0), 200.0, 120.0), None);
+    }
+
+    #[test]
+    fn a_window_grows_and_stays_on_its_screen() {
+        let screens = [SCREEN, SECOND];
+        // Alleen de hoogte schiet tekort: plek en breedte blijven.
+        let low = Rect::new(100.0, 200.0, 830.0, 102.0);
+        assert_eq!(grown(low, 360.0, 300.0, &screens), Rect::new(100.0, 200.0, 830.0, 300.0));
+        // Onder aan het tweede scherm: het schuift omhoog.
+        let bottom = Rect::new(3000.0, 960.0, 300.0, 100.0);
+        assert_eq!(grown(bottom, 360.0, 300.0, &screens), Rect::new(3000.0, 780.0, 360.0, 300.0));
+        // Al groot genoeg: er verandert niets.
+        let big = Rect::new(10.0, 10.0, 800.0, 600.0);
+        assert_eq!(grown(big, 360.0, 300.0, &screens), big);
+        // Op geen enkel scherm: alleen de maat verandert.
+        assert_eq!(grown(low, 360.0, 300.0, &[]).h, 300.0);
     }
 
     #[test]

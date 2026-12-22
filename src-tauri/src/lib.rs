@@ -343,6 +343,7 @@ pub fn run() {
             overlay_visibility,
             placement::window_bounds,
             placement::set_window_bounds,
+            placement::grow_window,
             placement::set_placing,
             placement::placing_state,
             window_menu::on_top_state,

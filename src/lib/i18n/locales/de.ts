@@ -667,6 +667,8 @@ export const de: Record<MessageKey, string> = {
   "config.sectorsView.blocks": "Blöcke",
   "config.sectorsView.circuit": "Strecke",
   "config.sectorsView.note": "Ein sehr kleines Fenster oder eine Strecke ohne Kartendaten zeigt die Blöcke",
+  "config.sectorsRoom": "Das Fenster ist zu klein für die Strecke und zeigt deshalb die Blöcke.",
+  "config.sectorsRoom.enlarge": "Vergrößern",
   "config.sectorsDrivers": "Fahrer auf der Strecke",
   "config.sectorsDrivers.none": "Keine",
   "config.sectorsDrivers.mine": "Meine Fahrer",

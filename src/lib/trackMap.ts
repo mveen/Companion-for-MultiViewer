@@ -22,6 +22,8 @@ export type CarPositions = { at: number; cars: { number: string; x: number; y: n
 
 /** Below this size (px) a circuit is unreadable: the window shows the blocks. */
 export const MAP_MIN = { width: 140, height: 90 };
+/** Size of the whole window in which the circuit reads well, with all sector numbers. */
+export const MAP_WINDOW = { width: 360, height: 300 };
 /** Narrower than this, only the sectors with a flag get their number. */
 const NUMBERS_MIN = { width: 330, height: 200 };
 
