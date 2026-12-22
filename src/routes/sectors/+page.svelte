@@ -11,7 +11,7 @@
   import { followsWindow } from "../../lib/textSize";
   import { trackTone } from "../../lib/tone";
   import TrackMap from "../../lib/TrackMap.svelte";
-  import { MAP_MIN } from "../../lib/trackMap";
+  import { MAP_MIN, unplacedFlags } from "../../lib/trackMap";
   import { minSize } from "../../lib/windows";
   import "../../lib/overlay.css";
 
@@ -68,6 +68,8 @@
       ? live.trackShape
       : null,
   );
+  // Flags in sectors whose place is unknown: their numbers go in the header.
+  const elsewhere = $derived(shape ? unplacedFlags(shape, rows) : []);
   const mapText = $derived(follows ? Math.max(9, Math.min(width / 42, mapHeight / 26)) : settings.value.textSize);
   // The core only asks MultiViewer where the cars are while this window shows them.
   let open = $state(false);
@@ -90,6 +92,9 @@
 >
   <header>
     <span class="chip tone-{bannerTone}">{banner}</span>
+    {#if elsewhere.length > 0}
+      <span class="where">{i18n.t("sectors.sector", { n: elsewhere.join(", ") })}</span>
+    {/if}
     {#if slippery}
       <span class="slip"><i></i><span class="slip-text">{i18n.t("sectors.slippery")}</span></span>
     {/if}
@@ -167,6 +172,12 @@
     border-radius: var(--corner);
     background: var(--panel);
     color: var(--text-muted);
+  }
+  .where {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--flag-yellow);
   }
   .slip {
     flex: none;

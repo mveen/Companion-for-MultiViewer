@@ -19,6 +19,15 @@ pub fn base_url() -> String {
     std::env::var("COMPANION_CIRCUIT_URL").unwrap_or_else(|_| DEFAULT_CIRCUIT_URL.to_string())
 }
 
+/// Banen waar de wedstrijdleiding de marshalsectoren anders nummert dan de baandata van
+/// MultiViewer: sleutel, vanaf welk jaar, en het aantal sectoren van de wedstrijdleiding.
+/// Gevonden op 22 dec 2026 door alle vlaggen van 2023-2026 (OpenF1) te vergelijken met waar
+/// de auto's toen stilstonden. Waar de grenzen wel liggen is niet bekend.
+const RENUMBERED: [(u32, u32, u32); 2] = [
+    (46, 2026, 29), // Suzuka: vlag in 21, auto in MultiViewers sector 14
+    (70, 2025, 30), // Yas Marina: vlag in 21, auto in MultiViewers sector 13
+];
+
 /// Een punt op de baan, in de maat van de autoposities (0,1 m).
 pub type Point = [i32; 2];
 
@@ -30,7 +39,8 @@ pub struct TrackShape {
     pub key: u32,
     /// Eén ronde, in rijrichting; het laatste punt sluit aan op het eerste.
     pub points: Vec<Point>,
-    /// Waar elke marshalsector begint: de eerste is sector 1, enzovoort.
+    /// Waar elke marshalsector begint: de eerste is sector 1, enzovoort. Leeg als de nummers
+    /// van de wedstrijdleiding niet bij deze baandata horen.
     pub sectors: Vec<Point>,
     /// Zoveel graden tegen de klok in staat de baan op de officiële kaart. Ongedraaid is
     /// noord boven (22 dec 2026 bij tien banen vergeleken met echte kaartcoördinaten).
@@ -74,6 +84,37 @@ pub struct Circuit {
     pub shape: Option<TrackShape>,
 }
 
+impl Circuit {
+    /// Past het hoogste sectornummer dat de wedstrijdleiding noemde niet bij de baandata,
+    /// dan kloppen de plekken niet meer. Eén extra sector komt vaker voor (Miami,
+    /// Silverstone); de andere nummers kloppen daar wel.
+    pub fn matching(mut self, highest: u32) -> Self {
+        if highest > self.sectors + 1 {
+            self.forget_places();
+        }
+        self
+    }
+
+    fn forget_places(&mut self) {
+        if let Some(shape) = &mut self.shape {
+            shape.sectors.clear();
+        }
+    }
+}
+
+/// Een baan uit de baandata van MultiViewer.
+fn read_circuit(circuit: CircuitRef, body: &Value) -> Option<Circuit> {
+    let sectors = marshal_sector_count(body)?;
+    let mut known = Circuit { sectors, shape: track_shape(circuit.key, body) };
+    if let Some((_, _, count)) =
+        RENUMBERED.iter().find(|(key, from, _)| *key == circuit.key && circuit.year >= *from)
+    {
+        known.sectors = *count;
+        known.forget_places();
+    }
+    Some(known)
+}
+
 /// De banen, eenmaal opgehaald en daarna onthouden.
 #[derive(Default)]
 struct Cache {
@@ -93,8 +134,7 @@ async fn fetch_circuit(
         return Err(format!("HTTP {}", response.status()));
     }
     let body: Value = response.json().await.map_err(|e| e.to_string())?;
-    let sectors = marshal_sector_count(&body).ok_or_else(|| "no marshal sectors in the answer".to_string())?;
-    Ok(Circuit { sectors, shape: track_shape(circuit.key, &body) })
+    read_circuit(circuit, &body).ok_or_else(|| "no marshal sectors in the answer".to_string())
 }
 
 pub struct Circuits {
@@ -157,6 +197,27 @@ mod tests {
             .map(|n| json!({ "number": n, "trackPosition": { "x": *n as f64 * 10.6, "y": -1.2 } }))
             .collect();
         json!({ "x": x, "y": y, "rotation": 92.0, "marshalSectors": sectors })
+    }
+
+    #[test]
+    fn a_renumbered_circuit_keeps_its_shape_but_not_the_places_of_the_sectors() {
+        let read = |key, year| read_circuit(CircuitRef { key, year }, &body()).unwrap();
+        let suzuka = read(46, 2026);
+        assert_eq!(suzuka.sectors, 29);
+        let shape = suzuka.shape.unwrap();
+        assert_eq!((shape.points.len(), shape.sectors.len()), (60, 0));
+        // Ervoor klopten de nummers nog.
+        for (key, year) in [(46, 2024), (70, 2024), (55, 2026)] {
+            let circuit = read(key, year);
+            assert_eq!((circuit.sectors, circuit.shape.unwrap().sectors.len()), (4, 4));
+        }
+    }
+
+    #[test]
+    fn a_sector_far_beyond_the_circuit_data_means_the_numbers_do_not_match() {
+        let circuit = read_circuit(CircuitRef { key: 55, year: 2026 }, &body()).unwrap();
+        let places = |highest| circuit.clone().matching(highest).shape.unwrap().sectors.len();
+        assert_eq!([0, 4, 5, 6].map(places), [4, 4, 4, 0]);
     }
 
     #[test]
