@@ -102,6 +102,25 @@ pub fn on_top_state(state: tauri::State<'_, OnTop>) -> Choices {
     on_top::all(&lock(&state))
 }
 
+/// Zet "bovenop" voor een venster expliciet aan of uit, vanuit het configuratievenster.
+/// Doet hetzelfde als de menuregel, maar met een vaste waarde in plaats van een wissel.
+#[tauri::command]
+pub fn set_on_top(app: AppHandle, label: String, on: bool) -> Result<(), String> {
+    if !on_top::is_choosable(&label) {
+        return Err(format!("on top is not a choice for {label}"));
+    }
+    let snapshot = {
+        let state = app.state::<OnTop>();
+        let mut choices = lock(&state);
+        choices.insert(label.clone(), on);
+        choices.clone()
+    };
+    apply(&app, &label, on);
+    write_file(&app, &snapshot);
+    let _ = app.emit("on-top-changed", ());
+    Ok(())
+}
+
 /// "Switch driver" voor een Mijn coureur-venster: per team de coureurs, zoals
 /// "Switch Stream" in MultiViewer. De pagina levert de lijst.
 #[derive(Deserialize)]

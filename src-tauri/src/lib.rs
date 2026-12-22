@@ -322,6 +322,7 @@ pub fn run() {
             placement::set_placing,
             placement::placing_state,
             window_menu::on_top_state,
+            window_menu::set_on_top,
             window_menu::show_window_menu,
             profile_windows::setups_state,
             profile_windows::save_setup,

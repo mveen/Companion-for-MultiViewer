@@ -592,6 +592,18 @@
   function setAppearance(appearance: Appearance) {
     settings.update({ appearance });
   }
+
+  // "Always on top" van dit configuratievenster zelf: dezelfde keuze als de
+  // menuregel, nu ook hier als schakelaar. Standaard staat het aan.
+  async function setOnTop(on: boolean) {
+    error = "";
+    try {
+      await invoke("set_on_top", { label: "config", on });
+    } catch (e) {
+      error = String(e);
+    }
+    await refresh();
+  }
 </script>
 
 {#snippet toggle(on: boolean, label: string, onclick: () => void, disabled: boolean = false, labelledby: string = "", title: string = "")}
@@ -726,6 +738,13 @@
         </button>
       {/each}
     </div>
+    <label
+      class="on-top"
+      title={onTop.config === false ? i18n.t("config.notOnTop") : i18n.t("menu.alwaysOnTop")}
+    >
+      <span id="on-top">{i18n.t("menu.alwaysOnTop")}</span>
+      {@render toggle(onTop.config !== false, "", () => void setOnTop(onTop.config === false), false, "on-top")}
+    </label>
     <label class="language" title={i18n.t("config.language")}>
       {@render flag(i18n.locale)}
       {@render chevron()}
@@ -1252,6 +1271,32 @@
     background: var(--c-card);
     color: var(--c-soft);
     cursor: pointer;
+  }
+  /* "Always on top" van dit venster zelf, als schakelaar naast uiterlijk en taal. */
+  .on-top {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 6px 0 12px;
+    border: 1px solid var(--c-btn-line);
+    border-radius: 6px;
+    background: var(--c-card);
+    color: var(--c-soft);
+    cursor: pointer;
+  }
+  .on-top .switch {
+    width: 40px;
+    height: 24px;
+    border-radius: 12px;
+  }
+  .on-top .switch .knob {
+    width: 16px;
+    height: 16px;
+  }
+  .on-top .switch.on .knob {
+    left: 20px;
   }
   .language :global(svg) {
     display: block;
@@ -1910,6 +1955,22 @@
     border-bottom: 1px solid var(--c-line);
     color: var(--c-soft);
     cursor: pointer;
+  }
+
+  /* No room beside the title: "Always on top" gets its own line below it. */
+  @media (max-width: 640px) {
+    header {
+      flex-wrap: wrap;
+    }
+    h1 {
+      flex-basis: 0;
+    }
+    .on-top {
+      order: 1;
+      flex: 1 0 100%;
+      box-sizing: border-box;
+      justify-content: space-between;
+    }
   }
 
   /* ---- Narrow window: the settings below the list, sync below that ---- */
