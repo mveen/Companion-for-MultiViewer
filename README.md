@@ -64,7 +64,8 @@ Updates installed this way do not need the **Open Anyway** step again.
   penalties not yet served, and race control messages about that car. From the
   weekend it shows the driver's long-run rank in practice (in a race also whether
   they are now ahead of or behind that pace). Under a Safety Car or VSC it also shows
-  whether a stop now would cost places, and between which two cars it would come out. During a
+  whether a stop now would cost places, and between which two cars it would come out.
+  A car that stands still on track shows **Stopped on track** instead. During a
   pit stop the title bar says **Pit**, then **Out lap**; in a race a block shows
   the time in the pit lane, where the car went in and where it should rejoin,
   and on the out lap the result: places and tyres before and after.
@@ -129,7 +130,7 @@ where he would rejoin if he pitted now, the car he would come out ahead of, and 
 verdict: **Free stop**, **Free · tight** (less than 1.5 s to spare) or the number
 of places it costs and to whom. It assumes nobody else stops. Behind the Safety Car
 the field closes up lap by lap, so a free stop can disappear; under the VSC the gaps
-stay about the same.
+stay about the same. Cars that stand still on track are left out.
 
 What a stop costs then:
 

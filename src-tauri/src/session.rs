@@ -167,6 +167,9 @@ impl Session {
         let crashes = if active { self.detector.update(&state, now_ms) } else { Vec::new() };
 
         let mut field = parse_field(&state);
+        for car in &mut field.cars {
+            car.stopped = active && self.detector.is_standing(&car.number);
+        }
         self.laps.update(&mut field, neutralised);
         self.lap_memory.update(&state, track_state);
         self.archive.fill(&state, &mut self.lap_memory, active);

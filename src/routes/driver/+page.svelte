@@ -78,7 +78,7 @@
   const behindRate = $derived(car && behind ? closingRate(behind, car.number, skip)?.rate : undefined);
   // In the pits the gaps change by the second and mean little, and behind a Safety Car, under a
   // VSC or a red flag nobody may overtake: no "in overtake range" then.
-  const canPass = $derived(!!car && !car.inPit && !isNeutralised(live.snapshot?.track));
+  const canPass = $derived(!!car && !car.inPit && !car.stopped && !isNeutralised(live.snapshot?.track));
   const threatened = $derived(canPass && !!behind && behind.gap !== null && behind.gap <= settings.value.battle.nowGap);
   const hunting = $derived(canPass && !!car && car.gap !== null && car.gap <= settings.value.battle.nowGap);
 
@@ -98,7 +98,7 @@
 
   // The stop he is making now: a label in the title bar, and in a race a block with
   // the stopwatch, where he went in and where he is expected to rejoin.
-  const own = $derived(connected && car && !car.out ? currentStop(live.pits, number) : null);
+  const own = $derived(connected && car && !car.out && !car.stopped ? currentStop(live.pits, number) : null);
   const inLane = $derived(own?.stop.stage === "inLane");
   const badge = $derived(
     own
@@ -190,6 +190,7 @@
     {#if phase && scLadder}<SafetyCarLadder ladder={scLadder} {phase} loss={scLoss} />{/if}
 
     {#if car.out}<p class="badge">{i18n.t("driver.out")}</p>
+    {:else if car.stopped}<p class="badge stopped">{i18n.t("crash.stopped")}</p>
     {:else if own && field.race}
       <section class="pit">
         <div class="top">
@@ -359,9 +360,14 @@
     font-weight: 700;
     text-transform: uppercase;
   }
+  .badge.stopped,
   .badge.penalty {
     background: var(--flag-red);
     color: var(--text);
+  }
+  .badge.stopped {
+    margin-bottom: 0.5em;
+    font-weight: 700;
   }
   .gap {
     display: grid;

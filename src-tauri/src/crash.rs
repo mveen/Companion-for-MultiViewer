@@ -179,6 +179,10 @@ pub struct CrashDetector {
     config: CrashConfig,
     tracks: HashMap<String, DriverTrack>,
     shown: Vec<Shown>,
+    /// Auto's die nu stilstaan op de baan, met het aantal metingen achter elkaar waarin ze
+    /// weer rijden. Anders dan een melding blijft dit staan tot de auto wegrijdt of in de
+    /// pitstraat is, ook als hij al stilstond toen we begonnen te kijken.
+    standing: HashMap<String, u32>,
     next_id: u64,
     last_utc: Option<String>,
     /// Laatste meting waarin gekeken is of een gemelde auto weer rijdt.
@@ -369,6 +373,7 @@ impl CrashDetector {
             config,
             tracks: HashMap::new(),
             shown: Vec::new(),
+            standing: HashMap::new(),
             next_id: 1,
             last_utc: None,
             release_utc: None,
@@ -392,6 +397,7 @@ impl CrashDetector {
     pub fn reset(&mut self) {
         self.tracks.clear();
         self.shown.clear();
+        self.standing.clear();
         self.last_utc = None;
         self.release_utc = None;
         self.last_secs = None;
@@ -463,6 +469,11 @@ impl CrashDetector {
         self.shown.iter().map(|s| s.alert.clone()).collect()
     }
 
+    /// Staat deze auto nu stil op de baan?
+    pub fn is_standing(&self, number: &str) -> bool {
+        self.standing.contains_key(number)
+    }
+
     /// Haalt meldingen weg van auto's die weer rijden of in de pitstraat zijn. Dit
     /// gebeurt altijd, ook onder rood of tijdens een herstart.
     fn release_moved(&mut self, state: &Value, cars: &Map<String, Value>, utc: Option<&str>) {
@@ -478,19 +489,22 @@ impl CrashDetector {
             .shown
             .iter()
             .map(|s| s.alert.number.clone())
+            .chain(self.standing.keys().cloned())
             .filter(|n| matches!(self.motion(n, now), Motion::Doubtful | Motion::Stuck))
             .collect();
-        self.shown.retain_mut(|shown| {
-            let number = &shown.alert.number;
+        // Telt de metingen waarin de auto rijdt; `false` als hij niet meer stilstaat.
+        let still_there = |number: &str, moving: &mut u32| {
             if flag(lines.and_then(|l| l.get(number)), "InPit") {
                 return false;
             }
             let driving = matches!(channel(cars, number, 2), Some(v) if v > SPEED_LIMIT_RACE)
                 && channel(cars, number, 0) != Some(0.0)
                 && !doubtful.contains(number);
-            shown.moving = if driving { shown.moving + 1 } else { 0 };
-            shown.moving < needed
-        });
+            *moving = if driving { *moving + 1 } else { 0 };
+            *moving < needed
+        };
+        self.shown.retain_mut(|shown| still_there(&shown.alert.number, &mut shown.moving));
+        self.standing.retain(|number, moving| still_there(number, moving));
     }
 
     fn reset_streaks(&mut self) {
@@ -740,6 +754,9 @@ impl CrashDetector {
                 if stuck {
                     // De lange stilstand is al de bevestiging.
                     track.weird = track.weird.max(self.config.samples_to_confirm);
+                }
+                if track.weird >= self.config.samples_to_confirm {
+                    self.standing.entry(driver.number.clone()).or_insert(0);
                 }
                 if track.weird >= self.config.samples_to_confirm
                     && !track.latched
@@ -1036,6 +1053,41 @@ mod tests {
         assert!(rig.ticks(80, &stopped_one()).is_empty());
         jump_forward(&mut rig, 120);
         assert!(rig.ticks(80, &stopped_one()).is_empty());
+    }
+
+    #[test]
+    fn a_car_counts_as_standing_until_it_drives_off_also_after_the_alert() {
+        let mut rig = Rig::race();
+        rig.ticks(2, &stopped_one());
+        assert!(!rig.det.is_standing("1"));
+        // Een minuut later: de melding is weg, de auto staat er nog.
+        assert!(rig.ticks(240, &stopped_one()).is_empty());
+        assert!(rig.det.is_standing("1"));
+        assert!(!rig.det.is_standing("44"));
+        // Wegrijden telt ook onder rood, als er niet op crashes gelet wordt.
+        rig.track = "5";
+        rig.ticks(3, &[car("1", 120.0), car("44", 120.0)]);
+        assert!(rig.det.is_standing("1"));
+        rig.tick(&[car("1", 120.0), car("44", 120.0)]);
+        assert!(!rig.det.is_standing("1"));
+    }
+
+    #[test]
+    fn a_car_in_the_pit_lane_is_not_standing_on_track() {
+        let mut rig = Rig::race();
+        rig.ticks(3, &stopped_one());
+        assert!(rig.det.is_standing("1"));
+        rig.tick(&[Car { in_pit: true, ..car("1", 0.0) }, car("44", 250.0)]);
+        assert!(!rig.det.is_standing("1"));
+    }
+
+    #[test]
+    fn a_car_that_already_stood_still_is_standing_after_a_seek_without_an_alert() {
+        let mut rig = Rig::race();
+        jump_forward(&mut rig, 120);
+        let cars = field_with_stopped(&["1"]);
+        assert!(rig.ticks(20, &cars).is_empty());
+        assert!(rig.det.is_standing("1"));
     }
 
     #[test]
