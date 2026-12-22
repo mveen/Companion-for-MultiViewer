@@ -8,6 +8,7 @@ use companion_for_multiviewer_lib::contract::Issue;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Notify;
 use companion_for_multiviewer_lib::crash::CrashConfig;
+use companion_for_multiviewer_lib::multiviewer::MultiViewer;
 use companion_for_multiviewer_lib::model::{ConnectionState, SectorFlag, TrackState};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -886,4 +887,25 @@ async fn a_crash_is_still_detected_after_an_overlay_opens() {
     wait_until("crashmelding", || !shared.lock().unwrap().crashes.is_empty()).await;
 
     task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_hiccup_the_full_question_comes_back() {
+    let body = state_with("1", vec![]);
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(body.clone())));
+    let (url, log) = start_logged_server(mode.clone()).await;
+    let asked_stats = || log.lock().unwrap().last().unwrap().1.contains("TimingStats");
+    let mut mv = MultiViewer::with_recheck(url, Duration::from_millis(300));
+    mv.fetch(true).await.unwrap();
+    assert!(asked_stats());
+    *mode.lock().unwrap() = Mode::NoStats(body.clone());
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    mv.fetch(true).await.unwrap();
+    *mode.lock().unwrap() = Mode::Body(body);
+    // Niet bij elke meting opnieuw proberen, wel na een tijdje.
+    mv.fetch(true).await.unwrap();
+    assert!(!asked_stats());
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    mv.fetch(true).await.unwrap();
+    assert!(asked_stats());
 }

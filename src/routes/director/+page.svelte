@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import {
     candidates,
+    chosenShot,
     cutDone,
     decide,
     MIN_SHOT_MS,
@@ -18,13 +19,14 @@
     type StoppedMessage,
     type Trigger,
   } from "../../lib/director";
+  import { readSessionType } from "../../lib/configView";
   import { triggerText } from "../../lib/directorText";
   import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { MessageKey } from "../../lib/i18n/locales/en";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-    import { readableColour } from "../../lib/rcm";
+  import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
   import { minSize } from "../../lib/windows";
@@ -64,6 +66,7 @@
 
   $effect(() => {
     observe(memory, connected ? live.field : null, Date.now(), {
+      id: readSessionType(live.sessionType)?.id,
       session: live.snapshot?.session,
       track: live.snapshot?.track,
       safetyCarEnding: live.snapshot?.safetyCarEnding,
@@ -83,7 +86,7 @@
       log = [{ at: Date.now(), tla: c.tla, colour: c.colour, reason: c.reason }, ...log].slice(0, LOG_LINES);
     } catch (e) {
       const reason = String(e);
-      const known = ["notOpened", "notPlaying", "notSynced", "noContent", "noOnboard", "shown"].includes(reason);
+      const known = ["notOpened", "notPlaying", "notSynced", "notClosed", "noContent", "noOnboard", "shown"].includes(reason);
       failure = i18n.t("director.failed", {
         tla: c.tla,
         reason: known ? i18n.t(`director.reason.${reason}` as MessageKey) : reason,
@@ -141,6 +144,10 @@
   async function choose(id: string) {
     await invoke("director_choose", { id });
     await refreshScreens();
+    const tla = screen?.tla ?? "";
+    if (tla === shot?.tla) return;
+    shot = chosenShot(tla, Date.now());
+    colour = live.field?.cars.find((c) => c.tla === tla)?.colour ?? "";
   }
 
   onMount(() => {

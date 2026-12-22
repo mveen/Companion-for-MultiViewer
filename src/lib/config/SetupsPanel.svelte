@@ -81,11 +81,12 @@
   {/if}
   {#if setups.auto.state !== "off"}
     {@const session = "kind" in setups.auto ? i18n.t(`config.profile.${setups.auto.kind}`) : ""}
-    <p class="say" class:ok={setups.auto.state === "open" || setups.auto.state === "opened"} class:warn={setups.auto.state === "unmarked" || setups.auto.state === "otherScreens"} role="status">
+    <p class="say" class:ok={setups.auto.state === "open" || setups.auto.state === "opened"} class:warn={setups.auto.state === "failed" || setups.auto.state === "unmarked" || setups.auto.state === "otherScreens"} role="status">
       <span class="dot"></span>
       <span>
         {#if setups.auto.state === "waiting"}{i18n.t("config.setup.autoWaiting")}
         {:else if setups.auto.state === "open" || setups.auto.state === "opened"}{i18n.t("config.setup.autoOpened", { session, name: setups.auto.name })}
+        {:else if setups.auto.state === "failed"}{i18n.t("config.setup.autoFailed", { session, name: setups.auto.name })}
         {:else if setups.auto.state === "unmarked"}{i18n.t("config.setup.autoUnmarked", { session })}
         {:else}{i18n.t("config.setup.autoOtherScreens", { session })}{/if}
       </span>

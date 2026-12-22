@@ -84,8 +84,8 @@ export function readSessionType(value: unknown): SessionType | null {
   return kind && typeof v.id === "string" && v.id ? { kind, id: v.id } : null;
 }
 
-/** Which setup was opened by itself, and for which session. */
-export type Handled = { id: string; name: string };
+/** Which setup was opened by itself (or `failed` to), and for which session. */
+export type Handled = { id: string; name: string; failed?: true };
 
 /**
  * What "open by itself" sees right now, so the window can say it in words:
@@ -93,6 +93,7 @@ export type Handled = { id: string; name: string };
  * - waiting: no practice, qualifying or race session in MultiViewer (yet)
  * - open: this setup should open now
  * - opened: this setup already opened for this session (once per session)
+ * - failed: it should have opened, but that went wrong (not tried again by itself)
  * - unmarked: no setup is marked for this kind of session
  * - otherScreens: setups are marked for it, but saved with other screens
  * The setup must be marked for this kind of session AND saved with the screens
@@ -102,7 +103,7 @@ export type Handled = { id: string; name: string };
  */
 export type AutoStatus =
   | { state: "off" | "waiting" }
-  | { state: "open" | "opened"; kind: ProfileKind; name: string }
+  | { state: "open" | "opened" | "failed"; kind: ProfileKind; name: string }
   | { state: "unmarked" | "otherScreens"; kind: ProfileKind };
 
 export function autoStatus(
@@ -114,7 +115,7 @@ export function autoStatus(
   if (!auto) return { state: "off" };
   if (!session) return { state: "waiting" };
   const kind = session.kind;
-  if (handled && handled.id === session.id) return { state: "opened", kind, name: handled.name };
+  if (handled && handled.id === session.id) return { state: handled.failed ? "failed" : "opened", kind, name: handled.name };
   const marked = setups.filter((s) => s.session === kind);
   const fits = marked.find((s) => s.screensMatch);
   if (fits) return { state: "open", kind, name: fits.name };
@@ -125,7 +126,7 @@ export function autoStatus(
 export function readHandled(text: string | null): Handled | null {
   try {
     const v = JSON.parse(text ?? "") as Record<string, unknown>;
-    return typeof v?.id === "string" && typeof v.name === "string" ? { id: v.id, name: v.name } : null;
+    return typeof v?.id === "string" && typeof v.name === "string" ? { id: v.id, name: v.name, ...(v.failed === true ? { failed: true as const } : {}) } : null;
   } catch {
     return null;
   }

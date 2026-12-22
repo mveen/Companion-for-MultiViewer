@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   candidates,
+  chosenShot,
   cutDone,
   decide,
   DEFAULT_TRIGGERS,
@@ -384,5 +385,54 @@ describe("normalizeTriggers", () => {
   it("keeps valid switches and fills in the rest", () => {
     expect(normalizeTriggers({ pit: false, battle: "yes", overtake: true })).toEqual({ ...DEFAULT_TRIGGERS, pit: false });
     expect(normalizeTriggers(null)).toEqual(DEFAULT_TRIGGERS);
+  });
+});
+
+describe("another session or a jump in time", () => {
+  const crash = { tla: "D3", number: "3", color: "#ff0000" } as Input["crashes"][number];
+  const stopped = (m: Memory, now: number) => candidates(m, input({ now, crashes: [crash] })).filter((c) => c.trigger === "stopped");
+
+  it("a car that stopped in practice is shown again when it stops in the race", () => {
+    const m = newMemory();
+    observe(m, { ...field(grid()), race: false, lap: null }, 0, { id: "practice" });
+    cutDone(m, stopped(m, 0)[0], 0);
+    expect(stopped(m, 1000)).toEqual([]);
+    observe(m, null, 2000, { id: "practice" });
+    observe(m, field(grid(), 1), 3000, { id: "race" });
+    expect(stopped(m, 3000)).toHaveLength(1);
+  });
+
+  it("a short loss of data in the same session does not show it twice", () => {
+    const m = newMemory();
+    observe(m, field(grid(), 20), 0, { id: "race" });
+    cutDone(m, stopped(m, 0)[0], 0);
+    observe(m, null, 1000, { id: "race" });
+    observe(m, field(grid(), 20), 2000, { id: "race" });
+    expect(stopped(m, 2000)).toEqual([]);
+  });
+
+  it("a jump from before the start into the race is not lights out", () => {
+    for (const lap of [1, null]) {
+      const before = { ...field(grid()), lap };
+      const m = newMemory();
+      observe(m, before, 0, { session: "Inactive" });
+      observe(m, field(grid(), 30), 1000, { session: "Started" });
+      expect(candidates(m, input({ now: 1000 }))).toEqual([]);
+      // The session status may come in just before the new lap.
+      const n = newMemory();
+      observe(n, before, 0, { session: "Inactive" });
+      observe(n, before, 500, { session: "Started" });
+      observe(n, field(grid(), 30), 1000, { session: "Started" });
+      expect(candidates(n, input({ now: 1000 }))).toEqual([]);
+    }
+  });
+
+  it("the driver on a screen the user picked is on air, and not cut away at once", () => {
+    const s = chosenShot("VER", 1000);
+    expect(s).toMatchObject({ tla: "VER", trigger: "quiet", since: 1000 });
+    const battle = { tla: "NOR", number: "4", colour: "", trigger: "battle", reason: { key: "", params: {} }, rank: 0 } as Candidate;
+    expect(decide([battle], s, [], 1000 + QUIET_MIN_MS - 1, false).cut).toBeNull();
+    expect(decide([battle], s, [], 1000 + QUIET_MIN_MS, false).cut?.tla).toBe("NOR");
+    expect(chosenShot("", 0)).toBeNull();
   });
 });

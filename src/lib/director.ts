@@ -77,6 +77,8 @@ type Event = Candidate & { until: number };
 
 /** What the director remembers between two looks at the field. */
 export type Memory = {
+  /** Which session this is about (see Status.id). */
+  id: string | null;
   lap: number | null;
   cars: Map<string, Seen>;
   events: Event[];
@@ -99,13 +101,20 @@ export type Memory = {
 
 export function newMemory(): Memory {
   return {
-    lap: null, cars: new Map(), events: [], stoppedDone: new Set(), running: new Set(), exits: new Map(),
+    id: null, lap: null, cars: new Map(), events: [], stoppedDone: new Set(), running: new Set(), exits: new Map(),
     rainDone: false, session: null, track: null, lastLap: null, lapping: new Map(),
   };
 }
 
+/** Another session, or a jump in time: nothing seen so far still counts. */
+function forget(memory: Memory): void {
+  Object.assign(memory, { ...newMemory(), id: memory.id, session: memory.session, track: memory.track });
+}
+
 /** What the window knows about the session besides the field. */
 export type Status = {
+  /** The session itself, the same for as long as it lasts (see readSessionType). */
+  id?: string | null;
   session?: string;
   track?: string;
   /** Safety Car, and race control said "SAFETY CAR IN THIS LAP". */
@@ -121,35 +130,39 @@ function event(car: Car, trigger: Trigger, key: string, params: Reason["params"]
 
 /**
  * Looks at a new field: lights out or a restart, who just entered or left the pits,
- * the winner, and the first car on wet-weather tyres. A jump in the lap count (rewind,
- * jump to a moment) starts over.
+ * the winner, and the first car on wet-weather tyres. Another session, or a jump in the
+ * lap count (rewind, jump to a moment), starts over.
  */
 export function observe(memory: Memory, field: Field | null, now: number, status: Status = {}): void {
   memory.events = memory.events.filter((e) => e.until > now);
   for (const [n, until] of memory.exits) if (until <= now) memory.exits.delete(n);
   const session = status.session ?? null;
   const track = status.track ?? null;
+  const id = status.id ?? null;
+  if (id !== null && id !== memory.id) {
+    if (memory.id !== null) {
+      forget(memory);
+      memory.session = null;
+      memory.track = null;
+    }
+    memory.id = id;
+  }
   const wasSession = memory.session;
   const wasTrack = memory.track;
   memory.session = session;
   memory.track = track;
   if (!field || !field.race) {
+    // The lap stays: after a short loss of data the same race simply goes on.
     memory.cars.clear();
-    memory.lap = null;
     memory.lapping.clear();
     return;
   }
   const lap = field.lap;
   const jumped = memory.lap !== null && lap !== null && (lap < memory.lap || lap > memory.lap + 1);
-  if (jumped) {
-    memory.cars.clear();
-    memory.events = [];
-    memory.exits.clear();
-    memory.stoppedDone.clear();
-    memory.rainDone = false;
-    memory.lastLap = null;
-    memory.lapping.clear();
-  }
+  if (jumped) forget(memory);
+  // From before the start (no lap yet) straight into the race: also a jump, not lights out.
+  const intoRace = memory.lap === null && lap !== null && lap > 1;
+  if (intoRace) memory.events = memory.events.filter((e) => e.trigger !== "start");
   const before = memory.cars;
   const leader = field.cars.find((c) => c.position === 1 && !c.out);
   const add = (e: Event) => {
@@ -159,7 +172,7 @@ export function observe(memory: Memory, field: Field | null, now: number, status
 
   // Lights out (also after a red flag), or a restart after the Safety Car: my first driver
   // (or else the car in second) from "Safety Car in this lap" until 10 s after the green.
-  const lightsOut = wasSession !== null && wasSession !== "Started" && session === "Started";
+  const lightsOut = !jumped && !intoRace && wasSession !== null && wasSession !== "Started" && session === "Started";
   const restart = (!jumped && wasTrack === "safetyCar" && track !== null && !NEUTRAL.includes(track)) || (track === "safetyCar" && status.safetyCarEnding === true);
   const firstMine = (status.mine ?? []).map((n) => field.cars.find((c) => c.number === n && !c.out)).find((c) => c !== undefined);
   const starter = firstMine ?? field.cars.find((c) => c.position === 2 && !c.out);
@@ -420,6 +433,11 @@ export function decide(
   const at = quiet.findIndex((c) => c.tla === shot.tla);
   const turn = quiet.slice(at + 1).concat(quiet.slice(0, at + 1)).find((c) => c.tla !== shot.tla) ?? null;
   return { cut: turn, next };
+}
+
+/** The user picked another screen: its driver is on air now, and gets a turn like the quiet ones. */
+export function chosenShot(tla: string, now: number): Shot | null {
+  return tla ? { tla, trigger: "quiet", reason: { key: "director.why.chosen", params: {} }, since: now } : null;
 }
 
 /** "Next" by hand: the best car that is not on screen now. */
