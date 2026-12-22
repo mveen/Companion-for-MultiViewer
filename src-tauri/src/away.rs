@@ -188,6 +188,7 @@ mod tests {
                     last_lap: None,
                     sectors: Vec::new(),
                     sector_raw: Default::default(),
+                    gap_to_leader: None,
                     history: Vec::new(),
                 })
                 .collect(),

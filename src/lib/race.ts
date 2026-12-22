@@ -34,6 +34,8 @@ export type Car = {
   colour: string;
   position: number;
   gap: number | null;
+  /** Seconds behind the leader; null for the leader and for cars a lap or more down. */
+  gapToLeader?: number | null;
   laps: number;
   inPit: boolean;
   out: boolean;
