@@ -190,7 +190,7 @@
     min-height: 30px;
     padding: 0 12px;
     background: var(--c-accent);
-    color: #fff;
+    color: var(--c-on-accent);
     border: 1px solid var(--c-accent-line);
     border-radius: 2px;
     font-weight: 600;
@@ -244,7 +244,7 @@
   }
   .segmented button[aria-pressed="true"] {
     background: var(--c-accent);
-    color: #fff;
+    color: var(--c-on-accent);
   }
   .badge {
     display: inline-block;

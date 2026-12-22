@@ -22,8 +22,9 @@
     type TyreFilter,
   } from "../../lib/weekend";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 480, height: 300 };
+  const MIN = minSize("longruns");
   const PAD = { left: 52, right: 44, top: 10, bottom: 22 };
 
   const connected = $derived(live.connection?.kind === "connected");
@@ -202,7 +203,7 @@
     cursor: pointer;
   }
   button:focus-visible {
-    outline: 2px solid #8fb0ee;
+    outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
   nav {
@@ -225,7 +226,7 @@
     font-size: 0.8em;
   }
   nav button.on {
-    border-color: #4f7fd6;
+    border-color: var(--control-on);
     background: var(--message-blue);
   }
   nav button.team {

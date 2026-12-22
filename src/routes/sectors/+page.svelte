@@ -8,10 +8,11 @@
   import { settings } from "../../lib/settings.svelte";
   import { followsWindow } from "../../lib/textSize";
   import { trackTone } from "../../lib/tone";
+  import { minSize } from "../../lib/windows";
   import "../../lib/overlay.css";
 
   const place = createPlacing("sectors");
-  const MIN = { width: 160, height: 60 };
+  const MIN = minSize("sectors");
 
   onMount(() => {
     const stopPlacing = place.start();
@@ -193,7 +194,7 @@
   /* The FIA flag for a slippery surface: yellow with red stripes. */
   li.slippery {
     background: repeating-linear-gradient(90deg, var(--flag-yellow) 0 18%, var(--flag-red) 18% 36%);
-    color: #fff;
+    color: var(--text);
   }
   li.slippery .num {
     padding: 0.05em 0.2em;
@@ -215,6 +216,6 @@
   }
   .chip.tone-red {
     background: var(--flag-red);
-    color: #fff;
+    color: var(--text);
   }
 </style>

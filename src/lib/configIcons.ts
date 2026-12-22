@@ -1,6 +1,7 @@
 // Icons of the tiles in the configuration window. They come straight from two
 // open-source icon sets, so the About view lists them with their licences:
 // Tabler Icons (MIT, https://tabler.io/icons) and Lucide (ISC, https://lucide.dev).
+import type { WindowName } from "./windows";
 import racecontrol from "@tabler/icons/outline/message-2-exclamation.svg?raw";
 import sectors from "@tabler/icons/outline/progress-alert.svg?raw";
 import crash from "@tabler/icons/outline/alert-triangle.svg?raw";
@@ -34,7 +35,7 @@ export function iconPath(svg: string): string {
     .join(" ");
 }
 
-export const TILE_ICONS = {
+export const TILE_ICONS: Record<WindowName, string> = {
   racecontrol: iconPath(racecontrol),
   sectors: iconPath(sectors),
   crash: iconPath(crash),
@@ -50,7 +51,7 @@ export const TILE_ICONS = {
   crossover: iconPath(crossover),
   director: iconPath(director),
   driver: iconPath(driver),
-} as const;
+};
 
 /** The small "move this window" button beside a driver window. */
 export const MOVE_ICON = iconPath(move);

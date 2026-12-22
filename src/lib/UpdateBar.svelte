@@ -162,7 +162,7 @@
   .primary {
     background: var(--c-accent);
     border: 1px solid var(--c-accent);
-    color: #fff;
+    color: var(--c-on-accent);
     font-weight: 600;
   }
   .ghost {

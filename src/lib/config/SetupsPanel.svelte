@@ -1,0 +1,129 @@
+<script lang="ts">
+  import { driverSlot, PROFILE_KINDS, type SetupSummary } from "../configView";
+  import { i18n } from "../i18n/i18n.svelte";
+  import { settings } from "../settings.svelte";
+  import type { WindowName } from "../windows";
+  import { core } from "./core.svelte";
+  import { setups } from "./setups.svelte";
+  import Switch from "./Switch.svelte";
+
+  function setupLabel(s: SetupSummary): string {
+    const parts = [s.name];
+    if (s.session) parts.push(i18n.t(`config.profile.${s.session}`));
+    let text = parts.join(" · ");
+    if (!s.screensMatch) text += ` (${i18n.t("config.setup.otherScreens")})`;
+    return text;
+  }
+
+  function windowName(label: string): string {
+    const slot = driverSlot(label);
+    return slot === null ? i18n.t(`config.window.${label as WindowName}`) : `${i18n.t("config.window.driver")} ${slot}`;
+  }
+</script>
+
+<section class="panel setups" aria-labelledby="setup-title">
+  <div class="setup-row">
+    <h2 id="setup-title" title={i18n.t("config.setup.hint")}>{i18n.t("config.setup")}</h2>
+    <div class="select setup-select">
+      <select aria-labelledby="setup-title" value={setups.current?.name ?? ""} onchange={(e) => { setups.chosen = e.currentTarget.value; setups.mode = "none"; }}>
+        <option value="" disabled>{core.setups.length === 0 ? i18n.t("config.setup.none") : i18n.t("config.setup.pick")}</option>
+        {#each core.setups as s (s.name)}
+          <option value={s.name}>{setupLabel(s)}</option>
+        {/each}
+      </select>
+    </div>
+    <div class="group">
+      <button class="primary" disabled={core.busy || !setups.current} onclick={() => setups.open(setups.chosen)}>{i18n.t("config.setup.open")}</button>
+      <button class="ghost" class:active={setups.mode === "save" || setups.justSaved !== ""} disabled={core.busy} title={core.shownCount === 0 ? i18n.t("config.setup.saveFirst") : undefined} onclick={() => setups.startSaving()}>
+        {setups.justSaved ? `✓ ${i18n.t("config.setup.saved")}` : i18n.t("config.setup.saveAs")}
+      </button>
+      <button class="ghost icon" disabled={core.busy || !setups.current} aria-label={i18n.t("config.setup.delete")} title={i18n.t("config.setup.delete")} onclick={() => (setups.mode = "delete")}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+      </button>
+    </div>
+  </div>
+
+  {#if setups.mode === "save"}
+    <form class="setup-row sub" onsubmit={(e) => { e.preventDefault(); void setups.save(); }}>
+      <label for="setup-name">{i18n.t("config.setup.name")}</label>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input id="setup-name" class="text" type="text" maxlength="60" autofocus placeholder={i18n.t("config.setup.namePlaceholder")} bind:value={setups.saveName} />
+      <div class="select session-select">
+        <select aria-label={i18n.t("config.setup.session")} title={i18n.t("config.setup.autoHint")} bind:value={setups.saveSession}>
+          <option value="">{i18n.t("config.setup.anySession")}</option>
+          {#each PROFILE_KINDS as kind (kind)}
+            <option value={kind}>{i18n.t("config.setup.forSession", { session: i18n.t(`config.profile.${kind}`) })}</option>
+          {/each}
+        </select>
+      </div>
+      <div class="group">
+        <button class="primary" type="submit" disabled={!setups.saveName.trim() || core.shownCount === 0}>{setups.saveReplaces ? i18n.t("config.setup.replace") : i18n.t("config.setup.save")}</button>
+        <button class="ghost" type="button" onclick={() => (setups.mode = "none")}>{i18n.t("config.setup.cancel")}</button>
+      </div>
+    </form>
+    <p class="muted">{core.shownCount === 0 ? i18n.t("config.setup.saveFirst") : i18n.t("config.setup.saveHint")}</p>
+  {:else if setups.mode === "delete" && setups.current}
+    <div class="setup-row sub">
+      <span>{i18n.t("config.setup.deleteAsk", { name: setups.current.name })}</span>
+      <div class="group">
+        <button class="ghost danger" onclick={() => setups.delete()}>{i18n.t("config.setup.delete")}</button>
+        <button class="ghost" onclick={() => (setups.mode = "none")}>{i18n.t("config.setup.cancel")}</button>
+      </div>
+    </div>
+  {/if}
+
+  <div class="line" title={i18n.t("config.setup.autoHint")}>
+    <span id="setup-auto">{i18n.t("config.setup.auto")}</span>
+    <Switch on={settings.value.autoProfile} labelledby="setup-auto" onclick={() => settings.update({ autoProfile: !settings.value.autoProfile })} />
+  </div>
+  {#if setups.mode === "none" && setups.current}
+    <p class="muted">{setups.current.windows.map(windowName).join(", ")}</p>
+  {/if}
+  {#if setups.auto.state !== "off"}
+    {@const session = "kind" in setups.auto ? i18n.t(`config.profile.${setups.auto.kind}`) : ""}
+    <p class="say" class:ok={setups.auto.state === "open" || setups.auto.state === "opened"} class:warn={setups.auto.state === "unmarked" || setups.auto.state === "otherScreens"} role="status">
+      <span class="dot"></span>
+      <span>
+        {#if setups.auto.state === "waiting"}{i18n.t("config.setup.autoWaiting")}
+        {:else if setups.auto.state === "open" || setups.auto.state === "opened"}{i18n.t("config.setup.autoOpened", { session, name: setups.auto.name })}
+        {:else if setups.auto.state === "unmarked"}{i18n.t("config.setup.autoUnmarked", { session })}
+        {:else}{i18n.t("config.setup.autoOtherScreens", { session })}{/if}
+      </span>
+    </p>
+  {/if}
+</section>
+
+<style>
+  .text {
+    flex: 1 1 120px;
+    min-width: 0;
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    background: var(--c-field);
+    color: var(--c-text);
+    border: 1px solid var(--c-btn-line);
+    border-radius: 6px;
+    font: inherit;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .setup-select {
+    flex: 1 1 200px;
+  }
+  .session-select {
+    flex: 0 1 190px;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--c-soft);
+  }
+  @media (max-width: 760px) {
+    .setups {
+      order: 2;
+    }
+  }
+</style>

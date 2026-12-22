@@ -25,10 +25,11 @@
   import { settings } from "../../lib/settings.svelte";
   import { shortcutLabel } from "../../lib/shortcuts";
   import { followsWindow } from "../../lib/textSize";
+  import { minSize } from "../../lib/windows";
   import "../../lib/overlay.css";
 
   const place = createPlacing("missed");
-  const MIN = { width: 320, height: 60 };
+  const MIN = minSize("missed");
 
   type Mode = "hidden" | "marked" | "back";
   let mode = $state<Mode>("hidden");
@@ -232,7 +233,7 @@
     cursor: default;
   }
   button:focus-visible {
-    outline: 2px solid #8fb0ee;
+    outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
   .panel {
@@ -285,7 +286,7 @@
   .action {
     flex: none;
     padding: 0.35em 0.7em;
-    border: 1px solid #4f7fd6;
+    border: 1px solid var(--control-on);
     border-radius: var(--corner);
     background: var(--message-blue);
     font-size: 0.85em;

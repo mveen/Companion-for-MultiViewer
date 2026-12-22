@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { USEFUL_IN, USEFUL_ORDER, WINDOW_ORDER, dataIssueBar, readDataIssues, driverSlot, findSetup, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone } from "./configView";
+import { dataIssueBar, readDataIssues, driverSlot, findSetup, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone } from "./configView";
 
 describe("tileState", () => {
   const visible = { racecontrol: true, sectors: true, moments: true, crash: false };
@@ -134,25 +134,5 @@ describe("data issues", () => {
 
   it("puts a refused request first: then nothing arrives at all", () => {
     expect(dataIssueBar(["query"])?.title).toBe("config.data.refused");
-  });
-});
-
-describe("window list", () => {
-  it("lists every window once, in the chosen order", () => {
-    expect(new Set(WINDOW_ORDER).size).toBe(WINDOW_ORDER.length);
-    expect(WINDOW_ORDER[0]).toBe("racecontrol");
-    expect(WINDOW_ORDER.at(-1)).toBe("potential");
-    expect(WINDOW_ORDER.indexOf("driver")).toBe(8);
-  });
-
-  it("marks at least one session for each window, in R / Q / P order", () => {
-    for (const row of WINDOW_ORDER) {
-      const kinds = USEFUL_IN[row];
-      expect(kinds.length).toBeGreaterThan(0);
-      expect([...kinds].sort((a, b) => USEFUL_ORDER.indexOf(a) - USEFUL_ORDER.indexOf(b))).toEqual([...kinds]);
-    }
-    expect(USEFUL_IN.quali).toEqual(["qualifying"]);
-    expect(USEFUL_IN.battles).toEqual(["race"]);
-    expect(USEFUL_IN.potential).toEqual(["qualifying", "practice"]);
   });
 });

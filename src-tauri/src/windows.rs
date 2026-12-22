@@ -1,11 +1,39 @@
 //! Welke vensters er zijn. Zonder Tauri, zodat dit met `cargo test` te controleren is.
 
-/// Labels van de overlay-vensters (zoals in `tauri.conf.json`).
-/// Het configuratievenster (`config`) hoort hier bewust niet bij.
-pub const OVERLAYS: [&str; 18] = [
-    "racecontrol", "sectors", "crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "tyres", "longruns", "crossover",
-    "director", "driver1", "driver2", "driver3", "driver4",
+/// De overlay-vensters: label (zoals in `tauri.conf.json`) en kleinste breedte en hoogte in
+/// logische punten. Het configuratievenster (`config`) hoort hier bewust niet bij.
+/// De vensters zelf lezen `src/lib/windows.ts`; `windows.test.ts` vergelijkt de lijsten.
+const WINDOWS: [(&str, f64, f64); 18] = [
+    ("racecontrol", 200.0, 28.0),
+    ("sectors", 160.0, 60.0),
+    ("crash", 200.0, 120.0),
+    ("radar", 280.0, 280.0),
+    ("moments", 300.0, 220.0),
+    ("missed", 320.0, 60.0),
+    ("battles", 420.0, 120.0),
+    ("quali", 420.0, 160.0),
+    ("potential", 520.0, 180.0),
+    ("pits", 360.0, 200.0),
+    ("tyres", 420.0, 160.0),
+    ("longruns", 480.0, 300.0),
+    ("crossover", 440.0, 200.0),
+    ("director", 360.0, 300.0),
+    ("driver1", 260.0, 280.0),
+    ("driver2", 260.0, 280.0),
+    ("driver3", 260.0, 280.0),
+    ("driver4", 260.0, 280.0),
 ];
+
+/// Labels van de overlay-vensters.
+pub const OVERLAYS: [&str; WINDOWS.len()] = {
+    let mut labels = [""; WINDOWS.len()];
+    let mut i = 0;
+    while i < labels.len() {
+        labels[i] = WINDOWS[i].0;
+        i += 1;
+    }
+    labels
+};
 
 /// Label van het configuratievenster.
 pub const CONFIG: &str = "config";
@@ -17,32 +45,15 @@ pub fn is_overlay(label: &str) -> bool {
 /// Vensters met een plaatsmodus: bij het openen zijn ze zichtbaar, sleepbaar en
 /// aanpasbaar totdat je ze vastzet (Esc of Klaar). Een klik op een vergrendeld
 /// venster ontgrendelt het weer. Alle overlay-vensters werken zo: één bediening voor allemaal.
-pub const PLACEABLE: [&str; 18] = OVERLAYS;
+pub const PLACEABLE: [&str; OVERLAYS.len()] = OVERLAYS;
 
 pub fn is_placeable(label: &str) -> bool {
     PLACEABLE.contains(&label)
 }
 
-/// Kleinste grootte per venster in logische punten, gelijk aan de `MIN` van de
-/// bijbehorende pagina. Een bewaarde maat wordt nooit kleiner hersteld.
+/// Kleinste grootte van een venster. Een bewaarde maat wordt nooit kleiner hersteld.
 pub fn min_size(label: &str) -> (f64, f64) {
-    match label {
-        "racecontrol" => (200.0, 28.0),
-        "sectors" => (160.0, 60.0),
-        "radar" => (280.0, 280.0),
-        "moments" => (300.0, 220.0),
-        "missed" => (320.0, 60.0),
-        "battles" => (420.0, 120.0),
-        "quali" => (420.0, 160.0),
-        "potential" => (520.0, 180.0),
-        "pits" => (360.0, 200.0),
-        "tyres" => (420.0, 160.0),
-        "longruns" => (480.0, 300.0),
-        "crossover" => (440.0, 200.0),
-        "director" => (360.0, 300.0),
-        "driver1" | "driver2" | "driver3" | "driver4" => (260.0, 280.0),
-        _ => (200.0, 120.0),
-    }
+    WINDOWS.iter().find(|(name, ..)| *name == label).map_or((200.0, 120.0), |(_, width, height)| (*width, *height))
 }
 
 #[cfg(test)]
@@ -57,7 +68,6 @@ mod tests {
         assert!(is_overlay("radar"));
     }
 
-
     #[test]
     fn every_overlay_but_not_the_config_window_is_placeable() {
         for label in OVERLAYS {
@@ -69,30 +79,10 @@ mod tests {
     }
 
     #[test]
-    fn minimum_sizes_match_the_pages() {
-        let pages = [
-            ("racecontrol", include_str!("../../src/routes/racecontrol/+page.svelte")),
-            ("sectors", include_str!("../../src/routes/sectors/+page.svelte")),
-            ("crash", include_str!("../../src/routes/crash/+page.svelte")),
-            ("radar", include_str!("../../src/routes/radar/+page.svelte")),
-            ("moments", include_str!("../../src/routes/moments/+page.svelte")),
-            ("missed", include_str!("../../src/routes/missed/+page.svelte")),
-            ("battles", include_str!("../../src/routes/battles/+page.svelte")),
-            ("quali", include_str!("../../src/routes/quali/+page.svelte")),
-            ("potential", include_str!("../../src/routes/potential/+page.svelte")),
-            ("pits", include_str!("../../src/routes/pits/+page.svelte")),
-            ("tyres", include_str!("../../src/routes/tyres/+page.svelte")),
-            ("longruns", include_str!("../../src/routes/longruns/+page.svelte")),
-            ("crossover", include_str!("../../src/routes/crossover/+page.svelte")),
-            ("director", include_str!("../../src/routes/director/+page.svelte")),
-            ("driver1", include_str!("../../src/routes/driver/+page.svelte")),
-            ("driver4", include_str!("../../src/routes/driver/+page.svelte")),
-        ];
-        for (label, page) in pages {
-            let (w, h) = min_size(label);
-            let line = format!("const MIN = {{ width: {w}, height: {h} }};");
-            assert!(page.contains(&line), "{label}: {line}");
-        }
+    fn every_overlay_has_its_smallest_size() {
+        assert_eq!(min_size("racecontrol"), (200.0, 28.0));
+        assert_eq!(min_size("driver4"), (260.0, 280.0));
+        assert_eq!(min_size("unknown"), (200.0, 120.0));
     }
 
     #[test]

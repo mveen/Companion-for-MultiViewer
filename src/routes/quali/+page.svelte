@@ -8,8 +8,9 @@
   import { formatRemaining } from "../../lib/sectors";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 420, height: 160 };
+  const MIN = minSize("quali");
 
   const connected = $derived(live.connection?.kind === "connected");
   // In practice the core sends the cars for the Potential window only.
@@ -206,7 +207,7 @@
     font-weight: 700;
   }
   .margin.safe {
-    color: #5be584;
+    color: var(--good);
   }
   .margin.close {
     color: var(--alert-yellow);
@@ -235,7 +236,7 @@
   .state.threat {
     padding: 0.2em 0.5em;
     border-radius: var(--corner);
-    background: #5be584;
+    background: var(--good);
     color: var(--ink);
   }
   /* Yellow warning: a lap below the line would push this driver out. */
@@ -257,7 +258,7 @@
   .line span {
     padding: 0.2em 0.7em;
     background: var(--f1-red);
-    color: #fff;
+    color: var(--text);
     font-size: 0.8em;
     font-weight: 700;
     text-transform: uppercase;

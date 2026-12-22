@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { bulkTargets, runBulk } from "./bulk";
-import { PLACEABLE } from "./placing";
+import { DRIVER_LABELS, WINDOW_LABELS } from "./windows";
 
 const none = { visible: {}, placing: [] };
 const all = {
-  visible: Object.fromEntries(PLACEABLE.map((label) => [label, true])),
-  placing: [...PLACEABLE],
+  visible: Object.fromEntries(WINDOW_LABELS.map((label) => [label, true])),
+  placing: [...WINDOW_LABELS],
 };
 const mixed = { visible: { racecontrol: true, sectors: true }, placing: ["sectors"] };
 
 describe("bulkTargets", () => {
   it("opens only what is closed", () => {
-    expect(bulkTargets("open", none)).toEqual(["racecontrol", "sectors", "crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "tyres", "longruns", "crossover", "director", "driver1", "driver2", "driver3", "driver4"]);
-    expect(bulkTargets("open", mixed)).toEqual(["crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "tyres", "longruns", "crossover", "director", "driver1", "driver2", "driver3", "driver4"]);
-    expect(bulkTargets("open", mixed, ["driver1", "driver2", "driver3", "driver4"])).toEqual(["crash", "radar", "moments", "missed", "battles", "quali", "potential", "pits", "tyres", "longruns", "crossover", "director"]);
+    expect(bulkTargets("open", none)).toEqual(WINDOW_LABELS);
+    expect(bulkTargets("open", mixed)).toEqual(WINDOW_LABELS.slice(2));
+    expect(bulkTargets("open", mixed, DRIVER_LABELS)).toEqual(WINDOW_LABELS.slice(2).filter((l) => !l.startsWith("driver")));
     expect(bulkTargets("open", all)).toEqual([]);
   });
 
@@ -42,10 +42,10 @@ describe("bulkTargets", () => {
 describe("runBulk", () => {
   it("uses the same commands as the buttons per window", async () => {
     const invoke = vi.fn(async () => {});
-    await runBulk("open", mixed, invoke, PLACEABLE.slice(4));
+    await runBulk("open", mixed, invoke, WINDOW_LABELS.slice(4));
     expect(invoke.mock.calls).toEqual([
       ["set_overlay_visible", { label: "crash", visible: true }],
-      ["set_overlay_visible", { label: "radar", visible: true }],
+      ["set_overlay_visible", { label: "battles", visible: true }],
     ]);
     invoke.mockClear();
     await runBulk("lock", mixed, invoke);
@@ -66,6 +66,6 @@ describe("runBulk", () => {
       if (args.label === "racecontrol") throw "window not found";
     });
     expect(await runBulk("open", none, invoke)).toEqual(["racecontrol: window not found"]);
-    expect(invoke).toHaveBeenCalledTimes(PLACEABLE.length);
+    expect(invoke).toHaveBeenCalledTimes(WINDOW_LABELS.length);
   });
 });

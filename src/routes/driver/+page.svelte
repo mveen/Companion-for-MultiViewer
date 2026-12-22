@@ -18,8 +18,9 @@
   import { againstPace, practicePace, wearText } from "../../lib/weekend";
   import { waitingKey } from "../../lib/windowData";
   import { buildDriverMenu, pickedDriver, setDriverMenu } from "../../lib/windowMenu";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 260, height: 280 };
+  const MIN = minSize("driver");
   const label = getCurrentWindow().label;
   const slot = Math.max(0, Number(label.replace("driver", "")) - 1);
 
@@ -352,15 +353,15 @@
   .pit .new {
     padding: 0 0.35em;
     border-radius: var(--corner);
-    background: #1f5e37;
-    color: #b8f5c9;
+    background: var(--good-bg);
+    color: var(--good-soft);
     font-size: 0.8em;
     font-weight: 700;
     text-transform: uppercase;
   }
   .badge.penalty {
     background: var(--flag-red);
-    color: #fff;
+    color: var(--text);
   }
   .gap {
     display: grid;
@@ -394,7 +395,7 @@
     color: #4fd08a;
   }
   .gap small.bad {
-    color: #ff8a7a;
+    color: var(--bad);
   }
   .gap small.range {
     justify-self: start;
@@ -428,7 +429,7 @@
     font-weight: 700;
   }
   .wear .bad {
-    color: #ff8a7a;
+    color: var(--bad);
   }
   .muted {
     color: var(--text-muted);
@@ -459,7 +460,7 @@
     font-weight: 700;
   }
   .weekend .bad {
-    color: #ff8a7a;
+    color: var(--bad);
     font-weight: 700;
   }
   .weekend .detail {

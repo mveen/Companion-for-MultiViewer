@@ -7,8 +7,9 @@
   import { readableColour } from "../../lib/rcm";
   import { formatRemaining } from "../../lib/sectors";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 520, height: 180 };
+  const MIN = minSize("potential");
 
   const connected = $derived(live.connection?.kind === "connected");
   const quali = $derived(connected ? live.quali : null);
@@ -201,7 +202,7 @@
   /* Purple, as F1 shows the fastest sector of the session. */
   .chip.fastest {
     background: #7b2fbf;
-    color: #fff;
+    color: var(--text);
     font-weight: 700;
   }
   .chip.none {
@@ -231,7 +232,7 @@
   .state.flying {
     padding: 0.2em 0.5em;
     border-radius: var(--corner);
-    background: #5be584;
+    background: var(--good);
     color: var(--ink);
   }
   .theory {

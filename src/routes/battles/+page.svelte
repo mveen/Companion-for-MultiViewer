@@ -7,8 +7,9 @@
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
 
-  const MIN = { width: 420, height: 120 };
+  const MIN = minSize("battles");
 
   const connected = $derived(live.connection?.kind === "connected");
   const field = $derived(connected ? live.field : null);

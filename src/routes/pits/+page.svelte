@@ -10,9 +10,10 @@
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
+  import { minSize } from "../../lib/windows";
   import Strategy from "./Strategy.svelte";
 
-  const MIN = { width: 360, height: 200 };
+  const MIN = minSize("pits");
   const TAB_KEY = "companion.pitsTab";
   const TABS = ["stops", "undercut", "strategy"] as const;
   type Tab = (typeof TABS)[number];
@@ -388,7 +389,7 @@
     opacity: 0.4;
   }
   button:focus-visible {
-    outline: 2px solid #8fb0ee;
+    outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
   nav {
@@ -412,7 +413,7 @@
     line-height: 1;
   }
   nav button.on {
-    border-color: #4f7fd6;
+    border-color: var(--control-on);
     background: var(--message-blue);
   }
   nav button.sc:not(.on) {
@@ -443,16 +444,16 @@
     font-size: 0.9em;
   }
   .scv.free {
-    background: #1f5e37;
-    color: #b8f5c9;
+    background: var(--good-bg);
+    color: var(--good-soft);
   }
   .scv.tight {
-    background: #5e4c13;
-    color: #ffe9a0;
+    background: var(--doubt-bg);
+    color: var(--doubt-soft);
   }
   .scv.costs {
-    background: #6b2a1c;
-    color: #ffc9b8;
+    background: var(--bad-bg);
+    color: var(--bad-soft);
   }
   .scv.inPit,
   .scv.unknown {
@@ -530,10 +531,10 @@
     font-weight: 400;
   }
   .good {
-    color: #5be584;
+    color: var(--good);
   }
   .bad {
-    color: #ff8a7a;
+    color: var(--bad);
   }
   .warn {
     color: var(--alert-yellow);
@@ -639,7 +640,7 @@
     background: var(--hairline);
   }
   .badge.worked {
-    background: #5be584;
+    background: var(--good);
     color: var(--ink);
   }
   .badge.failed {

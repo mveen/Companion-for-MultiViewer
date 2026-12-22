@@ -401,8 +401,8 @@
     top: 0;
     bottom: 0;
     background: rgba(91, 229, 132, 0.1);
-    border-left: 1px solid #5be584;
-    border-right: 1px solid #5be584;
+    border-left: 1px solid var(--good);
+    border-right: 1px solid var(--good);
   }
   .slot.bad {
     background: rgba(229, 9, 10, 0.12);
@@ -414,7 +414,7 @@
     cursor: pointer;
   }
   button:focus-visible {
-    outline: 2px solid #8fb0ee;
+    outline: 2px solid var(--focus);
     outline-offset: 1px;
   }
   .chip,
@@ -593,22 +593,22 @@
     color: var(--alert-yellow);
   }
   .badge.clear {
-    color: #5be584;
+    color: var(--good);
   }
   .badge.free {
     background: var(--flag-green);
     border-color: var(--flag-green);
-    color: #fff;
+    color: var(--text);
   }
   .muted {
     color: var(--text-muted);
     font-weight: 400;
   }
   .good {
-    color: #5be584;
+    color: var(--good);
   }
   .bad {
-    color: #ff8a7a;
+    color: var(--bad);
   }
   .warn {
     color: var(--alert-yellow);
