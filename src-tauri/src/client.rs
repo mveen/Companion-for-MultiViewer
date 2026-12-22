@@ -4,6 +4,7 @@
 //! Dit bestand kent Tauri niet: events gaan via `EventSink`. Daardoor kan de
 //! hele verbindingslogica met een gewone `cargo test` worden gecontroleerd.
 
+use crate::graphql::{self, CLOCK, OLD_CLOCK};
 use crate::contract::{self, Issue};
 use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::model::{
@@ -47,13 +48,19 @@ const TOPICS: &str = "TrackStatus SessionStatus SessionInfo \
 /// Snelheden van alle auto's: groot, en alleen nodig voor de crashdetectie.
 /// Zonder zichtbare overlay vragen we het niet.
 const CAR_DATA: &str = " CarData";
-const CLOCK: &str = " liveTimingClock { paused systemTime trackTime }";
+const CLOCK_FIELDS: &str = "{ paused systemTime trackTime }";
 
-fn queries(active: bool) -> [String; 3] {
+/// Vanaf deze vraag ontbreken de beste sectortijden, en vanaf deze ook de klok.
+const WITHOUT_STATS: usize = 2;
+const WITHOUT_CLOCK: usize = 4;
+
+fn queries(active: bool) -> [String; 5] {
     let cars = if active { CAR_DATA } else { "" };
     [
-        format!("{{ f1LiveTimingState {{ {TOPICS}{cars} TimingStats }}{CLOCK} }}"),
-        format!("{{ f1LiveTimingState {{ {TOPICS}{cars} }}{CLOCK} }}"),
+        format!("{{ f1LiveTimingState {{ {TOPICS}{cars} TimingStats }} {CLOCK} {CLOCK_FIELDS} }}"),
+        format!("{{ f1LiveTimingState {{ {TOPICS}{cars} TimingStats }} {OLD_CLOCK} {CLOCK_FIELDS} }}"),
+        format!("{{ f1LiveTimingState {{ {TOPICS}{cars} }} {CLOCK} {CLOCK_FIELDS} }}"),
+        format!("{{ f1LiveTimingState {{ {TOPICS}{cars} }} {OLD_CLOCK} {CLOCK_FIELDS} }}"),
         format!("{{ f1LiveTimingState {{ {TOPICS}{cars} }} }}"),
     ]
 }
@@ -217,10 +224,7 @@ async fn request(http: &reqwest::Client, url: &str, query: &str) -> Result<Value
         .send()
         .await
         .map_err(|e| e.to_string())?;
-    if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
-    }
-    response.json().await.map_err(|e| e.to_string())
+    graphql::read(response).await
 }
 
 /// Verstuurt alleen een event als er echt iets veranderd is.
@@ -458,10 +462,10 @@ fn current_issues(state: &Value, working_query: usize, active: bool) -> Vec<Issu
     if !active {
         issues.retain(|i| *i != Issue::CarData);
     }
-    if working_query >= 1 {
+    if working_query >= WITHOUT_STATS {
         issues.push(Issue::TimingStats);
     }
-    if working_query >= 2 {
+    if working_query >= WITHOUT_CLOCK {
         issues.push(Issue::Clock);
     }
     issues
@@ -859,8 +863,11 @@ mod issue_tests {
     #[test]
     fn refused_extras_are_named() {
         let state = json!({ "TrackStatus": { "Status": "1" } });
-        let issues = current_issues(&state, 2, true);
+        // Alleen de oude naam van de klok: er ontbreekt niets.
+        let old_clock = current_issues(&state, 1, true);
+        assert!(!old_clock.contains(&Issue::TimingStats) && !old_clock.contains(&Issue::Clock));
+        let issues = current_issues(&state, WITHOUT_CLOCK, true);
         assert!(issues.contains(&Issue::TimingStats) && issues.contains(&Issue::Clock));
-        assert!(current_issues(&Value::Null, 2, true).is_empty());
+        assert!(current_issues(&Value::Null, WITHOUT_CLOCK, true).is_empty());
     }
 }

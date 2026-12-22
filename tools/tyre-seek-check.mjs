@@ -45,7 +45,7 @@ async function topics() {
 const stintsOf = (s) => (Array.isArray(s) ? s : Object.entries(s ?? {}).sort((a, b) => a[0] - b[0]).map(([, v]) => v));
 
 async function read(extra) {
-  const q = `{ f1LiveTimingState { LapCount TrackStatus TimingData TimingAppData DriverList ${extra.join(" ")} } liveTimingClock { paused systemTime trackTime } players { id state { interpolatedCurrentTime currentTime } streamData { title } } }`;
+  const q = `{ f1LiveTimingState { LapCount TrackStatus TimingData TimingAppData DriverList ${extra.join(" ")} } liveTimingClock: f1LiveTimingClock { paused systemTime trackTime } players { id state { interpolatedCurrentTime currentTime } streamData { title } } }`;
   const body = await gql(q);
   if (body.errors?.length) throw new Error(body.errors.map((e) => e.message).join("; "));
   const s = body.data.f1LiveTimingState ?? {};
