@@ -89,5 +89,8 @@ jobs:
       # al; voor de Rust-tests volstaat een lege map.
       - run: mkdir -p build
 
+      # Zoals de app zelf gebouwd wordt: zonder de testonderdelen. Die zetten namelijk
+      # extra opties van bibliotheken aan, waardoor de tests een ontbrekende optie missen.
+      - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml
