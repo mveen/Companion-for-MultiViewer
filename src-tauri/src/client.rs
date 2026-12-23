@@ -21,6 +21,9 @@ pub use crate::publish::{EventSink, Shared, SharedState};
 const DEFAULT_URL: &str = "http://127.0.0.1:10101/api/graphql";
 /// Elke 250 ms. De crashdetectie telt nieuwe `CarData`-metingen, niet deze verzoeken.
 pub const POLL_INTERVAL: Duration = Duration::from_millis(250);
+/// Antwoordt MultiViewer traag, dan krijgt het tussen twee vragen toch dit deel van de
+/// tussenpoos rust (een vijfde).
+const MIN_PAUSE: u32 = 5;
 /// Zo lang moeten fouten aanhouden voordat een bestaande verbinding als verbroken geldt.
 /// Eén haperend antwoord mag de crashmeldingen en de herstartbewaker niet wissen.
 const OUTAGE_GRACE: Duration = Duration::from_secs(3);
@@ -153,6 +156,7 @@ async fn poll<S: EventSink>(
     let mut checked: Option<Instant> = None;
 
     loop {
+        let started = Instant::now();
         if let Some(d) = &demand
             && checked.is_none_or(|at| at.elapsed() >= Demand::RECHECK)
         {
@@ -175,7 +179,8 @@ async fn poll<S: EventSink>(
                     Some(snapshot) => session.update(state, snapshot, &out, &mv, need.overlay, need.cars()).await,
                     None => session.lost(&state, &out),
                 }
-                interval
+                // Elke `interval` een meting: de tijd die het antwoord kostte telt mee.
+                interval.saturating_sub(started.elapsed()).max(interval / MIN_PAUSE)
             }
             // Even niets veranderen en snel opnieuw proberen.
             Err(_) if outage.is_short() && out.was_reached() => interval,

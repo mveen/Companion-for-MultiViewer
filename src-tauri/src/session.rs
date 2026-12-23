@@ -26,8 +26,10 @@ use crate::weekend_fetch::{self, SharedWeekend};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-/// Zo vaak gaat het veld hooguit naar de vensters (gaten veranderen voortdurend).
-const FIELD_EVERY: Duration = Duration::from_millis(500);
+/// Zo vaak gaat het veld hooguit naar de vensters (gaten veranderen voortdurend): elke tweede
+/// meting. Iets minder dan 2 x 250 ms, anders wacht het bij een meting die een fractie te
+/// vroeg komt op de derde.
+const FIELD_EVERY: Duration = Duration::from_millis(440);
 
 /// Waarom (een deel van) het geheugen opnieuw begint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -197,7 +199,7 @@ impl Session {
         // Alleen tot het getoonde moment, zodat terugspoelen klopt.
         out.set("moments", |s| &mut s.moments, self.moments.visible(&state, track));
         if active {
-            self.pit_topics.refresh(mv).await;
+            self.pit_topics.refresh(mv);
         }
         self.pit_topics.merge_into(&mut state);
         let pits = self.pit_log.update(&state, track, neutralised);

@@ -12,7 +12,7 @@ const read = (path: string): string => readFileSync(new URL(path, root), "utf8")
 const sorted = (list: readonly string[]) => [...list].sort();
 const nameOf = (label: string) => label.replace(/^driver\d$/, "driver") as WindowName;
 
-type AppWindow = { label: string; url: string; minWidth: number; minHeight: number };
+type AppWindow = { label: string; url: string; minWidth: number; minHeight: number; create?: boolean };
 const appWindows = (JSON.parse(read("src-tauri/tauri.conf.json")).app.windows as AppWindow[]).filter((w) => w.label !== "config");
 const core = [...read("src-tauri/src/windows.rs").matchAll(/^ {4}\("(\w+)", ([\d.]+), ([\d.]+)\),$/gm)].map(
   ([, label, width, height]) => ({ label, min: { width: Number(width), height: Number(height) } }),
@@ -52,6 +52,10 @@ describe("the same windows everywhere", () => {
       expect(w.url, w.label).toBe(`/${nameOf(w.label)}`);
       expect({ width: w.minWidth, height: w.minHeight }, w.label).toEqual(minSize(nameOf(w.label)));
     }
+  });
+
+  it("no window is loaded at startup, only when you open it", () => {
+    expect(appWindows.filter((w) => w.create !== false).map((w) => w.label)).toEqual([]);
   });
 
   it("the permissions (capabilities/default.json)", () => {

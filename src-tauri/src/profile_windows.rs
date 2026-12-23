@@ -93,6 +93,7 @@ pub async fn open_setup(app: AppHandle, name: String) -> Result<(), String> {
             errors.push(format!("{label}: {e}"));
         }
     }
+    placement::save_positions(&app);
     // Het configuratievenster houdt het toetsenbord.
     if let Some(config) = app.get_webview_window(windows::CONFIG) {
         let _ = config.set_focus();

@@ -100,7 +100,7 @@
     });
     // At startup: only a found update shows up; installing waits for the user.
     if (settings.value.checkUpdates) void updater.look(false);
-    // Overlay windows load at startup: give them the saved settings and language.
+    // After a reload overlays may already be open: give them the saved settings and language.
     settings.broadcast();
     return () => {
       stopEvents();

@@ -845,3 +845,59 @@ async fn without_openf1_the_start_comes_from_the_schedule_or_the_messages() {
     assert!((video(&mock) - (STREAM_LEAD + 192.0 - 20.0)).abs() < 3.0, "{}", video(&mock));
     assert_eq!(count(&mock, "seek"), 1);
 }
+
+/// Het gelijkzetten op de achtergrond meet seconden na. Een sneltoets wacht daar niet op.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_does_not_wait_for_the_sync_in_the_background() {
+    let (mock, _) = replay(3_000.0, |_| {}).await;
+    let url = server(mock.clone()).await;
+    let slow = Duration::from_secs(20);
+    let timing = Timing { every: Duration::from_secs(60), settle: Duration::from_millis(30), after_sync: slow, ..fast() };
+    let syncer = Syncer::new(url, timing);
+    let s = syncer.clone();
+    let task = tokio::spawn(async move { s.run(|_| {}).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(syncs(&mock).len(), 1, "het gelijkzetten is bezig");
+    let paused = tokio::time::timeout(Duration::from_secs(5), syncer.pause_all()).await;
+    assert_eq!(paused.expect("de sneltoets wachtte op de achtergrond"), Ok(true));
+    // Daarna gaat het gelijkzetten gewoon verder.
+    assert_eq!(tokio::time::timeout(Duration::from_secs(5), syncer.pause_all()).await.unwrap(), Ok(false));
+    let before = syncs(&mock).len();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    task.abort();
+    assert!(syncs(&mock).len() > before, "na de opdracht alsnog gelijkgezet");
+}
+
+/// Is de verschuiving bekend en gaat de live timing mee, dan hoeft een sprong niet uit te wachten.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_jump_is_done_as_soon_as_the_live_timing_follows() {
+    let (mock, _) = replay(3_000.0, |_| {}).await;
+    let url = server(mock.clone()).await;
+    let syncer = Syncer::new(url, Timing { after_sync: Duration::from_secs(3), ..fast() });
+    // De eerste sprong leert de verschuiving, en duurt dus wel.
+    syncer.jump(track_of(2_000.0), 0).await.unwrap();
+    let started = Instant::now();
+    syncer.step(10.0).await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+    let m = mock.lock().unwrap();
+    assert!((m.clock.unwrap() - track_of(m.current().unwrap())).abs() < 1_000);
+}
+
+/// De tijdlijn van een afgelopen sessie verandert niet: nog eens springen vraagt niets opnieuw.
+/// Is de sessie nog bezig, dan wel.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_timeline_of_a_finished_session_is_fetched_once() {
+    let start = track_of(STREAM_LEAD);
+    for (end, requests) in [(Some("SESSION FINISHED"), 1), (None, 2)] {
+        let mut lines = vec![(start, "SESSION STARTED")];
+        lines.extend(end.map(|text| (start + 5_400_000, text)));
+        let (url, asked) = archive_server(vec![("race_control?session_key=11412", control(&lines))]).await;
+        let (mock, syncer) = replay(3_000.0, |m| m.session_info = Some(info())).await;
+        syncer.set_archive_url(&url);
+        for _ in 0..2 {
+            syncer.skip(Skip::SessionStart, 30).await.unwrap();
+            assert!((video(&mock) - (STREAM_LEAD - 30.0)).abs() < 3.0, "{}", video(&mock));
+        }
+        assert_eq!(asked.lock().unwrap().len(), requests, "{end:?}");
+    }
+}
