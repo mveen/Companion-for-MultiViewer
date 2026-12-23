@@ -5,6 +5,7 @@
   import Icon from "../config/Icon.svelte";
   import { live } from "../live.svelte";
   import { readableColour } from "../rcm";
+  import { fromHomeScreen, onApple } from "./apple";
   import { PHONE_ICONS } from "./icons";
   import { link } from "./link.svelte";
   import { session } from "./session.svelte";
@@ -68,8 +69,11 @@
     <button role="switch" aria-checked={link.saved.awake} onclick={() => onawake(!link.saved.awake)}>
       <Icon d={PHONE_ICONS.mobile} size={24} /><span>{i18n.t(link.saved.awake ? "phone.awakeOn" : "phone.awakeOff")}</span>
     </button>
-    <button onclick={fullScreen}><Icon d={PHONE_ICONS.maximize} size={24} /><span>{i18n.t("phone.fullScreen")}</span></button>
+    {#if document.fullscreenEnabled}
+      <button onclick={fullScreen}><Icon d={PHONE_ICONS.maximize} size={24} /><span>{i18n.t("phone.fullScreen")}</span></button>
+    {/if}
   </div>
+  {#if !document.fullscreenEnabled && onApple() && !fromHomeScreen()}<p class="muted">{i18n.t("phone.homeHint")}</p>{/if}
 </div>
 
 <style>

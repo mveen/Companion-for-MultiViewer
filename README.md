@@ -427,7 +427,8 @@ without an app. It is off until you switch it on.
 1. Click **Phone** at the top of the list in the settings window and switch it on. If
    macOS asks whether Companion may accept incoming connections, allow it.
 2. Put your phone on the same Wi-Fi network and scan the QR code with its camera.
-3. For next time, choose **Add to home screen** in the browser's menu.
+3. For next time, choose **Add to home screen** in the browser's menu. On an iPhone it is
+   under **Share**.
 
 The buttons at the bottom always stay: 10 seconds back, pause or play, 10 seconds
 forward, and **…** for the rest: skip the red flag, back to where you were, hold or change
@@ -445,7 +446,7 @@ If the page does not open:
 - **VPN.** A VPN on the phone or the Mac can block your own network. Switch on "Allow LAN
   connections" (or "local network") in the VPN app, on both.
   In Proton VPN on Android: **Settings > Connection > Advanced settings > LAN connections**,
-  then **Reconnect now**. On the Mac: **Settings > Connection > Allow LAN connections**, with
+  then **Reconnect now**. On the Mac or an iPhone: **Settings > Connection > Allow LAN connections**, with
   the kill switch off.
 - The phone must be on the same network; a guest network usually keeps devices apart.
 - If it worked before, your router may have given the Mac another address: scan the code
@@ -454,7 +455,18 @@ If the page does not open:
 The QR code holds a key. Without it the page shows nothing, and **Unpair all phones** makes
 a new one. The phone can only do what its buttons do; it cannot reach MultiViewer itself.
 The connection is not encrypted, because a browser does not accept a certificate made at
-home without warnings: use it on a network you trust. Made for Android; other phones are not tested.
+home without warnings: use it on a network you trust.
+
+It is made for Android and iPhone, but has not been tried on a real iPhone yet. An iPhone
+differs in a few ways:
+
+- The key stays in the address of the page, because an icon on the home screen knows only
+  that address. So do not share the address with others.
+- After **Unpair all phones** the icon no longer works: scan the new code, remove the icon
+  and add the page to the home screen again.
+- There is no full screen button. Opened from the home screen, the page has no browser bars.
+- If the screen still turns off, set **Settings > Display & Brightness > Auto-Lock** to
+  **Never** while you watch.
 
 ## Privacy
 

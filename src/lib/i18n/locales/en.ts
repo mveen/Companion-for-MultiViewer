@@ -1142,12 +1142,12 @@ export const en = {
   "phone.pair": "Pair your phone",
   "phone.step.wifi": "Put your phone on the same Wi-Fi network as this Mac.",
   "phone.step.scan": "Scan this code with the camera and open the page.",
-  "phone.step.home": "For next time: choose Add to home screen in the browser's menu.",
+  "phone.step.home": "For next time: choose Add to home screen in the browser's menu. On an iPhone you find it under Share.",
   "phone.private": "The code is a key: whoever scans it can pause and rewind your screens while on your network.",
   "phone.address": "Address of this Mac",
   "phone.help": "Does the page not open?",
   "phone.help.vpn": "Do you use a VPN, on the phone or on this Mac? Switch on “Allow LAN connections” (or “local network”) in the VPN app, on both.",
-  "phone.help.proton": "In Proton VPN on Android: Settings > Connection > Advanced settings > LAN connections, then Reconnect now. On the Mac: Settings > Connection > Allow LAN connections, with the kill switch off.",
+  "phone.help.proton": "In Proton VPN on Android: Settings > Connection > Advanced settings > LAN connections, then Reconnect now. On the Mac or an iPhone: Settings > Connection > Allow LAN connections, with the kill switch off.",
   "phone.help.firewall": "If macOS asks whether Companion may accept incoming connections, choose Allow.",
   "phone.help.moved": "Did it work before? Your router may have given this Mac another address: scan the code again. A guest network usually keeps devices apart.",
   "phone.unpair": "Unpair all phones",
@@ -1166,6 +1166,7 @@ export const en = {
   "phone.awakeOn": "Screen stays on",
   "phone.awakeOff": "Screen may turn off",
   "phone.fullScreen": "Full screen",
+  "phone.homeHint": "To hide the bars of the browser: choose Share, then Add to Home Screen, and open Companion from there.",
   "phone.pause": "Pause all screens",
   "phone.play": "Play all screens",
   "phone.pages": "Pages",
@@ -1175,6 +1176,7 @@ export const en = {
   "phone.noAnswer": "Companion does not answer. Is it running on your Mac, and is your phone on the same network?",
   "phone.unpairedTitle": "Pair this phone",
   "phone.unpaired": "Open Companion on your Mac, choose Phone in the settings window and scan the code with your camera.",
+  "phone.unpairedHome": "Did you open this from the home screen? Then scan the code, remove the old icon and add the page to the home screen again.",
 } as const;
 
 export type MessageKey = keyof typeof en;
