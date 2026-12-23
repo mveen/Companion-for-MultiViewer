@@ -360,17 +360,27 @@ a window you have never placed; placed windows return to where you left them.
 
 ## Settings window
 
-The settings window shows every window as a tile with a switch to show or hide
-it; click a tile to see its settings in the panel on the right (in a narrow window,
-below the tile). It also has:
+The list on the left holds everything you can set: setup, screen sync, text size and
+lights at the top, then every window with a switch to show or hide it. Click a line to
+see its settings on the right (in a narrow window they take the place of the list, and
+**All settings** brings you back). The bar at the top says whether MultiViewer is
+running, whether a session is open, and what starts by itself.
+
+**All**, **Race**, **Qualifying** and **Practice** above the windows choose which ones
+are listed. During a session the list starts with the windows that are useful in it; a
+sprint counts as a race. Windows that are open always stay in the list. **Show these**
+opens all windows of the chosen session at once.
+
+The settings window also has:
 
 - **Appearance** of the settings window: Auto (follows macOS), Light or Dark.
 - **Language**: English (British English), Dutch, German, French or Spanish. The macOS
   menu bar follows. Every language uses a 24-hour clock and a decimal point, as in F1 timing.
-- **Text size**: per window, text either grows with the window or keeps one fixed
-  size for all such windows, so a smaller window scrolls instead of shrinking the text.
-- **Setups**: save the windows that are open now, with their place and size, under
-  a name of your own. A setup can be marked to open by itself when MultiViewer shows
+- **Text size**: per window, text either grows with the window or stays fixed, so a
+  smaller window scrolls instead of shrinking the text. All windows with fixed text
+  share one size, which you set under **Text size**.
+- **Setup**: save the windows that are open now, with their place and size, under
+  a name of your own. A setup can be marked to show automatically when MultiViewer shows
   a new practice, qualifying or race session (sprint included), with the screens that
   are connected now.
 - **Export settings** and **Import settings** (at the bottom): all settings, window
@@ -389,7 +399,7 @@ normal. The window remembers its size.
 Your Philips Hue lights can follow the flags. This is separate from the overlay
 windows: it also works when none is open. It is off until you set it up.
 
-1. Click **Lights (Philips Hue)** below the list of windows in the settings window and
+1. Click **Lights (Philips Hue)** at the top of the list in the settings window and
    press **Find my Bridge**. macOS asks whether Companion may find devices on your
    local network: allow it.
 2. Choose your Bridge, or type its address, and press the round button on the Bridge.

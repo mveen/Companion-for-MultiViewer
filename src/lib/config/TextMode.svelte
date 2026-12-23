@@ -1,11 +1,11 @@
 <script lang="ts">
   import { i18n } from "../i18n/i18n.svelte";
   import { settings } from "../settings.svelte";
-  import { followsWindow, TEXT_SIZE_MAX, TEXT_SIZE_MIN } from "../textSize";
+  import { followsWindow } from "../textSize";
   import type { WindowName } from "../windows";
-  import Stepper from "./Stepper.svelte";
 
-  let { kind }: { kind: WindowName } = $props();
+  type Props = { kind: WindowName; onshared: () => void };
+  let { kind, onshared }: Props = $props();
   const follows = $derived(followsWindow(settings.value.textFollowsWindow, kind));
 
   function setFollows(kind: string, value: boolean) {
@@ -22,10 +22,10 @@
     </div>
   </div>
   {#if !follows}
-    <div class="sub-row">
-      <span id="ts-{kind}">{i18n.t("config.textMode.size")}</span>
-      <Stepper id={`ts-${kind}`} value={settings.value.textSize} min={TEXT_SIZE_MIN} max={TEXT_SIZE_MAX} unit="px" set={(n) => Number.isFinite(n) && settings.update({ textSize: n })} />
-    </div>
+    <p class="row-note">
+      {i18n.t("config.textMode.shared", { size: settings.value.textSize })}
+      <button class="link" onclick={onshared}>{i18n.t("config.textMode.change")}</button>
+    </p>
   {/if}
 </div>
 
@@ -42,15 +42,7 @@
     justify-content: space-between;
     gap: 12px;
   }
-  .sub-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8px 10px 8px 12px;
-    border-radius: 8px;
-    background: var(--c-bg);
-    font-size: 13px;
-    color: var(--c-muted);
+  .link {
+    font-size: 12px;
   }
 </style>

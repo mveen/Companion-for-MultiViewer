@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Lights" in the settings window: pair with the Hue Bridge, choose the room and the
+  // The page "Lights" in the settings window: pair with the Hue Bridge, choose the room and the
   // light it goes back to, and set the colour, brightness and length per situation.
   import { onMount } from "svelte";
   import { lights } from "./config/lights.svelte";
@@ -25,8 +25,6 @@
   } from "./lights";
   import { settings } from "./settings.svelte";
 
-  let { onback }: { onback: () => void } = $props();
-  let scroller = $state<HTMLElement>();
   let address = $state("");
 
   const now = $derived(settings.value.lights);
@@ -48,17 +46,10 @@
     input.value = colour ?? old;
   }
 
-  function onkeydown(e: KeyboardEvent) {
-    if (e.key === "Escape" && !(e.target instanceof HTMLInputElement)) onback();
-  }
-
   onMount(() => {
-    scroller?.focus({ preventScroll: true });
     if (bridge) void lights.loadRooms();
   });
 </script>
-
-<svelte:window {onkeydown} />
 
 {#snippet colourOf(id: string, colour: string, set: (colour: string) => void)}
   <span class="colour">
@@ -67,21 +58,14 @@
   </span>
 {/snippet}
 
-<div class="cfg view" bind:this={scroller} tabindex="-1">
-  <div class="topbar">
-    <button class="primary back" onclick={onback}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-      {i18n.t("about.back")}
-    </button>
-  </div>
-
-  <section class="panel" aria-labelledby="lv-title">
+<div class="view">
+  <section class="panel page" aria-labelledby="lv-title">
     <div class="head">
-      <Switch on={now.enabled} labelledby="lv-title" disabled={(!bridge || !now.base) && !now.enabled} onclick={() => lights.update({ enabled: !now.enabled })} />
       <div class="grow">
         <h2 id="lv-title">{i18n.t("lights.title")}</h2>
         <p class="muted">{i18n.t("lights.intro")}</p>
       </div>
+      <Switch on={now.enabled} labelledby="lv-title" disabled={(!bridge || !now.base) && !now.enabled} onclick={() => lights.update({ enabled: !now.enabled })} />
     </div>
     <p class="say" class:ok={line.tone === "ok"} class:warn={line.tone === "warn"} role="status">
       <span class="dot"></span>
@@ -223,20 +207,9 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    outline: none;
   }
-  .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    padding: 8px 0;
-    background: var(--c-bg);
-    border-bottom: 1px solid var(--c-line);
-  }
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  .view .panel {
+    padding-inline: 22px;
   }
   .head {
     display: flex;
@@ -367,7 +340,7 @@
     opacity: 0.55;
   }
   /* Narrow window: each situation on lines of its own, so nothing hides behind a scroll bar. */
-  @media (max-width: 860px) {
+  @media (max-width: 1200px) {
     thead {
       display: none;
     }
@@ -402,6 +375,13 @@
     }
     .end {
       grid-area: try;
+    }
+  }
+  /* Beside the sidebar there is room for two lines per situation. */
+  @media (min-width: 900px) and (max-width: 1200px) {
+    tbody tr {
+      grid-template-columns: 46px auto auto 1fr auto;
+      grid-template-areas: "on name name name try" "tint tint bright time time";
     }
   }
 </style>

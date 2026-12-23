@@ -32,6 +32,9 @@ class Setups {
       : ({ state: "waiting" } as const),
   );
 
+  /** It should open a setup by itself, but cannot: the setup page says why. */
+  readonly needsAttention = $derived(["failed", "unmarked", "otherScreens"].includes(this.auto.state));
+
   /**
    * A new session in MultiViewer opens its setup by itself, once per session. Only a
    * setup that was found counts: marking or saving one later still opens it.

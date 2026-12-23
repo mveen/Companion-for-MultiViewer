@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dataIssueBar, readDataIssues, driverSlot, findSetup, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, tileTone } from "./configView";
+import { dataIssueBar, readDataIssues, driverSlot, findSetup, autoStatus, readHandled, readSessionType, readSetups, syncChip, tileState, windowGroups } from "./configView";
+import { SESSION_KINDS, WINDOW_NAMES } from "./windows";
 
 describe("tileState", () => {
   const visible = { racecontrol: true, sectors: true, moments: true, crash: false };
@@ -14,12 +15,24 @@ describe("tileState", () => {
   it("puts moving before covered: the yellow frame is what needs action first", () => {
     expect(tileState("sectors", visible, ["sectors"], { sectors: false })).toBe("moving");
   });
+});
 
-  it("colours only what needs the user in amber", () => {
-    expect(tileTone("shown")).toBe("ok");
-    expect(tileTone("hidden")).toBe("off");
-    expect(tileTone("moving")).toBe("warn");
-    expect(tileTone("covered")).toBe("warn");
+describe("the list of windows", () => {
+  const none = () => false;
+  it("shows every window once without a filter", () => {
+    expect(windowGroups("all", none).flatMap((g) => g.names)).toEqual(WINDOW_NAMES);
+  });
+
+  it("keeps only what is useful in the session, without empty groups", () => {
+    const names = windowGroups("qualifying", none).flatMap((g) => g.names);
+    expect(names).toContain("quali");
+    expect(names).not.toContain("pits");
+    for (const kind of SESSION_KINDS) for (const g of windowGroups(kind, none)) expect(g.names.length).toBeGreaterThan(0);
+  });
+
+  it("keeps an open window in the list, so you can close it", () => {
+    const battles = windowGroups("qualifying", (name) => name === "pits").find((g) => g.group === "battles");
+    expect(battles?.names).toContain("pits");
   });
 });
 

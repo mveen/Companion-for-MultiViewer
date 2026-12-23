@@ -1,6 +1,6 @@
 /*
   Shared look of the configuration window. The rules start with .cfg, so they do not
-  touch the other views in this window (About, Shortcuts, Pit loss), which style
+  touch the other views in this window (About, Shortcuts, Pit loss, Director), which style
   themselves. The overlay windows keep their F1 TV look (theme.css).
 */
 /* Colours of this window only; the overlay windows keep their F1 TV look (theme.css). */
@@ -15,6 +15,7 @@
   --c-accent: #3d64d8;
   --c-on-accent: #ffffff;
   --c-accent-line: #6d8ff0;
+  --c-link: #9db4f7;
   --c-btn-line: #555b72;
   --c-off: #9095a8;
   --c-off-bg: #2a2e3e;
@@ -46,6 +47,7 @@
   --c-field: #ffffff;
   --c-accent: #2b4fc0;
   --c-accent-line: #2b4fc0;
+  --c-link: #2b4fc0;
   --c-btn-line: #b3b7c6;
   --c-off: #8a8fa0;
   --c-off-bg: #e6e8ee;
@@ -202,18 +204,15 @@ body {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--c-accent-line);
+  color: var(--c-link);
   font-weight: 500;
-}
-:root[data-theme="light"] .cfg .link {
-  color: var(--c-accent);
 }
 .cfg .link:hover {
   text-decoration: underline;
 }
 .cfg .group {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   gap: 8px;
 }
@@ -258,6 +257,16 @@ body {
   border: 1px solid var(--c-line);
   border-radius: 10px;
 }
+/* The title of a page beside the sidebar, and what it is for. */
+.cfg .page {
+  padding: 20px 22px;
+}
+.cfg .page h2 {
+  font-size: 18px;
+}
+.cfg .intro {
+  color: var(--c-soft);
+}
 .cfg .setup-row {
   display: flex;
   align-items: center;
@@ -269,7 +278,6 @@ body {
   border-top: 1px solid var(--c-line);
   color: var(--c-soft);
 }
-.cfg .setup-row h2,
 .cfg .setup-row label {
   flex: none;
 }
@@ -295,24 +303,6 @@ body {
   display: block;
   line-height: 0;
   color: var(--c-soft);
-}
-.cfg .chip {
-  display: inline-grid;
-  place-items: center;
-  min-width: 26px;
-  height: 22px;
-  padding: 0 3px;
-  box-sizing: border-box;
-  border: 1px dashed var(--c-line);
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--c-line);
-}
-.cfg .chip.on {
-  border: 1px solid var(--c-chip-line);
-  background: var(--c-chip-bg);
-  color: var(--c-chip-text);
 }
 .cfg .row {
   display: flex;

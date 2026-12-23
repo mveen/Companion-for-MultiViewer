@@ -7,7 +7,7 @@
   import "@fontsource/lexend/600.css";
   import "../../lib/config/config.css";
   import { invoke } from "@tauri-apps/api/core";
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
   import About from "../../lib/About.svelte";
   import { backup } from "../../lib/config/backup.svelte";
   import ConfigFooter from "../../lib/config/ConfigFooter.svelte";
@@ -21,11 +21,12 @@
   import StatusBar from "../../lib/config/StatusBar.svelte";
   import SyncPanel from "../../lib/config/SyncPanel.svelte";
   import { lights } from "../../lib/config/lights.svelte";
-  import LightsRow from "../../lib/config/LightsRow.svelte";
-  import type { View } from "../../lib/config/view";
+  import Sidebar from "../../lib/config/Sidebar.svelte";
+  import TextPage from "../../lib/config/TextPage.svelte";
+  import { isGeneral, type SettingsPage, type View } from "../../lib/config/view";
   import WindowDetails from "../../lib/config/WindowDetails.svelte";
-  import WindowList from "../../lib/config/WindowList.svelte";
-  import WindowsHeader from "../../lib/config/WindowsHeader.svelte";
+  import WindowsBar from "../../lib/config/WindowsBar.svelte";
+  import { readSessionType, type WindowFilter } from "../../lib/configView";
   import LightsView from "../../lib/LightsView.svelte";
   import { listenAll } from "../../lib/events";
   import { i18n } from "../../lib/i18n/i18n.svelte";
@@ -36,12 +37,15 @@
   import Shortcuts from "../../lib/Shortcuts.svelte";
   import UpdateBar from "../../lib/UpdateBar.svelte";
   import { updater } from "../../lib/updater.svelte";
-  import type { WindowName } from "../../lib/windows";
 
   let view = $state<View>("settings");
-  /** The window whose settings the panel shows. */
-  let selected = $state<WindowName>("racecontrol");
-  let detailsEl = $state<HTMLElement>();
+  let page = $state<SettingsPage>("racecontrol");
+  /** A narrow window shows the list or the page, never both. */
+  let pageOpen = $state(false);
+  /** Follows the session until you choose one yourself. */
+  let chosenFilter = $state<WindowFilter>();
+  const sessionKind = $derived(live.connection?.kind === "connected" ? readSessionType(live.sessionType)?.kind : undefined);
+  const filter = $derived<WindowFilter>(chosenFilter ?? sessionKind ?? "all");
 
   // Here and not in their own parts: these also go on while another view is open.
   $effect(() => shortcutStatus.register());
@@ -56,18 +60,18 @@
     window.scrollTo({ top: 0 });
   }
 
-  /** In a narrow window the panel sits right below the chosen row: bring it into view. */
-  async function select(name: WindowName) {
-    selected = name;
-    await tick();
-    if (window.matchMedia("(max-width: 760px)").matches) detailsEl?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  function select(next: SettingsPage) {
+    page = next;
+    pageOpen = true;
+    // The new page starts at its top, also when you scrolled down the list for it.
+    if (window.matchMedia("(max-width: 760px)").matches) window.scrollTo({ top: 0 });
   }
 
   const driverSwitchTitle = $derived(settings.value.drivers.some((n) => n) ? "" : i18n.t("config.driver.pickFirst"));
 
   /** Without any driver the switch shows the driver settings, where you choose one. */
   async function toggleDrivers() {
-    if (!(await core.toggleDrivers())) await select("driver");
+    if (!(await core.toggleDrivers())) select("driver");
   }
 
   onMount(() => {
@@ -115,8 +119,6 @@
     <PitLossCircuits onback={() => showView("settings")} />
   {:else if view === "director"}
     <DirectorHelp onback={() => showView("settings")} />
-  {:else if view === "lights"}
-    <LightsView onback={() => showView("settings")} />
   {:else if view === "about"}
     <About onback={() => showView("settings")} />
   {:else if view === "shortcuts"}
@@ -129,20 +131,27 @@
   {:else}
     <div class="cfg settings">
       <StatusBar />
-      <div class="top">
-        <SetupsPanel />
-        <SyncPanel />
-      </div>
-      <WindowsHeader />
-      <div class="layout">
-        <WindowList {selected} onselect={select} {toggleDrivers} {driverSwitchTitle}>
-          <LightsRow {showView} />
-        </WindowList>
-        <WindowDetails tile={selected} {toggleDrivers} {driverSwitchTitle} {showView} bind:element={detailsEl} />
-      </div>
-
       {#if core.error}<p class="error" role="alert">{core.error}</p>{/if}
       {#if backup.notice}<p class="notice" role="status">✓ {backup.notice}</p>{/if}
+      <div class="layout" class:page-open={pageOpen} class:general={isGeneral(page)}>
+        <div class="list"><Sidebar {page} onselect={select} {filter} onfilter={(f) => (chosenFilter = f)} {toggleDrivers} {driverSwitchTitle} /></div>
+        <div class="all-windows"><WindowsBar {filter} /></div>
+        <div class="page-area">
+          <button class="ghost to-list" onclick={() => (pageOpen = false)}>‹ {i18n.t("config.toList")}</button>
+          {#if page === "setup"}
+            <SetupsPanel />
+          {:else if page === "sync"}
+            <SyncPanel />
+          {:else if page === "text"}
+            <TextPage />
+          {:else if page === "lights"}
+            <LightsView />
+          {:else}
+            <WindowDetails name={page} {filter} {toggleDrivers} {driverSwitchTitle} {showView} onshared={() => select("text")} />
+          {/if}
+        </div>
+      </div>
+
       <ConfigFooter {showView} />
     </div>
   {/if}
@@ -161,33 +170,52 @@
   .settings {
     display: contents;
   }
-  .top {
-    display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    gap: 14px;
-    align-items: stretch;
-  }
-  /* Rows on the left, the settings of the chosen one on the right. */
+  /* The list on the left, the chosen page on the right. */
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
-    gap: 16px;
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 16px 18px;
     align-items: start;
   }
-  @media (max-width: 760px) {
-    .top {
-      display: contents;
-    }
-    /* One column: the settings right below the chosen row. */
-    .layout {
-      order: 4;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 12px;
-    }
+  .list {
+    grid-row: 1 / -1;
+    min-width: 0;
+  }
+  .page-area {
+    position: sticky;
+    top: 16px;
+    min-width: 0;
+  }
+  .general .all-windows,
+  .to-list {
+    display: none;
+  }
+  .general .page-area {
+    grid-row: 1 / -1;
   }
   @media (max-width: 760px) {
-    .error {
-      order: 6;
+    .layout {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .all-windows,
+    .general .all-windows {
+      display: block;
+      order: -1;
+    }
+    .page-area {
+      position: static;
+    }
+    .layout:not(.page-open) .page-area,
+    .page-open .list,
+    .page-open .all-windows {
+      display: none;
+    }
+    .to-list {
+      display: block;
+      margin-bottom: 12px;
     }
   }
   .error {

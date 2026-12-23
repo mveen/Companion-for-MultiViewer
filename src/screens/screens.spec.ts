@@ -307,11 +307,18 @@ describe("the configuration window", () => {
     set_on_top: null,
     sync_now: null,
   };
+  const hue = { bridge: { name: "Hue Bridge", model: "BSB002", address: "192.168.1.20" }, error: null, showing: null };
+  const rooms = [
+    { id: "g1", name: "Living room", zone: false, scenes: [{ id: "s1", name: "Relax", smart: false }, { id: "s2", name: "Natural light", smart: true }] },
+    { id: "g2", name: "Beamer", zone: true, scenes: [] },
+  ];
   const openConfig = async (more: object = {}) => {
     const opened = await open("config", "en", race, null, {}, { ...answers, ...more });
     await opened.page.locator("#tile-racecontrol").waitFor();
     return opened;
   };
+  /** Opens a page above the windows in the sidebar. */
+  const go = (page: Page, name: string) => page.locator(`#page-${name}`).click();
   /** What the clicks in `work` send to the core, without the reading that follows. */
   async function sent(page: Page, work: () => Promise<unknown>) {
     const calls = () => page.evaluate(() => (window as unknown as FakeWindow).__calls);
@@ -326,7 +333,7 @@ describe("the configuration window", () => {
   it.concurrent("opens the setup for this session by itself, once", async () => {
     const opened = await openConfig();
     const { page } = opened;
-    await page.getByText("“Beamer” opened by itself").waitFor();
+    await page.getByText("“Beamer” was shown automatically").waitFor();
     const all = await page.evaluate(() => (window as unknown as FakeWindow).__calls);
     expect(all.filter((c) => c.command === "open_setup")).toEqual([{ command: "open_setup", args: { name: "Beamer" } }]);
     await check(opened);
@@ -343,11 +350,17 @@ describe("the configuration window", () => {
       ["set_overlay_visible", { label: "racecontrol", visible: false }],
       ["set_overlay_visible", { label: "driver1", visible: false }],
     ]);
+    // The list follows the session: in a race, "show" leaves the windows for qualifying alone.
+    const race = await sent(page, () => page.getByRole("button", { name: "Show these 12" }).click());
+    expect(race).toHaveLength(10);
+    expect(JSON.stringify(race)).not.toContain("quali");
     // Only one driver is chosen, and that window is open already.
+    await page.getByRole("button", { name: "All", exact: true }).click();
     const shown = await sent(page, () => page.getByRole("button", { name: "Show all" }).click());
     expect(shown).toHaveLength(13);
     expect(JSON.stringify(shown)).not.toContain("driver");
     expect(await sent(page, () => page.locator("header").getByRole("switch").click())).toEqual([["set_on_top", { label: "config", on: false }]]);
+    await go(page, "sync");
     expect(await sent(page, () => page.getByRole("button", { name: "Sync now" }).click())).toEqual([["sync_now", {}]]);
     await check(opened);
   });
@@ -355,9 +368,10 @@ describe("the configuration window", () => {
   it.concurrent("saves and deletes setups", async () => {
     const opened = await openConfig();
     const { page } = opened;
+    await go(page, "setup");
     const list = page.locator(".setups select").first();
     await list.selectOption("Laptop");
-    expect(await sent(page, () => page.getByRole("button", { name: "Open", exact: true }).click())).toEqual([["open_setup", { name: "Laptop" }]]);
+    expect(await sent(page, () => page.getByRole("button", { name: "Show these windows" }).click())).toEqual([["open_setup", { name: "Laptop" }]]);
     await page.getByRole("button", { name: "Save as…" }).click();
     await page.locator("#setup-name").fill(" Office ");
     expect(await sent(page, () => page.keyboard.press("Enter"))).toEqual([["save_setup", { name: "Office", session: null }]]);
@@ -389,6 +403,54 @@ describe("the configuration window", () => {
     await page.getByRole("button", { name: "Dark" }).click();
     expect((await saved()).appearance).toBe("dark");
     await check(opened);
+  });
+
+  it.concurrent("lists what is useful in the session, and whatever is open", async ({ expect }) => {
+    const opened = await openConfig({ overlay_visibility: { quali: true }, setups_state: [] });
+    const { page } = opened;
+    await page.locator("#tile-pits").waitFor();
+    expect(await page.locator("#tile-potential").count()).toBe(0);
+    // Open, but for qualifying: still there to close, and it says why it stands out.
+    expect(await page.locator("#tile-quali").innerText()).toContain("not useful in the chosen session");
+    await page.getByRole("button", { name: "Practice", exact: true }).click();
+    await expect.poll(() => page.locator("#tile-pits").count()).toBe(0);
+    await page.locator("#tile-potential").waitFor();
+    // No setup is marked for this race: the sidebar points to the page that explains it.
+    await page.locator("#page-setup .warn").waitFor();
+    await check(opened);
+  });
+
+  it.concurrent("sets the shared text size on a page of its own", async () => {
+    const opened = await openConfig();
+    const { page } = opened;
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings") ?? "{}"));
+    await page.locator("#tile-pits .pick").click();
+    expect(await page.locator("#details").getByRole("spinbutton", { name: /text size/i }).count()).toBe(0);
+    await page.getByRole("button", { name: "Change it for all windows" }).click();
+    await page.getByRole("spinbutton", { name: "Fixed text size" }).fill("15");
+    await page.keyboard.press("Tab");
+    expect((await saved()).textSize).toBe(15);
+    expect(await page.locator("#page-text").innerText()).toContain("15 px");
+    await check(opened);
+  });
+
+  it.concurrent("shows the list or a page in a narrow window, without sideways scrolling", async ({ expect }) => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const opened = await open("config", locale, race, null, {}, { ...answers, lights_status: hue, lights_rooms: rooms });
+      const { page } = opened;
+      await page.setViewportSize({ width: 420, height: 800 });
+      const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+      expect(await page.locator("#details").isVisible()).toBe(false);
+      expect(await fits(), `${locale} list`).toBe(true);
+      for (const id of ["page-setup", "page-sync", "page-text", "page-lights", "tile-driver", "tile-pits"]) {
+        await page.locator(id.startsWith("tile") ? `#${id} .pick` : `#${id}`).click();
+        expect(await page.locator("#tile-crash").isVisible()).toBe(false);
+        expect(await fits(), `${locale} ${id}`).toBe(true);
+        await page.locator(".to-list").click();
+        await page.locator("#tile-crash").waitFor();
+      }
+      await check(opened);
+    }
   });
 
   it.concurrent("lets the sector overview be a circuit, with drivers", async () => {
@@ -458,17 +520,11 @@ describe("the configuration window", () => {
     await check(opened);
   });
 
-  const hue = { bridge: { name: "Hue Bridge", model: "BSB002", address: "192.168.1.20" }, error: null, showing: null };
-  const rooms = [
-    { id: "g1", name: "Living room", zone: false, scenes: [{ id: "s1", name: "Relax", smart: false }, { id: "s2", name: "Natural light", smart: true }] },
-    { id: "g2", name: "Beamer", zone: true, scenes: [] },
-  ];
-
   it.concurrent("finds a Hue Bridge and pairs with it", async ({ expect }) => {
     const opened = await openConfig({ lights_find: [{ id: "a", address: "192.168.1.20" }], lights_pair: hue, lights_rooms: rooms });
     const { page } = opened;
+    await go(page, "lights");
     expect(await page.getByRole("switch", { name: "Lights (Philips Hue)" }).isDisabled()).toBe(true);
-    await page.getByRole("button", { name: "Settings for Lights (Philips Hue)" }).click();
     expect(await page.locator("#lv-rules").count()).toBe(0);
     await page.getByRole("button", { name: "Find my Bridge" }).click();
     expect(await sent(page, () => page.getByRole("button", { name: "Pair with 192.168.1.20" }).click())).toEqual([
@@ -484,8 +540,8 @@ describe("the configuration window", () => {
     const { page } = opened;
     const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings") ?? "{}").lights);
     const config = async (work: () => Promise<unknown>) => (await sent(page, work)).filter(([c]) => c === "set_lights_config").at(-1)?.[1] as { config: Record<string, unknown> };
-    await page.locator("#lights-state", { hasText: "Not set up" }).waitFor();
-    await page.getByRole("button", { name: "Settings for Lights (Philips Hue)" }).click();
+    await page.locator("#page-lights", { hasText: "Not set up" }).waitFor();
+    await go(page, "lights");
     await page.locator("#lv-group").selectOption("Living room");
     await page.locator("#lv-base").selectOption("Relax");
     const { config: on } = await config(() => page.getByRole("switch", { name: "Lights (Philips Hue)" }).click());
@@ -520,10 +576,11 @@ describe("the configuration window", () => {
       const { page } = opened;
       const send = (payload: unknown) => page.evaluate((p) => (window as unknown as FakeWindow).__emit("lights", p), payload);
       await expect.poll(() => send({ ...hue, showing: "red" })).toBeGreaterThan(0);
-      await page.locator(".lights .say.ok").waitFor();
+      await go(page, "lights");
+      await page.locator(".view .say.ok").waitFor();
       await send({ ...hue, error: "unreachable" });
-      await page.locator(".lights .say.warn").waitFor();
-      await page.locator("#lights-open").click();
+      await page.locator("#page-lights .warn").waitFor();
+      await page.locator(".view .say.warn").waitFor();
       // The scene was removed in the Hue app: it says so instead of showing nothing.
       await expect.poll(() => page.locator("#lv-base").inputValue()).toBe("gone");
       await check(opened);

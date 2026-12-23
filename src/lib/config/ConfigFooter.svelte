@@ -38,11 +38,6 @@
 </footer>
 
 <style>
-  @media (max-width: 760px) {
-    footer {
-      order: 7;
-    }
-  }
   footer {
     display: flex;
     flex-wrap: wrap;
