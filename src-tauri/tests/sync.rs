@@ -46,6 +46,8 @@ struct Mock {
     session_start: Option<i64>,
     /// Alle spelers staan op pauze (via playerSetPaused).
     paused: bool,
+    /// Weigert een verzoek dat meer dan één scherm tegelijk pauzeert.
+    refuse_together: bool,
     /// `SessionInfo` zoals MultiViewer die geeft (met `Path` voor het F1-archief).
     session_info: Option<Value>,
     /// Race control-berichten (baantijd, tekst); MultiViewer toont alleen die tot nu.
@@ -105,6 +107,9 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                     if m.old_clock && query.contains("f1LiveTimingClock") {
                         m.refused += 1;
                         json!({ "errors": [{ "message": "Cannot query field \"f1LiveTimingClock\" on type \"Query\"." }] })
+                    } else if m.refuse_together && query.matches("playerSetPaused").count() > 1 {
+                        m.refused += 1;
+                        json!({ "errors": [{ "message": "Player not found" }], "data": null })
                     } else if query.starts_with("mutation") {
                         let name = if query.contains("playerSeekTo") {
                             "seek"
@@ -121,8 +126,13 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                                 m.time_at = if pause { None } else { Some(Instant::now()) };
                             }
                             m.paused = pause;
-                            let id = body["variables"]["id"].clone();
-                            for p in m.players.iter_mut().filter(|p| p["id"] == id) {
+                            // Eén scherm ("id") of alle schermen in één verzoek ("id0", "id1", ...).
+                            let ids: Vec<Value> = body["variables"]
+                                .as_object()
+                                .map(|v| v.iter().filter(|(k, _)| k.starts_with("id")).map(|(_, id)| id.clone()).collect())
+                                .unwrap_or_default();
+                            assert_eq!(query.matches("playerSetPaused").count(), ids.len());
+                            for p in m.players.iter_mut().filter(|p| ids.contains(&p["id"])) {
                                 p["state"]["paused"] = json!(pause);
                             }
                         }
@@ -645,14 +655,25 @@ fn count(mock: &Arc<Mutex<Mock>>, name: &str) -> usize {
 async fn pause_all_pauses_every_screen_and_then_resumes_them() {
     let (mock, syncer) = replay(3_000.0, |_| {}).await;
     assert!(syncer.pause_all().await.unwrap(), "alles op pauze");
-    assert_eq!(count(&mock, "pause"), 2);
+    assert_eq!(count(&mock, "pause"), 1, "alle schermen in één verzoek");
     assert!(mock.lock().unwrap().players.iter().all(|p| p["state"]["paused"] == json!(true)));
     assert_eq!(syncer.status().state, SyncState::Paused);
     assert!(!syncer.pause_all().await.unwrap(), "alles loopt weer");
-    assert_eq!(count(&mock, "pause"), 4);
+    assert_eq!(count(&mock, "pause"), 2);
     assert!(mock.lock().unwrap().players.iter().all(|p| p["state"]["paused"] == json!(false)));
     // Na elke keer gelijkzetten, zoals Shift+Spatie in MultiViewer.
     assert_eq!(syncs(&mock).len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn when_pausing_together_fails_every_screen_is_paused_on_its_own() {
+    let (mock, syncer) = replay(3_000.0, |m| m.refuse_together = true).await;
+    assert!(syncer.pause_all().await.unwrap());
+    assert_eq!(mock.lock().unwrap().refused, 1);
+    assert_eq!(count(&mock, "pause"), 2, "per scherm één verzoek");
+    assert!(mock.lock().unwrap().players.iter().all(|p| p["state"]["paused"] == json!(true)));
+    assert_eq!(syncer.status().state, SyncState::Paused);
+    assert_eq!(syncs(&mock).len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

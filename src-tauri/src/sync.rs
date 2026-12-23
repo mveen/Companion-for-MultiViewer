@@ -872,6 +872,31 @@ impl Syncer {
         self.seek_logged(Target::By(ms as f64 / 1000.0), None).await
     }
 
+    /// Zet alle schermen in één verzoek op pauze of weer aan, zodat ze vrijwel tegelijk
+    /// reageren. Gaat daar iets mis (bijvoorbeeld een scherm dat net dichtging), dan nog
+    /// eens per scherm: één kapot scherm houdt de andere niet tegen.
+    async fn set_paused(&self, players: &[Player], paused: bool) -> Result<(), String> {
+        let ids: String = (0..players.len()).map(|i| format!(", $id{i}: ID!")).collect();
+        let fields: String = (0..players.len()).map(|i| format!(" p{i}: playerSetPaused(id: $id{i}, paused: $paused)")).collect();
+        let mut variables = json!({ "paused": paused });
+        for (i, p) in players.iter().enumerate() {
+            variables[format!("id{i}")] = json!(p.id);
+        }
+        let query = format!("mutation Pause($paused: Boolean{ids}) {{{fields} }}");
+        let Err(together) = self.post(json!({ "query": query, "variables": variables })).await else {
+            return Ok(());
+        };
+        self.note(format!("  pause in one request failed ({together}); one by one"));
+        let query = "mutation Pause($id: ID!, $paused: Boolean) { playerSetPaused(id: $id, paused: $paused) }";
+        let mut first_error = None;
+        for p in players {
+            if let Err(e) = self.post(json!({ "query": query, "variables": { "id": p.id, "paused": paused } })).await {
+                first_error.get_or_insert(e);
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+
     /// Pauzeert alle schermen, of laat ze allemaal weer lopen: wat de leidende speler
     /// nu niet doet. Daarna gelijkzetten, zodat alles op hetzelfde beeld staat (zoals
     /// Shift+Spatie in MultiViewer). Geeft terug of alles nu op pauze staat.
@@ -880,13 +905,7 @@ impl Syncer {
         let (players, _) = self.look().await?;
         let lead = self.seek_lead(&players).ok_or("noPlayers")?.clone();
         let pause = !lead.paused;
-        let query = "mutation Pause($id: ID!, $paused: Boolean) { playerSetPaused(id: $id, paused: $paused) }";
-        let mut first_error = None;
-        for p in &players {
-            if let Err(e) = self.post(json!({ "query": query, "variables": { "id": p.id, "paused": pause } })).await {
-                first_error.get_or_insert(e);
-            }
-        }
+        let first_error = self.set_paused(&players, pause).await.err();
         self.note(format!(
             "--- {} {} {} screens{}",
             chrono_like_now(),
