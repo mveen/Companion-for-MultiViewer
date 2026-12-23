@@ -6,6 +6,7 @@ import { en } from "../i18n/locales/en";
 import { live } from "../live.svelte";
 import { normalizeSettings } from "../settings";
 import { settings } from "../settings.svelte";
+import { onApple } from "./apple";
 import { errorKey, keyFrom, Lines, parseDirector, parseSaved, type Act, type Answer, type DirectorState, type Saved } from "./link";
 
 const STORAGE_KEY = "companion.phone";
@@ -50,8 +51,7 @@ class Link {
       const key = keyFrom(location.hash);
       if (!key) return;
       this.save({ key });
-      // The key does not stay in the address bar or in a shared link.
-      history.replaceState(history.state, "", location.pathname);
+      this.#address();
       this.#connect();
     };
     const look = () => {
@@ -59,6 +59,7 @@ class Link {
       else this.#stop?.abort();
     };
     pair();
+    this.#address();
     if (!this.#stop) this.#connect();
     window.addEventListener("hashchange", pair);
     document.addEventListener("visibilitychange", look);
@@ -69,6 +70,15 @@ class Link {
       this.#stop = null;
       clearTimeout(this.#noteTimer);
     };
+  }
+
+  /**
+   * The key does not stay in the address bar or in a shared link. Except on an iPhone: an icon
+   * on its home screen cannot read what Safari remembers, only the address it was made from.
+   */
+  #address() {
+    const hash = onApple() && this.saved.key ? `#${this.saved.key}` : "";
+    if (location.hash !== hash) history.replaceState(history.state, "", location.pathname + hash);
   }
 
   #connect() {
@@ -101,8 +111,13 @@ class Link {
     const silent = new AbortController();
     let timer = setTimeout(() => silent.abort(), SILENCE_MS);
     try {
-      const response = await fetch("/api/events", { headers: this.#headers(), signal: AbortSignal.any([stopped, silent.signal]) });
-      if (response.status === 401) return this.save({ key: "" });
+      // Not AbortSignal.any: iPhones before iOS 17.4 do not have it.
+      stopped.addEventListener("abort", () => silent.abort(), { signal: silent.signal });
+      const response = await fetch("/api/events", { headers: this.#headers(), signal: silent.signal });
+      if (response.status === 401) {
+        this.save({ key: "" });
+        return this.#address();
+      }
       if (!response.ok || !response.body) return;
       const reader = response.body.getReader();
       const decoder = new TextDecoder();

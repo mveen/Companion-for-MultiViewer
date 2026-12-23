@@ -307,7 +307,7 @@ impl<H: Host> Server<H> {
     }
 
     fn file(&self, path: &str) -> Response<Body> {
-        let known = path == "/favicon.png" || path.starts_with("/_app/");
+        let known = matches!(path, "/favicon.png" | "/app-icon.png") || path.starts_with("/_app/");
         if !known || path.contains("..") || path.contains('%') || path.contains('\\') {
             return plain(StatusCode::NOT_FOUND, "not found");
         }

@@ -6,11 +6,12 @@
   import "@fontsource/lexend/latin-400.css";
   import "@fontsource/lexend/latin-500.css";
   import "@fontsource/lexend/latin-700.css";
-  import NoSleep from "nosleep.js";
   import { onMount } from "svelte";
   import Icon from "../../lib/config/Icon.svelte";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
+  import { fromHomeScreen, onApple } from "../../lib/phone/apple";
+  import { Awake } from "../../lib/phone/awake";
   import AwayView from "../../lib/phone/AwayView.svelte";
   import BattlesView from "../../lib/phone/BattlesView.svelte";
   import DriverView from "../../lib/phone/DriverView.svelte";
@@ -58,45 +59,39 @@
     setTimeout(() => show(PAGES - 1), 50);
   }
 
-  // Without https a browser does not offer its own way to keep the screen on; a tiny silent
-  // film does the same. It may only start after a touch.
-  let sleepless: NoSleep | undefined;
-  let playing = false;
-  async function stayAwake() {
-    if (!link.saved.awake || playing || link.state === "unpaired") return;
-    playing = true;
-    try {
-      await (sleepless ??= new NoSleep()).enable();
-    } catch {
-      playing = false;
-    }
+  const screen = new Awake();
+  function touched() {
+    if (link.saved.awake && link.state !== "unpaired") void screen.on();
   }
   function awake(on: boolean) {
     link.save({ awake: on });
-    if (on) return void stayAwake();
-    sleepless?.disable();
-    playing = false;
+    if (on) void screen.on();
+    else screen.off();
   }
 
   onMount(() => {
     // Until the Mac says which language it uses.
     if (!localStorage.getItem("companion.locale")) i18n.setLocale(navigator.language);
     const stop = link.start();
-    const hidden = () => (playing = playing && document.visibilityState === "visible");
-    document.addEventListener("visibilitychange", hidden);
     return () => {
       stop();
-      document.removeEventListener("visibilitychange", hidden);
-      sleepless?.disable();
+      screen.off();
     };
   });
 </script>
 
 <svelte:head>
   <meta name="theme-color" content="#262734" />
+  {#if onApple()}
+    <!-- For the icon on the home screen of an iPhone: opens without the bars of Safari. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Companion" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <link rel="apple-touch-icon" href="/app-icon.png" />
+  {/if}
 </svelte:head>
 
-<svelte:document onclick={() => void stayAwake()} />
+<svelte:document onclick={touched} />
 
 <main>
   {#if link.state === "unpaired"}
@@ -104,6 +99,7 @@
       <Icon d={PHONE_ICONS.mobile} size={48} />
       <h1>{i18n.t("phone.unpairedTitle")}</h1>
       <p>{i18n.t("phone.unpaired")}</p>
+      {#if onApple() && fromHomeScreen()}<p>{i18n.t("phone.unpairedHome")}</p>{/if}
     </div>
   {:else if !link.seen}
     <div class="centre">
@@ -172,6 +168,9 @@
     /* Narrower than the font of the windows: a phone has less room. */
     --font-ui: "Lexend", system-ui, sans-serif;
     font: 16px/1.4 var(--font-ui);
+    /* An iPhone only counts a touch next to a button when the place looks clickable. */
+    cursor: pointer;
+    touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     -webkit-user-select: none;
     user-select: none;
@@ -299,7 +298,6 @@
     border-radius: var(--corner);
     background: var(--panel);
     color: var(--text);
-    touch-action: manipulation;
   }
   .buttons button:active {
     background: var(--hairline);

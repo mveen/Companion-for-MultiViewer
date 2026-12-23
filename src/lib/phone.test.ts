@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { en } from "./i18n/locales/en";
 import { NO_AWAY, type AwayStatus } from "./missed";
+import { isApplePhone } from "./phone/apple";
 import { errorKey, keyFrom, Lines, parseDirector, parseSaved } from "./phone/link";
 import { missedSoFar } from "./phone/moments";
 import type { PitStop } from "./pits";
@@ -15,6 +16,14 @@ describe("the phone's connection", () => {
   it("takes only a real key from the QR code", () => {
     expect(keyFrom(`#${KEY}`)).toBe(KEY);
     for (const bad of ["", "#", "#abc", `#${KEY}0`, "#<script>"]) expect(keyFrom(bad)).toBe("");
+  });
+
+  it("knows an iPhone and an iPad, also when an iPad says it is a Mac", () => {
+    const apple = (userAgent: string, maxTouchPoints = 5) => isApplePhone({ userAgent, maxTouchPoints });
+    expect(apple("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X)")).toBe(true);
+    expect(apple("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe(true);
+    expect(apple("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe(false);
+    expect(apple("Mozilla/5.0 (Linux; Android 16; Pixel 9)")).toBe(false);
   });
 
   it("survives damaged storage", () => {

@@ -16,6 +16,7 @@ const build = new URL("../../build/", import.meta.url);
 const KEY = "0123456789abcdef".repeat(4);
 const PORTRAIT = { width: 360, height: 740 };
 const LANDSCAPE = { width: 740, height: 360 };
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
 const TYPES: Record<string, string> = { js: "text/javascript", css: "text/css", png: "image/png", woff2: "font/woff2" };
 
 type Asked = { do: string; [key: string]: unknown };
@@ -83,9 +84,9 @@ beforeAll(async () => {
 });
 afterAll(() => browser?.close());
 
-async function withPhone(events: Record<string, unknown>, viewport: { width: number; height: number }, look: (page: Page, mac: Mac) => Promise<void>, hash = `#${KEY}`) {
+async function withPhone(events: Record<string, unknown>, viewport: { width: number; height: number }, look: (page: Page, mac: Mac) => Promise<void>, hash = `#${KEY}`, userAgent?: string) {
   const server = await mac(events);
-  const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true });
+  const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true, userAgent });
   context.setDefaultTimeout(8000);
   const page = await context.newPage();
   const problems: string[] = [];
@@ -250,6 +251,75 @@ describe("the page on the phone", () => {
       mac.key = "a".repeat(64);
       await page.reload();
       await text(page, "Pair this phone");
+    });
+  });
+
+  it("keeps the key in the address on an iPhone only, for the icon on the home screen", async () => {
+    const hash = (page: Page) => page.evaluate(() => location.hash);
+    await withPhone(replay(race.shared), PORTRAIT, async (page) => {
+      await text(page, "Hamilton");
+      expect(await hash(page)).toBe("");
+      expect(await page.locator('link[rel="apple-touch-icon"]').count()).toBe(0);
+    });
+    await withPhone(replay(race.shared), PORTRAIT, async (page, mac) => {
+      await text(page, "Hamilton");
+      expect(await hash(page)).toBe(`#${KEY}`);
+      expect(await page.locator('link[rel="apple-touch-icon"]').count()).toBe(1);
+      // The icon starts with nothing but that address.
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+      await text(page, "Hamilton");
+      // Opened without the key, as from a bookmark: it comes back in the address.
+      await page.goto("about:blank");
+      await page.goto(`${mac.origin}/phone`);
+      await text(page, "Hamilton");
+      expect(await hash(page)).toBe(`#${KEY}`);
+      // Unpaired: the old key goes away everywhere.
+      mac.key = "a".repeat(64);
+      await page.reload();
+      await text(page, "Pair this phone");
+      expect(await hash(page)).toBe("");
+    }, undefined, IPHONE);
+  });
+
+  it.concurrent.each(SUPPORTED_LOCALES)("explains the home screen where there is no full screen (%s)", async (locale) => {
+    await withPhone(replay(race.shared, { "locale-changed": locale }), PORTRAIT, async (page) => {
+      await page.addInitScript(() => Object.defineProperty(document, "fullscreenEnabled", { get: () => false }));
+      await page.reload();
+      await text(page, "Hamilton");
+      await page.locator(".buttons button").last().click();
+      await page.locator(".more > p.muted").last().waitFor();
+      expect(await page.locator(".more .two").last().locator("button").count()).toBe(1);
+      await fits(page);
+    }, undefined, IPHONE);
+  });
+
+  it("starts the film that keeps the screen on again when it stops", async () => {
+    await withPhone(replay(race.shared), PORTRAIT, async (page) => {
+      // The film is not part of the page: catch it when it starts.
+      await page.addInitScript(() => {
+        // Only here, on 127.0.0.1, does the browser offer a real wake lock.
+        delete (Navigator.prototype as any).wakeLock;
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          (window as any).film = this;
+          return play.call(this);
+        };
+      });
+      await page.reload();
+      await text(page, "Hamilton");
+      const playing = () => page.evaluate(() => !!(window as any).film && !(window as any).film.paused);
+      expect(await playing()).toBe(false);
+      await page.locator("header").click();
+      await expect.poll(playing).toBe(true);
+      await page.evaluate(() => (window as any).film.pause());
+      expect(await playing()).toBe(false);
+      await expect.poll(playing, { timeout: 4000 }).toBe(true);
+      // Switched off it stays off.
+      await button(page, "More buttons").click();
+      await page.getByRole("switch", { name: "Screen stays on" }).click();
+      await page.waitForTimeout(900);
+      expect(await playing()).toBe(false);
     });
   });
 
