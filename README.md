@@ -444,6 +444,9 @@ If the page does not open:
 
 - **VPN.** A VPN on the phone or the Mac can block your own network. Switch on "Allow LAN
   connections" (or "local network") in the VPN app, on both.
+  In Proton VPN on Android: **Settings > Connection > Advanced settings > LAN connections**,
+  then **Reconnect now**. On the Mac: **Settings > Connection > Allow LAN connections**, with
+  the kill switch off.
 - The phone must be on the same network; a guest network usually keeps devices apart.
 - If it worked before, your router may have given the Mac another address: scan the code
   again.

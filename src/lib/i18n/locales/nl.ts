@@ -1146,6 +1146,7 @@ export const nl: Record<MessageKey, string> = {
   "phone.address": "Adres van deze Mac",
   "phone.help": "Opent de pagina niet?",
   "phone.help.vpn": "Gebruik je een VPN, op de telefoon of op deze Mac? Zet in de VPN-app “LAN-verbindingen toestaan” (of “lokaal netwerk”) aan, op allebei.",
+  "phone.help.proton": "In Proton VPN op Android: Settings > Connection > Advanced settings > LAN connections, en daarna Reconnect now. Op de Mac: Settings > Connection > Allow LAN connections, met de kill switch uit.",
   "phone.help.firewall": "Vraagt macOS of Companion inkomende verbindingen mag accepteren, kies dan Sta toe.",
   "phone.help.moved": "Werkte het eerder wel? Misschien gaf je router deze Mac een ander adres: scan de code opnieuw. Een gastnetwerk houdt apparaten meestal gescheiden.",
   "phone.unpair": "Alle telefoons ontkoppelen",

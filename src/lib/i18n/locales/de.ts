@@ -1147,6 +1147,7 @@ export const de: Record<MessageKey, string> = {
   "phone.address": "Adresse dieses Macs",
   "phone.help": "Öffnet sich die Seite nicht?",
   "phone.help.vpn": "Nutzt du ein VPN, auf dem Handy oder auf diesem Mac? Schalte in der VPN-App „LAN-Verbindungen zulassen“ (oder „lokales Netzwerk“) ein, auf beiden.",
+  "phone.help.proton": "In Proton VPN auf Android: Settings > Connection > Advanced settings > LAN connections, danach Reconnect now. Auf dem Mac: Settings > Connection > Allow LAN connections, mit ausgeschaltetem Kill Switch.",
   "phone.help.firewall": "Fragt macOS, ob Companion eingehende Verbindungen annehmen darf, wähle „Erlauben“.",
   "phone.help.moved": "Hat es vorher funktioniert? Vielleicht hat dein Router diesem Mac eine andere Adresse gegeben: Scanne den Code neu. Ein Gastnetz trennt Geräte meist voneinander.",
   "phone.unpair": "Alle Handys entkoppeln",
