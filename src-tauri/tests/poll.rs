@@ -28,6 +28,8 @@ enum Mode {
     OldClock(Value),
     /// GraphQL-fout zodra naar `TimingStats` wordt gevraagd; anders dit lichaam.
     NoStats(Value),
+    /// De losse vraag naar de pitstraattijden duurt lang; de rest krijgt meteen dit lichaam.
+    SlowPits(Value),
     /// HTTP-foutcode.
     Status(u16),
     /// Verbinding meteen verbreken (MultiViewer niet bereikbaar).
@@ -79,6 +81,9 @@ async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
                 seen.lock().unwrap().push((Instant::now(), String::from_utf8_lossy(&buf).to_string()));
                 let asked_clock = String::from_utf8_lossy(&buf).contains("liveTimingClock");
                 let asked_stats = String::from_utf8_lossy(&buf).contains("TimingStats");
+                if matches!(mode, Mode::SlowPits(_)) && String::from_utf8_lossy(&buf).contains("PitLaneTimeCollection") {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
                 let (status, body) = match mode {
                     Mode::NoClock(_) if asked_clock => (200, json!({"errors": [{"message": "no clock"}], "data": null}).to_string()),
                     Mode::NoClock(v) => (200, v.to_string()),
@@ -88,7 +93,7 @@ async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
                     Mode::OldClock(v) => (200, v.to_string()),
                     Mode::NoStats(_) if asked_stats => (200, json!({"errors": [{"message": "unknown field"}], "data": null}).to_string()),
                     Mode::NoStats(v) => (200, v.to_string()),
-                    Mode::Body(v) => (200, v.to_string()),
+                    Mode::Body(v) | Mode::SlowPits(v) => (200, v.to_string()),
                     Mode::Status(code) => (code, String::from("{}")),
                     Mode::Close => unreachable!(),
                 };
@@ -970,4 +975,22 @@ async fn after_a_hiccup_the_full_question_comes_back() {
     tokio::time::sleep(Duration::from_millis(350)).await;
     mv.fetch(true).await.unwrap();
     assert!(asked_stats());
+}
+
+/// De pitstraattijden komen op de achtergrond: een traag antwoord houdt de metingen niet op.
+#[tokio::test(flavor = "multi_thread")]
+async fn slow_pit_lane_times_do_not_hold_up_the_rest() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::SlowPits(state_with("1", vec!["FIRST"]))));
+    let (url, log) = start_logged_server(mode.clone()).await;
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(Recorder::default(), shared.clone(), url, Duration::from_millis(40)));
+    wait_until("vraag naar de pitstraattijden", || {
+        log.lock().unwrap().iter().any(|(_, r)| r.contains("PitLaneTimeCollection"))
+    })
+    .await;
+    let asked = Instant::now();
+    *mode.lock().unwrap() = Mode::SlowPits(state_with("5", vec!["FIRST"]));
+    wait_until("rode vlag", || shared.lock().unwrap().snapshot.as_ref().map(|s| s.track) == Some(TrackState::Red)).await;
+    assert!(asked.elapsed() < Duration::from_secs(1), "na {:?}", asked.elapsed());
+    task.abort();
 }

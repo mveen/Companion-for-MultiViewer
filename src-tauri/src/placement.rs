@@ -286,20 +286,8 @@ fn announce(app: &AppHandle, window: &WebviewWindow, label: &str, placing: bool)
     let _ = app.emit("placing-changed", serde_json::json!({ "label": label, "placing": placing }));
 }
 
-/// Alle overlay-vensters vangen muisklikken, ook vergrendeld en waar ze onzichtbaar
-/// zijn: een klik ontgrendelt het venster. Uitdrukkelijk instellen is nodig, anders
-/// laat macOS klikken op volledig doorzichtige plekken door.
-pub fn catch_clicks(app: &AppHandle) {
-    for label in windows::PLACEABLE {
-        if let Some(window) = app.get_webview_window(label)
-            && let Err(e) = window.set_ignore_cursor_events(false) {
-                eprintln!("[companion] window {label} cannot catch clicks: {e}");
-            }
-    }
-}
-
-/// Vensters met `"create": false` in `tauri.conf.json` worden pas gemaakt als je
-/// ze opent: dat scheelt geheugen en energie voor wie ze niet gebruikt.
+/// Alle overlay-vensters hebben `"create": false` in `tauri.conf.json` en worden pas gemaakt
+/// als je ze opent: dat scheelt opstarttijd, geheugen en energie voor wie ze niet gebruikt.
 pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
     if app.get_webview_window(label).is_some() {
         return Ok(());
@@ -319,6 +307,9 @@ pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
         Some(rect) => apply(&window, rect)?,
         None => move_to_active_monitor(app, &window),
     }
+    // Overlay-vensters vangen muisklikken, ook vergrendeld en waar ze onzichtbaar zijn: een
+    // klik ontgrendelt het venster. Uitdrukkelijk instellen is nodig, anders laat macOS
+    // klikken op volledig doorzichtige plekken door.
     if let Err(e) = window.set_ignore_cursor_events(false) {
         eprintln!("[companion] window {label} cannot catch clicks: {e}");
     }
@@ -406,21 +397,22 @@ pub fn save_all_placing(app: &AppHandle) {
 }
 
 /// Zet een venster op een plek (uit een profiel) en onthoudt die als zijn eigen
-/// plek, alsof de gebruiker het daar zelf had neergezet.
+/// plek, alsof de gebruiker het daar zelf had neergezet. Schrijft nog niets weg: een
+/// profiel verplaatst veel vensters, en bewaart ze daarna in één keer (`save_positions`).
 pub fn move_and_remember(app: &AppHandle, label: &str, rect: Rect) -> Result<(), String> {
     let window = app
         .get_webview_window(label)
         .ok_or_else(|| format!("window not found: {label}"))?;
     apply(&window, rect)?;
     // De gevraagde plek bewaren, niet de gemeten: het verplaatsen kan nog onderweg zijn.
-    let state = app.state::<SavedGeometry>();
-    let snapshot = {
-        let mut saved = lock(&state);
-        saved.insert(label.to_string(), rect);
-        saved.clone()
-    };
-    write_file(app, &snapshot);
+    lock(&app.state::<SavedGeometry>()).insert(label.to_string(), rect);
     Ok(())
+}
+
+/// Schrijft de onthouden plekken weg, na `move_and_remember`.
+pub fn save_positions(app: &AppHandle) {
+    let snapshot = lock(&app.state::<SavedGeometry>()).clone();
+    write_file(app, &snapshot);
 }
 
 /// Welke vensters staan nu in de plaatsmodus?

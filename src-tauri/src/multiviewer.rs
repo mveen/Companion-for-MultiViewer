@@ -35,10 +35,31 @@ fn queries(active: bool) -> [String; 5] {
     ]
 }
 
-/// De verbinding met MultiViewer.
-pub struct MultiViewer {
+/// Het adres van MultiViewer en de verbinding ernaartoe. Goedkoop te kopiëren, voor een vraag
+/// op de achtergrond.
+#[derive(Clone)]
+pub struct Link {
     http: reqwest::Client,
     url: String,
+}
+
+impl Link {
+    /// Stelt één vraag.
+    pub async fn ask(&self, query: &str) -> Result<Value, String> {
+        let response = self
+            .http
+            .post(&self.url)
+            .json(&json!({ "query": query }))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        graphql::read(response).await
+    }
+}
+
+/// De verbinding met MultiViewer.
+pub struct MultiViewer {
+    link: Link,
     /// De eerste vraag die MultiViewer zonder fouten beantwoordde; daar beginnen we de
     /// volgende keer.
     working: usize,
@@ -49,7 +70,7 @@ pub struct MultiViewer {
 
 impl MultiViewer {
     pub fn new(url: String) -> Self {
-        MultiViewer { http: http_client(REQUEST_TIMEOUT), url, working: 0, full_try: Instant::now(), recheck: RECHECK }
+        MultiViewer { link: Link { http: http_client(REQUEST_TIMEOUT), url }, working: 0, full_try: Instant::now(), recheck: RECHECK }
     }
 
     /// Met een kortere wachttijd (voor tests).
@@ -78,26 +99,22 @@ impl MultiViewer {
             self.working = 0;
             return Err(format!("GraphQL: {errors}"));
         }
-        let mut state = body
-            .pointer("/data/f1LiveTimingState")
-            .cloned()
-            .unwrap_or(Value::Null);
-        if let (Some(object), Some(clock)) = (state.as_object_mut(), body.pointer("/data/liveTimingClock")) {
-            object.insert("liveTimingClock".to_string(), clock.clone());
+        // Eruit halen, niet kopiëren: het antwoord is groot en komt vier keer per seconde.
+        let mut state = body.pointer_mut("/data/f1LiveTimingState").map(Value::take).unwrap_or(Value::Null);
+        if let (Some(object), Some(clock)) = (state.as_object_mut(), body.pointer_mut("/data/liveTimingClock")) {
+            object.insert("liveTimingClock".to_string(), clock.take());
         }
         Ok(state)
     }
 
     /// Stelt één vraag.
     pub async fn ask(&self, query: &str) -> Result<Value, String> {
-        let response = self
-            .http
-            .post(&self.url)
-            .json(&json!({ "query": query }))
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
-        graphql::read(response).await
+        self.link.ask(query).await
+    }
+
+    /// Voor een vraag waar de volgende meting niet op hoeft te wachten.
+    pub fn link(&self) -> Link {
+        self.link.clone()
     }
 
     /// Wat er in deze meting ontbreekt, inclusief vragen die MultiViewer weigerde.
