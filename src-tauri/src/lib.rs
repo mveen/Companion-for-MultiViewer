@@ -291,7 +291,6 @@ pub fn run() {
                 app.set_menu(app_menu::build(app.handle())?)?;
             }
             placement::restore(app.handle());
-            placement::catch_clicks(app.handle());
             window_menu::restore(app.handle());
             profile_windows::restore(app.handle());
             zoom::restore(app.handle());

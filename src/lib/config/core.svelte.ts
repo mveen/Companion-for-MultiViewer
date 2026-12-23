@@ -25,16 +25,39 @@ class Core {
   /** A driver window without a driver has nothing to show: "Show all" skips it. */
   readonly emptySlots = $derived(DRIVER_LABELS.filter((_, i) => !settings.value.drivers[i]));
 
-  async refresh() {
-    try {
-      this.visible = await invoke<Record<string, boolean>>("overlay_visibility");
-      this.placing = await invoke<string[]>("placing_state");
-      this.onTop = await invoke<Record<string, boolean>>("on_top_state");
-      this.setups = readSetups(await invoke("setups_state"));
-      this.setupsLoaded = true;
-    } catch (e) {
-      this.error = String(e);
+  #refreshing: Promise<void> | null = null;
+  #again = false;
+
+  /**
+   * Reads the state of the windows. Opening a setup reports every window separately; while a
+   * read is under way those reports share one more read, instead of queueing one each.
+   */
+  refresh(): Promise<void> {
+    this.#again = true;
+    this.#refreshing ??= this.#read();
+    return this.#refreshing;
+  }
+
+  async #read() {
+    while (this.#again) {
+      this.#again = false;
+      try {
+        const [visible, placing, onTop, setups] = await Promise.all([
+          invoke<Record<string, boolean>>("overlay_visibility"),
+          invoke<string[]>("placing_state"),
+          invoke<Record<string, boolean>>("on_top_state"),
+          invoke("setups_state"),
+        ]);
+        this.visible = visible;
+        this.placing = placing;
+        this.onTop = onTop;
+        this.setups = readSetups(setups);
+        this.setupsLoaded = true;
+      } catch (e) {
+        this.error = String(e);
+      }
     }
+    this.#refreshing = null;
   }
 
   /** Runs commands, shows what went wrong, and reads the new state. `block`: buttons wait until it is done. */

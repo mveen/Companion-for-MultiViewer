@@ -125,7 +125,7 @@ impl Default for Timing {
             settle: Duration::from_secs(8),
             after_seek: Duration::from_millis(500),
             video_max: Duration::from_secs(10),
-            poll: Duration::from_millis(300),
+            poll: Duration::from_millis(150),
             after_sync: Duration::from_millis(2000),
             sample_gap: Duration::from_millis(1000),
             after_manual: Duration::from_secs(1),
@@ -278,6 +278,8 @@ pub struct Syncer {
     log_path: Arc<Mutex<Option<std::path::PathBuf>>>,
     /// Er loopt maar één actie tegelijk op de spelers.
     busy: Arc<tokio::sync::Mutex<()>>,
+    /// Een opdracht van de gebruiker wil aan de beurt: gelijkzetten op de achtergrond stopt dan.
+    command: Arc<tokio::sync::Notify>,
     /// Tot dit moment komen er spelers bij of gaan er weg zonder alles opnieuw gelijk te
     /// zetten: de regisseur wisselt een onboard en zet die zelf gelijk.
     quiet_until: Arc<Mutex<Option<Instant>>>,
@@ -289,6 +291,8 @@ pub struct Syncer {
     cancel: Arc<std::sync::atomic::AtomicBool>,
     /// Adres van OpenF1 (timeline.rs); in tests een nagebootste server.
     archive_url: Arc<Mutex<String>>,
+    /// De tijdlijn van een afgelopen sessie: nog eens springen vraagt niets opnieuw.
+    archive: Arc<Mutex<Option<(crate::openf1::SessionRef, crate::timeline::Archive)>>>,
 }
 
 fn normalise(title: &str) -> String {
@@ -345,6 +349,7 @@ impl Syncer {
             trace: Arc::default(),
             log_path: Arc::default(),
             busy: Arc::default(),
+            command: Arc::default(),
             quiet_until: Arc::default(),
             pending_step: Arc::default(),
             searching: Arc::default(),
@@ -352,6 +357,7 @@ impl Syncer {
             archive_url: Arc::new(Mutex::new(
                 std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| crate::openf1::DEFAULT_URL.to_string()),
             )),
+            archive: Arc::default(),
         }
     }
 
@@ -544,6 +550,34 @@ impl Syncer {
         crate::model::as_millis(body.pointer("/data/liveTimingClock/liveTimingStartTime")).map(|v| v as i64)
     }
 
+    /// Wacht na een sync tot de live timing meegaat, hooguit `after_sync`. Is de verschuiving
+    /// al bekend, dan zijn twee metingen achter elkaar die er precies op uitkomen genoeg; dat
+    /// scheelt bij elke sprong seconden. Anders (`false`) volgt de uitgebreide meting.
+    async fn follows_already(&self, lead: &Player) -> bool {
+        let deadline = Instant::now() + self.timing.after_sync;
+        let Some(known) = self.mapped(lead) else {
+            tokio::time::sleep(self.timing.after_sync).await;
+            return false;
+        };
+        let mut right = 0;
+        while Instant::now() < deadline {
+            tokio::time::sleep(self.timing.poll.min(self.timing.after_sync)).await;
+            let Ok((players, clock)) = self.look().await else { continue };
+            let time = players.iter().find(|p| p.id == lead.id).and_then(|p| p.time);
+            let (Some(t), Some(c)) = (time, track_now(&clock, epoch_ms())) else { continue };
+            if (c as f64 - t * 1000.0 - known.offset).abs() > STABLE_MS {
+                right = 0;
+                continue;
+            }
+            right += 1;
+            if right == 2 {
+                self.note(format!("    video {} = live timing {}: timing follows", video_clock(t), utc_clock(c)));
+                return true;
+            }
+        }
+        false
+    }
+
     /// Vlak na een sync volgt de live timing de leider: meet dan de verschuiving.
     ///
     /// Eén keer per speler: bij een opname ligt de verschuiving vast. Een latere meting die
@@ -552,7 +586,9 @@ impl Syncer {
     /// Daarom leren we ook niet als de klok vóór het begin van de gegevens staat.
     /// Geeft terug of de live timing de verschuiving volgt (`None`: niet te meten).
     async fn learn_after_sync(&self, lead: &Player) -> Option<bool> {
-        tokio::time::sleep(self.timing.after_sync).await;
+        if self.follows_already(lead).await {
+            return Some(true);
+        }
         let (offset, t, c) = self.measure_offset(&lead.id).await?;
         let outside = self.timing_start().await.is_some_and(|start| c < start);
         let Some(old) = self.mapped(lead) else {
@@ -681,15 +717,41 @@ impl Syncer {
         }
     }
 
+    /// De beurt voor een opdracht van de gebruiker. Die hoeft niet te wachten tot het
+    /// gelijkzetten op de achtergrond klaar is (dat duurt seconden); alleen op een andere opdracht.
+    async fn command_turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.command.notify_waiters();
+        self.busy.lock().await
+    }
+
     /// Zet nu alle schermen gelijk met de leider.
     pub async fn sync_now(&self) -> Result<(), String> {
+        let _busy = self.command_turn().await;
         self.sync_inner(false).await
+    }
+
+    /// Gelijkzetten op de achtergrond. `None`: afgebroken, omdat de gebruiker iets vroeg.
+    async fn sync_in_background(&self, after_scrub: bool) -> Option<Result<(), String>> {
+        let command = self.command.notified();
+        tokio::pin!(command);
+        command.as_mut().enable();
+        let sync = async {
+            let _busy = self.busy.lock().await;
+            self.sync_inner(after_scrub).await
+        };
+        tokio::select! {
+            result = sync => Some(result),
+            () = command => {
+                self.note("  stopped: you asked for something else");
+                None
+            }
+        }
     }
 
     /// `after_scrub`: zelf gespoeld. Dan eerst wachten tot het beeld geladen is, en opnieuw
     /// syncen zolang de live timing niet meegaat (anders bleef die tot de volgende minuut achter).
+    /// De aanroeper heeft `busy` al.
     async fn sync_inner(&self, after_scrub: bool) -> Result<(), String> {
-        let _busy = self.busy.lock().await;
         let (players, clock) = self.look().await?;
         // Ook met één speler: dan gaat alleen de live timing mee.
         let lead = self.seek_lead(&players).ok_or("noPlayers")?;
@@ -730,7 +792,7 @@ impl Syncer {
     }
 
     async fn seek(&self, target: Target, label: Option<JumpLabel>) -> Result<(), String> {
-        let _busy = self.busy.lock().await;
+        let _busy = self.command_turn().await;
         self.seek_logged(target, label).await
     }
 
@@ -863,7 +925,7 @@ impl Syncer {
     pub async fn step(&self, seconds: f64) -> Result<(), String> {
         use std::sync::atomic::Ordering::SeqCst;
         self.pending_step.fetch_add((seconds * 1000.0).round() as i64, SeqCst);
-        let _busy = self.busy.lock().await;
+        let _busy = self.command_turn().await;
         let ms = self.pending_step.swap(0, SeqCst);
         if ms == 0 {
             // Al meegenomen door een eerdere druk die nog op zijn beurt wachtte.
@@ -901,7 +963,7 @@ impl Syncer {
     /// nu niet doet. Daarna gelijkzetten, zodat alles op hetzelfde beeld staat (zoals
     /// Shift+Spatie in MultiViewer). Geeft terug of alles nu op pauze staat.
     pub async fn pause_all(&self) -> Result<bool, String> {
-        let _busy = self.busy.lock().await;
+        let _busy = self.command_turn().await;
         let (players, _) = self.look().await?;
         let lead = self.seek_lead(&players).ok_or("noPlayers")?.clone();
         let pause = !lead.paused;
@@ -947,7 +1009,7 @@ impl Syncer {
         }
         self.cancel.store(false, SeqCst);
         let result = {
-            let _busy = self.busy.lock().await;
+            let _busy = self.command_turn().await;
             let started = Instant::now();
             self.trace.lock().unwrap_or_else(|e| e.into_inner()).clear();
             let result = self.skip_inner(kind, lead_in).await;
@@ -1016,11 +1078,7 @@ impl Syncer {
             crate::openf1::local_to_utc_ms(local, offset)
         });
         let archive = match crate::openf1::session_ref(&state) {
-            Some(wanted) => {
-                let base = self.archive_url.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                let http = http_client(timeline::TIMEOUT);
-                timeline::fetch(&http, &base, &wanted).await
-            }
+            Some(wanted) => self.archive_of(&wanted).await,
             None => Err("noSession".to_string()),
         };
         match &archive {
@@ -1065,6 +1123,23 @@ impl Syncer {
                 self.search(kind, start, past, data_start).await
             }
         }
+    }
+
+    /// De tijdlijn van deze sessie uit OpenF1. Die van een afgelopen sessie verandert niet meer:
+    /// dan is één keer ophalen genoeg.
+    async fn archive_of(&self, wanted: &crate::openf1::SessionRef) -> Result<crate::timeline::Archive, String> {
+        use crate::timeline;
+        if let Some((session, archive)) = &*self.archive.lock().unwrap_or_else(|e| e.into_inner())
+            && session == wanted
+        {
+            return Ok(archive.clone());
+        }
+        let base = self.archive_url.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let archive = timeline::fetch(&http_client(timeline::TIMEOUT), &base, wanted).await?;
+        if archive.status.iter().any(|s| s.session.as_deref() == Some("Finished")) {
+            *self.archive.lock().unwrap_or_else(|e| e.into_inner()) = Some((wanted.clone(), archive.clone()));
+        }
+        Ok(archive)
     }
 
     /// Zoekt het moment waarop `kind` bereikt wordt. `past`: dat is nu al zo (dan terug zoeken).
@@ -1219,17 +1294,23 @@ impl Syncer {
                 }
                 let state = self.status().state;
                 if enabled && matches!(state, SyncState::Ready | SyncState::Failed) && Instant::now() >= due {
-                    match self.sync_inner(manual).await {
-                        Ok(()) if manual => {
-                            // Ook de Companion-vensters beginnen opnieuw.
-                            self.jumps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                        }
-                        Ok(()) => {}
-                        Err(e) => eprintln!("[companion] could not sync the players: {e}"),
-                    }
-                    manual = false;
+                    let result = self.sync_in_background(manual).await;
                     last_seen = None;
-                    due = Instant::now() + self.timing.every;
+                    if let Some(result) = result {
+                        match result {
+                            Ok(()) if manual => {
+                                // Ook de Companion-vensters beginnen opnieuw.
+                                self.jumps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            }
+                            Ok(()) => {}
+                            Err(e) => eprintln!("[companion] could not sync the players: {e}"),
+                        }
+                        manual = false;
+                        due = Instant::now() + self.timing.every;
+                    } else {
+                        // Na de opdracht alsnog, want het was nog niet af.
+                        due = Instant::now() + if manual { self.timing.after_manual } else { self.timing.settle };
+                    }
                 }
             } else {
                 known.clear();

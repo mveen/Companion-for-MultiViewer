@@ -171,7 +171,11 @@ class Live {
       stop = unlisten;
 
       // A window that has just opened asks once for the last known state.
-      const current = await invoke<Shared>("current_state");
+      const [current, sync, away] = await Promise.all([
+        invoke<Shared>("current_state"),
+        invoke<SyncStatus>("sync_status"),
+        invoke<unknown>("away_status"),
+      ]);
       this.circuit ??= current.circuit;
       this.trackShape ??= current.trackShape ?? null;
       this.positions ??= current.positions ?? null;
@@ -190,9 +194,7 @@ class Live {
       this.tyres ??= current.tyres ?? null;
       this.weekend ??= current.weekend ?? null;
       this.sessionType ??= current.sessionType ?? null;
-      const sync = await invoke<SyncStatus>("sync_status");
       this.sync ??= sync;
-      const away = await invoke<unknown>("away_status");
       if (this.away.state === "off") this.away = normalizeAway(away);
     })();
 

@@ -342,6 +342,8 @@ async fn a_preview_works_without_a_session() {
     rig.lights.configure(LightsConfig { enabled: false, ..config() });
     rig.lights.preview(Some(Situation::Green));
     wait_until("groen en terug", || rig.bridge.log() == [GREEN, "scene s1"]).await;
+    // De Bridge heeft de opdracht al voordat Companion het antwoord verwerkt: daar ook op wachten.
+    wait_until("het antwoord", || rig.lights.status().showing.is_none()).await;
     rig.lights.preview(None);
     wait_until("de standaard", || rig.bridge.log().len() == 3).await;
 }
