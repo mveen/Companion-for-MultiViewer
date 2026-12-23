@@ -1,0 +1,536 @@
+//! De telefoon als afstandsbediening en derde scherm: een kleine webserver voor het eigen
+//! netwerk. Staat uit tot de gebruiker hem aanzet (zie `phone_task` voor de app-kant).
+//!
+//! Dit bestand kent Tauri niet; de app zit achter `Host`. Zo is de beveiliging met een
+//! gewone `cargo test` te controleren (tests/phone.rs):
+//! - alleen apparaten met een privéadres, en alleen via het echte netwerk (niet een VPN);
+//! - de `Host`-kop moet ons eigen adres zijn, zodat een website die zich als ons voordoet
+//!   (DNS rebinding) niets krijgt;
+//! - gegevens en opdrachten vragen de sleutel uit de QR-code, in een kop die een andere
+//!   website niet mee kan sturen;
+//! - alleen de opdrachten uit `Act`. MultiViewer zelf blijft onbereikbaar.
+
+use http_body_util::{combinators::BoxBody, BodyExt, Channel, Full, Limited};
+use hyper::body::{Bytes, Incoming};
+use hyper::header::{self, HeaderValue};
+use hyper::{Method, Request, Response, StatusCode};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::convert::Infallible;
+use std::future::Future;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tokio::sync::{watch, Semaphore};
+
+/// Vast, zodat een bladwijzer op de telefoon blijft werken.
+pub const PORT: u16 = 10133;
+/// De pagina op de telefoon.
+pub const PAGE: &str = "/phone";
+/// Een browser opent er een stuk of zes; dit is genoeg voor een paar telefoons.
+const MAX_CONNECTIONS: usize = 32;
+/// Een opdracht is een paar tekens; meer lezen we niet.
+const MAX_BODY: usize = 2048;
+const HEADER_WAIT: Duration = Duration::from_secs(10);
+/// Hooguit zo vaak nieuwe gegevens naar een telefoon: genoeg voor het oog, zuinig voor de accu.
+const PACE: Duration = Duration::from_millis(500);
+/// Zonder nieuws een lege regel, zodat de telefoon merkt dat de verbinding er nog is.
+const HEARTBEAT: Duration = Duration::from_secs(5);
+
+/// Alles wat een telefoon mag laten doen.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "do", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Act {
+    PauseAll,
+    Back,
+    Forward,
+    SkipRedFlag,
+    Return,
+    Away,
+    /// Naar een moment: `before` seconden vóór de baantijd `at`.
+    Jump { at: i64, before: u32 },
+    DirectorHold { on: bool },
+    DirectorNext,
+}
+
+pub type Answer = Pin<Box<dyn Future<Output = Result<Option<String>, String>> + Send>>;
+
+/// De app achter de server.
+pub trait Host: Send + Sync + 'static {
+    /// Een bestand van de pagina's in de app: inhoud en soort.
+    fn asset(&self, path: &str) -> Option<(Vec<u8>, String)>;
+    fn act(&self, act: Act) -> Answer;
+    /// Er kwam een telefoon bij, of er ging er een weg.
+    fn phones(&self, count: usize);
+}
+
+// ---- Wat de telefoon te zien krijgt ----
+
+/// Van elk soort gegevens de laatste stand, met een volgnummer. Een telefoon die achterloopt
+/// (of net wakker wordt) krijgt zo altijd alleen het nieuwste.
+#[derive(Default)]
+struct Latest {
+    count: u64,
+    events: BTreeMap<String, (u64, Arc<str>)>,
+}
+
+#[derive(Clone)]
+pub struct Board {
+    latest: Arc<Mutex<Latest>>,
+    changed: watch::Sender<u64>,
+}
+
+impl Default for Board {
+    fn default() -> Self {
+        Board { latest: Arc::default(), changed: watch::Sender::new(0) }
+    }
+}
+
+impl Board {
+    fn lock(&self) -> MutexGuard<'_, Latest> {
+        self.latest.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// `json`: de inhoud als JSON, zonder regeleinden (zoals serde_json hem schrijft).
+    pub fn note(&self, event: &str, json: &str) {
+        let count = {
+            let mut latest = self.lock();
+            if latest.events.get(event).is_some_and(|(_, known)| &**known == json) {
+                return;
+            }
+            latest.count += 1;
+            let count = latest.count;
+            latest.events.insert(event.to_string(), (count, json.into()));
+            count
+        };
+        self.changed.send_replace(count);
+    }
+
+    /// Alles wat nieuwer is dan `seen`, als regels; en het nieuwe volgnummer.
+    fn since(&self, seen: u64) -> (String, u64) {
+        let latest = self.lock();
+        let mut news: Vec<_> = latest.events.iter().filter(|(_, (n, _))| *n > seen).collect();
+        news.sort_by_key(|(_, (n, _))| *n);
+        let mut text = String::new();
+        for (event, (_, json)) in news {
+            text.push_str(&format!("{{\"event\":\"{event}\",\"payload\":{json}}}\n"));
+        }
+        (text, latest.count)
+    }
+}
+
+// ---- De sleutel ----
+
+/// 256 bits toeval, als 64 hexadecimale tekens.
+pub fn new_key() -> Result<String, String> {
+    use ring::rand::SecureRandom;
+    let mut bytes = [0u8; 32];
+    ring::rand::SystemRandom::new().fill(&mut bytes).map_err(|_| "no random numbers".to_string())?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+pub fn is_key(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Vergelijkt zonder via de tijd te verraden hoeveel er klopte.
+fn same_key(given: &str, key: &str) -> bool {
+    let digest = |s: &str| ring::digest::digest(&ring::digest::SHA256, s.as_bytes());
+    let (a, b) = (digest(given), digest(key));
+    is_key(key) && a.as_ref().iter().zip(b.as_ref()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+// ---- Het netwerk ----
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Address {
+    pub interface: String,
+    pub ip: Ipv4Addr,
+}
+
+/// Namen van VPN's en virtuele netwerken: daar zit je telefoon niet op.
+const VIRTUAL: [&str; 18] = [
+    "utun", "tun", "tap", "ppp", "ipsec", "wg", "gif", "stf", "awdl", "llw", "anpi", "bridge", "vmnet", "vnic", "feth",
+    "docker", "veth", "zt",
+];
+
+fn is_real(name: &str) -> bool {
+    !VIRTUAL.iter().any(|v| name.starts_with(v))
+}
+
+/// Kiest de adressen waar een telefoon in huis bij kan, de gewone (en0) eerst.
+pub fn usable(mut found: Vec<Address>) -> Vec<Address> {
+    found.retain(|a| a.ip.is_private() && is_real(&a.interface));
+    found.sort_by_key(|a| (!a.interface.starts_with("en"), a.interface.len(), a.interface.clone()));
+    found
+}
+
+pub fn addresses() -> Vec<Address> {
+    let all = if_addrs::get_if_addrs().unwrap_or_default();
+    usable(
+        all.into_iter()
+            .filter(|i| i.is_oper_up() && !i.is_p2p())
+            .filter_map(|i| match i.ip() {
+                IpAddr::V4(ip) => Some(Address { interface: i.name, ip }),
+                IpAddr::V6(_) => None,
+            })
+            .collect(),
+    )
+}
+
+/// Mag deze verbinding? `ours`: de adressen van `addresses`. Loopback mag ook: dat is de Mac zelf.
+fn allowed(peer: IpAddr, local: IpAddr, ours: &[Address]) -> bool {
+    let (IpAddr::V4(peer), IpAddr::V4(local)) = (peer.to_canonical(), local.to_canonical()) else { return false };
+    if peer.is_loopback() && local.is_loopback() {
+        return true;
+    }
+    peer.is_private() && ours.iter().any(|a| a.ip == local)
+}
+
+/// Het adres in de QR-code. De sleutel staat achter `#`: dat deel stuurt een browser niet mee.
+pub fn link(ip: Ipv4Addr, port: u16, key: &str) -> String {
+    format!("http://{ip}:{port}{PAGE}#{key}")
+}
+
+/// Een QR-code als pad voor een SVG, en het aantal vakjes per zijde (zonder witte rand).
+pub fn qr(text: &str) -> Option<(String, i32)> {
+    let code = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).ok()?;
+    let mut path = String::new();
+    for y in 0..code.size() {
+        for x in 0..code.size() {
+            if code.get_module(x, y) {
+                path.push_str(&format!("M{x} {y}h1v1h-1z"));
+            }
+        }
+    }
+    Some((path, code.size()))
+}
+
+// ---- De server ----
+
+type Body = BoxBody<Bytes, Infallible>;
+
+struct Server<H> {
+    host: Arc<H>,
+    board: Board,
+    key: String,
+    phones: AtomicUsize,
+    stop: watch::Receiver<bool>,
+}
+
+/// Telt een kijkende telefoon mee tot de verbinding weg is.
+struct Watching<H: Host>(Arc<Server<H>>);
+
+impl<H: Host> Watching<H> {
+    fn new(server: Arc<Server<H>>) -> Self {
+        let count = server.phones.fetch_add(1, Ordering::SeqCst) + 1;
+        server.host.phones(count);
+        Watching(server)
+    }
+}
+
+impl<H: Host> Drop for Watching<H> {
+    fn drop(&mut self) {
+        let count = self.0.phones.fetch_sub(1, Ordering::SeqCst) - 1;
+        self.0.host.phones(count);
+    }
+}
+
+fn plain(status: StatusCode, text: &str) -> Response<Body> {
+    answer(status, "text/plain; charset=utf-8", Bytes::copy_from_slice(text.as_bytes()))
+}
+
+fn answer(status: StatusCode, kind: &str, body: Bytes) -> Response<Body> {
+    let mut response = Response::new(Full::new(body).boxed());
+    *response.status_mut() = status;
+    if let Ok(kind) = HeaderValue::from_str(kind) {
+        response.headers_mut().insert(header::CONTENT_TYPE, kind);
+    }
+    response
+}
+
+/// De pagina mag alleen zichzelf laden en alleen met ons praten. Het ene scriptje dat SvelteKit
+/// in de pagina zelf zet, mag op zijn vingerafdruk.
+fn policy(html: &str) -> String {
+    let mut hashes = String::new();
+    for part in html.split("<script").skip(1) {
+        let Some((tag, rest)) = part.split_once('>') else { continue };
+        let Some((code, _)) = rest.split_once("</script>") else { continue };
+        if !tag.contains("src=") {
+            let digest = ring::digest::digest(&ring::digest::SHA256, code.as_bytes());
+            hashes.push_str(&format!(" 'sha256-{}'", base64(digest.as_ref())));
+        }
+    }
+    format!(
+        "default-src 'none'; script-src 'self'{hashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
+         media-src data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    )
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for part in bytes.chunks(3) {
+        let n = (0..3).fold(0u32, |n, i| (n << 8) | u32::from(part.get(i).copied().unwrap_or(0)));
+        for i in 0..4 {
+            let sign = SIGNS[(n >> (18 - 6 * i)) as usize & 63] as char;
+            out.push(if i <= part.len() { sign } else { '=' });
+        }
+    }
+    out
+}
+
+impl<H: Host> Server<H> {
+    fn knows(&self, request: &Request<Incoming>) -> bool {
+        request
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .is_some_and(|given| same_key(given, &self.key))
+    }
+
+    fn page(&self) -> Response<Body> {
+        let Some((bytes, _)) = self.host.asset("index.html") else {
+            return plain(StatusCode::NOT_FOUND, "not found");
+        };
+        let policy = policy(&String::from_utf8_lossy(&bytes));
+        let mut response = answer(StatusCode::OK, "text/html; charset=utf-8", bytes.into());
+        if let Ok(policy) = HeaderValue::from_str(&policy) {
+            response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, policy);
+        }
+        response
+    }
+
+    fn file(&self, path: &str) -> Response<Body> {
+        let known = path == "/favicon.png" || path.starts_with("/_app/");
+        if !known || path.contains("..") || path.contains('%') || path.contains('\\') {
+            return plain(StatusCode::NOT_FOUND, "not found");
+        }
+        match self.host.asset(&path[1..]) {
+            Some((bytes, kind)) => {
+                let mut response = answer(StatusCode::OK, &kind, bytes.into());
+                // De naam van deze bestanden verandert mee met hun inhoud.
+                if path.starts_with("/_app/immutable/") {
+                    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
+                }
+                response
+            }
+            None => plain(StatusCode::NOT_FOUND, "not found"),
+        }
+    }
+
+    /// De gegevens: eerst alles, daarna wat er verandert, één JSON-regel per soort.
+    fn events(self: &Arc<Self>) -> Response<Body> {
+        let (mut out, body) = Channel::<Bytes, Infallible>::new(1);
+        let watching = Watching::new(self.clone());
+        let mut stop = self.stop.clone();
+        let send = async move {
+            let board = &watching.0.board;
+            let mut changed = board.changed.subscribe();
+            let mut seen = 0;
+            loop {
+                changed.borrow_and_update();
+                let (mut text, now) = board.since(seen);
+                seen = now;
+                if text.is_empty() {
+                    text.push('\n');
+                }
+                if out.send_data(text.into()).await.is_err() {
+                    return;
+                }
+                tokio::time::sleep(PACE).await;
+                if let Ok(Err(_)) = tokio::time::timeout(HEARTBEAT, changed.changed()).await {
+                    return;
+                }
+            }
+        };
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = stop.changed() => {}
+                () = send => {}
+            }
+        });
+        let mut response = Response::new(body.boxed());
+        response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-ndjson"));
+        response
+    }
+
+    async fn act(&self, request: Request<Incoming>) -> Response<Body> {
+        let Ok(body) = Limited::new(request.into_body(), MAX_BODY).collect().await else {
+            return plain(StatusCode::PAYLOAD_TOO_LARGE, "too large");
+        };
+        let Ok(act) = serde_json::from_slice::<Act>(&body.to_bytes()) else {
+            return plain(StatusCode::BAD_REQUEST, "unknown action");
+        };
+        // Los van de verbinding: valt die weg, dan blijft het pauzeren of springen niet halverwege steken.
+        let result = tokio::spawn(self.host.act(act)).await.unwrap_or_else(|e| Err(e.to_string()));
+        let value = match result {
+            Ok(detail) => serde_json::json!({ "ok": true, "detail": detail }),
+            Err(error) => serde_json::json!({ "ok": false, "error": error }),
+        };
+        answer(StatusCode::OK, "application/json", value.to_string().into())
+    }
+
+    async fn respond(self: Arc<Self>, request: Request<Incoming>, local: SocketAddr) -> Response<Body> {
+        let named = request.headers().get(header::HOST).and_then(|h| h.to_str().ok());
+        let mut response = if named != Some(local.to_string().as_str()) {
+            plain(StatusCode::MISDIRECTED_REQUEST, "wrong address")
+        } else {
+            let path = request.uri().path().to_string();
+            match (request.method(), path.as_str()) {
+                (&Method::GET, "/") => {
+                    let mut response = plain(StatusCode::FOUND, "");
+                    response.headers_mut().insert(header::LOCATION, HeaderValue::from_static(PAGE));
+                    response
+                }
+                (&Method::GET, PAGE) => self.page(),
+                (_, "/api/events" | "/api/do") if !self.knows(&request) => plain(StatusCode::UNAUTHORIZED, "not paired"),
+                (&Method::GET, "/api/events") => self.events(),
+                (&Method::POST, "/api/do") => self.act(request).await,
+                (&Method::GET, path) => self.file(path),
+                _ => plain(StatusCode::METHOD_NOT_ALLOWED, "not allowed"),
+            }
+        };
+        let headers = response.headers_mut();
+        headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
+        headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+        headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+        headers.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
+        response
+    }
+}
+
+/// Bedient telefoons tot `stop` verandert (of zijn zender weg is); dan gaat ook elke open
+/// verbinding meteen dicht. Zo werkt een oude sleutel nergens meer na opnieuw koppelen.
+pub async fn serve<H: Host>(listener: TcpListener, host: Arc<H>, board: Board, key: String, mut stop: watch::Receiver<bool>) {
+    let server = Arc::new(Server { host, board, key, phones: AtomicUsize::new(0), stop: stop.clone() });
+    let room = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    loop {
+        let (stream, peer) = tokio::select! {
+            _ = stop.changed() => return,
+            accepted = listener.accept() => match accepted {
+                Ok(pair) => pair,
+                Err(e) => {
+                    eprintln!("[companion] phone: {e}");
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    continue;
+                }
+            },
+        };
+        let Ok(local) = stream.local_addr() else { continue };
+        if !allowed(peer.ip(), local.ip(), &addresses()) {
+            continue;
+        }
+        let Ok(place) = room.clone().try_acquire_owned() else { continue };
+        let _ = stream.set_nodelay(true);
+        let (server, mut ending) = (server.clone(), server.stop.clone());
+        tokio::spawn(async move {
+            let _place = place;
+            let service = hyper::service::service_fn(move |request| {
+                let server = server.clone();
+                async move { Ok::<_, Infallible>(server.respond(request, local).await) }
+            });
+            let connection = hyper::server::conn::http1::Builder::new()
+                .timer(TokioTimer::new())
+                .header_read_timeout(HEADER_WAIT)
+                .serve_connection(TokioIo::new(stream), service);
+            tokio::select! {
+                _ = ending.changed() => {}
+                _ = connection => {}
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(interface: &str, ip: [u8; 4]) -> Address {
+        Address { interface: interface.into(), ip: ip.into() }
+    }
+
+    #[test]
+    fn picks_the_home_network_and_not_the_vpn() {
+        let found = vec![
+            at("utun4", [10, 2, 0, 2]),
+            at("lo0", [127, 0, 0, 1]),
+            at("bridge100", [192, 168, 64, 1]),
+            at("en7", [192, 168, 1, 21]),
+            at("en0", [192, 168, 1, 20]),
+            at("en5", [169, 254, 3, 4]),
+            at("en8", [80, 60, 1, 1]),
+        ];
+        let names: Vec<_> = usable(found).into_iter().map(|a| a.interface).collect();
+        assert_eq!(names, ["en0", "en7"]);
+    }
+
+    #[test]
+    fn only_devices_at_home_get_in() {
+        let ours = [at("en0", [192, 168, 1, 20])];
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        assert!(allowed(ip("192.168.1.33"), ip("192.168.1.20"), &ours));
+        assert!(allowed(ip("127.0.0.1"), ip("127.0.0.1"), &[]));
+        // Van internet, via de VPN, of via IPv6.
+        assert!(!allowed(ip("8.8.8.8"), ip("192.168.1.20"), &ours));
+        assert!(!allowed(ip("10.2.0.1"), ip("10.2.0.2"), &ours));
+        assert!(!allowed(ip("fe80::1"), ip("fe80::2"), &ours));
+    }
+
+    #[test]
+    fn keys_are_random_and_compared_whole() {
+        let (a, b) = (new_key().unwrap(), new_key().unwrap());
+        assert!(is_key(&a) && a != b);
+        assert!(same_key(&a, &a));
+        assert!(!same_key(&b, &a));
+        assert!(!same_key(&a[..63], &a));
+        // Zonder geldige sleutel komt niemand binnen, ook niet met een lege.
+        assert!(!same_key("", ""));
+    }
+
+    #[test]
+    fn a_phone_that_lags_gets_only_the_newest() {
+        let board = Board::default();
+        board.note("a", "1");
+        board.note("b", "1");
+        let (all, seen) = board.since(0);
+        assert_eq!(all, "{\"event\":\"a\",\"payload\":1}\n{\"event\":\"b\",\"payload\":1}\n");
+        board.note("b", "1");
+        assert_eq!(board.since(seen), (String::new(), seen));
+        board.note("a", "2");
+        board.note("a", "3");
+        assert_eq!(board.since(seen).0, "{\"event\":\"a\",\"payload\":3}\n");
+    }
+
+    #[test]
+    fn unknown_actions_are_refused() {
+        let read = |s: &str| serde_json::from_str::<Act>(s).ok();
+        assert_eq!(read(r#"{"do":"pauseAll"}"#), Some(Act::PauseAll));
+        assert_eq!(read(r#"{"do":"jump","at":5,"before":10}"#), Some(Act::Jump { at: 5, before: 10 }));
+        assert_eq!(read(r#"{"do":"directorHold","on":true}"#), Some(Act::DirectorHold { on: true }));
+        for bad in [r#"{"do":"restart_app"}"#, r#"{"do":"jump","at":5}"#, r#"{"do":"jump","at":5,"before":-1}"#, "{}", "[]"] {
+            assert_eq!(read(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_page_may_only_run_its_own_scripts() {
+        assert_eq!([base64(b"M"), base64(b"Ma"), base64(b"Man")], ["TQ==", "TWE=", "TWFu"]);
+        let text = policy("<script src=\"/a.js\"></script><script>1</script>");
+        // sha256("1")
+        assert!(text.contains("script-src 'self' 'sha256-a4ayc/80/OGda4BO/1o/V0etpOqiLx1JwB5S3beHW0s=';"), "{text}");
+    }
+
+    #[test]
+    fn the_qr_code_holds_the_link() {
+        let link = link([192, 168, 1, 20].into(), PORT, &"a".repeat(64));
+        assert!(link.starts_with("http://192.168.1.20:10133/phone#aaaa"));
+        let (path, size) = qr(&link).unwrap();
+        assert!(path.starts_with("M0 0h1v1h-1z") && size > 30);
+    }
+}

@@ -36,7 +36,7 @@ export function cspHosts(csp: string): string[] {
     .map((s) => new URL(s).host);
 }
 
-export type ConnectionKey = "multiviewer" | "circuits" | "openf1" | "updates" | "librewxr" | "openmeteo" | "openfreemap" | "rainviewer" | "hue";
+export type ConnectionKey = "multiviewer" | "circuits" | "openf1" | "updates" | "librewxr" | "openmeteo" | "openfreemap" | "rainviewer" | "hue" | "phone";
 
 /** Where the app looks for a newer version (latest.json), exactly as built in. */
 export const UPDATE_ENDPOINTS: string[] = tauriConf.plugins.updater.endpoints;
@@ -60,13 +60,14 @@ export interface Connection {
   hosts: string[];
   /** "app" = the Rust core of the app; "radar" = the rain radar window. */
   from: "app" | "radar";
-  /** Encrypted over the internet, only on your own Mac (MultiViewer), or encrypted within your own network. */
-  transport: "local" | "https" | "network";
+  /** Encrypted over the internet, only on your own Mac (MultiViewer), or within your own network: encrypted, or open (your phone). */
+  transport: "local" | "https" | "network" | "open";
 }
 
 export const CONNECTIONS: Connection[] = [
   { key: "multiviewer", hosts: ["127.0.0.1:10101"], from: "app", transport: "local" },
   { key: "hue", hosts: [], from: "app", transport: "network" },
+  { key: "phone", hosts: [], from: "app", transport: "open" },
   { key: "circuits", hosts: ["api.multiviewer.app"], from: "app", transport: "https" },
   { key: "openf1", hosts: ["api.openf1.org"], from: "app", transport: "https" },
   { key: "updates", hosts: [...new Set([...UPDATE_ENDPOINTS.map((u) => new URL(u).host), ...UPDATE_REDIRECT_HOSTS])], from: "app", transport: "https" },
@@ -80,7 +81,8 @@ export function connectionText(key: ConnectionKey, part: "name" | "when" | "send
   return `about.conn.${key}.${part}` as MessageKey;
 }
 
-export type Place = "support" | "logs" | "webkit" | "cache";
+/** "phone": not on the Mac, but in the browser of a paired phone. */
+export type Place = "support" | "logs" | "webkit" | "cache" | "phone";
 
 export interface StoredItem {
   place: Place;
@@ -90,7 +92,7 @@ export interface StoredItem {
   text: MessageKey;
 }
 
-/** Where each place is on a Mac. */
+/** Where each place is on a Mac; "" for the phone. */
 export function placePath(place: Place, appId: string = APP_ID): string {
   switch (place) {
     case "support":
@@ -101,6 +103,8 @@ export function placePath(place: Place, appId: string = APP_ID): string {
       return `~/Library/WebKit/${appId}`;
     case "cache":
       return `~/Library/Caches/${appId}`;
+    case "phone":
+      return "";
   }
 }
 
@@ -111,6 +115,7 @@ export const STORED: StoredItem[] = [
   { place: "support", name: "zoom.json", text: "about.store.zoom" },
   { place: "support", name: "config-window.json", text: "about.store.configSize" },
   { place: "support", name: "hue-bridge.json", text: "about.store.hue" },
+  { place: "support", name: "phone.json", text: "about.store.phone" },
   { place: "logs", name: "jumps.log", text: "about.store.jumps" },
   { place: "logs", name: "laptimer.log", text: "about.store.laptimer" },
   { place: "logs", name: "crash.log", text: "about.store.crash" },
@@ -121,9 +126,10 @@ export const STORED: StoredItem[] = [
   { place: "webkit", name: "companion.setupSession", text: "about.store.setupSession" },
   { place: "webkit", name: "companion.momentsFilter", text: "about.store.momentsFilter" },
   { place: "webkit", name: "companion.pitsTab", text: "about.store.pitsTab" },
+  { place: "phone", name: "companion.phone", text: "about.store.onPhone" },
 ];
 
-export const PLACES: Place[] = ["support", "logs", "webkit", "cache"];
+export const PLACES: Place[] = ["support", "logs", "webkit", "cache", "phone"];
 
 export interface Capability {
   description: string;

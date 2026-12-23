@@ -44,6 +44,9 @@ const COMMANDS: &[&str] = &[
     "lights_forget",
     "lights_rooms",
     "lights_preview",
+    "phone_status",
+    "phone_enable",
+    "phone_unpair",
 ];
 
 fn main() {

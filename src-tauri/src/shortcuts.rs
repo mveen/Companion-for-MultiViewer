@@ -207,41 +207,49 @@ pub fn run(app: &AppHandle, action: Action) {
         }
         last.insert(action, now);
     }
-    let lead_in = state.lead_in.load(std::sync::atomic::Ordering::SeqCst);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let syncer = app.state::<Syncer>().inner().clone();
-        let _ = app.emit("shortcut", serde_json::json!({ "action": action.key(), "state": "running" }));
-        let result: Result<Option<&str>, String> = match action {
-            Action::PauseAll => syncer.pause_all().await.map(|paused| Some(if paused { "paused" } else { "resumed" })),
-            Action::Back => syncer.step(-STEP_SECONDS).await.map(|()| None),
-            Action::Forward => syncer.step(STEP_SECONDS).await.map(|()| None),
-            Action::Return => syncer.back().await.map(|()| None),
-            Action::SkipRedFlag | Action::SessionStart => {
-                let kind = if action == Action::SkipRedFlag { Skip::RedFlag } else { Skip::SessionStart };
-                // Nog eens drukken tijdens het zoeken: stoppen.
-                if syncer.cancel_search() {
-                    Ok(Some("cancelling"))
-                } else {
-                    syncer.skip(kind, lead_in).await.map(|()| None)
-                }
-            }
-            Action::ToggleOverlays => toggle_overlays(&app).map(Some),
-            Action::Away => Ok(Some(toggle_away(&app))),
-        };
-        let _ = app.emit("sync", syncer.status());
-        let payload = match &result {
-            Ok(detail) => serde_json::json!({ "action": action.key(), "state": "done", "detail": detail }),
-            Err(e) => serde_json::json!({ "action": action.key(), "state": "failed", "error": e }),
-        };
-        let _ = app.emit("shortcut", payload);
-        if let Err(e) = result {
-            eprintln!("[companion] shortcut {}: {e}", action.key());
-            if e != "cancelled" {
-                beep();
-            }
+        if let Err(e) = perform(&app, action).await
+            && e != "cancelled"
+        {
+            beep();
         }
     });
+}
+
+/// Doet de actie en meldt de vensters hoe het ging; ook voor de telefoon, die het antwoord
+/// zelf laat zien (`phone_task`).
+pub async fn perform(app: &AppHandle, action: Action) -> Result<Option<&'static str>, String> {
+    let lead_in = app.state::<Shortcuts>().lead_in.load(std::sync::atomic::Ordering::SeqCst);
+    let syncer = app.state::<Syncer>().inner().clone();
+    let _ = app.emit("shortcut", serde_json::json!({ "action": action.key(), "state": "running" }));
+    let result: Result<Option<&'static str>, String> = match action {
+        Action::PauseAll => syncer.pause_all().await.map(|paused| Some(if paused { "paused" } else { "resumed" })),
+        Action::Back => syncer.step(-STEP_SECONDS).await.map(|()| None),
+        Action::Forward => syncer.step(STEP_SECONDS).await.map(|()| None),
+        Action::Return => syncer.back().await.map(|()| None),
+        Action::SkipRedFlag | Action::SessionStart => {
+            let kind = if action == Action::SkipRedFlag { Skip::RedFlag } else { Skip::SessionStart };
+            // Nog eens drukken tijdens het zoeken: stoppen.
+            if syncer.cancel_search() {
+                Ok(Some("cancelling"))
+            } else {
+                syncer.skip(kind, lead_in).await.map(|()| None)
+            }
+        }
+        Action::ToggleOverlays => toggle_overlays(app).map(Some),
+        Action::Away => Ok(Some(toggle_away(app))),
+    };
+    let _ = app.emit("sync", syncer.status());
+    let payload = match &result {
+        Ok(detail) => serde_json::json!({ "action": action.key(), "state": "done", "detail": detail }),
+        Err(e) => serde_json::json!({ "action": action.key(), "state": "failed", "error": e }),
+    };
+    let _ = app.emit("shortcut", payload);
+    if let Err(e) = &result {
+        eprintln!("[companion] shortcut {}: {e}", action.key());
+    }
+    result
 }
 
 /// Verbergt alle zichtbare overlays, of zet de met de sneltoets verborgen overlays terug,

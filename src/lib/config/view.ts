@@ -4,7 +4,7 @@ import type { WindowName } from "../windows";
 export type View = "settings" | "about" | "shortcuts" | "pitLoss" | "director";
 
 /** The pages above the windows in the sidebar. */
-export const GENERAL_PAGES = ["setup", "sync", "text", "lights"] as const;
+export const GENERAL_PAGES = ["setup", "sync", "text", "lights", "phone"] as const;
 export type GeneralPage = (typeof GENERAL_PAGES)[number];
 
 /** What the settings show beside the sidebar: a general page, or the settings of one window. */

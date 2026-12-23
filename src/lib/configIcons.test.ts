@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { iconPath, TILE_ICONS } from "./configIcons";
+import { TILE_ICONS } from "./configIcons";
+import { iconPath } from "./iconPath";
 
 describe("tile icons", () => {
   it("drops Tabler's size square and joins the paths", () => {
