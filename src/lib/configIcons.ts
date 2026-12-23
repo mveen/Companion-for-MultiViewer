@@ -17,6 +17,7 @@ import pits from "lucide-static/icons/timer-reset.svg?raw";
 import tyres from "@tabler/icons/outline/wheel.svg?raw";
 import longruns from "@tabler/icons/outline/chart-line.svg?raw";
 import director from "@tabler/icons/outline/camera-rotate.svg?raw";
+import bulb from "@tabler/icons/outline/bulb.svg?raw";
 import move from "@tabler/icons/outline/arrows-move.svg?raw";
 import updates from "@tabler/icons/outline/cloud-download.svg?raw";
 import exportSettings from "@tabler/icons/outline/download.svg?raw";
@@ -52,6 +53,9 @@ export const TILE_ICONS: Record<WindowName, string> = {
   director: iconPath(director),
   driver: iconPath(driver),
 };
+
+/** The row of the lights (Philips Hue), below the windows. */
+export const LIGHTS_ICON = iconPath(bulb);
 
 /** The small "move this window" button beside a driver window. */
 export const MOVE_ICON = iconPath(move);

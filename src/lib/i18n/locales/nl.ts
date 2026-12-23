@@ -1047,7 +1047,10 @@ export const nl: Record<MessageKey, string> = {
   "shortcuts.error.other": "lukte niet ({detail})",
 
   "lights.title": "Lampen (Philips Hue)",
-  "lights.open": "Lampen instellen",
+  "lights.short.on": "Aan",
+  "lights.short.off": "Uit",
+  "lights.short.setUp": "Niet ingesteld",
+  "lights.short.problem": "Storing",
   "lights.intro": "Je lampen volgen de vlaggen, ook als er geen overlay-venster open is. Is een situatie voorbij, dan gaan ze terug naar het licht dat je hieronder kiest.",
   "lights.line.notPaired": "Nog niet gekoppeld met een Hue Bridge.",
   "lights.line.incomplete": "Kies een kamer en waar de lampen naar teruggaan.",

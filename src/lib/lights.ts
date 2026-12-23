@@ -145,6 +145,14 @@ export function lightsLine(status: LightsStatus | null, lights: LightsSettings):
   return lights.enabled ? { tone: "ok", key: "lights.line.ready" } : { tone: "off", key: "lights.line.off" };
 }
 
+/** The same in a word or two, for the row in the settings window. */
+export function lightsShort({ tone, key, situation }: ReturnType<typeof lightsLine>): MessageKey {
+  if (situation) return situationKey(situation);
+  if (tone === "warn") return "lights.short.problem";
+  if (tone === "ok") return "lights.short.on";
+  return key === "lights.line.off" ? "lights.short.off" : "lights.short.setUp";
+}
+
 /** The choice in the list of ways back, as one text, and back again. */
 export function baseValue(base: LightBase | null): string {
   if (!base) return "";

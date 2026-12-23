@@ -21,7 +21,7 @@
   import StatusBar from "../../lib/config/StatusBar.svelte";
   import SyncPanel from "../../lib/config/SyncPanel.svelte";
   import { lights } from "../../lib/config/lights.svelte";
-  import LightsPanel from "../../lib/config/LightsPanel.svelte";
+  import LightsRow from "../../lib/config/LightsRow.svelte";
   import type { View } from "../../lib/config/view";
   import WindowDetails from "../../lib/config/WindowDetails.svelte";
   import WindowList from "../../lib/config/WindowList.svelte";
@@ -133,10 +133,11 @@
         <SetupsPanel />
         <SyncPanel />
       </div>
-      <LightsPanel {showView} />
       <WindowsHeader />
       <div class="layout">
-        <WindowList {selected} onselect={select} {toggleDrivers} {driverSwitchTitle} />
+        <WindowList {selected} onselect={select} {toggleDrivers} {driverSwitchTitle}>
+          <LightsRow {showView} />
+        </WindowList>
         <WindowDetails tile={selected} {toggleDrivers} {driverSwitchTitle} {showView} bind:element={detailsEl} />
       </div>
 

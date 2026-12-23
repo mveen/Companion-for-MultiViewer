@@ -1,7 +1,7 @@
 // @ts-expect-error type error without @types/node package
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { baseValue, DEFAULT_LIGHTS, errorKey, isMoment, lightsLine, normalizeLights, readBaseValue, readColour, SITUATIONS, type LightsStatus } from "./lights";
+import { baseValue, DEFAULT_LIGHTS, errorKey, isMoment, lightsLine, lightsShort, normalizeLights, readBaseValue, readColour, situationKey, SITUATIONS, type LightsStatus } from "./lights";
 import { normalizeSettings } from "./settings";
 
 const rust = (file: string): string => readFileSync(new URL(`../../src-tauri/src/${file}`, import.meta.url), "utf8");
@@ -62,5 +62,15 @@ describe("the status line", () => {
     expect(lightsLine({ ...status, showing: "red" }, chosen)).toEqual({ tone: "ok", key: "lights.line.showing", situation: "red" });
     expect(lightsLine(status, chosen).key).toBe("lights.line.ready");
     expect(lightsLine(status, { ...chosen, enabled: false })).toEqual({ tone: "off", key: "lights.line.off" });
+  });
+
+  it("says it in a word in the settings window", () => {
+    const short = (s: LightsStatus | null, l = chosen) => lightsShort(lightsLine(s, l));
+    expect(short(null)).toBe("lights.short.setUp");
+    expect(short(status, DEFAULT_LIGHTS)).toBe("lights.short.setUp");
+    expect(short({ ...status, error: "unreachable", showing: "red" })).toBe("lights.short.problem");
+    expect(short({ ...status, showing: "red" })).toBe(situationKey("red"));
+    expect(short(status)).toBe("lights.short.on");
+    expect(short(status, { ...chosen, enabled: false })).toBe("lights.short.off");
   });
 });
