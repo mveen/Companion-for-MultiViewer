@@ -4,7 +4,7 @@
 
 import type { SyncState } from "./race";
 import type { MessageKey } from "./i18n/locales/en";
-import type { SessionKind } from "./windows";
+import { groupOf, usefulIn, WINDOW_GROUPS, WINDOW_NAMES, type SessionKind, type WindowGroup, type WindowName } from "./windows";
 
 /** Hidden; shown; shown but unlocked (yellow frame, waiting for Done); shown but other windows can cover it. */
 export type TileState = "hidden" | "shown" | "moving" | "covered";
@@ -24,10 +24,20 @@ export function tileState(
 /** Green when it works, amber when it needs the user, grey when switched off or still starting. */
 export type Tone = "ok" | "warn" | "off";
 
-export function tileTone(state: TileState): Tone {
-  if (state === "shown") return "ok";
-  if (state === "hidden") return "off";
-  return "warn";
+/** Which windows the list shows: all, or those worth having open in one kind of session. */
+export type WindowFilter = "all" | SessionKind;
+
+export const fitsFilter = (name: WindowName, filter: WindowFilter): boolean => filter === "all" || usefulIn(name).includes(filter);
+
+/**
+ * The windows in the list, per group; empty groups are left out. An open window is
+ * always there, also when it is of no use in this session: else you could not close it.
+ */
+export function windowGroups(filter: WindowFilter, isOpen: (name: WindowName) => boolean): { group: WindowGroup; names: WindowName[] }[] {
+  return WINDOW_GROUPS.map((group) => ({
+    group,
+    names: WINDOW_NAMES.filter((name) => groupOf(name) === group && (fitsFilter(name, filter) || isOpen(name))),
+  })).filter((g) => g.names.length > 0);
 }
 
 export type SyncChip = { tone: Tone; key: `sync.chip.${SyncState | "off" | "starting"}` };

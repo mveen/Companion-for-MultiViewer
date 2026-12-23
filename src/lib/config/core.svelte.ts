@@ -68,10 +68,11 @@ class Core {
     return this.run(() => invoke("set_on_top", { label: "config", on }));
   }
 
-  all(action: BulkAction) {
+  /** `skip`: windows that "open" leaves closed, next to the driver windows without a driver. */
+  all(action: BulkAction, skip: readonly string[] = []) {
     return this.run(async () => {
       await this.refresh();
-      const errors = await runBulk(action, this, invoke, this.emptySlots);
+      const errors = await runBulk(action, this, invoke, [...this.emptySlots, ...skip]);
       if (errors.length > 0) this.error = errors.join("; ");
       // Each opened window takes the keyboard; give it back, so "Lock all" is one click.
       if (action === "open") await getCurrentWindow().setFocus();

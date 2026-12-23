@@ -18,6 +18,11 @@ import tyres from "@tabler/icons/outline/wheel.svg?raw";
 import longruns from "@tabler/icons/outline/chart-line.svg?raw";
 import director from "@tabler/icons/outline/camera-rotate.svg?raw";
 import bulb from "@tabler/icons/outline/bulb.svg?raw";
+import setup from "@tabler/icons/outline/layout-dashboard.svg?raw";
+import sync from "@tabler/icons/outline/refresh.svg?raw";
+import text from "@tabler/icons/outline/text-size.svg?raw";
+import info from "@tabler/icons/outline/info-circle.svg?raw";
+import check from "@tabler/icons/outline/circle-check.svg?raw";
 import move from "@tabler/icons/outline/arrows-move.svg?raw";
 import updates from "@tabler/icons/outline/cloud-download.svg?raw";
 import exportSettings from "@tabler/icons/outline/download.svg?raw";
@@ -54,8 +59,16 @@ export const TILE_ICONS: Record<WindowName, string> = {
   driver: iconPath(driver),
 };
 
-/** The row of the lights (Philips Hue), below the windows. */
-export const LIGHTS_ICON = iconPath(bulb);
+/** The pages above the windows in the sidebar. */
+export const PAGE_ICONS = {
+  setup: iconPath(setup),
+  sync: iconPath(sync),
+  text: iconPath(text),
+  lights: iconPath(bulb),
+} as const;
+
+/** The status line at the top. */
+export const STATUS_ICONS = { ok: iconPath(check), off: iconPath(info), warn: iconPath(crash) } as const;
 
 /** The small "move this window" button beside a driver window. */
 export const MOVE_ICON = iconPath(move);

@@ -21,9 +21,10 @@
   }
 </script>
 
-<section class="panel setups" aria-labelledby="setup-title">
+<section class="panel page setups" aria-labelledby="setup-title">
+  <h2 id="setup-title">{i18n.t("config.setup")}</h2>
+  <p class="intro">{i18n.t("config.setup.hint")}</p>
   <div class="setup-row">
-    <h2 id="setup-title" title={i18n.t("config.setup.hint")}>{i18n.t("config.setup")}</h2>
     <div class="select setup-select">
       <select aria-labelledby="setup-title" value={setups.current?.name ?? ""} onchange={(e) => { setups.chosen = e.currentTarget.value; setups.mode = "none"; }}>
         <option value="" disabled>{core.setups.length === 0 ? i18n.t("config.setup.none") : i18n.t("config.setup.pick")}</option>
@@ -72,21 +73,21 @@
     </div>
   {/if}
 
-  <div class="line" title={i18n.t("config.setup.autoHint")}>
-    <span id="setup-auto">{i18n.t("config.setup.auto")}</span>
-    <Switch on={settings.value.autoProfile} labelledby="setup-auto" onclick={() => settings.update({ autoProfile: !settings.value.autoProfile })} />
-  </div>
   {#if setups.mode === "none" && setups.current}
     <p class="muted">{setups.current.windows.map(windowName).join(", ")}</p>
   {/if}
-  {#if setups.auto.state !== "off"}
+
+  <div class="row">
+    <span id="setup-auto">{i18n.t("config.setup.auto")}<small class="row-note">{i18n.t("config.setup.autoHint")}</small></span>
+    <Switch on={settings.value.autoProfile} labelledby="setup-auto" onclick={() => settings.update({ autoProfile: !settings.value.autoProfile })} />
+  </div>
+  <!-- What goes well, or what it waits for, is in the bar at the top. -->
+  {#if setups.needsAttention}
     {@const session = "kind" in setups.auto ? i18n.t(`config.profile.${setups.auto.kind}`) : ""}
-    <p class="say" class:ok={setups.auto.state === "open" || setups.auto.state === "opened"} class:warn={setups.auto.state === "failed" || setups.auto.state === "unmarked" || setups.auto.state === "otherScreens"} role="status">
+    <p class="say warn" role="status">
       <span class="dot"></span>
       <span>
-        {#if setups.auto.state === "waiting"}{i18n.t("config.setup.autoWaiting")}
-        {:else if setups.auto.state === "open" || setups.auto.state === "opened"}{i18n.t("config.setup.autoOpened", { session, name: setups.auto.name })}
-        {:else if setups.auto.state === "failed"}{i18n.t("config.setup.autoFailed", { session, name: setups.auto.name })}
+        {#if setups.auto.state === "failed"}{i18n.t("config.setup.autoFailed", { session, name: setups.auto.name })}
         {:else if setups.auto.state === "unmarked"}{i18n.t("config.setup.autoUnmarked", { session })}
         {:else}{i18n.t("config.setup.autoOtherScreens", { session })}{/if}
       </span>
@@ -114,17 +115,5 @@
   }
   .session-select {
     flex: 0 1 190px;
-  }
-  .line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    color: var(--c-soft);
-  }
-  @media (max-width: 760px) {
-    .setups {
-      order: 2;
-    }
   }
 </style>

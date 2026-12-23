@@ -40,7 +40,8 @@ publishing; this file holds the agreements that are easy to miss.
 
 ## Adding a window
 
-Start with an entry in `src/lib/windows.ts`: name, smallest size, when it is useful. Then
+Start with an entry in `src/lib/windows.ts`: name, smallest size, its group in the
+list, when it is useful. Then
 run `npm test`; it names every place that is still missing:
 
 - `src-tauri/src/windows.rs`, `src-tauri/tauri.conf.json` and

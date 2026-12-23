@@ -45,7 +45,7 @@ describe("runBulk", () => {
     await runBulk("open", mixed, invoke, WINDOW_LABELS.slice(4));
     expect(invoke.mock.calls).toEqual([
       ["set_overlay_visible", { label: "crash", visible: true }],
-      ["set_overlay_visible", { label: "battles", visible: true }],
+      ["set_overlay_visible", { label: "radar", visible: true }],
     ]);
     invoke.mockClear();
     await runBulk("lock", mixed, invoke);

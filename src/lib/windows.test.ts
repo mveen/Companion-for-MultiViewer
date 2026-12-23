@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TILE_ICONS } from "./configIcons";
 import { en } from "./i18n/locales/en";
-import { minSize, SESSION_KINDS, usefulIn, WINDOW_LABELS, WINDOW_NAMES, WINDOWS, type WindowName } from "./windows";
+import { groupOf, minSize, SESSION_KINDS, usefulIn, WINDOW_GROUPS, WINDOW_LABELS, WINDOW_NAMES, WINDOWS, type WindowName } from "./windows";
 
 const root = new URL("../../", import.meta.url);
 const read = (path: string): string => readFileSync(new URL(path, root), "utf8");
@@ -22,9 +22,14 @@ describe("window list", () => {
   it("lists every window once, in the order the user chose", () => {
     expect(new Set(WINDOW_NAMES).size).toBe(WINDOW_NAMES.length);
     expect(WINDOW_NAMES[0]).toBe("racecontrol");
-    expect(WINDOW_NAMES.at(-1)).toBe("potential");
-    expect(WINDOW_NAMES.indexOf("driver")).toBe(8);
+    expect(WINDOW_NAMES.at(-1)).toBe("director");
     expect(WINDOW_LABELS).toHaveLength(WINDOWS.length + 3);
+  });
+
+  it("keeps the windows of a group together, in the order of the groups", () => {
+    const places = WINDOW_NAMES.map((name) => WINDOW_GROUPS.indexOf(groupOf(name)));
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(new Set(places).size).toBe(WINDOW_GROUPS.length);
   });
 
   it("marks at least one session for each window, in R / Q / P order", () => {

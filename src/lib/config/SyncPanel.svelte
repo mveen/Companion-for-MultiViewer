@@ -15,7 +15,6 @@
 
   const syncText = $derived.by(() => {
     const s = live.sync;
-    if (!settings.value.syncEnabled) return i18n.t("sync.off");
     if (!s) return i18n.t("status.connecting");
     const lead = s.following ?? s.lead;
     const instead =
@@ -45,29 +44,29 @@
   }
 </script>
 
-<section class="panel sync" aria-labelledby="sync-title">
-  <div class="sync-head">
-    <Switch on={settings.value.syncEnabled} labelledby="sync-title" onclick={() => settings.update({ syncEnabled: !settings.value.syncEnabled })} />
-    <div class="grow">
-      <h2 id="sync-title">{i18n.t("sync.title")}</h2>
-      <p class="muted">{i18n.t("sync.hint")}</p>
-    </div>
+<section class="panel page sync" aria-labelledby="sync-title">
+  <h2 id="sync-title">{i18n.t("sync.title")}</h2>
+  <p class="intro">{i18n.t("sync.hint")}</p>
+  <div class="row">
+    <span id="sync-on">{i18n.t("sync.switch")}</span>
+    <Switch on={settings.value.syncEnabled} labelledby="sync-on" onclick={() => settings.update({ syncEnabled: !settings.value.syncEnabled })} />
   </div>
-  <div class="setup-row">
+  <div class="row">
     <label for="s-lead">{i18n.t("sync.lead")}</label>
-    <div class="select lead-select">
-      <select id="s-lead" value={settings.value.syncLead} onchange={(e) => settings.update({ syncLead: e.currentTarget.value })}>
-        {#each leadOptions as title (title)}
-          <option value={title}>{title}</option>
-        {/each}
-      </select>
+    <div class="inline lead">
+      <div class="select">
+        <select id="s-lead" value={settings.value.syncLead} onchange={(e) => settings.update({ syncLead: e.currentTarget.value })}>
+          {#each leadOptions as title (title)}
+            <option value={title}>{title}</option>
+          {/each}
+        </select>
+      </div>
+      {#if canSyncNow}<button class="ghost" onclick={syncNow}>{i18n.t("sync.now")}</button>{/if}
     </div>
-    {#if canSyncNow}<button class="ghost" onclick={syncNow}>{i18n.t("sync.now")}</button>{/if}
   </div>
-  {#if settings.value.syncEnabled && !mvConnected}
-    <p class="say" role="status"><span class="dot"></span><span>{i18n.t("config.sync.waitMv")}</span></p>
-  {:else}
-    <p class="say" class:ok={settings.value.syncEnabled && chip.tone === "ok"} class:warn={syncWarn} role="status">
+  <!-- Without MultiViewer the bar at the top already says what to do. -->
+  {#if settings.value.syncEnabled && mvConnected}
+    <p class="say" class:ok={chip.tone === "ok"} class:warn={syncWarn} role="status">
       <span class="dot"></span>
       <span>{syncText}{#if lastSync && !syncWarn}<br />{lastSync}{/if}</span>
     </p>
@@ -75,23 +74,11 @@
 </section>
 
 <style>
-  .lead-select {
+  .lead {
+    flex: 0 1 320px;
+    justify-content: flex-end;
+  }
+  .lead .select {
     flex: 1 1 140px;
-  }
-  .sync-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 14px;
-  }
-  .sync-head :global(.switch) {
-    margin-top: 1px;
-  }
-  .sync-head .muted {
-    margin-top: 3px;
-  }
-  @media (max-width: 760px) {
-    .sync {
-      order: 5;
-    }
   }
 </style>
