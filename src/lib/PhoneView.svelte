@@ -76,7 +76,7 @@
     <section class="panel page" aria-labelledby="ph-help">
       <h2 id="ph-help">{i18n.t("phone.help")}</h2>
       <ul>
-        <li>{i18n.t("phone.help.vpn")}</li>
+        <li>{i18n.t("phone.help.vpn")} {i18n.t("phone.help.proton")}</li>
         <li>{i18n.t("phone.help.firewall")}</li>
         <li>{i18n.t("phone.help.moved")}</li>
       </ul>

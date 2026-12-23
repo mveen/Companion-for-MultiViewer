@@ -1147,6 +1147,7 @@ export const en = {
   "phone.address": "Address of this Mac",
   "phone.help": "Does the page not open?",
   "phone.help.vpn": "Do you use a VPN, on the phone or on this Mac? Switch on “Allow LAN connections” (or “local network”) in the VPN app, on both.",
+  "phone.help.proton": "In Proton VPN on Android: Settings > Connection > Advanced settings > LAN connections, then Reconnect now. On the Mac: Settings > Connection > Allow LAN connections, with the kill switch off.",
   "phone.help.firewall": "If macOS asks whether Companion may accept incoming connections, choose Allow.",
   "phone.help.moved": "Did it work before? Your router may have given this Mac another address: scan the code again. A guest network usually keeps devices apart.",
   "phone.unpair": "Unpair all phones",
