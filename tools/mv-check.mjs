@@ -38,6 +38,8 @@ const QUERIES = {
 const MUTATIONS = {
   playerSync: ["id"],
   playerSeekTo: ["id", "relative"],
+  // De sneltoets voor pauze (alle schermen in één verzoek).
+  playerSetPaused: ["id", "paused"],
   // De regisseur (director.rs) wisselt een onboard hiermee.
   playerCreate: ["input"],
   playerDelete: ["id"],
