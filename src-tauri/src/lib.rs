@@ -22,6 +22,8 @@ pub mod on_top;
 pub mod openf1;
 pub mod panic_log;
 pub mod passes;
+pub mod phone;
+pub mod phone_task;
 pub mod pit_topics;
 pub mod pits;
 pub mod placement;
@@ -271,6 +273,7 @@ pub fn run() {
         .manage(OverlayWake(std::sync::Arc::default()))
         .manage(Syncer::new(client::url(), sync::Timing::default()))
         .manage(lights_task::Lights::default())
+        .manage(phone_task::Phone::default())
         .manage(director::Director::new(client::url()))
         .manage(placement::SavedGeometry::default())
         .manage(placement::Placing::default())
@@ -312,9 +315,11 @@ pub fn run() {
             lights_task::restore(app.handle());
             let lights = app.state::<lights_task::Lights>().inner().clone();
             let lights_need = lights.clone();
+            let phone = app.state::<phone_task::Phone>().inner().clone();
             let demand = client::Demand {
                 need: Box::new(move || client::Need {
-                    overlay: any_overlay_visible(&visible_app),
+                    // Een telefoon die meekijkt heeft hetzelfde nodig als een overlay.
+                    overlay: phone.watching() || any_overlay_visible(&visible_app),
                     lights: lights_need.wants_live(),
                     crashes: lights_need.wants_crashes(),
                 }),
@@ -329,6 +334,7 @@ pub fn run() {
                 };
                 lights.run(lights_shared, lights_task::Pace::default(), tell).await
             });
+            phone_task::start(app.handle());
             tauri::async_runtime::spawn(client::run(sink, shared, syncer.track_hint(), demand));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -389,7 +395,10 @@ pub fn run() {
             lights_task::lights_pair,
             lights_task::lights_forget,
             lights_task::lights_rooms,
-            lights_task::lights_preview
+            lights_task::lights_preview,
+            phone_task::phone_status,
+            phone_task::phone_enable,
+            phone_task::phone_unpair
         ])
         .build(tauri::generate_context!())
         .expect("fout bij het starten van de applicatie")

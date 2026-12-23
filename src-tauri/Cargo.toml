@@ -24,13 +24,20 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # MultiViewer lokaal (http) en de baandata van MultiViewer zelf (https, via rustls).
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-tokio = { version = "1", features = ["time", "rt", "sync", "macros"] }
+tokio = { version = "1", features = ["time", "rt", "sync", "macros", "net"] }
 # Philips Hue (lampen): de Bridge heeft een eigen certificaat dat geen browser kent. rustls
 # (dat reqwest al gebruikt) controleert hier of het steeds hetzelfde certificaat is; ring rekent
 # de vingerafdruk uit. mdns-sd zoekt de Bridge in het eigen netwerk, zonder server van Signify.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 ring = "0.17"
 mdns-sd = { version = "0.23", default-features = false }
+# De telefoon als afstandsbediening (phone.rs): een kleine webserver voor het eigen netwerk.
+# hyper zat er al in (via reqwest), if-addrs ook (via mdns-sd). qrcodegen maakt de QR-code.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = { version = "0.1", features = ["channel"] }
+if-addrs = "0.15"
+qrcodegen = "1.8"
 # Updates: zoekt bij de start naar een nieuwere versie (uit te zetten in de app),
 # controleert de handtekening en installeert pas als de gebruiker op Installeren drukt.
 # Standaard met rustls, net als reqwest hierboven.

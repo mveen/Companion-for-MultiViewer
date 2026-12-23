@@ -21,6 +21,7 @@
   import StatusBar from "../../lib/config/StatusBar.svelte";
   import SyncPanel from "../../lib/config/SyncPanel.svelte";
   import { lights } from "../../lib/config/lights.svelte";
+  import { phone } from "../../lib/config/phone.svelte";
   import Sidebar from "../../lib/config/Sidebar.svelte";
   import TextPage from "../../lib/config/TextPage.svelte";
   import { isGeneral, type SettingsPage, type View } from "../../lib/config/view";
@@ -28,6 +29,7 @@
   import WindowsBar from "../../lib/config/WindowsBar.svelte";
   import { readSessionType, type WindowFilter } from "../../lib/configView";
   import LightsView from "../../lib/LightsView.svelte";
+  import PhoneView from "../../lib/PhoneView.svelte";
   import { listenAll } from "../../lib/events";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
@@ -78,6 +80,7 @@
     const stopLive = live.start();
     const stopSettings = settings.start();
     const stopLights = lights.start();
+    const stopPhone = phone.start();
     void core.refresh();
     const refresh = () => void core.refresh();
     const stopEvents = listenAll({
@@ -107,6 +110,7 @@
       stopLive();
       stopSettings();
       stopLights();
+      stopPhone();
     };
   });
 </script>
@@ -146,6 +150,8 @@
             <TextPage />
           {:else if page === "lights"}
             <LightsView />
+          {:else if page === "phone"}
+            <PhoneView />
           {:else}
             <WindowDetails name={page} {filter} {toggleDrivers} {driverSwitchTitle} {showView} onshared={() => select("text")} />
           {/if}

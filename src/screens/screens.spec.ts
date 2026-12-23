@@ -103,6 +103,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       set_car_positions: null,
       set_sync_config: null,
       set_lights_config: null,
+      phone_status: { enabled: false, error: null, phones: 0, addresses: [] },
       lights_status: { bridge: null, error: null, showing: null },
       director_screens: [{ id: "4", tla: "VER", director: true, onScreen: true }],
       director_cut: { ok: true },
@@ -131,7 +132,9 @@ async function check({ page, context, problems }: Opened) {
 it("covers every window", () => {
   const routes = readdirSync(new URL("src/routes/", root), { withFileTypes: true })
     .filter((e: { isDirectory(): boolean }) => e.isDirectory())
-    .map((e: { name: string }) => e.name);
+    .map((e: { name: string }) => e.name)
+    // Not a window: the page for the phone, see phone.spec.ts.
+    .filter((name: string) => name !== "phone");
   expect(Object.keys(SCREENS).sort()).toEqual(routes.sort());
 });
 
@@ -286,6 +289,38 @@ describe("the sector overview as a circuit", () => {
     await opened.page.locator("ol li").nth(11).waitFor();
     // A larger window would not help here.
     expect(await told(opened.page)).toEqual({ tooSmall: false });
+    await check(opened);
+  });
+});
+
+describe("the phone in the windows on the Mac", () => {
+  const door = { interface: "en0", address: "192.168.1.20:10133", qr: "M0 0h1v1h-1z", size: 41 };
+  const on = { enabled: true, error: null, phones: 1, addresses: [door, { ...door, interface: "en7", address: "192.168.1.21:10133" }] };
+
+  it.concurrent.each(SUPPORTED_LOCALES)("shows the code once it is on, and can unpair (%s)", async (locale) => {
+    const opened = await open("config", locale, race, null, {}, { phone_enable: on, phone_unpair: { ...on, phones: 0 } });
+    const { page } = opened;
+    await page.locator("#page-phone").click();
+    // Off by default, and then nothing to scan.
+    expect(await page.locator(".qr").count()).toBe(0);
+    await page.locator('[aria-labelledby="ph-title"][role="switch"]').click();
+    await page.locator(".qr").waitFor();
+    await page.locator("#ph-door").selectOption("en7");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.locator('[aria-labelledby="ph-help"] button').click();
+    const calls = await page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => /^phone_(enable|unpair)/.test(c.command)));
+    expect(calls).toEqual([{ command: "phone_enable", args: { on: true } }, { command: "phone_unpair", args: {} }]);
+    await check(opened);
+  });
+
+  it.concurrent("the Director listens to the phone and tells it what is on", async ({ expect }) => {
+    const opened = await open("director", "en", race);
+    const { page } = opened;
+    const told = () => page.evaluate(() => (window as unknown as FakeWindow).__emitted.filter((e) => e.event === "director-state").at(-1)?.payload);
+    await expect.poll(told).toMatchObject({ held: false });
+    await page.evaluate(() => (window as unknown as FakeWindow).__emit("director-remote", { hold: true }));
+    await page.getByRole("button", { name: "Release" }).waitFor();
+    await expect.poll(told).toMatchObject({ held: true });
     await check(opened);
   });
 });

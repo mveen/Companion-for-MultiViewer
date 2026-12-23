@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "config",
-  "description": "Configuration window: opens and arranges other windows, settings, setups and backups, pairs with a Philips Hue Bridge, checks for and installs updates",
+  "description": "Configuration window: opens and arranges other windows, settings, setups and backups, pairs with a Philips Hue Bridge and with your phone, checks for and installs updates",
   "windows": [
     "config"
   ],
@@ -40,6 +40,9 @@
     "allow-lights-pair",
     "allow-lights-forget",
     "allow-lights-rooms",
-    "allow-lights-preview"
+    "allow-lights-preview",
+    "allow-phone-status",
+    "allow-phone-enable",
+    "allow-phone-unpair"
   ]
 }

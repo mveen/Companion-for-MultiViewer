@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { emit } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import {
     candidates,
@@ -21,6 +22,7 @@
   } from "../../lib/director";
   import { readSessionType } from "../../lib/configView";
   import { triggerText } from "../../lib/directorText";
+  import { listenAll } from "../../lib/events";
   import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { MessageKey } from "../../lib/i18n/locales/en";
@@ -141,6 +143,17 @@
     if (c && !cutting && !elsewhere) void cut(c);
   }
 
+  const canNext = $derived(!cutting && !elsewhere && next.length > 0);
+  // The phone shows this and has the same two buttons (src-tauri/src/phone_task.rs).
+  $effect(() => {
+    void emit("director-state", { tla: shot?.tla ?? "", colour, reason: $state.snapshot(shot?.reason) ?? null, held, canNext });
+  });
+  function remote(what: unknown) {
+    const w = (what ?? {}) as { hold?: unknown; next?: unknown };
+    if (typeof w.hold === "boolean") held = w.hold;
+    if (w.next === true) nextNow();
+  }
+
   function toggle(t: Trigger) {
     settings.update({ directorTriggers: { ...settings.value.directorTriggers, [t]: !settings.value.directorTriggers[t] } });
   }
@@ -159,11 +172,13 @@
       if (m.kind !== "carStopped") return;
       for (const d of m.drivers) stoppedMessages = [...stoppedMessages.slice(-9), { number: d.number, tla: d.tla, colour: d.colour, at: Date.now() }];
     });
+    const stopRemote = listenAll({ "director-remote": remote });
     void refreshScreens();
     const ticker = setInterval(look, 1000);
     const poller = setInterval(() => void refreshScreens(), 2000);
     return () => {
       stopMessages();
+      stopRemote();
       clearInterval(ticker);
       clearInterval(poller);
     };
@@ -246,7 +261,7 @@
 
       <section class="buttons">
         <button class:on={held} onclick={() => (held = !held)}>{held ? i18n.t("director.release") : i18n.t("director.hold")}</button>
-        <button onclick={nextNow} disabled={!!cutting || elsewhere || next.length === 0}>{i18n.t("director.next")}</button>
+        <button onclick={nextNow} disabled={!canNext}>{i18n.t("director.next")}</button>
         <button class:on={paused} onclick={() => (paused = !paused)}>{paused ? i18n.t("director.resume") : i18n.t("director.pause")}</button>
       </section>
 

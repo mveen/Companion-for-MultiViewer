@@ -10,6 +10,7 @@
   import { core } from "./core.svelte";
   import Icon from "./Icon.svelte";
   import { lights } from "./lights.svelte";
+  import { phone } from "./phone.svelte";
   import { setups } from "./setups.svelte";
   import Switch from "./Switch.svelte";
   import { GENERAL_PAGES, type GeneralPage, type SettingsPage } from "./view";
@@ -38,6 +39,7 @@
     },
     text: { text: `${settings.value.textSize} px`, warn: false },
     lights: { text: i18n.t(lightsShort(lightsNow)), warn: lightsNow.tone === "warn" },
+    phone: { text: i18n.t(phone.status?.enabled ? "lights.short.on" : "lights.short.off"), warn: phone.status?.error === "port" },
   });
 
   /** Only what is out of the ordinary; open or closed is what the switch says. */

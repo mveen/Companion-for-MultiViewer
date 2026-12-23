@@ -88,7 +88,7 @@ describe("the About view tells the truth about stored data", () => {
   it("lists every browser storage key the pages use", () => {
     const keys = [...webSources.matchAll(/"(companion\.\w+)"/g)].map((m) => m[1]);
     expect(keys.length).toBeGreaterThan(0);
-    const listed = STORED.filter((s) => s.place === "webkit").map((s) => s.name);
+    const listed = STORED.filter((s) => s.place === "webkit" || s.place === "phone").map((s) => s.name);
     expect([...new Set(keys)].sort()).toEqual([...listed].sort());
   });
 

@@ -262,8 +262,8 @@ export function rowSegments(row: MissedRow, t: Translate): Segment[] {
 const counted = (t: Translate, key: "overtakes" | "stops" | "penalties" | "stopped" | "messages", n: number) =>
   n === 1 ? t(`missed.${key}.one`) : t(`missed.${key}`, { n });
 
-/** "6 overtakes · 3 stops · 1 penalty · Safety Car · biggest gain HAM ▲3". */
-export function summaryLine(sum: MissedSummary, gained: readonly PlaceChange[], t: Translate): string {
+/** What happened, counted: "6 overtakes", "3 stops", "Safety Car". */
+export function missedCounts(sum: MissedSummary, t: Translate): string[] {
   const parts: string[] = [];
   if (sum.overtakes) parts.push(counted(t, "overtakes", sum.overtakes));
   if (sum.stops) parts.push(counted(t, "stops", sum.stops));
@@ -271,6 +271,12 @@ export function summaryLine(sum: MissedSummary, gained: readonly PlaceChange[], 
   if (sum.stopped) parts.push(counted(t, "stopped", sum.stopped));
   if (sum.redFlag) parts.push(t("missed.redFlag"));
   if (sum.safetyCar) parts.push(t("missed.safetyCar"));
+  return parts;
+}
+
+/** "6 overtakes · 3 stops · 1 penalty · Safety Car · biggest gain HAM ▲3". */
+export function summaryLine(sum: MissedSummary, gained: readonly PlaceChange[], t: Translate): string {
+  const parts = missedCounts(sum, t);
   const best = gained[0];
   if (best?.delta) parts.push(t("missed.biggestGain", { name: best.tla, n: best.delta }));
   if (parts.length > 0) return parts.join(" · ");

@@ -91,71 +91,79 @@ class Live {
     return () => this.#raceControlHandlers.delete(handler);
   }
 
+  /** What each event of the core changes here. */
+  readonly #handlers: Record<string, (payload: never) => void> = {
+    connection: (payload: Connection) => {
+      this.connection = payload;
+    },
+    snapshot: (payload: Snapshot | null) => {
+      this.snapshot = payload;
+    },
+    raceControl: (payload: RaceControlMessage) => {
+      this.#raceControlHandlers.forEach((handler) => handler(payload));
+    },
+    sectors: (payload: SectorOverview | null) => {
+      this.sectors = payload;
+    },
+    remaining: (payload: number | null) => {
+      this.remaining = payload;
+    },
+    circuit: (payload: number) => {
+      this.circuit = payload;
+    },
+    trackShape: (payload: TrackShape | null) => {
+      this.trackShape = payload;
+    },
+    positions: (payload: CarPositions | null) => {
+      this.positions = payload;
+    },
+    field: (payload: Field | null) => {
+      this.field = payload;
+    },
+    quali: (payload: Quali | null) => {
+      this.quali = payload;
+    },
+    moments: (payload: Moment[]) => {
+      this.moments = payload;
+    },
+    pits: (payload: PitBoard) => {
+      this.pits = payload;
+    },
+    tyres: (payload: TyreBoard | null) => {
+      this.tyres = payload;
+    },
+    weekend: (payload: WeekendBoard | null) => {
+      this.weekend = payload;
+    },
+    sessionType: (payload: unknown) => {
+      this.sessionType = payload;
+    },
+    dataIssues: (payload: unknown) => {
+      this.dataIssues = payload;
+    },
+    sync: (payload: SyncStatus) => {
+      this.sync = payload;
+    },
+    away: (payload: unknown) => {
+      this.away = normalizeAway(payload);
+    },
+    crashes: (payload: unknown) => {
+      this.crashes = normalizeCrashes(payload);
+    },
+  };
+
+  /** Takes in one event, also from elsewhere than Tauri: the phone gets them over the network. */
+  receive(event: string, payload: unknown) {
+    if (Object.hasOwn(this.#handlers, event)) this.#handlers[event](payload as never);
+  }
+
   /** Starts listening. Returns a function that stops again. */
   start(): () => void {
     let alive = true;
     let stop: Array<() => void> = [];
 
     (async () => {
-      const unlisten = await Promise.all([
-        listen<Connection>("connection", (e) => {
-          this.connection = e.payload;
-        }),
-        listen<Snapshot | null>("snapshot", (e) => {
-          this.snapshot = e.payload;
-        }),
-        listen<RaceControlMessage>("raceControl", (e) => {
-          this.#raceControlHandlers.forEach((handler) => handler(e.payload));
-        }),
-        listen<SectorOverview | null>("sectors", (e) => {
-          this.sectors = e.payload;
-        }),
-        listen<number | null>("remaining", (e) => {
-          this.remaining = e.payload;
-        }),
-        listen<number>("circuit", (e) => {
-          this.circuit = e.payload;
-        }),
-        listen<TrackShape | null>("trackShape", (e) => {
-          this.trackShape = e.payload;
-        }),
-        listen<CarPositions | null>("positions", (e) => {
-          this.positions = e.payload;
-        }),
-        listen<Field | null>("field", (e) => {
-          this.field = e.payload;
-        }),
-        listen<Quali | null>("quali", (e) => {
-          this.quali = e.payload;
-        }),
-        listen<Moment[]>("moments", (e) => {
-          this.moments = e.payload;
-        }),
-        listen<PitBoard>("pits", (e) => {
-          this.pits = e.payload;
-        }),
-        listen<TyreBoard | null>("tyres", (e) => {
-          this.tyres = e.payload;
-        }),
-        listen<WeekendBoard | null>("weekend", (e) => {
-          this.weekend = e.payload;
-        }),
-        listen<unknown>("sessionType", (e) => {
-          this.sessionType = e.payload;
-        }),
-        listen<unknown>("dataIssues", (e) => {
-          this.dataIssues = e.payload;
-        }),
-        listen<SyncStatus>("sync", (e) => {
-          this.sync = e.payload;
-        }),
-        listen<unknown>("away", (e) => {
-          this.away = normalizeAway(e.payload);
-        }),
-        listen<unknown>("crashes", (e) => {
-          this.crashes = normalizeCrashes(e.payload);
-        }),
-      ]);
+      const unlisten = await Promise.all(Object.keys(this.#handlers).map((event) => listen(event, (e) => this.receive(event, e.payload))));
       if (!alive) {
         unlisten.forEach((fn) => fn());
         return;

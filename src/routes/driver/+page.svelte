@@ -2,6 +2,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
+  import { penaltyText, trendText } from "../../lib/driverText";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
@@ -9,7 +10,7 @@
   import { ladder as gapLadder, neutralPhase, stopCost } from "../../lib/safetyCar";
   import { currentStop, rejoinAfterEntry, type Rejoin } from "../../lib/pits";
   import { momentText } from "../../lib/missed";
-  import { closingRate, isNeutralised, messagesFor, openPenalties, seconds, type Penalty } from "../../lib/race";
+  import { closingRate, isNeutralised, messagesFor, openPenalties, seconds } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
@@ -67,12 +68,6 @@
       : "",
   );
 
-  function trend(rate: number | undefined, closing: "driver.closing" | "driver.threatClosing", losing: "driver.losing" | "driver.threatLosing") {
-    if (rate === undefined) return "";
-    if (Math.abs(rate) < 0.05) return i18n.t("driver.steady");
-    return i18n.t(rate > 0 ? closing : losing, { s: seconds(Math.abs(rate)) });
-  }
-
   const skip = $derived(settings.value.battle.skipAfter);
   const aheadRate = $derived(car && ahead ? closingRate(car, ahead.number, skip)?.rate : undefined);
   const behindRate = $derived(car && behind ? closingRate(behind, car.number, skip)?.rate : undefined);
@@ -82,10 +77,6 @@
   const threatened = $derived(canPass && !!behind && behind.gap !== null && behind.gap <= settings.value.battle.nowGap);
   const hunting = $derived(canPass && !!car && car.gap !== null && car.gap <= settings.value.battle.nowGap);
 
-  function penaltyText(p: Penalty) {
-    if (p.kind === "seconds") return i18n.t("driver.penaltySeconds", { n: p.seconds });
-    return i18n.t(p.kind === "driveThrough" ? "driver.driveThrough" : "driver.stopGo");
-  }
   const wear = $derived(connected ? rowFor(live.tyres, number) : null);
   const ruleText = $derived(
     wear?.rule === "needed" ? i18n.t("tyres.ruleNeeded") : wear?.rule === "wet" ? i18n.t("tyres.ruleWet") : "",
@@ -225,7 +216,7 @@
         {#if ahead}
           <span class="other">{ahead.tla}</span>
           <strong>{car.gap === null ? "–" : `${car.gap.toFixed(1)} s`}</strong>
-          <small class:good={(aheadRate ?? 0) >= 0.05}>{trend(aheadRate, "driver.closing", "driver.losing")}</small>
+          <small class:good={(aheadRate ?? 0) >= 0.05}>{trendText(aheadRate, false)}</small>
           {#if hunting}<small class="range">{i18n.t("driver.range")}</small>{/if}
         {:else}
           <span class="other wide">{i18n.t("driver.leader")}</span>
@@ -236,7 +227,7 @@
         {#if behind}
           <span class="other">{behind.tla}</span>
           <strong>{behind.gap === null ? "–" : `${behind.gap.toFixed(1)} s`}</strong>
-          <small class:bad={(behindRate ?? 0) >= 0.05}>{trend(behindRate, "driver.threatClosing", "driver.threatLosing")}</small>
+          <small class:bad={(behindRate ?? 0) >= 0.05}>{trendText(behindRate, true)}</small>
           {#if threatened}<small class="range">{i18n.t("driver.range")}</small>{/if}
         {:else}
           <span class="other wide">{i18n.t("driver.last")}</span>

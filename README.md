@@ -360,8 +360,8 @@ a window you have never placed; placed windows return to where you left them.
 
 ## Settings window
 
-The list on the left holds everything you can set: setup, screen sync, text size and
-lights at the top, then every window with a switch to show or hide it. Click a line to
+The list on the left holds everything you can set: setup, screen sync, text size,
+lights and phone at the top, then every window with a switch to show or hide it. Click a line to
 see its settings on the right (in a narrow window they take the place of the list, and
 **All settings** brings you back). The bar at the top says whether MultiViewer is
 running, whether a session is open, and what starts by itself.
@@ -419,6 +419,40 @@ Hue with a Hue Bridge is supported. If the lights stop working after an update, 
 **System Settings > Privacy & Security > Local Network**: macOS may have forgotten the
 permission, because the app is not signed with an Apple certificate.
 
+## Phone as a remote and third screen
+
+Your phone can show what the overlays know and steer the video, in its own browser and
+without an app. It is off until you switch it on.
+
+1. Click **Phone** at the top of the list in the settings window and switch it on. If
+   macOS asks whether Companion may accept incoming connections, allow it.
+2. Put your phone on the same Wi-Fi network and scan the QR code with its camera.
+3. For next time, choose **Add to home screen** in the browser's menu.
+
+The buttons at the bottom always stay: 10 seconds back, pause or play, 10 seconds
+forward, and **…** for the rest: skip the red flag, back to where you were, hold or change
+the [Director's](#director) shot (while its window is open) and **Step away**. Above them you swipe
+between your driver, the battles, where everyone rejoins after a stop, and the moments;
+tap a moment to see it on all screens. Tap the driver's name to follow another one on the
+phone. On its side, the phone shows two of these pages next to each other.
+
+After **Step away** the phone shows in large letters whether the track is clear, how your
+driver is doing and what you have missed so far. **I'm back** opens the list.
+Rewinding and jumping only work in a replay.
+
+If the page does not open:
+
+- **VPN.** A VPN on the phone or the Mac can block your own network. Switch on "Allow LAN
+  connections" (or "local network") in the VPN app, on both.
+- The phone must be on the same network; a guest network usually keeps devices apart.
+- If it worked before, your router may have given the Mac another address: scan the code
+  again.
+
+The QR code holds a key. Without it the page shows nothing, and **Unpair all phones** makes
+a new one. The phone can only do what its buttons do; it cannot reach MultiViewer itself.
+The connection is not encrypted, because a browser does not accept a certificate made at
+home without warnings: use it on a network you trust. Made for Android; other phones are not tested.
+
 ## Privacy
 
 No account, no analytics, no telemetry and no personal data. Companion reads the
@@ -446,6 +480,9 @@ local MultiViewer API on your own Mac. Besides that it only goes online for:
 If you use the lights, Companion also talks to your Hue Bridge, only within your own
 network and encrypted. The key for it stays on your Mac, in a file only your user
 account can read, and is left out of exported settings.
+
+If you switch on Phone, Companion answers your paired phones on port 10133, only within your
+own network. Nothing goes over the internet.
 
 Keyboard shortcuts use the hot-key service of macOS: Companion only hears its own key
 combinations, never anything else you type, and needs no Accessibility or Input
@@ -502,7 +539,8 @@ npm run tauri dev                                # run the app
 
 The screen tests open the built app in Google Chrome (or the browser `CHROME_PATH`
 points to), without internet access. A new window needs an entry in
-`src/screens/screens.spec.ts`; the test fails without one. When the core sends
+`src/screens/screens.spec.ts`; the test fails without one. The page for the phone has its
+own tests in `src/screens/phone.spec.ts`. When the core sends
 something new, renew the example data with `npm run screens:data` (about a minute
 and a half).
 

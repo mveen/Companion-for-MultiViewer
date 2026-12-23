@@ -222,7 +222,7 @@
       {#each PLACES as place (place)}
         <div class="place">
           <h3>{i18n.t(`about.store.place.${place}` as MessageKey)}</h3>
-          <p class="mono selectable path">{placePath(place)}</p>
+          {#if placePath(place)}<p class="mono selectable path">{placePath(place)}</p>{/if}
           {#if place === "cache"}
             <p class="hint">{i18n.t("about.store.cacheText")}</p>
           {:else}
