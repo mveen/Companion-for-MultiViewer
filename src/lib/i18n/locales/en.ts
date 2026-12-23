@@ -1048,7 +1048,10 @@ export const en = {
   "shortcuts.error.other": "did not work ({detail})",
 
   "lights.title": "Lights (Philips Hue)",
-  "lights.open": "Set up lights",
+  "lights.short.on": "On",
+  "lights.short.off": "Off",
+  "lights.short.setUp": "Not set up",
+  "lights.short.problem": "Problem",
   "lights.intro": "Your lights follow the flags, also without any overlay window open. When a situation is over, they go back to the light you choose below.",
   "lights.line.notPaired": "Not paired with a Hue Bridge yet.",
   "lights.line.incomplete": "Choose a room and what the lights go back to.",

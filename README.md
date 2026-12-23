@@ -389,8 +389,9 @@ normal. The window remembers its size.
 Your Philips Hue lights can follow the flags. This is separate from the overlay
 windows: it also works when none is open. It is off until you set it up.
 
-1. Open **Set up lights** in the settings window and press **Find my Bridge**. macOS
-   asks whether Companion may find devices on your local network: allow it.
+1. Click **Lights (Philips Hue)** below the list of windows in the settings window and
+   press **Find my Bridge**. macOS asks whether Companion may find devices on your
+   local network: allow it.
 2. Choose your Bridge, or type its address, and press the round button on the Bridge.
 3. Choose a room or zone, and what the lights go back to: a scene you made in the Hue
    app, a fixed colour, or off.

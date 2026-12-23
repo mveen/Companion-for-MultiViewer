@@ -1,5 +1,6 @@
 <script lang="ts">
   // One row per overlay window: what it is, when it is useful, and whether it is open.
+  import type { Snippet } from "svelte";
   import { TILE_ICONS } from "../configIcons";
   import { i18n } from "../i18n/i18n.svelte";
   import { DRIVER_SLOTS, SESSION_KINDS, usefulIn, WINDOW_NAMES, type WindowName } from "../windows";
@@ -8,8 +9,8 @@
   import StateLine from "./StateLine.svelte";
   import Switch from "./Switch.svelte";
 
-  type Props = { selected: WindowName; onselect: (name: WindowName) => void; toggleDrivers: () => void; driverSwitchTitle: string };
-  let { selected, onselect, toggleDrivers, driverSwitchTitle }: Props = $props();
+  type Props = { selected: WindowName; onselect: (name: WindowName) => void; toggleDrivers: () => void; driverSwitchTitle: string; children?: Snippet };
+  let { selected, onselect, toggleDrivers, driverSwitchTitle, children }: Props = $props();
 </script>
 
 {#snippet usefulChips(tile: WindowName)}
@@ -53,6 +54,7 @@
     <span><span class="chip" aria-hidden="true">{i18n.t("config.useful.short.qualifying")}</span>{i18n.t("config.useful.not")}</span>
     <span>{i18n.t("config.useful.sprint")}</span>
   </p>
+  {@render children?.()}
 </div>
 
 <style>

@@ -468,7 +468,7 @@ describe("the configuration window", () => {
     const opened = await openConfig({ lights_find: [{ id: "a", address: "192.168.1.20" }], lights_pair: hue, lights_rooms: rooms });
     const { page } = opened;
     expect(await page.getByRole("switch", { name: "Lights (Philips Hue)" }).isDisabled()).toBe(true);
-    await page.getByRole("button", { name: "Set up lights" }).click();
+    await page.getByRole("button", { name: "Settings for Lights (Philips Hue)" }).click();
     expect(await page.locator("#lv-rules").count()).toBe(0);
     await page.getByRole("button", { name: "Find my Bridge" }).click();
     expect(await sent(page, () => page.getByRole("button", { name: "Pair with 192.168.1.20" }).click())).toEqual([
@@ -484,8 +484,8 @@ describe("the configuration window", () => {
     const { page } = opened;
     const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings") ?? "{}").lights);
     const config = async (work: () => Promise<unknown>) => (await sent(page, work)).filter(([c]) => c === "set_lights_config").at(-1)?.[1] as { config: Record<string, unknown> };
-    await page.getByText("Choose a room and what the lights go back to.").waitFor();
-    await page.getByRole("button", { name: "Set up lights" }).click();
+    await page.locator("#lights-state", { hasText: "Not set up" }).waitFor();
+    await page.getByRole("button", { name: "Settings for Lights (Philips Hue)" }).click();
     await page.locator("#lv-group").selectOption("Living room");
     await page.locator("#lv-base").selectOption("Relax");
     const { config: on } = await config(() => page.getByRole("switch", { name: "Lights (Philips Hue)" }).click());
