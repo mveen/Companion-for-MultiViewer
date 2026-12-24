@@ -19,8 +19,8 @@ MultiViewer and a fake phone or Hue Bridge. What cannot be faked, macOS and the 
 | Mac-only code compiles | clippy | `npm run mac-check` (Linux only) |
 | The real app starts, shows the race and keeps running | [`app-check.mjs`](../tools/app-check.mjs) | `npm run app-check` (Linux only) |
 
-GitHub Actions runs all of it for every pull request, on Linux, so **a pull request never waits for a Mac**. By themselves
-also run:
+GitHub Actions runs all of it for every pull request, on Linux, so **a pull request never waits for a Mac**. When only
+`.md` files change, it runs just `npm test`. By themselves also run:
 
 | When | What |
 | --- | --- |
