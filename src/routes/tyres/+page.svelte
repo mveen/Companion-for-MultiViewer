@@ -62,8 +62,8 @@
         </thead>
         <tbody>
           {#each rows as r (r.number)}
-            {@const spark = sparkPath(r.points, SPARK.width, SPARK.height)}
-            <tr class:cliff={r.trend === "cliff"}>
+            {const spark = $derived(sparkPath(r.points, SPARK.width, SPARK.height))}
+            <tr class={{ cliff: r.trend === "cliff" }}>
               <td class="muted">{r.position}</td>
               <td><b class="name" style="color: {colour(r.colour)}" title={r.name}>{r.tla || r.number}</b></td>
               <td>
@@ -78,7 +78,7 @@
                   <svg width={SPARK.width} height={SPARK.height} viewBox="0 0 {SPARK.width} {SPARK.height}" aria-hidden="true">
                     <path d={spark.d} />
                     {#each spark.dots as p, i (i)}
-                      <circle cx={p.x} cy={p.y} r="2" class:hot={p.cliff} class:traffic={p.traffic} />
+                      <circle cx={p.x} cy={p.y} r="2" class={{ hot: p.cliff, traffic: p.traffic }} />
                     {/each}
                   </svg>
                 {/if}

@@ -164,7 +164,7 @@
           {#if pace.rank !== null}
             <strong>P{pace.rank}</strong>
             {#if vsNow !== null}
-              <small class:good={vsNow > 0} class:bad={vsNow < 0} title={i18n.t("driver.paceVsNowTitle")}
+              <small class={{ good: vsNow > 0, bad: vsNow < 0 }} title={i18n.t("driver.paceVsNowTitle")}
                 >{vsNow > 0 ? `▲ ${vsNow}` : vsNow < 0 ? `▼ ${-vsNow}` : "="}</small
               >
             {/if}
@@ -216,7 +216,7 @@
         {#if ahead}
           <span class="other">{ahead.tla}</span>
           <strong>{car.gap === null ? "–" : `${car.gap.toFixed(1)} s`}</strong>
-          <small class:good={(aheadRate ?? 0) >= 0.05}>{trendText(aheadRate, false)}</small>
+          <small class={{ good: (aheadRate ?? 0) >= 0.05 }}>{trendText(aheadRate, false)}</small>
           {#if hunting}<small class="range">{i18n.t("driver.range")}</small>{/if}
         {:else}
           <span class="other wide">{i18n.t("driver.leader")}</span>
@@ -227,7 +227,7 @@
         {#if behind}
           <span class="other">{behind.tla}</span>
           <strong>{behind.gap === null ? "–" : `${behind.gap.toFixed(1)} s`}</strong>
-          <small class:bad={(behindRate ?? 0) >= 0.05}>{trendText(behindRate, true)}</small>
+          <small class={{ bad: (behindRate ?? 0) >= 0.05 }}>{trendText(behindRate, true)}</small>
           {#if threatened}<small class="range">{i18n.t("driver.range")}</small>{/if}
         {:else}
           <span class="other wide">{i18n.t("driver.last")}</span>

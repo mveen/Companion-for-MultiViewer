@@ -157,7 +157,7 @@
       <StatusBar />
       {#if core.error}<p class="error" role="alert">{core.error}</p>{/if}
       <div class="announce" role="status">{#if backup.notice}<p class="notice">✓ {backup.notice}</p>{/if}</div>
-      <div class="layout" class:page-open={pageOpen} class:general={isGeneral(page)}>
+      <div class={["layout", { "page-open": pageOpen, general: isGeneral(page) }]}>
         <div class="list"><Sidebar {page} onselect={select} {filter} onfilter={(f) => (chosenFilter = f)} {toggleDrivers} {driverSwitchTitle} /></div>
         <div class="all-windows"><WindowsBar {filter} /></div>
         <div class="page-area">

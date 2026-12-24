@@ -25,7 +25,7 @@
 
 <div class="frame" aria-hidden="true"></div>
 {#each EDGES as edge (edge)}
-  <div class="handle {edge}" use:edgeResize={{ edge, min }} aria-hidden="true"></div>
+  <div class="handle {edge}" {@attach edgeResize(() => ({ edge, min }))} aria-hidden="true"></div>
 {/each}
 <div class="panel" title={name}>
   <button onclick={onfinish}>{i18n.t("placing.done")}</button>

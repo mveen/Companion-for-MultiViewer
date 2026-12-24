@@ -117,8 +117,8 @@
     {#if shape}
       <StepRow id="s-sectorsturn" text={i18n.t("config.sectorsTurn", { circuit: circuitByKey(shape.key)?.name ?? "" }).trim()} value={turned} min={-TURN_MAX} max={TURN_MAX} step={TURN_STEP} set={setTurn} />
       <div class="end">
-        <button class="ghost" class:active={turned === 0} onclick={() => setTurn(0)}>{i18n.t("config.sectorsTurn.north")}</button>
-        <button class="ghost" class:active={turned === officialTurn(shape)} onclick={() => setTurn(officialTurn(shape))}>{i18n.t("config.sectorsTurn.official")}</button>
+        <button class={["ghost", { active: turned === 0 }]} onclick={() => setTurn(0)}>{i18n.t("config.sectorsTurn.north")}</button>
+        <button class={["ghost", { active: turned === officialTurn(shape) }]} onclick={() => setTurn(officialTurn(shape))}>{i18n.t("config.sectorsTurn.official")}</button>
       </div>
     {:else}
       <p class="row-note">{i18n.t("config.sectorsTurn.none")}</p>
@@ -172,7 +172,7 @@
   <details>
     <summary>{i18n.t("config.rules")}</summary>
     {#each RULES as key (key)}
-      {@const limit = BATTLE_LIMITS[key]}
+      {const limit = $derived(BATTLE_LIMITS[key])}
       <StepRow id={`s-${key}`} text={i18n.t(`rule.${key}`)} value={settings.value.battle[key]} min={limit.min} max={limit.max} step={limit.step} set={(n) => setRule(key, n)} />
     {/each}
     <div class="end">

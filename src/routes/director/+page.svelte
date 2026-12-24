@@ -260,9 +260,9 @@
       </section>
 
       <section class="buttons">
-        <button class:on={held} onclick={() => (held = !held)}>{held ? i18n.t("director.release") : i18n.t("director.hold")}</button>
+        <button class={{ on: held }} onclick={() => (held = !held)}>{held ? i18n.t("director.release") : i18n.t("director.hold")}</button>
         <button onclick={nextNow} disabled={!canNext}>{i18n.t("director.next")}</button>
-        <button class:on={paused} onclick={() => (paused = !paused)}>{paused ? i18n.t("director.resume") : i18n.t("director.pause")}</button>
+        <button class={{ on: paused }} onclick={() => (paused = !paused)}>{paused ? i18n.t("director.resume") : i18n.t("director.pause")}</button>
       </section>
 
       <section>

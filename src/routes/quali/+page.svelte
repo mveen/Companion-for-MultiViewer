@@ -117,19 +117,19 @@
       <tbody>
         {#each board.rows as row, i (row.car.number)}
           {#if board.lineAfter === i}{@render cutoff(board.reference)}{/if}
-          <tr class:below={board.lineAfter !== null && i >= board.lineAfter}>
+          <tr class={{ below: board.lineAfter !== null && i >= board.lineAfter }}>
             <td class="pos">P{row.car.position}</td>
             <td class="driver">
               <b style="color: {row.car.colour ? readableColour(row.car.colour) : 'inherit'}">{row.car.name}</b>
             </td>
-            <td class:muted={row.car.best === null}>{row.car.best === null ? i18n.t("quali.noTime") : lapTime(row.car.best)}</td>
+            <td class={{ muted: row.car.best === null }}>{row.car.best === null ? i18n.t("quali.noTime") : lapTime(row.car.best)}</td>
             <td class="margin {tone(row)}">
               {#if row.margin === null}–{:else if pole}{row.margin === 0 ? "" : signed(row.margin)}{:else}{signed(row.margin)}{/if}
             </td>
             <td class="now">
               {#if nowText(row)}
-                <span class="state {row.now.kind}" class:threat={row.threat}
-                  >{nowText(row)}{#if row.now.kind === "flying"}{@const time = running(row)}{#if time !== null}
+                <span class={["state", row.now.kind, { threat: row.threat }]}
+                  >{nowText(row)}{#if row.now.kind === "flying"}{const time = $derived(running(row))}{#if time !== null}
                       <span class="clock whole"
                         >{#each WHOLE_GHOSTS as ghost (ghost)}<span class="ghost" aria-hidden="true">{ghost}</span>{/each}<span
                           >{time[0]}</span

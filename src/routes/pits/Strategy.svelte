@@ -136,7 +136,7 @@
       <p class="hint">{i18n.t("strategy.hint")}</p>
       <div class="axis" style="height: 1.2em; width: {stripW}px">
         {#each ticks as v (v)}
-          <span style="left: {x(v)}px" class:first={v === 0}>{v === 0 ? i18n.t("strategy.leader") : `+${v} s`}</span>
+          <span style="left: {x(v)}px" class={{ first: v === 0 }}>{v === 0 ? i18n.t("strategy.leader") : `+${v} s`}</span>
         {/each}
       </div>
       <div
@@ -153,17 +153,15 @@
           <i class="tick" style="left: {x(v)}px"></i>
         {/each}
         {#if answer}
-          {@const a = x(answer.front.gap)}
+          {const a = $derived(x(answer.front.gap))}
           <i
-            class="slot"
-            class:bad={answer.kind === "short"}
+            class={["slot", { bad: answer.kind === "short" }]}
             style="left: {a}px; width: {Math.max(2, x(answer.back.gap) - a)}px"
           ></i>
         {/if}
         {#each strip as s (s.car.number)}
           <button
-            class="chip"
-            class:sel={selected?.car.number === s.car.number}
+            class={["chip", { sel: selected?.car.number === s.car.number }]}
             aria-pressed={selected?.car.number === s.car.number}
             style="left: {s.gap === null ? lappedX : x(s.gap)}px; top: {(1.2 + s.lane * LANE) * em}px; border-bottom-color: {colour(s.car.colour)}"
             onclick={() => choose(s.car.number)}
@@ -174,16 +172,16 @@
           </button>
         {/each}
         {#if selected && projected !== null && ghostGap !== null}
-          {@const from = strip.find((s) => s.car.number === selected.car.number)}
+          {const from = $derived(strip.find((s) => s.car.number === selected.car.number))}
           {#if from && from.gap !== null}
-            {@const sx = x(from.gap)}
-            {@const sy = (1.2 + from.lane * LANE + 2) * em}
-            {@const gx = x(ghostGap)}
-            {@const gy = (ghostTop + 1) * em}
+            {const sx = $derived(x(from.gap))}
+            {const sy = $derived((1.2 + from.lane * LANE + 2) * em)}
+            {const gx = $derived(x(ghostGap))}
+            {const gy = $derived((ghostTop + 1) * em)}
             <svg width={stripW} height={height * em} aria-hidden="true">
               <path
                 d="M{sx} {sy} C {sx} {gy}, {sx + (gx - sx) * 0.4} {gy}, {gx + (gx >= sx ? -1 : 1) * chipPx * 0.5} {gy}"
-                class:moved={target !== null}
+                class={{ moved: target !== null }}
               />
             </svg>
           {/if}
@@ -191,8 +189,7 @@
             <i class="real" style="left: {x(projected)}px; top: {ghostTop * em}px"></i>
           {/if}
           <button
-            class="ghost"
-            class:moved={target !== null}
+            class={["ghost", { moved: target !== null }]}
             style="left: {x(ghostGap)}px; top: {ghostTop * em}px"
             aria-label={i18n.t("strategy.ghost", { tla: selected.car.tla })}
             title={i18n.t("strategy.ghost", { tla: selected.car.tla })}
@@ -214,7 +211,7 @@
               <span class="muted">{i18n.t("pits.rejoins")}</span>
               <b class="big">P{selected.rejoin.position}</b>
               <span class="muted">{i18n.t("strategy.from", { p: selected.car.position })},</span>
-              <span class:good={selected.lost === 0}>{lostText(selected.lost)}</span>
+              <span class={{ good: selected.lost === 0 }}>{lostText(selected.lost)}</span>
             </div>
             <div>
               {#if selected.rejoin.ahead}
@@ -245,8 +242,8 @@
             <h2>{i18n.t("strategy.whatItTakes")}</h2>
             <p class="muted">{i18n.t("strategy.dragHint")}</p>
           {:else}
-            {@const tla = selected.car.tla || selected.car.number}
-            {@const [p0, p1, p2] = slotParts()}
+            {const tla = $derived(selected.car.tla || selected.car.number)}
+            {const [p0, p1, p2] = $derived(slotParts())}
             <h2>
               {p0}<span style="color: {colour(answer.front.colour)}">{answer.front.tla}</span>{p1}<span
                 style="color: {colour(answer.back.colour)}">{answer.back.tla}</span
@@ -303,7 +300,7 @@
       </thead>
       <tbody>
         {#each rows as r (r.car.number)}
-          <tr class:sel={selected?.car.number === r.car.number} onclick={() => choose(r.car.number)}>
+          <tr class={{ sel: selected?.car.number === r.car.number }} onclick={() => choose(r.car.number)}>
             <td class="num muted">{r.car.position}</td>
             <td>
               <button class="pick name" aria-pressed={selected?.car.number === r.car.number} style="color: {colour(r.car.colour)}">

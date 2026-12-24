@@ -65,11 +65,11 @@
 </script>
 
 <main data-tauri-drag-region {onwheel}>
-  <div class="body" class:interactive class:placing={place.placing} class:fixed={!follows} style="font-size: {fontSize}" data-tauri-drag-region>
+  <div class={["body", { interactive, placing: place.placing, fixed: !follows }]} style="font-size: {fontSize}" data-tauri-drag-region>
     <header data-tauri-drag-region>
       <div class="title">
         <h1>{name}</h1>
-        {#if badge}<b class="badge" class:outline={badge.outline}>{badge.text}</b>{/if}
+        {#if badge}<b class={["badge", { outline: badge.outline }]}>{badge.text}</b>{/if}
       </div>
       <span>{right}</span>
     </header>

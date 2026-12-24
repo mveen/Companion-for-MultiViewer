@@ -16,7 +16,7 @@
 </script>
 
 <div class="windows-bar">
-  <p class="note" class:attention={anyPlacing}>
+  <p class={["note", { attention: anyPlacing }]}>
     {#if anyPlacing}{i18n.t("config.arrangeHint")}{:else if core.shownCount === 0}{i18n.t("config.arrangeEmpty")}{:else}{i18n.t("config.arrangeNote")}{/if}
   </p>
   <div class="group">

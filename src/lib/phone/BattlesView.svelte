@@ -29,7 +29,7 @@
 {:else}
   <ul>
     {#each battles as b (b.key)}
-      <li class:now={b.inLaps === 0}>
+      <li class={{ now: b.inLaps === 0 }}>
         <span class="pos">P{b.position}</span>
         <span class="cars">
           {#each b.cars as car, i (car.number)}{#if i > 0}<span class="sep">‹</span>{/if}<b style="color: {car.colour ? readableColour(car.colour) : 'inherit'}">{car.tla || car.number}</b>{/each}

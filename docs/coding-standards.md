@@ -51,7 +51,12 @@ at the start of every task.
 - `npm run lint` must pass without a single warning **(test)**. It looks for mistakes, not for style. A rule
   that finds none is switched off in `eslint.config.js` with the reason, not with comments in the code.
 - A promise is awaited, or marked with `void` **(test)**. Handle its failure with `.catch`.
-- Svelte 5 with runes (`$state`, `$derived`, `$props`).
+- Svelte 5 with runes (`$state`, `$derived`, `$props`), and no notation that Svelte is phasing out **(test)**:
+  - a class with a condition: `class={["name", { on: condition }]}`, not `class:on`. Do not give a name both as a
+    fixed class and with a condition;
+  - a value inside the page: `{const x = $derived(…)}`, not `{@const}`. Without `$derived` it never changes;
+  - code for an element: an attachment, `{@attach …}`, not `use:`. It starts again when something it read
+    changes, so pass a function for values it only needs later, as `edgeResize` does.
 - Shared state is in a `.svelte.ts` file; pure logic in a `.ts` file with a `.test.ts` next to it.
 - Colours used in more than one place have a name in `theme.css` or `config.css`; see the
   [design system](design-system.md).

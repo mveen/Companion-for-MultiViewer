@@ -11,8 +11,6 @@ updates:
     groups:
       npm: { update-types: [minor, patch] }
     ignore:
-      # The newest Svelte warns about notation we still use; see Q10 in docs/backlog.md.
-      - dependency-name: svelte
       # typescript-eslint does not support TypeScript 7 yet.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]

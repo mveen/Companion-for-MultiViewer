@@ -66,7 +66,7 @@
   </div>
   <!-- Without MultiViewer the bar at the top already says what to do. -->
   {#if settings.value.syncEnabled && mvConnected}
-    <p class="say" class:ok={chip.tone === "ok"} class:warn={syncWarn} role="status">
+    <p class={["say", { ok: chip.tone === "ok", warn: syncWarn }]} role="status">
       <span class="dot"></span>
       <span>{syncText}{#if lastSync && !syncWarn}<br />{lastSync}{/if}</span>
     </p>

@@ -163,10 +163,10 @@
 {#snippet sectorRow(value: (n: number) => number | null, toneOf: (n: number) => string, who: (n: number) => string | undefined, signed = false)}
   <span class="secrow">
     {#each [0, 1, 2] as n (n)}
-      {@const v = value(n)}
+      {const v = $derived(value(n))}
       <span class="seccell" title={who(n)}>
         <span class="label">S{n + 1}</span>
-        <b class:faster={!signed && toneOf(n) === "good"} class="{v === null ? 'muted' : toneOf(n)}">{v === null ? "–" : signed ? signedTenths(v) : v.toFixed(1)}</b>
+        <b class={[v === null ? "muted" : toneOf(n), { faster: !signed && toneOf(n) === "good" }]}>{v === null ? "–" : signed ? signedTenths(v) : v.toFixed(1)}</b>
       </span>
     {/each}
   </span>
@@ -179,10 +179,10 @@
     {#if cross.pair}
       <div class="cards">
         {#each cross.best as best, i (i)}
-          {@const kind = cross.pair[i]}
+          {const kind = $derived(cross.pair[i])}
           <div class="card">
             <span class="label">{i18n.t(`crossover.best.${kind}`)}</span>
-            <b class="big" class:good={best !== null && cross.gap !== null && (i === 0 ? cross.gap > 0 : cross.gap < 0)}
+            <b class={["big", { good: best !== null && cross.gap !== null && (i === 0 ? cross.gap > 0 : cross.gap < 0) }]}
               >{best ? lapTenths(best.time) : "–"}</b
             >
             <span class="who">
@@ -193,7 +193,7 @@
         {/each}
         <div class="card">
           <span class="label">{i18n.t("crossover.difference")}</span>
-          <b class="big" class:good={cross.payback !== null}>{cross.gap === null ? "–" : `${cross.gapEstimate ? "~" : ""}${seconds(Math.abs(cross.gap))} s`}</b>
+          <b class={["big", { good: cross.payback !== null }]}>{cross.gap === null ? "–" : `${cross.gapEstimate ? "~" : ""}${seconds(Math.abs(cross.gap))} s`}</b>
           <span class="who">{verdict()}{#if cross.gapEstimate}{` · ${i18n.t("crossover.fromSectors", { list: comparedSectors })}`}{/if}</span>
           {@render sectorRow((n) => cross.sectorGap[n], (n) => gapTone(n), () => undefined, true)}
         </div>
@@ -203,7 +203,7 @@
     {/if}
 
     {#if cross.gamble}
-      {@const g = cross.gamble}
+      {const g = $derived(cross.gamble)}
       <p class="gamble">
         <b>{i18n.t("crossover.gamble", { name: g.stop.name || g.stop.tla, lap: g.stop.lap })}</b>
         <Tyre compound={g.stop.compoundBefore} /> <span class="muted">→</span> <Tyre compound={g.stop.compoundAfter} />
@@ -234,12 +234,12 @@
                 <td class="driver"><b class="name" style="color: {colour(row.car.colour)}">{row.car.name || row.car.tla || row.car.number}</b></td>
                 <td>{#if row.car.compound}<Tyre compound={row.car.compound} />{/if}</td>
                 {#each row.sectors as cell, i (i)}
-                  <td class="num sec {tone(cell.vs)}" class:faster={tone(cell.vs) === "good"} class:muted={cell.time === null}>
+                  <td class={["num sec", tone(cell.vs), { faster: tone(cell.vs) === "good", muted: cell.time === null }]}>
                     {cell.time !== null ? cell.time.toFixed(1) : cell.pit && !row.car.inPit ? i18n.t("crossover.pitSector") : ""}
                   </td>
                 {/each}
-                <td class="num last" class:muted={row.lap === null || row.car.inPit}>{rowLap(row)}</td>
-                <td class="num {row.difference === null ? 'muted' : tone(row.difference)}" class:estimate={row.differenceEstimate}>
+                <td class={["num last", { muted: row.lap === null || row.car.inPit }]}>{rowLap(row)}</td>
+                <td class={["num", row.difference === null ? "muted" : tone(row.difference), { estimate: row.differenceEstimate }]}>
                   {row.difference === null ? "–" : signedTenths(row.difference)}
                 </td>
                 <td>

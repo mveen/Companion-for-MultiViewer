@@ -62,7 +62,7 @@
       </thead>
       <tbody>
         {#each battles as b (b.key)}
-          <tr class:now={b.inLaps === 0}>
+          <tr class={{ now: b.inLaps === 0 }}>
             <td class="pos">P{b.position}</td>
             <td class="cars">
               {#each b.cars as car, i (car.number)}

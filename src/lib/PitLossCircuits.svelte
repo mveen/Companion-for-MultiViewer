@@ -116,11 +116,11 @@
       </thead>
       <tbody>
         {#each shown as r (r.key)}
-          <tr class:mine={r.own}>
+          <tr class={{ mine: r.own }}>
             <th scope="row">{r.name}</th>
             <td class="num">
               <input
-                class:own={r.normalSource === "own"}
+                class={{ own: r.normalSource === "own" }}
                 inputmode="decimal"
                 value={one(r.normal)}
                 aria-label={i18n.t("pitTable.inputNormal", { name: r.name })}
@@ -130,7 +130,7 @@
             <td>{@render badge(r.normalSource)} <small>{normalNote(r)}</small></td>
             <td class="num">
               <input
-                class:own={r.vscSource === "own"}
+                class={{ own: r.vscSource === "own" }}
                 inputmode="decimal"
                 value={one(r.vsc)}
                 aria-label={i18n.t("pitTable.inputVsc", { name: r.name })}

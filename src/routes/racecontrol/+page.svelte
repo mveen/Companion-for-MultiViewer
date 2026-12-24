@@ -118,8 +118,8 @@
   });
 </script>
 
-<main class="rc" class:fixed={!follows} data-tauri-drag-region bind:this={box}>
-  <div class="bar" class:visible={visible || place.placing}>
+<main class={["rc", { fixed: !follows }]} data-tauri-drag-region bind:this={box}>
+  <div class={["bar", { visible: visible || place.placing }]}>
     <span class="stripe"></span>
     <div class="text" bind:this={text}>
       {#if place.placing}
@@ -132,10 +132,7 @@
             {#if i === 0 && lap}<span class="lap">{lap}</span>{/if}
             {#each segments(line, current.drivers, current.kind === "penaltyServed") as part, n (n)}
               <span
-                class:driver={!!part.colour}
-                class:red={part.tone === "red"}
-                class:orange={part.tone === "orange"}
-                class:green={part.tone === "green"}
+                class={{ driver: !!part.colour, red: part.tone === "red", orange: part.tone === "orange", green: part.tone === "green" }}
                 style={part.colour ? `color: ${readableColour(part.colour)}` : undefined}
               >{part.text}</span>
             {/each}
