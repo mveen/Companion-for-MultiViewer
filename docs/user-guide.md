@@ -261,6 +261,8 @@ If the page does not open:
   again.
 - If an open page stays on **Connecting…** after an update of Companion, load it again. An icon on the
   home screen: close the page completely and open it again.
+- An icon on the home screen keeps the picture it was made with. If that is an old one, remove the icon and
+  add the page again.
 
 The QR code holds a key. Without it the page shows nothing, and **Unpair all phones** makes a new one. What goes back and
 forth is encrypted with that key. The page itself comes over HTTP, so use it on

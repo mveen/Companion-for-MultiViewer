@@ -187,7 +187,7 @@ async fn the_page_opens_without_a_key_but_holds_nothing() {
     assert!(page.contains("frame-ancestors 'none'") && page.contains("cache-control: no-store"));
     assert!(phone.ask("GET /").await.contains("location: /phone"));
     assert!(phone.ask("GET /_app/immutable/a.js").await.contains("immutable"));
-    // The icon on the home screen of an iPhone.
+    // The icon on the home screen.
     assert!(phone.ask("GET /app-icon.png").await.starts_with("HTTP/1.1 200"));
     for path in ["/config", "/licences.json", "/_app/../secret", "/_app/%2e%2e/secret", "//etc/passwd"] {
         let answer = phone.ask(&format!("GET {path}")).await;
