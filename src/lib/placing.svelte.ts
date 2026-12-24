@@ -44,11 +44,12 @@ export function createPlacing(label: string) {
         placing = true;
         void invoke("set_placing", { label, placing: true }).catch(ask);
       };
+      const onFocus = () => void ask();
       const onVisible = () => {
         if (document.visibilityState === "visible") void ask();
       };
       window.addEventListener("companion-placing", onScript);
-      window.addEventListener("focus", ask);
+      window.addEventListener("focus", onFocus);
       window.addEventListener("pointerdown", onPress);
       document.addEventListener("visibilitychange", onVisible);
       void listen("placing-changed", (e) => {
@@ -62,13 +63,13 @@ export function createPlacing(label: string) {
         alive = false;
         unlisten?.();
         window.removeEventListener("companion-placing", onScript);
-        window.removeEventListener("focus", ask);
+        window.removeEventListener("focus", onFocus);
         window.removeEventListener("pointerdown", onPress);
         document.removeEventListener("visibilitychange", onVisible);
       };
     },
     /** Lock the window: the core saves where it is. */
-    finish() {
+    finish: () => {
       placing = false;
       void invoke("set_placing", { label, placing: false }).catch(() => {});
     },

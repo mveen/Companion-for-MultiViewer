@@ -2,7 +2,7 @@
 //! certificate, like a real one). No lights and no Tauri needed.
 
 use companion_for_multiviewer_lib::client::SharedState;
-use companion_for_multiviewer_lib::hue::HueError;
+use companion_for_multiviewer_lib::hue::{self, Bridge, HueError, Link};
 use companion_for_multiviewer_lib::lights::{Base, LightsConfig, Rule, Situation, What};
 use companion_for_multiviewer_lib::lights_task::{Lights, Pace};
 use companion_for_multiviewer_lib::model::{ConnectionState, Snapshot, TrackState};
@@ -28,6 +28,14 @@ struct Inner {
     /// Every command: when, address and content.
     puts: Vec<(Instant, String, Value)>,
     asked_key: u32,
+    /// Something else that answers over https: gives this to every question.
+    stranger: Option<Value>,
+}
+
+type Made = rcgen::CertifiedKey<rcgen::KeyPair>;
+
+fn certificate() -> Made {
+    rcgen::generate_simple_self_signed(vec!["ecb5fafffe000001".to_string()]).unwrap()
 }
 
 #[derive(Clone)]
@@ -42,18 +50,28 @@ impl FakeBridge {
     }
 
     async fn on(address: &str) -> FakeBridge {
-        let made = rcgen::generate_simple_self_signed(vec!["ecb5fafffe000001".to_string()]).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let made = certificate();
         // A Bridge speaks TLS 1.2.
+        FakeBridge::with(address, &rustls::version::TLS12, &made, &made).await
+    }
+
+    /// Shows the certificate of `shown`, but signs with the key of `signed`.
+    async fn with(
+        address: &str,
+        version: &'static rustls::SupportedProtocolVersion,
+        shown: &Made,
+        signed: &Made,
+    ) -> FakeBridge {
+        let key = PrivateKeyDer::Pkcs8(signed.signing_key.serialize_der().into());
+        let key = rustls::crypto::ring::sign::any_supported_type(&key).unwrap();
+        let certified = rustls::sign::CertifiedKey::new(vec![shown.cert.der().clone()], key);
+        #[allow(deprecated)] // As in hue.rs.
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
         let tls = rustls::ServerConfig::builder_with_provider(provider)
-            .with_protocol_versions(&[&rustls::version::TLS12])
+            .with_protocol_versions(&[version])
             .unwrap()
             .with_no_client_auth()
-            .with_single_cert(
-                vec![made.cert.der().clone()],
-                PrivateKeyDer::Pkcs8(made.signing_key.serialize_der().into()),
-            )
-            .unwrap();
+            .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certified)));
         let acceptor = TlsAcceptor::from(Arc::new(tls));
         let listener = TcpListener::bind(address).await.unwrap();
         let bridge = FakeBridge { address: listener.local_addr().unwrap().to_string(), inner: Arc::default() };
@@ -128,6 +146,9 @@ fn respond(inner: &Mutex<Inner>, head: &str, body: Value) -> (u16, Value) {
     let mut inner = inner.lock().unwrap();
     let mut first = head.lines().next().unwrap().split(' ');
     let (method, path) = (first.next().unwrap(), first.next().unwrap());
+    if let Some(answer) = &inner.stranger {
+        return (200, answer.clone());
+    }
     if path == "/api/config" {
         return (200, json!({ "name": "Hue Bridge", "bridgeid": "ECB5FAFFFE000001", "modelid": "BSB002" }));
     }
@@ -322,6 +343,48 @@ async fn another_certificate_is_refused() {
     lights.restore(rig.file.clone());
     assert_eq!(lights.rooms().await, Err(HueError::Certificate));
     assert_eq!(rig.lights.rooms().await.unwrap().len(), 1);
+}
+
+/// A certificate is public: whoever copies it still does not have its key.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copied_certificate_without_its_key_is_refused() {
+    for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
+        let (real, thief) = (certificate(), certificate());
+        let bridge = FakeBridge::with("127.0.0.1:0", version, &real, &real).await;
+        bridge.set(|b| b.button = true);
+        let paired = hue::pair(&bridge.address, Duration::ZERO).await.unwrap();
+        assert!(Link::to(&paired).unwrap().check().await.is_ok());
+
+        let copy = FakeBridge::with("127.0.0.1:0", version, &real, &thief).await;
+        let fooled = Bridge { address: copy.address.clone(), ..paired };
+        assert!(Link::to(&fooled).unwrap().check().await.is_err(), "{version:?}");
+        assert!(hue::pair(&copy.address, Duration::ZERO).await.is_err(), "{version:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn something_that_is_not_a_bridge_is_not_paired() {
+    let rig = Rig::unpaired("stranger").await;
+    let odd = json!([{ "error": { "type": 7 } }]);
+    for answer in [json!({}), json!("hello"), odd] {
+        rig.bridge.set(|b| b.stranger = Some(answer.clone()));
+        assert_eq!(rig.lights.pair(&rig.bridge.address, Duration::ZERO).await, Err(HueError::NotHue), "{answer}");
+    }
+    assert!(!rig.file.exists() && rig.lights.status().bridge.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_or_changed_pairing_file_never_leads_to_another_place() {
+    let rig = Rig::new("file").await;
+    let good = std::fs::read_to_string(&rig.file).unwrap();
+    for text in ["", "{ half a fi", "{}", &good.replace(&rig.bridge.address, "8.8.8.8")] {
+        std::fs::write(&rig.file, text).unwrap();
+        let lights = Lights::default();
+        lights.restore(rig.file.clone());
+        lights.configure(config());
+        assert_eq!(lights.rooms().await, Err(HueError::NotPaired), "{text}");
+        assert!(!lights.wants_live(), "{text}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

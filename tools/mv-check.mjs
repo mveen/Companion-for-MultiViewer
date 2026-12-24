@@ -74,8 +74,8 @@ async function main() {
         if (body.data?.f1LiveTimingState?.TrackStatus !== undefined) state = body.data.f1LiveTimingState;
       }
     } catch (e) {
-      if (e instanceof SyntaxError) throw new Error(`MultiViewer gave an unreadable answer to "${label}".`);
-      throw new Error(`MultiViewer cannot be reached (${e.message}). Is MultiViewer open?`);
+      if (e instanceof SyntaxError) throw new Error(`MultiViewer gave an unreadable answer to "${label}".`, { cause: e });
+      throw new Error(`MultiViewer cannot be reached (${e.message}). Is MultiViewer open?`, { cause: e });
     }
   }
 

@@ -45,6 +45,9 @@ at the start of every task.
 ## TypeScript and Svelte
 
 - Strict TypeScript; `npm run check` must pass **(test)**. No `any` to silence an error.
+- `npm run lint` must pass without a single warning **(test)**. It looks for mistakes, not for style. A rule
+  that finds none is switched off in `eslint.config.js` with the reason, not with comments in the code.
+- A promise is awaited, or marked with `void` **(test)**. Handle its failure with `.catch`.
 - Svelte 5 with runes (`$state`, `$derived`, `$props`).
 - Shared state is in a `.svelte.ts` file; pure logic in a `.ts` file with a `.test.ts` next to it.
 - Colours used in more than one place have a name in `theme.css` or `config.css`; see the

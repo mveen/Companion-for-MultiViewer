@@ -110,6 +110,31 @@ impl Phone {
         Ok(())
     }
 
+    /// Reads the pairing. Without a valid key the phone stays off.
+    fn restore(&self, path: PathBuf) {
+        let saved = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok());
+        let mut state = self.lock();
+        state.saved = saved.filter(|s| phone::is_key(&s.key)).unwrap_or_default();
+        state.path = Some(path);
+    }
+
+    /// Remembers whether the phone is on. The first time it gets a key; that stays when
+    /// turned off.
+    fn choose(&self, on: bool) -> Result<(), String> {
+        let mut saved = self.lock().saved.clone();
+        if on && !phone::is_key(&saved.key) {
+            saved.key = phone::new_key()?;
+        }
+        saved.enabled = on;
+        self.save(saved)
+    }
+
+    /// A new key: no phone that was paired gets in any more.
+    fn renew(&self) -> Result<(), String> {
+        let enabled = self.lock().saved.enabled;
+        self.save(Saved { enabled, key: phone::new_key()? })
+    }
+
     fn halt(&self) {
         if let Some(stop) = self.lock().stop.take() {
             stop.send_replace(true);
@@ -229,11 +254,7 @@ fn director(app: &AppHandle, what: serde_json::Value) -> Answer {
 pub fn start(app: &AppHandle) {
     let phone = app.state::<Phone>().inner().clone();
     if let Ok(dir) = app.path().app_config_dir() {
-        let path = dir.join("phone.json");
-        let saved = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok());
-        let mut state = phone.lock();
-        state.saved = saved.filter(|s| phone::is_key(&s.key)).unwrap_or_default();
-        state.path = Some(path);
+        phone.restore(dir.join("phone.json"));
     }
     for event in EVENTS {
         let phone = phone.clone();
@@ -263,16 +284,11 @@ pub fn phone_status(phone: tauri::State<'_, Phone>) -> PhoneStatus {
     phone.status()
 }
 
-/// Turns the phone on or off. The first time it gets a key; that stays when turned off.
+/// Turns the phone on or off.
 #[tauri::command]
 pub async fn phone_enable(app: AppHandle, phone: tauri::State<'_, Phone>, on: bool) -> Result<PhoneStatus, String> {
     let _turn = phone.turn.lock().await;
-    let mut saved = phone.lock().saved.clone();
-    if on && !phone::is_key(&saved.key) {
-        saved.key = phone::new_key()?;
-    }
-    saved.enabled = on;
-    phone.save(saved)?;
+    phone.choose(on)?;
     if on {
         phone.open(&app).await;
     } else {
@@ -286,9 +302,72 @@ pub async fn phone_enable(app: AppHandle, phone: tauri::State<'_, Phone>, on: bo
 #[tauri::command]
 pub async fn phone_unpair(app: AppHandle, phone: tauri::State<'_, Phone>) -> Result<PhoneStatus, String> {
     let _turn = phone.turn.lock().await;
-    let enabled = phone.lock().saved.enabled;
-    phone.save(Saved { enabled, key: phone::new_key()? })?;
+    phone.renew()?;
     phone.halt();
     phone.open(&app).await;
     Ok(phone.status())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("companion-phone-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("phone.json")
+    }
+
+    /// As after a start with this file: is it on, and with which key?
+    fn started(path: &std::path::Path) -> (bool, String) {
+        let phone = Phone::default();
+        phone.restore(path.to_path_buf());
+        let saved = phone.lock().saved.clone();
+        (saved.enabled, saved.key)
+    }
+
+    #[test]
+    fn the_pairing_survives_turning_off_and_a_restart_until_you_unpair() {
+        let path = file("pairing");
+        let phone = Phone::default();
+        phone.restore(path.clone());
+        phone.choose(true).unwrap();
+        let (on, key) = started(&path);
+        assert!(on && phone::is_key(&key));
+        phone.choose(false).unwrap();
+        assert_eq!(started(&path), (false, key.clone()));
+        phone.choose(true).unwrap();
+        assert_eq!(started(&path), (true, key.clone()));
+        phone.renew().unwrap();
+        let (on, new) = started(&path);
+        assert!(on && phone::is_key(&new) && new != key);
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn without_a_valid_key_the_phone_stays_off() {
+        let path = file("damaged");
+        let short = r#"{ "enabled": true, "key": "1234" }"#;
+        for text in ["", "{ half a fi", r#"{ "enabled": true }"#, short] {
+            std::fs::write(&path, text).unwrap();
+            assert_eq!(started(&path), (false, String::new()), "{text}");
+        }
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_new_key_that_cannot_be_saved_does_not_count() {
+        let path = file("unsaved");
+        let phone = Phone::default();
+        phone.restore(path.clone());
+        phone.choose(true).unwrap();
+        let key = phone.lock().saved.key.clone();
+        // A folder in the place of the temporary file makes the writing fail.
+        std::fs::create_dir(path.with_extension("tmp")).unwrap();
+        assert!(phone.renew().is_err());
+        assert_eq!(phone.lock().saved.key, key);
+        assert_eq!(started(&path), (true, key));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
 }
