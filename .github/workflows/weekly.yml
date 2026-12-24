@@ -1,0 +1,38 @@
+# Every Monday: all checks of ci.yml on main, also when nothing changed. That run installs the newest
+# stable Rust, so a new compiler or clippy warning shows up here and not in someone's pull request.
+# This run waits for it and takes over the result, because GitHub sends no e-mail about a run that
+# was started by a workflow.
+# In a public repository GitHub switches the schedule off after 60 days without activity.
+name: Weekly checks
+
+on:
+  schedule:
+    - cron: "37 6 * * 1" # Monday 06:37 UTC
+  workflow_dispatch:
+
+permissions:
+  actions: write # to start ci.yml
+
+jobs:
+  ci:
+    name: CI on main with the newest Rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Start CI and wait for the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: repos/${{ github.repository }}/actions
+        run: |
+          id=$(gh api -X POST -H "X-GitHub-Api-Version: 2022-11-28" "$RUNS/workflows/ci.yml/dispatches" \
+            -f ref=main -F return_run_details=true --jq .workflow_run_id)
+          [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::GitHub did not say which run it started"; exit 1; }
+          echo "Started $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+          result=""
+          while [ -z "$result" ]; do
+            sleep 30
+            # A question that fails is simply asked again; the time limit of the job ends it.
+            result=$(gh api "$RUNS/runs/$id" --jq '.conclusion // ""') || result=""
+          done
+          echo "Result: $result"
+          [ "$result" = success ]

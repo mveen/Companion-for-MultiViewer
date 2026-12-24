@@ -9,17 +9,18 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | How often | Check | Now | Goal |
 | --- | --- | --- | --- |
-| Every change | Tests, types, screens, clippy | Automatic | Also compile the Mac-only code ([Q1](#quality)) |
+| Every change | Tests, types, screens, clippy | Automatic; the Mac-only code by hand until the repository is public | Also the Mac-only code ([Q1](#quality)) |
 | Every change | Secrets in the code | Not done | Automatic ([S1](#security)) |
-| Daily | Do the outside services still answer in the form we expect: OpenF1, circuit data, radar, forecast, map? | Not done | Automatic, with an issue when it fails twice ([O1](#operations)) |
-| Daily | Is there a new version of MultiViewer? | When the maintainer notices | Automatic issue, then `mv-check` on the Mac ([O2](#operations)) |
-| Daily | Can the newest version be downloaded, and does `latest.json` fit it? | Not done | Automatic ([O3](#operations)) |
+| Daily | Do the outside services still answer in the form we expect: OpenF1, circuit data, radar, forecast, map? | [Automatic](testing.md#the-daily-check), with an issue when it fails twice | Keep |
+| Daily | Is there a new version of MultiViewer? Its old player disappears on 1 February 2027 | Automatic issue, then `mv-check` on the Mac | Keep |
+| Daily | Can the newest version be downloaded, and does `latest.json` fit it? | Automatic, with an issue when it fails twice | Keep |
 | Weekly | Known vulnerabilities in packages | Automatic, on Monday | Keep |
 | Weekly | Updates of packages and GitHub Actions | By hand, now and then | One grouped pull request per week ([S3](#security)) |
 | Weekly | Suspicious patterns in the code | Clippy only | Code scanning ([S2](#security)) |
-| Weekly | All tests with the newest Rust | Only when something changes | Scheduled run |
+| Weekly | All tests with the newest Rust | Automatic, on Monday | Keep |
 | Monthly | Broken links and outdated texts in the documentation | Links between files at every change | Also links to the internet |
 | Every release | [Checks by hand on a Mac](testing.md#by-hand-on-a-mac) | From memory | Tick the list in the release pull request |
+| Every two months | Are the scheduled checks still on? GitHub stops them after 60 days without activity | By hand | Keep; only matters once public |
 | Every three months | Can the signing key be restored from its backup? | Unknown | Try it, and note the date |
 | Every season | Pit loss per circuit, new circuits, changed F1 rules, terms of data sources | By hand | A fixed moment before the first race |
 
@@ -40,7 +41,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| Q1 | 1 | A mistake in the Mac-only code shows only when building on the Mac | Add a check on a macOS machine of GitHub; free for public repositories |
+| Q1 | 1 | A mistake in the Mac-only code shows only when building on the Mac | The check is ready (`mac.yml`) and starts working by itself once the repository is public. Start it by hand once before that |
 | Q3 | 2 | No automatic layout of the code: `cargo fmt` would change most Rust files | Agree on settings, apply once in a separate pull request, then check |
 | Q4 | 2 | No rules check for TypeScript and Svelte besides the types | Try ESLint with the Svelte rules; keep only rules that find real mistakes |
 | Q5 | 2 | Nobody knows which code is never tested | Measure coverage once, and look only at the gaps in the core |
@@ -54,9 +55,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| O1 | 2 | We hear from users that a service has changed | A daily check that asks each service one small question and compares the form of the answer |
-| O2 | 2 | MultiViewer updates come as a surprise. Its old player disappears on 1 February 2027 | A daily look at its changelog; run `mv-check` after each update |
-| O3 | 2 | A broken download or update file would go unnoticed | Daily check of the newest release |
 | O4 | 2 | One person, one Mac and one key can publish | Describe who could take over, and test the backup of the key |
 | O5 | 3 | Test versions reach testers by hand | A separate channel for test versions |
 

@@ -1,0 +1,55 @@
+# Compiles and tests the Rust core on a Mac: ci.yml runs on Linux and never sees the code behind
+# #[cfg(target_os = "macos")]. Only runs when the core changes.
+#
+# Macs count ten times in the free minutes of a private repository, so there it only runs when
+# started by hand. In a public repository it is free and runs by itself.
+name: Mac
+
+on:
+  pull_request:
+    paths:
+      - src-tauri/**
+      - .github/workflows/mac.yml
+  push:
+    branches: [main]
+    paths:
+      - src-tauri/**
+      - .github/workflows/mac.yml
+  workflow_dispatch:
+
+# A new push to the same pull request stops the previous check.
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust on a Mac (clippy, cargo test)
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: macos-26 # Apple silicon, like the app
+    timeout-minutes: 30
+    env:
+      # No debug information: compiles faster and keeps the cache small.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+      # Only main saves the cache; pull requests use that one.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Tauri wants to see the folder with the web build; empty is enough here.
+      - run: mkdir -p build
+      - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
