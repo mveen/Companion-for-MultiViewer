@@ -42,8 +42,7 @@ Until December 2026 the downloads were in
 [companion-for-multiviewer-releases](https://github.com/mveen/companion-for-multiviewer-releases), and
 apps installed before then only look there. So the command publishes in both, until the old one is
 archived. New apps look here first, and in the old place when there is nothing here yet. If one of the two
-uploads fails, run the command again: it only does what is missing. While this repository is private the
-command stops, because nobody could download from it.
+uploads fails, run the command again: it only does what is missing.
 
 ## Publish a test version
 
@@ -114,5 +113,5 @@ The version is `0.1.<build>`, where the build number is the number of commits on
 ## The feature page
 
 The page with all windows is in [`website/`](../website). A change on `main` is published by
-[`pages.yml`](../.github/workflows/pages.yml), once GitHub Pages is switched on. Change it only together
+[`pages.yml`](../.github/workflows/pages.yml) on GitHub Pages. Change it only together
 with a release, or it promises what the download does not have yet.

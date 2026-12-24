@@ -3,7 +3,7 @@
 What is not good enough yet, and what we check regularly. New features are not on this list; those start as an
 [issue](https://github.com/mveen/Companion-for-MultiViewer/issues).
 
-Updated on 24 December 2026. **Priority:** 1 = before or right after going public, 2 = next, 3 = when it fits.
+Updated on 24 December 2026. **Priority:** 1 = now, 2 = next, 3 = when it fits.
 
 ## Regular checks
 
@@ -19,17 +19,18 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | Weekly | Updates of packages and GitHub Actions | Automatic pull requests on Monday, merged by hand | Keep |
 | Weekly | Suspicious patterns in the code | Clippy and ESLint with every change; CodeQL every week, which does not read Svelte files | Keep |
 | Weekly | All tests with the newest Rust | Automatic, on Monday | Keep |
-| Monthly | Broken links and outdated texts in the documentation | Links between files at every change | Also links to the internet |
+| Every change | Does the documentation still fit? | By hand, along a [fixed list](coding-standards.md#documentation), and again after the merge; links between files automatically | Keep |
+| Monthly | Broken links to the internet in the documentation | Not checked | Automatic |
 | Every release | [Checks by hand on a Mac](testing.md#by-hand-on-a-mac) | From memory | Tick the list in the release pull request |
 | Every two months | Are the scheduled checks still on? GitHub stops them after 60 days without activity | By hand | Keep |
-| Every three months | Can the signing key be restored from its backup? | Unknown | Try it, and note the date |
+| Every three months | Can the signing key be restored from its backup? | The key and its password are in a password manager; restoring was never tried | Try it, and note the date |
 | Every season | Pit loss per circuit, new circuits, changed F1 rules, terms of data sources | By hand | A fixed moment before the first race |
 
 ## Security
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone_seal.rs`, `phone.rs`, `hue.rs` and the updater |
+| S6 | 2 | No independent review of the code | Ask for one, starting with `phone_seal.rs`, `phone.rs`, `hue.rs` and the updater |
 | S7 | 3 | The phone page itself still loads over HTTP; someone who can change traffic on the network could replace it ([decision 15](decisions.md#15-encryption-inside-the-phone-page-december-2026)) | Look every year whether browsers offer something for devices at home |
 | S8 | 3 | Users can check that a download [comes from the maintainer](../SECURITY.md#check-a-download), but not that it was built from this code: two builds are never the same | See which differences are left when the time of the build and folder names are fixed |
 | S9 | 3 | Not notarised by Apple | Needs a paid account; reconsider if many people use the app |
@@ -47,6 +48,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | --- | --- | --- | --- |
 | O4 | 2 | One person, one Mac and one key can publish | Describe who could take over, and test the backup of the key |
 | O6 | 3 | The [test channel](releasing.md#publish-a-test-version) was never used for real, only with a fake GitHub | Publish one test version, and install it from an app with **Also get test versions** on |
+| O7 | 3 | The old [downloads repository](https://github.com/mveen/companion-for-multiviewer-releases) is still in use, because apps installed before 24 December 2026 look for updates there | From the end of January 2027: let its README and page point here, remove the second update address from `src-tauri/tauri.conf.json`, and archive it. **Never delete it**: an app that was not updated for a year still looks there |
 
 ## Users
 
@@ -63,23 +65,20 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | --- | --- | --- | --- |
 | D4 | 3 | RainViewer is commercial and not open source; on 24 December 2026 [no open radar fitted](decisions.md#12-rainviewer-stays-for-five-circuits-december-2026) its five circuits | Look again when LibreWXR covers one of them |
 
-## Going public
+## Done lately
 
-The code and the downloads come together in this repository. In this order, because installed apps look for updates in
-the downloads repository:
+Newest first. Older ones are in the [merged pull requests](https://github.com/mveen/Companion-for-MultiViewer/pulls?q=is%3Apr+is%3Amerged).
 
-1. [x] Translate the comments.
-2. [x] Point the updater, `tools/release.mjs`, the README, the feature page and the About view to this repository, in one
-   pull request.
-3. [ ] The maintainer reads the README, [How it was built](how-it-was-built.md) and [LICENSE](../LICENSE) once more. The whole
-   history becomes visible, with names and every pull request.
-4. [x] Tell the makers of MultiViewer.
-5. [x] Make this repository public (24 December 2026).
-6. [x] Straight after: private vulnerability reporting, secret scanning, code scanning and a rule for `main`: only
-   through a pull request, with green checks, no force push.
-7. [x] Switch on GitHub Pages with **GitHub Actions** as the source, and start the workflow **Feature page** once.
-8. [x] Publish a version. `npm run release` puts it in **both** repositories: installed apps get it from the old one,
-   and look here from then on.
-9. [ ] A month or so later: let the old README and feature page point here, remove the second update address from
-   `src-tauri/tauri.conf.json`, and archive the old repository. **Never delete it**: an app that was
-   not updated for a year still looks there.
+| # | What | When |
+| --- | --- | --- |
+| Q8, Q9 | The largest Rust files split, TypeScript types made from Rust | 24 December 2026, #158 |
+| Q10 | The newest Svelte, without old notation | 24 December 2026, #157 |
+| S7 | Connection with the phone encrypted; what remains is under Security | 24 December 2026, #156 |
+| O5, S8, S10 | A channel for test versions, signed checksums, and a choice about the encryption library; part of S8 remains | 24 December 2026, #155 |
+| D2, D3 | Made-up recordings in the tests, values from OpenF1 apart | 24 December 2026, #154 |
+| Q11, Q12, U6, U8 | OpenF1 asked in turns, safer importing, better contrast, “now” translated; and numbers on the circuit map (U7, partly) | 24 December 2026, #153 |
+| Q1 | Mac-only code checked on Linux, so pull requests no longer wait for a Mac | 24 December 2026, #151 |
+| U2 | Nothing flashes with **Reduce motion**, small texts easier to read | 24 December 2026, #150 |
+| U5 | **Report a problem** in the app | 24 December 2026, #149 |
+| Q3–Q6 | ESLint, more tests, the whole app started automatically, one layout for Rust | 24 December 2026, #147 and #148 |
+| | Repository public with its downloads, protected `main`, private reporting of vulnerabilities, scans and the feature page | 24 December 2026, #138 to #141 |

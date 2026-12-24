@@ -17,6 +17,8 @@ miss. The rest is in the documentation:
 - `npm run verify` runs everything; GitHub Actions runs the same, and starts the real app
   (`npm run app-check`, Linux only). On Linux, also run `npm run mac-check` after changing Mac-only code
   (`#[cfg(target_os = "macos")]`).
+- Go past the list under "Documentation" in `docs/coding-standards.md`, with `docs/backlog.md` first, and change every
+  `.md` file that no longer fits. Say in the pull request which ones changed, or why none.
 - Never build or publish a release unless the owner asks. Publishing is always done by
   hand, on the Mac.
 
@@ -33,9 +35,13 @@ miss. The rest is in the documentation:
   `git switch main && git pull --ff-only && npm install`.
 - Prefer open source and European services. New connections or stored data also go in
   the About texts (`src/lib/about.ts`) and `PRIVACY.md`.
-- Change the documentation in the same pull request, and correct what is outdated around it. Something
-  solved or found wanting also changes `docs/backlog.md`. After changing a colour: `npm run palette`.
+- Correct outdated documentation around your change too. After changing a colour: `npm run palette`.
 - All windows work the same way: opened in placement mode, locked with Done or Esc.
+
+## After a merge
+
+Read the documentation on `main` against everything that was just merged, and solve what does not fit in a new pull
+request, without being asked. Then offer the owner the choice: build for own use, or also publish.
 
 ## Where things are
 

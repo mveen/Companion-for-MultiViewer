@@ -50,6 +50,11 @@ describe("the documentation matches the code", () => {
     expect(read(PICTURE)).toBe(current());
   });
 
+  it("coding-standards.md says of every document when to look at it", () => {
+    const list = read("docs/coding-standards.md").split("\n## Documentation\n")[1];
+    for (const path of DOCS) expect(list, path).toContain(`| [${path.split("/").pop()}](`);
+  });
+
   it("architecture.md places every file of the core", () => {
     const text = read("docs/architecture.md");
     const files = (readdirSync(new URL("src-tauri/src/", root)) as string[]).map((f) => f.replace(".rs", ""));
