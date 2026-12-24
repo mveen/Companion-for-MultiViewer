@@ -84,4 +84,31 @@ at the start of every task.
 - The description says what changed, why, what was tested and **what was not**.
 - All checks are green before merging. Never switch off a test to get there.
 - The maintainer merges, and tries visible changes on a Mac.
-- Change the documentation in the same pull request, and correct what is outdated around it.
+- The [documentation](#documentation) is part of the change, not something for later.
+
+## Documentation
+
+**Every pull request goes past this list** and changes what no longer fits, in the same pull request. The description
+says which documents changed, or why none had to. A new document gets a row here **(test)**.
+
+| Document | Look at it when |
+| --- | --- |
+| [backlog.md](backlog.md) | Always: take off what is solved and put it under **Done lately**, add what was found wanting, correct what is half solved |
+| [README.md](../README.md) | A window or main feature comes, goes or changes; the way to install changes |
+| [user-guide.md](user-guide.md) | The user sees or can set something new, or it works differently |
+| [PRIVACY.md](../PRIVACY.md) | A connection, a stored file, or something that is sent |
+| [SECURITY.md](../SECURITY.md) | Protection, permissions, keys, updates, or a limit that is new or gone |
+| [data-sources.md](data-sources.md) | A source, its terms, a font or an icon |
+| [architecture.md](architecture.md) | A file of the core, a part, or how parts work together |
+| [decisions.md](decisions.md) | A choice with a serious alternative, or an old one that no longer holds |
+| [design-system.md](design-system.md) | A colour, size, shape or way of working on screen; also `npm run palette` |
+| [coding-standards.md](coding-standards.md) | An agreement about the code, or a check |
+| [testing.md](testing.md) | A kind of test, a command, or something that is not tested |
+| [releasing.md](releasing.md) | Building, publishing, signing or the feature page |
+| [how-it-was-built.md](how-it-was-built.md) | The way of working, who does what, or an outside review |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | What we ask of others |
+| [CLAUDE.md](../CLAUDE.md) | An agreement or a place in the code that is easy to miss |
+| [battle-backtest.md](../tools/battle-backtest.md) | The rules of the battle radar |
+
+**After a merge**, whoever made the change reads these documents on `main` once more: pull requests that were
+merged together can contradict each other. What does not fit goes in a new pull request straight away.

@@ -22,10 +22,11 @@ The tool was Claude Code, with the models Claude Sonnet 5.5, Opus 5.5 and Opus 5
 1. The maintainer describes a wish or a problem in ordinary words, often with a screenshot.
 2. For something visible, Claude first makes two or three sketches. Building starts after one is chosen.
 3. For something that depends on MultiViewer or a data source, Claude first measures how it really behaves.
-4. Claude writes the change with its tests on a branch, runs all checks and opens a pull request that says
+4. Claude writes the change with its tests and documentation on a branch, runs all checks and opens a pull request that says
    what was tested and what was not.
 5. GitHub Actions repeats the checks.
 6. The maintainer merges, builds the app and uses it. What turns out wrong becomes a new change.
+7. After a merge Claude reads the documentation once more against the code.
 
 Each task starts without the memory of the one before. What must not be forgotten is therefore written down:
 in [CLAUDE.md](../CLAUDE.md), in this documentation, and preferably in a test that fails.
@@ -53,8 +54,8 @@ used with real sessions.
 - The translations were not checked by native speakers, apart from Dutch.
 - It is a hobby project: fine for watching a race, not meant for anything where a mistake matters.
 
-Do you see something that is wrong or could be better? [Tell us](../CONTRIBUTING.md). That is one of the reasons to
-make the code public.
+Do you see something that is wrong or could be better? [Tell us](../CONTRIBUTING.md). That is one of the reasons the
+code is public.
 
 ## Rights
 

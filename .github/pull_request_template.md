@@ -6,7 +6,11 @@
 
 ## Tested
 
-<!-- What you ran or tried, and what you did not. Say so if Mac-only code changed: the automatic checks skip it. -->
+<!-- What you ran or tried, and what you did not. Say so if Mac-only code changed: the automatic checks compile it, but do not run it. -->
 
 - [ ] `npm run verify` passes
-- [ ] Documentation and all five languages are up to date
+- [ ] New texts exist in all five languages
+
+## Documentation
+
+<!-- Go past the list in docs/coding-standards.md#documentation. Name the documents you changed, or say why none had to. -->
