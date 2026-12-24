@@ -330,6 +330,8 @@ describe("the page on the phone", () => {
       await text(page, "Hamilton");
       expect(await hash(page)).toBe("");
       expect(await page.locator('link[rel="apple-touch-icon"]').count()).toBe(0);
+      // The browser on Android takes this one for the home screen.
+      expect(await page.locator('link[rel="icon"]').getAttribute("href")).toMatch(/\/app-icon\.png$/);
     });
     await withPhone(replay(race.shared), PORTRAIT, async (page, mac) => {
       await text(page, "Hamilton");

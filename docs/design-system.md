@@ -101,6 +101,8 @@ Rules:
 - [Tabler](https://tabler.io/icons) outline icons, 24 × 24, in the colour of the text; one from
   [Lucide](https://lucide.dev/). Add them in `src/lib/configIcons.ts`, never as a loose drawing.
 - Race control messages have their own set in `src/lib/rcmIcons.ts`.
+- One logo: `src-tauri/icons/icon.png`. Every other size and format is made from it, and
+  `src/screens/logo.spec.ts` fails for a picture that is something else.
 - An icon without a text next to it has an `aria-label`. No emoji.
 
 ## Window behaviour
