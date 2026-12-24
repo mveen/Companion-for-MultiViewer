@@ -70,7 +70,6 @@ export const nl: Record<MessageKey, string> = {
   "raceControl.example": "Voorbeeld van een race control-bericht",
   "raceControl.exampleSub": "Een paar seconden in beeld over de video",
   "window.sectors": "Sectoroverzicht",
-  "crash.title": "Mogelijke crash",
   "crash.stopped": "Stilstaand op de baan",
   "crash.example": "Voorbeeld COUREUR",
 
@@ -134,7 +133,6 @@ export const nl: Record<MessageKey, string> = {
   "config.showLap": "Rondenummer tonen",
   "config.overlayWindows": "Overlay-vensters",
   "config.arrangeTitle": "Vensters indelen",
-  "config.arrange": "Indelen",
   "config.arrangeDone": "Klaar",
   "config.arrangeHint": "Sleep om te verplaatsen, sleep de randen voor het formaat. Esc of Klaar zet ze weer vast.",
   "config.arrangeNote": "Klik op een vastgezet venster om het los te maken (Momenten: klik op de titelbalk). Klik met rechts op een venster voor Herladen en Altijd bovenop.",
@@ -514,7 +512,6 @@ export const nl: Record<MessageKey, string> = {
   "pits.chooseDriver": "Kies een coureur in het instellingenvenster",
   "pits.inPitNow": "Staat nu in de pits",
   "pits.noGap": "Gat tot de leider onbekend",
-  "pits.estimate": "Schatting met {s} s tijdverlies",
   "pits.neutralNow": "Safety Car of VSC: een stop kost nu minder",
   "pits.tab.strategy": "Strategie",
   "strategy.hint": "Gat tot de leider. Klik een coureur aan om te zien waar hij terugkomt; sleep het gestippelde vak tussen twee auto's om te zien wat ervoor nodig is.",

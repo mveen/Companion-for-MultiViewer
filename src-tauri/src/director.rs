@@ -14,10 +14,11 @@
 //!
 //! Which driver comes up is decided by the Director window (`src/lib/director.ts`).
 
-use crate::common::http_client;
+use crate::common::{http_client, normalise};
 use crate::desktops::{self, SystemWindow};
 use crate::geometry::Rect;
 use crate::graphql;
+use crate::reading::text;
 use crate::sync::Syncer;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -63,10 +64,6 @@ pub struct MvPlayer {
     pub time: Option<f64>,
 }
 
-fn text(v: Option<&Value>) -> String {
-    v.and_then(Value::as_str).unwrap_or("").to_string()
-}
-
 pub fn parse_players(body: &Value) -> Vec<MvPlayer> {
     let Some(list) = body.pointer("/data/players").and_then(Value::as_array) else { return Vec::new() };
     list.iter()
@@ -84,8 +81,8 @@ pub fn parse_players(body: &Value) -> Vec<MvPlayer> {
             Some(MvPlayer {
                 id,
                 onboard: p.get("type").and_then(Value::as_str) == Some("OBC"),
-                tla: text(p.pointer("/driverData/tla")),
-                title: text(p.pointer("/streamData/title")),
+                tla: text(p.pointer("/driverData/tla")).to_string(),
+                title: text(p.pointer("/streamData/title")).to_string(),
                 content_id: match p.pointer("/streamData/contentId") {
                     Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
                     Some(Value::Number(n)) => Some(n.to_string()),
@@ -110,10 +107,6 @@ pub fn pick_screen<'a>(players: &'a [MvPlayer], chosen: Option<&str>) -> Option<
     chosen
         .and_then(|id| players.iter().find(|p| p.onboard && p.id == id))
         .or_else(|| players.iter().find(|p| p.onboard))
-}
-
-fn normalise(title: &str) -> String {
-    title.trim().to_uppercase()
 }
 
 /// The screen the onboard has to be in sync with: the screen Companion follows,

@@ -1,6 +1,7 @@
 //! Gets what crash detection needs from the MultiViewer data: the drivers, and the speed and revs of
 //! each car.
 
+use crate::reading;
 use serde_json::{Map, Value};
 
 /// Speed threshold (km/h) in a race under green.
@@ -19,11 +20,11 @@ pub(super) fn code_of(value: Option<&Value>) -> String {
 }
 
 pub(super) fn text(value: Option<&Value>) -> String {
-    value.and_then(Value::as_str).unwrap_or("").trim().to_string()
+    reading::text(value).trim().to_string()
 }
 
 pub(super) fn flag(timing: Option<&Value>, key: &str) -> bool {
-    timing.and_then(|t| t.get(key)).and_then(Value::as_bool).unwrap_or(false)
+    reading::flag(timing.and_then(|t| t.get(key)))
 }
 
 /// Team colour as `#RRGGBB`; a neutral grey for rubbish input.
@@ -160,6 +161,13 @@ mod tests {
         quali.ticks(45, &[car("1", 200.0)]);
         assert!(quali.ticks(20, &[car("1", 20.0)]).is_empty());
         assert_eq!(quali.ticks(4, &[car("1", 5.0)]).len(), 1);
+    }
+
+    #[test]
+    fn a_yes_written_as_text_counts() {
+        let timing = json!({ "InPit": "true", "PitOut": false, "Retired": "false" });
+        assert!(flag(Some(&timing), "InPit"));
+        assert!(!flag(Some(&timing), "PitOut") && !flag(Some(&timing), "Retired") && !flag(None, "InPit"));
     }
 
     #[test]

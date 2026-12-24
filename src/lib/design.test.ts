@@ -1,7 +1,6 @@
 // The agreements in docs/design-system.md that can be read from the code: text sizes, named
 // colours, and what moves when macOS asks for less movement. What it looks like in the end is
 // checked by the screen tests.
-// @ts-expect-error type error without @types/node package
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readableColour } from "./rcm";

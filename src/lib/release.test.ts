@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error Node type definitions are not installed
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-// @ts-expect-error Node type definitions are not installed
 import { tmpdir } from "node:os";
-// @ts-expect-error Node type definitions are not installed
 import { join } from "node:path";
 import { assetName, checksByHand, collectFiles, isPublished, pointTestChannel, remaining, tagOf, testChannelVersion, testFeedUrl, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, OLD_REPO, PLATFORM, prTitle, releaseBody, targets } from "../../tools/release.mjs";
 import { CHECKSUMS } from "../../tools/checksums.mjs";

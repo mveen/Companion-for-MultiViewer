@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript build tool, run by Node; Node type definitions are not installed.
 // `npm run release:setup`: prepares this Mac for `npm run release`, once.
 //  - Makes the update-signing key pair in ~/.tauri (only when it is not there yet),
 //    with a random password kept in the login keychain, and puts the public key in

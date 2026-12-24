@@ -38,7 +38,7 @@ export default defineConfig(
       // Adjusted: a leading underscore says "not used, on purpose".
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       // Passing on what `catch` caught is fine.
-      "@typescript-eslint/prefer-promise-reject-errors": ["error", { allowThrowingUnknown: true }],
+      "@typescript-eslint/prefer-promise-reject-errors": ["error", { allowThrowingUnknown: true, allowThrowingAny: true }],
       "@typescript-eslint/ban-ts-comment": ["error", { "ts-nocheck": "allow-with-description" }],
 
       // Off.

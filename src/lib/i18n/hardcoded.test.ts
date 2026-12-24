@@ -1,6 +1,5 @@
 // Texts belong in the locale files. This reads every Svelte page and names each word
 // that is written straight into it, so that no language stays half translated.
-// @ts-expect-error type error without @types/node package
 import { readdirSync, readFileSync } from "node:fs";
 import { parse } from "svelte/compiler";
 import { describe, expect, it } from "vitest";

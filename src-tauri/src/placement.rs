@@ -2,26 +2,23 @@
 //! and can be dragged and resized; with Esc the user lets go of it.
 //! The app remembers position and size for the next start.
 //!
-//! The arithmetic is in `geometry.rs` (tested without Tauri); this file
-//! only handles the windows and saving the file.
+//! Which place a window gets is decided in `places.rs`, with the arithmetic of `geometry.rs` (both
+//! tested without Tauri); this file only handles the windows and saving the file.
 
 use crate::geometry::{self, MIN_HEIGHT, MIN_WIDTH, Rect};
-
-/// Absolute lower limit while dragging (logical points); a window chooses a higher one itself.
-const FLOOR_WIDTH: f64 = 100.0;
-const FLOOR_HEIGHT: f64 = 24.0;
+use crate::places::{self, Saved, Screens};
 use crate::{storage, windows};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, WebviewWindow};
 
 /// Position and size chosen by the user (overlay windows only).
 #[derive(Default)]
-pub struct SavedGeometry(Mutex<BTreeMap<String, Rect>>);
+pub struct SavedGeometry(Mutex<Saved>);
 
-fn lock(state: &SavedGeometry) -> MutexGuard<'_, BTreeMap<String, Rect>> {
+fn lock(state: &SavedGeometry) -> MutexGuard<'_, Saved> {
     state.0.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -34,24 +31,22 @@ fn config_file(app: &AppHandle) -> Option<PathBuf> {
         .map(|dir| dir.join("window-positions.json"))
 }
 
-fn write_file(app: &AppHandle, saved: &BTreeMap<String, Rect>) {
+fn write_file(app: &AppHandle, saved: &Saved) {
     let Some(path) = config_file(app) else { return };
     if let Err(e) = crate::storage::write_atomic(&path, &geometry::serialize_saved(saved)) {
         eprintln!("[companion] could not save window positions: {e}");
     }
 }
 
+fn monitor_rect(monitor: &Monitor) -> Rect {
+    let (at, size) = (monitor.position(), monitor.size());
+    let pixels = Rect::new(at.x as f64, at.y as f64, size.width as f64, size.height as f64);
+    geometry::to_logical(pixels, monitor.scale_factor())
+}
+
 /// The screens as rectangles in logical points.
 pub(crate) fn monitor_rects(app: &AppHandle) -> Vec<Rect> {
-    app.available_monitors()
-        .unwrap_or_default()
-        .iter()
-        .map(|m| {
-            let pixels =
-                Rect::new(m.position().x as f64, m.position().y as f64, m.size().width as f64, m.size().height as f64);
-            geometry::to_logical(pixels, m.scale_factor())
-        })
-        .collect()
+    app.available_monitors().unwrap_or_default().iter().map(monitor_rect).collect()
 }
 
 /// The active screen: the one the mouse pointer is on now.
@@ -79,36 +74,25 @@ pub(crate) fn current_rect(window: &WebviewWindow) -> Result<Rect, String> {
 /// Height of the macOS title bar (logical points).
 const TITLE_BAR: f64 = 28.0;
 
-/// The part of the active screen without the menu bar and Dock, in logical points.
-fn active_work_area(app: &AppHandle) -> Option<Rect> {
-    let monitor = active_monitor(app)?;
-    app.available_monitors()
-        .ok()?
+/// All screens as they are now.
+fn screens(app: &AppHandle) -> Screens {
+    let monitors = app.available_monitors().unwrap_or_default();
+    let work_areas = monitors
         .iter()
         .map(|m| {
-            let area = m.work_area();
-            let pixels = Rect::new(
-                area.position.x as f64,
-                area.position.y as f64,
-                area.size.width as f64,
-                area.size.height as f64,
-            );
+            let (at, size) = (m.work_area().position, m.work_area().size);
+            let pixels = Rect::new(at.x as f64, at.y as f64, size.width as f64, size.height as f64);
             geometry::to_logical(pixels, m.scale_factor())
         })
-        .find(|area| area.overlap_area(&monitor) > 0.0)
+        .collect();
+    let main = app.primary_monitor().ok().flatten().map(|m| monitor_rect(&m));
+    Screens { all: monitors.iter().map(monitor_rect).collect(), work_areas, active: active_monitor(app), main }
 }
 
-/// Where a window can come into view: the active screen, or otherwise the main one.
-fn area_in_view(app: &AppHandle) -> Option<Rect> {
-    active_work_area(app)
-        .or_else(|| active_monitor(app))
-        .or_else(|| {
-            let main = app.primary_monitor().ok().flatten()?;
-            let (at, size) = (main.position(), main.size());
-            let pixels = Rect::new(at.x as f64, at.y as f64, size.width as f64, size.height as f64);
-            Some(geometry::to_logical(pixels, main.scale_factor()))
-        })
-        .or_else(|| monitor_rects(app).first().copied())
+/// The default place of a window (from the corner of a screen) and its size, from `tauri.conf.json`.
+fn default_place(app: &AppHandle, label: &str) -> Option<Rect> {
+    let config = app.config().app.windows.iter().find(|w| w.label == label)?;
+    Some(Rect::new(config.x.unwrap_or(0.0), config.y.unwrap_or(0.0), config.width, config.height))
 }
 
 fn config_size_file(app: &AppHandle) -> Option<PathBuf> {
@@ -143,7 +127,7 @@ fn saved_config_size(app: &AppHandle) -> Option<(f64, f64)> {
 pub fn show_config(app: &AppHandle) {
     let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
     let config = app.config().app.windows.iter().find(|w| w.label == windows::CONFIG);
-    let area = area_in_view(app);
+    let area = screens(app).in_view();
     if let (Some(area), Some(config)) = (area, config) {
         let min_w = config.min_width.unwrap_or(MIN_WIDTH);
         let min_h = config.min_height.unwrap_or(MIN_HEIGHT);
@@ -165,53 +149,33 @@ pub fn show_config(app: &AppHandle) {
 /// An overlay window without a saved position appears on the active screen, at
 /// its default position from `tauri.conf.json`.
 pub(crate) fn move_to_active_monitor(app: &AppHandle, window: &WebviewWindow) {
-    let Some(monitor) = active_monitor(app) else { return };
-    let Some(config) = app.config().app.windows.iter().find(|w| w.label == window.label()) else {
+    let Some(rect) = default_place(app, window.label()).and_then(|place| places::on_active(place, &screens(app)))
+    else {
         return;
     };
-    let offset = Rect::new(config.x.unwrap_or(0.0), config.y.unwrap_or(0.0), config.width, config.height);
-    if let Err(e) = apply(window, geometry::placed_on(monitor, offset)) {
+    if let Err(e) = apply(window, rect) {
         eprintln!("[companion] could not move window {}: {e}", window.label());
     }
-}
-
-/// Is this place (mostly) not on any screen? Without known screens we cannot say, and leave it.
-fn is_lost(app: &AppHandle, rect: &Rect) -> bool {
-    let screens = monitor_rects(app);
-    !screens.is_empty() && !geometry::visible_enough(rect, &screens)
 }
 
 /// Is the window itself (mostly) not on any screen? For example because its screen was
 /// disconnected while the window was closed: macOS only moves windows that are open.
 pub(crate) fn window_is_lost(app: &AppHandle, window: &WebviewWindow) -> bool {
-    current_rect(window).is_ok_and(|rect| is_lost(app, &rect))
+    current_rect(window).is_ok_and(|rect| screens(app).lost(&rect))
 }
 
-/// A place on the active screen for a window of this size, as free as possible of the settings
-/// window and of `others`.
-fn place_in_view(app: &AppHandle, label: &str, size: Rect, others: &[Rect]) -> Option<Rect> {
-    let area = area_in_view(app)?;
-    let config = app.config().app.windows.iter().find(|w| w.label == label)?;
-    let mut covers = others.to_vec();
-    if let Some(settings) = app.get_webview_window(windows::CONFIG)
-        && settings.is_visible().unwrap_or(false)
-        && let Ok(rect) = current_rect(&settings)
-    {
-        covers.push(rect);
-    }
-    let offset = Rect::new(config.x.unwrap_or(0.0), config.y.unwrap_or(0.0), size.w, size.h);
-    Some(geometry::in_view(area, offset, &covers))
+/// What a window that comes back must not lie behind: the settings window, if it is open.
+fn settings_place(app: &AppHandle) -> Option<Rect> {
+    let settings = app.get_webview_window(windows::CONFIG)?;
+    if settings.is_visible().unwrap_or(false) { current_rect(&settings).ok() } else { None }
 }
 
 /// Puts a window that is not on any screen on the active one. Only when it is lost: a place the
 /// user chose stays. What was saved also stays, until the user locks the window.
 fn rescue(app: &AppHandle, window: &WebviewWindow) {
-    if !window_is_lost(app, window) {
-        return;
-    }
-    let Some(rect) = current_rect(window).ok().and_then(|r| place_in_view(app, window.label(), r, &[])) else {
-        return;
-    };
+    let (Ok(now), Some(default)) = (current_rect(window), default_place(app, window.label())) else { return };
+    let covers: Vec<Rect> = settings_place(app).into_iter().collect();
+    let Some(rect) = places::rescued(now, default, &screens(app), &covers) else { return };
     if let Err(e) = apply(window, rect) {
         eprintln!("[companion] could not bring window {} back: {e}", window.label());
     }
@@ -222,8 +186,11 @@ fn rescue(app: &AppHandle, window: &WebviewWindow) {
 pub(crate) fn bring_here(app: &AppHandle, label: &str, others: &[Rect]) -> Result<Rect, String> {
     ensure_window(app, label)?;
     let window = app.get_webview_window(label).ok_or_else(|| format!("window not found: {label}"))?;
-    let rect =
-        place_in_view(app, label, current_rect(&window)?, others).ok_or_else(|| "no screen found".to_string())?;
+    let covers: Vec<Rect> = others.iter().copied().chain(settings_place(app)).collect();
+    let now = current_rect(&window)?;
+    let rect = default_place(app, label)
+        .and_then(|default| places::brought_here(now, default, &screens(app), &covers))
+        .ok_or_else(|| "no screen found".to_string())?;
     // Only a window that opens comes along to the active desktop.
     window.hide().map_err(|e| e.to_string())?;
     let result = move_and_remember(app, label, rect);
@@ -266,16 +233,13 @@ pub fn show_config_in_view(app: &AppHandle) {
 /// A saved position on a screen that is not connected now stays saved, for when it is back.
 pub fn restore(app: &AppHandle) {
     let text = config_file(app).and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
-    let mut saved = geometry::parse_saved(&text);
-    saved.retain(|label, _| windows::is_overlay(label));
-    for (label, rect) in &mut saved {
-        let (min_w, min_h) = windows::min_size(label);
-        let Some(usable) = geometry::clamp_rect(*rect, min_w, min_h) else { continue };
-        *rect = usable;
-        // Such a window gets a place in view as soon as it opens (`ensure_window`).
-        if !is_lost(app, rect)
+    let saved = places::read(&text);
+    let screens = screens(app);
+    for (label, rect) in &saved {
+        // A window that is lost gets a place in view as soon as it opens (`ensure_window`).
+        if !screens.lost(rect)
             && let Some(window) = app.get_webview_window(label)
-            && let Err(e) = apply(&window, usable)
+            && let Err(e) = apply(&window, *rect)
         {
             eprintln!("[companion] could not restore window {label}: {e}");
         }
@@ -308,10 +272,7 @@ pub fn set_window_bounds(
     if !windows::is_overlay(window.label()) {
         return Err(format!("unknown overlay window: {}", window.label()));
     }
-    // Each window states its own minimum; never smaller than the fixed lower limit.
-    let min_w = if min_w.is_finite() { min_w.max(FLOOR_WIDTH) } else { MIN_WIDTH };
-    let min_h = if min_h.is_finite() { min_h.max(FLOOR_HEIGHT) } else { MIN_HEIGHT };
-    let rect = geometry::clamp_rect(Rect::new(x, y, w, h), min_w, min_h).ok_or_else(|| "invalid bounds".to_string())?;
+    let rect = places::dragged(Rect::new(x, y, w, h), min_w, min_h).ok_or_else(|| "invalid bounds".to_string())?;
     apply(&window, rect)
 }
 
@@ -323,9 +284,8 @@ pub fn grow_window(app: AppHandle, label: String, w: f64, h: f64) -> Result<(), 
         return Err(format!("unknown overlay window: {label}"));
     }
     let window = app.get_webview_window(&label).ok_or_else(|| format!("window not found: {label}"))?;
-    let rect = geometry::grown(current_rect(&window)?, w, h, &monitor_rects(&app));
-    let (min_w, min_h) = windows::min_size(&label);
-    let rect = geometry::clamp_rect(rect, min_w, min_h).ok_or_else(|| "invalid bounds".to_string())?;
+    let rect = places::grown(&label, current_rect(&window)?, w, h, &monitor_rects(&app))
+        .ok_or_else(|| "invalid bounds".to_string())?;
     apply(&window, rect)
 }
 
@@ -391,13 +351,17 @@ pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
         .and_then(|builder| builder.build())
         .map_err(|e| e.to_string())?;
     let saved = lock(&app.state::<SavedGeometry>()).get(label).copied();
-    match saved {
-        // The screens can have changed since the start, when `restore` looked at them.
-        Some(rect) if is_lost(app, &rect) => {
-            apply(&window, place_in_view(app, label, rect, &[]).unwrap_or(rect))?;
+    // The screens can have changed since the start, when `restore` looked at them.
+    let default = Rect::new(config.x.unwrap_or(0.0), config.y.unwrap_or(0.0), config.width, config.height);
+    let covers: Vec<Rect> = settings_place(app).into_iter().collect();
+    if let Some(rect) = places::opening(saved, default, &screens(app), &covers) {
+        let moved = apply(&window, rect);
+        // A window that was never placed can also open where macOS puts it.
+        if saved.is_some() {
+            moved?;
+        } else if let Err(e) = moved {
+            eprintln!("[companion] could not move window {label}: {e}");
         }
-        Some(rect) => apply(&window, rect)?,
-        None => move_to_active_monitor(app, &window),
     }
     // Overlay windows catch mouse clicks, also when locked and where they are invisible: a
     // click unlocks the window. Setting this explicitly is necessary, otherwise macOS lets

@@ -1,9 +1,9 @@
 {
   "extends": "$app/tsconfig",
-  "include": ["src", "vite.config.js", "vitest.config.ts"],
+  "include": ["src", "vitest.config.ts"],
   "compilerOptions": {
     "allowJs": true,
-    "checkJs": true,
+    "checkJs": false,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,

@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript build tool, run by Node; Node type definitions are not installed.
 // `npm run release`: publishes a new version on GitHub, next to the source code, so people
 // can download the .dmg and the app's update check finds it. Run it on the Mac, on main.
 //
@@ -185,6 +184,7 @@ function stop(message) {
 /**
  * Runs the GitHub CLI and returns what it prints; tests swap in a fake one.
  * `allowFail`: return null instead of stopping when gh reports an error.
+ * @type {(args: string[], options?: { allowFail?: boolean }) => any}
  */
 let gh = (args, { allowFail = false } = {}) => {
   try {
@@ -286,7 +286,8 @@ export function sign(path, version, pubkey = publicKey()) {
 function newest(dir, suffix) {
   if (!existsSync(dir)) return null;
   const hits = readdirSync(dir).filter((f) => f.endsWith(suffix));
-  return hits.length ? join(dir, hits.sort().pop()) : null;
+  const last = hits.sort().pop();
+  return last ? join(dir, last) : null;
 }
 
 /**
@@ -345,6 +346,7 @@ export function collectFiles(dir, { version, test = false, dmg, archive, feedFil
  * so the app's update check (which reads the newest release) never sees half of one.
  * `commit`: what the tag points at; only for the repository that has the source code.
  */
+/** @param {Record<string, any>} release */
 export function publishRelease({ repo = REPO, commit = "", version, tag, notes, test = false, ...sources }) {
   const slug = `${OWNER}/${repo}`;
   // A draft left behind by an earlier run that failed halfway is replaced.
@@ -354,7 +356,7 @@ export function publishRelease({ repo = REPO, commit = "", version, tag, notes, 
   // gh names each file after the file itself, so the files go to a folder under their final names.
   const dir = mkdtempSync(join(tmpdir(), "companion-release-"));
   try {
-    const files = collectFiles(dir, { version, test, ...sources });
+    const files = collectFiles(dir, /** @type {any} */ ({ version, test, ...sources }));
     const notesFile = join(dir, "notes.md");
     writeFileSync(notesFile, releaseBody(version, notes, { test }));
     console.log(`\nUploading the release to ${slug}`);
@@ -452,7 +454,7 @@ async function main() {
 
   const dmg = newest(join(BUNDLE, "dmg"), `_${version}_aarch64.dmg`);
   const archive = newest(join(BUNDLE, "macos"), ".app.tar.gz");
-  if (!dmg || !archive || !existsSync(`${archive}.sig`)) stop("The build did not make the .dmg, .app.tar.gz and .sig files.");
+  if (!dmg || !archive || !existsSync(`${archive}.sig`)) return stop("The build did not make the .dmg, .app.tar.gz and .sig files.");
 
   const since = lastVersionTag();
   const log = since ? git("log", "--first-parent", "-z", "--format=%B", `${since}..HEAD`) : "";

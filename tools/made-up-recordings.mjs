@@ -1,4 +1,4 @@
-// @ts-nocheck: a script for the terminal; the tests that use it do check it
+// @ts-nocheck: makes test data, and the contract test checks the result
 // Makes the recordings for the tests (src-tauri/tests/fixtures): three made-up sessions of
 // thirteen measurements each, in exactly the form in which MultiViewer delivers its data
 // (what tools/record-session.mjs would save). Every driver, team, number, time and position

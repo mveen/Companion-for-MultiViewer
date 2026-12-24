@@ -128,6 +128,7 @@ Rules:
 | `Switch` | On or off, works at once | `src/lib/config/Switch.svelte` |
 | `Stepper`, `StepRow` | A number with minus and plus; the same with a label | `src/lib/config` |
 | `TextMode`, `DriverSelect` | How text grows; choose a driver | `src/lib/config` |
+| `Subpage` | A page with a back button, such as About; its cards and texts are under `.subpage` in `config.css` | `src/lib/config/Subpage.svelte` |
 | `StatusBar` | The one place that says how things are going | `src/lib/config/StatusBar.svelte` |
 | Classes `primary`, `ghost`, `link`, `segmented`, `panel`, `row`, `say` | Buttons, choices, cards, rows and status lines | `src/lib/config/config.css` |
 

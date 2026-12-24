@@ -71,7 +71,6 @@ export const de: Record<MessageKey, string> = {
   "raceControl.example": "Beispiel einer Meldung der Rennleitung",
   "raceControl.exampleSub": "Einige Sekunden über dem Video sichtbar",
   "window.sectors": "Sektorenübersicht",
-  "crash.title": "Möglicher Unfall",
   "crash.stopped": "Steht auf der Strecke",
   "crash.example": "Beispiel FAHRER",
 
@@ -135,7 +134,6 @@ export const de: Record<MessageKey, string> = {
   "config.showLap": "Rundennummer zeigen",
   "config.overlayWindows": "Overlay-Fenster",
   "config.arrangeTitle": "Fenster anordnen",
-  "config.arrange": "Anordnen",
   "config.arrangeDone": "Fertig",
   "config.arrangeHint": "Ziehen zum Verschieben, Ränder ziehen für die Größe. Esc oder Fertig fixiert sie wieder.",
   "config.arrangeNote": "Klicke auf ein fixiertes Fenster, um es zu lösen (Momente: auf die Titelleiste klicken). Rechtsklick auf ein Fenster für „Neu laden“ und „Immer im Vordergrund“.",
@@ -515,7 +513,6 @@ export const de: Record<MessageKey, string> = {
   "pits.chooseDriver": "Wähle einen Fahrer im Einstellungsfenster",
   "pits.inPitNow": "Gerade an der Box",
   "pits.noGap": "Abstand zum Führenden unbekannt",
-  "pits.estimate": "Schätzung mit {s} s Zeitverlust",
   "pits.neutralNow": "Safety Car oder VSC: Ein Stopp kostet jetzt weniger",
   "pits.tab.strategy": "Strategie",
   "strategy.hint": "Abstand zum Führenden. Klicke auf einen Fahrer, um zu sehen, wo er zurückkommt; ziehe das gestrichelte Feld zwischen zwei Autos, um zu sehen, was dafür nötig ist.",

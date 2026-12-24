@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript build tool, run by Node; Node type definitions are not installed.
 // `npm run dmg`: builds the app and the .dmg with the version 0.1.<build> (see
 // tools/version.mjs), so the update check knows which build is running.
 // Extra arguments are passed on to `tauri build`.

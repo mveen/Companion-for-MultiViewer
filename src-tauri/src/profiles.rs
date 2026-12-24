@@ -83,6 +83,24 @@ pub fn upsert(setups: &mut Setups, setup: Setup) {
     }
 }
 
+/// The list with the open windows (`layout`) saved under this name; an existing name is replaced.
+/// Without a name or without windows: the error for the settings window.
+pub fn saved(
+    setups: &[Setup],
+    name: &str,
+    session: Option<String>,
+    layout: Layout,
+    screens: Vec<Rect>,
+) -> Result<Setups, String> {
+    let name = clean_name(name).ok_or("noName")?;
+    if layout.is_empty() {
+        return Err("noWindows".to_string());
+    }
+    let mut setups = setups.to_vec();
+    upsert(&mut setups, Setup { name, session: session.filter(|k| is_kind(k)), windows: layout, screens });
+    Ok(setups)
+}
+
 pub fn remove(setups: &mut Setups, name: &str) -> bool {
     let before = setups.len();
     setups.retain(|s| !same_name(&s.name, name));
@@ -241,6 +259,19 @@ pub fn session_type(state: &serde_json::Value) -> Option<SessionType> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_open_windows_are_saved_under_a_name() {
+        let layout = || Layout::from([("pits".to_string(), Rect::new(1.0, 2.0, 300.0, 200.0))]);
+        let save = |list: &[Setup], name, session: &str| saved(list, name, Some(session.to_string()), layout(), vec![]);
+        assert_eq!(save(&[], "  ", "race").unwrap_err(), "noName");
+        assert_eq!(saved(&[], "Home", None, Layout::new(), vec![]).unwrap_err(), "noWindows");
+        let one = save(&[], " Home ", "race").unwrap();
+        assert_eq!((one[0].name.as_str(), one[0].session.as_deref()), ("Home", Some("race")));
+        // The same name again replaces it; an unknown kind of session does not count.
+        let again = save(&one, "HOME", "sprint").unwrap();
+        assert_eq!((again.len(), again[0].session.as_deref()), (1, None));
+    }
 
     #[test]
     fn the_session_type_is_read_and_a_sprint_counts_as_a_race() {

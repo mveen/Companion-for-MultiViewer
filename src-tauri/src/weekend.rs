@@ -11,6 +11,7 @@
 //!
 //! In a replay we never show sessions that started after the session shown (spoilers).
 
+use crate::common::{median, round3};
 use crate::laps::{LapMemory, LapRecord, Stint};
 use crate::tyres::slope;
 use serde::{Deserialize, Serialize};
@@ -57,20 +58,6 @@ pub struct LongRun {
     pub average: f64,
     /// Seconds per lap slower because of wear (after fuel correction).
     pub wear: Option<f64>,
-}
-
-fn round3(v: f64) -> f64 {
-    (v * 1000.0).round() / 1000.0
-}
-
-fn median(values: &[f64]) -> Option<f64> {
-    if values.is_empty() {
-        return None;
-    }
-    let mut v = values.to_vec();
-    v.sort_by(|a, b| a.total_cmp(b));
-    let mid = v.len() / 2;
-    Some(if v.len().is_multiple_of(2) { (v[mid - 1] + v[mid]) / 2.0 } else { v[mid] })
 }
 
 /// Usable laps of a stint: time known, no pit lane, no Safety Car, and seen completely (or

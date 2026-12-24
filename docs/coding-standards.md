@@ -12,6 +12,7 @@ at the start of every task.
 - **Pass in time, data and addresses** instead of reading them inside, so a test can choose them.
 - **Data from outside is never trusted.** MultiViewer, OpenF1, a settings file or a phone can send
   something missing, damaged or enormous. Read it carefully, and carry on without it.
+- **Read values of MultiViewer with `reading.rs`**, so that every part understands the same forms.
 - **Fail visibly but gently.** Tell the user in plain words what does not work; keep the rest running.
 - **A number with a meaning gets a name** and a comment with where it comes from.
 
@@ -45,7 +46,7 @@ at the start of every task.
 
 ## TypeScript and Svelte
 
-- Strict TypeScript; `npm run check` must pass **(test)**. No `any` to silence an error.
+- Strict TypeScript; `npm run check` must pass **(test)**. It also checks the scripts in `tools`, less strictly. No `any` to silence an error.
 - `npm run lint` must pass without a single warning **(test)**. A rule is switched off in `eslint.config.js` with the
   reason, not with comments in the code.
 - A promise is awaited, or marked with `void` **(test)**. Handle its failure with `.catch`.

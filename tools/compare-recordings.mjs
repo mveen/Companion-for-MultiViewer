@@ -1,4 +1,3 @@
-// @ts-nocheck: a script for the terminal; the tests that use it do check it
 // Compares the form of two recordings: which fields there are, of which type, and in what kind
 // of notation ("+9.999", "9:99.999", empty). Not the values. To see whether MultiViewer changed
 // something, or whether the made-up recordings of the tests still have the form of a real one.
@@ -69,7 +68,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   const read = (file) => states(zlib.gunzipSync(fs.readFileSync(file)).toString("utf8"));
   const { onlyFirst, onlySecond } = differences(read(files[0]), read(files[1]));
-  for (const [file, lines] of [[files[0], onlyFirst], [files[1], onlySecond]]) {
+  for (const { file, lines } of [{ file: files[0], lines: onlyFirst }, { file: files[1], lines: onlySecond }]) {
     console.log(`Only in ${file}: ${lines.length || "nothing"}`);
     lines.forEach((l) => console.log(`  ${l}`));
   }

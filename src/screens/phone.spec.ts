@@ -1,11 +1,9 @@
 // The page on the phone, in a real browser at the size of a phone, with a small server
 // in place of Companion (the real one is tested in src-tauri/tests/phone.rs).
 // Run with `npm run build && npm run test:screens`.
-// @ts-expect-error type error without @types/node package
 import { existsSync, readFileSync } from "node:fs";
-// @ts-expect-error type error without @types/node package
 import { createServer } from "node:http";
-// @ts-expect-error type error without @types/node package
+import type { AddressInfo } from "node:net";
 import process from "node:process";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -74,7 +72,7 @@ async function mac(events: Record<string, unknown>): Promise<Mac> {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const state: Mac = {
-    origin: `http://${HOST}:${server.address().port}`,
+    origin: `http://${HOST}:${(server.address() as AddressInfo).port}`,
     acts: [],
     answer: { ok: true, detail: null },
     key: KEY,

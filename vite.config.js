@@ -2,7 +2,6 @@ import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import adapter from "@sveltejs/adapter-static";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
-// @ts-expect-error type error without @types/node package
 import process from "node:process";
 import { licencesPlugin } from "./tools/licences.mjs";
 import { appVersion, baseVersion, buildNumber, git } from "./tools/version.mjs";

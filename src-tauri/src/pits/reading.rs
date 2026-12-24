@@ -1,19 +1,8 @@
 //! Gets what the pit stop board needs from the MultiViewer data: gaps, stints and official times.
 
+use crate::reading::{number, text};
 use serde_json::Value;
 use std::collections::BTreeMap;
-
-pub(super) fn text(value: Option<&Value>) -> &str {
-    value.and_then(Value::as_str).unwrap_or("")
-}
-
-pub(super) fn number(value: Option<&Value>) -> Option<u32> {
-    match value? {
-        Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
-    }
-}
 
 pub(super) fn seconds(value: Option<&Value>) -> Option<f64> {
     let v = match value? {
@@ -24,14 +13,6 @@ pub(super) fn seconds(value: Option<&Value>) -> Option<f64> {
     (v.is_finite() && v > 0.0).then_some(v)
 }
 
-pub(super) fn flag(value: Option<&Value>) -> bool {
-    match value {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s == "true",
-        _ => false,
-    }
-}
-
 /// "+12.345" → 12.345; the leader ("LAP 57", empty) → 0; a lap down ("1L") → `None`.
 pub fn leader_gap(raw: &str, position: u32) -> Option<f64> {
     if position == 1 {
@@ -39,20 +20,6 @@ pub fn leader_gap(raw: &str, position: u32) -> Option<f64> {
     }
     let v: f64 = raw.trim().strip_prefix('+')?.parse().ok()?;
     (v.is_finite() && v >= 0.0).then_some(v)
-}
-
-/// All stints, a list or an object with digits, in order.
-pub(super) fn stints(line: Option<&Value>) -> Vec<&Value> {
-    match line.and_then(|l| l.get("Stints")) {
-        Some(Value::Array(items)) => items.iter().collect(),
-        Some(Value::Object(map)) => {
-            let mut items: Vec<(u32, &Value)> =
-                map.iter().filter_map(|(k, v)| k.parse::<u32>().ok().map(|i| (i, v))).collect();
-            items.sort_by_key(|(i, _)| *i);
-            items.into_iter().map(|(_, v)| v).collect()
-        }
-        _ => Vec::new(),
-    }
 }
 
 /// Official times, per (racing number, lap): (pit lane, stationary).

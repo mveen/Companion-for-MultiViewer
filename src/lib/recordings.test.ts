@@ -1,6 +1,4 @@
-// @ts-expect-error Node type definitions are not installed
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-// @ts-expect-error Node type definitions are not installed
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { differences, states } from "../../tools/compare-recordings.mjs";

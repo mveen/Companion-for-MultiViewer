@@ -75,17 +75,18 @@ function liveTimingState() {
   const index = currentIndex();
   const phase = phases[index];
   // Like the real thing: the list of messages grows during the session.
-  const Messages = phases.slice(0, index + 1).map((p, i) => ({
+  /** @type {object[]} */
+  const Messages = [...phases.slice(0, index + 1).map((p, i) => ({
     Utc: new Date(startedAt + i * 1000).toISOString().slice(0, 19),
     Lap: 1,
     ...p.rcm,
-  })).concat(
-    stewards.slice(0, index + 1).map((m, i) => ({
+  })),
+    ...stewards.slice(0, index + 1).map((m, i) => ({
       Utc: new Date(startedAt + (100 + i) * 1000).toISOString().slice(0, 19),
       Lap: 1,
       ...m,
     })),
-  );
+  ];
   if (index >= 1) Messages.push({ Utc: new Date(startedAt).toISOString().slice(0, 19), Lap: 1, ...slippery });
   return {
     ExtrapolatedClock: { Utc: new Date(startedAt).toISOString(), Remaining: "02:00:00", Extrapolating: true },

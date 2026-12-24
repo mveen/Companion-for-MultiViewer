@@ -1,4 +1,3 @@
-// @ts-expect-error Node type definitions are not installed
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { stopCost } from "./safetyCar";

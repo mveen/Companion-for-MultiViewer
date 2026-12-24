@@ -1,4 +1,3 @@
-// @ts-expect-error type error without @types/node package
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ICON_FOR, ICON_SVG, MESSAGE_KINDS, TONE_COLOUR } from "./rcmIcons";

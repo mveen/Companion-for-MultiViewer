@@ -71,7 +71,6 @@ export const fr: Record<MessageKey, string> = {
   "raceControl.example": "Exemple de message de la direction de course",
   "raceControl.exampleSub": "Affiché quelques secondes sur la vidéo",
   "window.sectors": "Vue des secteurs",
-  "crash.title": "Accident possible",
   "crash.stopped": "Arrêté en piste",
   "crash.example": "Exemple PILOTE",
 
@@ -135,7 +134,6 @@ export const fr: Record<MessageKey, string> = {
   "config.showLap": "Afficher le numéro du tour",
   "config.overlayWindows": "Fenêtres en overlay",
   "config.arrangeTitle": "Disposer les fenêtres",
-  "config.arrange": "Disposer",
   "config.arrangeDone": "Terminé",
   "config.arrangeHint": "Glissez pour déplacer, tirez les bords pour la taille. Esc ou Terminé les verrouille à nouveau.",
   "config.arrangeNote": "Cliquez sur une fenêtre verrouillée pour la déverrouiller (Moments : cliquez sur sa barre de titre). Clic droit sur une fenêtre pour Recharger et Toujours au premier plan.",
@@ -515,7 +513,6 @@ export const fr: Record<MessageKey, string> = {
   "pits.chooseDriver": "Choisissez un pilote dans la fenêtre des réglages",
   "pits.inPitNow": "Au stand en ce moment",
   "pits.noGap": "Écart avec le leader inconnu",
-  "pits.estimate": "Estimation avec {s} s de perte",
   "pits.neutralNow": "Safety Car ou VSC : un arrêt coûte moins en ce moment",
   "pits.tab.strategy": "Stratégie",
   "strategy.hint": "Écart avec le leader. Cliquez sur un pilote pour voir où il ressortirait ; glissez le cadre en pointillés entre deux voitures pour voir ce qu’il faudrait.",

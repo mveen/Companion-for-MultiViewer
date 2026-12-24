@@ -8,6 +8,7 @@
 //! The times are corrected for fuel: a lighter car is slightly faster every lap, which
 //! otherwise makes wear look smaller.
 
+use crate::common::{median, round3};
 use crate::laps::{LapMemory, LapRecord, Stint, stints};
 use crate::timing::Field;
 use serde::Serialize;
@@ -140,23 +141,14 @@ pub fn slope(points: &[(f64, f64)]) -> Option<f64> {
             }
         }
     }
-    median(&mut slopes)
-}
-
-fn median(values: &mut [f64]) -> Option<f64> {
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_by(|a, b| a.total_cmp(b));
-    let mid = values.len() / 2;
-    Some(if values.len().is_multiple_of(2) { (values[mid - 1] + values[mid]) / 2.0 } else { values[mid] })
+    median(&slopes)
 }
 
 /// Line through the points: slope and the point it passes through (median).
 fn line(points: &[(f64, f64)]) -> Option<(f64, f64)> {
     let s = slope(points)?;
-    let mut offsets: Vec<f64> = points.iter().map(|(x, y)| y - s * x).collect();
-    Some((s, median(&mut offsets)?))
+    let offsets: Vec<f64> = points.iter().map(|(x, y)| y - s * x).collect();
+    Some((s, median(&offsets)?))
 }
 
 /// Wear of one stint. `laps`: all laps of the driver so far.
@@ -219,10 +211,6 @@ pub fn analyse(laps: &[&LapRecord], stint: usize, fuel: f64) -> (Option<f64>, u3
         }
     }
     (loss.map(round3), count, trend, rate, points)
-}
-
-fn round3(v: f64) -> f64 {
-    (v * 1000.0).round() / 1000.0
 }
 
 /// The board for all drivers, by position.

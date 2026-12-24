@@ -42,7 +42,7 @@ async function topics() {
   return t?.data?.__type?.fields?.map((f) => f.name) ?? null;
 }
 
-const stintsOf = (s) => (Array.isArray(s) ? s : Object.entries(s ?? {}).sort((a, b) => a[0] - b[0]).map(([, v]) => v));
+const stintsOf = (s) => (Array.isArray(s) ? s : Object.entries(s ?? {}).sort((a, b) => Number(a[0]) - Number(b[0])).map(([, v]) => v));
 
 async function read(extra) {
   const q = `{ f1LiveTimingState { LapCount TrackStatus TimingData TimingAppData DriverList ${extra.join(" ")} } liveTimingClock: f1LiveTimingClock { paused systemTime trackTime } players { id state { interpolatedCurrentTime currentTime } streamData { title } } }`;
@@ -94,7 +94,7 @@ async function main() {
   console.log(`Main feed: ${lead.streamData?.title ?? lead.id}`);
   const steps = [["1 start", start]];
   show("1 start", start);
-  for (const [label, by] of [["2 back", -JUMP], ["3 back to start", JUMP], ["4 forward", JUMP], ["5 to start again", -JUMP]]) {
+  for (const { label, by } of [{ label: "2 back", by: -JUMP }, { label: "3 back to start", by: JUMP }, { label: "4 forward", by: JUMP }, { label: "5 to start again", by: -JUMP }]) {
     console.log(`\nJumping ${by > 0 ? "+" : ""}${by} s...`);
     await jump(lead, by);
     const snap = await read(extra);

@@ -1,5 +1,4 @@
 // The same test vectors as src-tauri/src/phone_seal.rs, so that both sides keep understanding each other.
-// @ts-expect-error type error without @types/node package
 import { readFileSync } from "node:fs";
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { hkdf } from "@noble/hashes/hkdf.js";

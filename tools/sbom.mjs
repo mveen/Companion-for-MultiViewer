@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript build tool, run by Node; Node type definitions are not installed.
 // The list of all packages in a release (SBOM), in the CycloneDX form that tools for vulnerabilities
 // and licences read. It holds what the About view shows, from the same list (licences.json, made with
 // every build by tools/licences.mjs): the npm packages in the pages and the Rust crates in the app.
@@ -41,7 +40,7 @@ function component(p) {
  * `list`: licences.json of this build. `commit`: the exact code it was built from.
  * `tools`: the programs that built it, with their versions.
  */
-export function sbom({ list, version, commit, repository, date, tools = {}, id = randomUUID() }) {
+export function sbom({ list, version, commit, repository, date, tools = {}, id = String(randomUUID()) }) {
   if (!list?.npm?.length || !list?.rust?.length) throw new Error("The list of packages of this build is empty.");
   const app = "companion-for-multiviewer";
   return {

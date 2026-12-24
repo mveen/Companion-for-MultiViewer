@@ -11,7 +11,7 @@ MultiViewer and a fake phone or Hue Bridge. What cannot be faked, macOS and the 
 | --- | --- | --- |
 | Rules of the web side, and whether windows, permissions, languages and documentation match the code | [Vitest](https://vitest.dev/) | `npm test` |
 | Probable mistakes in TypeScript and Svelte | [ESLint](https://eslint.org/) | `npm run lint` |
-| Types | svelte-check | `npm run check` |
+| Types, also in the scripts of `tools` | svelte-check, TypeScript | `npm run check` |
 | Every window in a real browser, in five languages | Playwright with Chrome | `npm run build && npm run test:screens` |
 | Rules of the core, the whole loop against fake servers, and whether `coreTypes.ts` fits | cargo test | `cargo test --manifest-path src-tauri/Cargo.toml` |
 | Everything Companion needs is in recordings in the form of MultiViewer | cargo test | `npm run contract` |

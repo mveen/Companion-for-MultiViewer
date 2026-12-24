@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript build tool, run by Node; Node type definitions are not installed.
 // The checksums of a release: making the list, reading it, and checking its signature.
 // Used by tools/release.mjs (makes them) and tools/health-check.mjs (checks them every day). Needs
 // nothing but Node itself: the daily check runs without installing packages.
@@ -22,8 +21,8 @@ export function checksumList(files) {
 /** The checksum per file name, or null when the text is not such a list. */
 export function parseChecksums(text) {
   const lines = String(text).split("\n").filter(Boolean);
-  const parts = lines.map((line) => /^([0-9a-f]{64}) [ *]([\w.-]+)$/.exec(line));
-  return lines.length > 0 && parts.every(Boolean) ? new Map(parts.map(([, sum, name]) => [name, sum])) : null;
+  const parts = lines.map((line) => /^([0-9a-f]{64}) [ *]([\w.-]+)$/.exec(line)).filter((part) => part !== null);
+  return lines.length > 0 && parts.length === lines.length ? new Map(parts.map(([, sum, name]) => [name, sum])) : null;
 }
 
 /** Tauri keeps keys and signatures as base64 of the text minisign itself uses. */

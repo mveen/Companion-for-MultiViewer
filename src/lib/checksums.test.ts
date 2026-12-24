@@ -1,12 +1,8 @@
 // The checksums and the package list of a release (tools/checksums.mjs and tools/sbom.mjs), and
 // how the daily check reads them. Signed with a throwaway key by the real Tauri CLI.
-// @ts-expect-error Node type definitions are not installed
 import { execFileSync } from "node:child_process";
-// @ts-expect-error Node type definitions are not installed
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-// @ts-expect-error Node type definitions are not installed
 import { tmpdir } from "node:os";
-// @ts-expect-error Node type definitions are not installed
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import tauriConf from "../../src-tauri/tauri.conf.json";

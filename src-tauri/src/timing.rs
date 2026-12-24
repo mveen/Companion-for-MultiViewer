@@ -5,6 +5,7 @@ use crate::common::utc_seconds;
 use crate::crash::CrashAlert;
 use crate::model::{DriverTag, MessageKind, RaceControlMessage, classify, drivers_in, messages};
 use crate::quali::lap_seconds;
+use crate::reading::{flag, item, number, text};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
@@ -127,34 +128,6 @@ pub struct Moment {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub position: Option<u32>,
-}
-
-fn text(value: Option<&Value>) -> &str {
-    value.and_then(Value::as_str).unwrap_or("")
-}
-
-fn number(value: Option<&Value>) -> Option<u32> {
-    match value? {
-        Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
-    }
-}
-
-fn item(value: Option<&Value>, i: usize) -> Option<&Value> {
-    match value? {
-        Value::Array(items) => items.get(i),
-        Value::Object(map) => map.get(&i.to_string()),
-        _ => None,
-    }
-}
-
-fn flag(value: Option<&Value>) -> bool {
-    match value {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s == "true",
-        _ => false,
-    }
 }
 
 /// "+0.345" → 0.345. Laps ("+1 LAP", "1L", "LAP 12") and empty give `None`.
