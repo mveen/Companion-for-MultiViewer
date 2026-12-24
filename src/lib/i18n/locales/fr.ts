@@ -812,7 +812,7 @@ export const fr: Record<MessageKey, string> = {
   "report.leftOut": "Jamais dedans : les clés, les adresses, votre nom, les dossiers de votre Mac, les noms de vos configurations ou tout autre texte que vous avez saisi. Le formulaire est public : relisez le rapport avant de le partager.",
   "report.make": "Créer le rapport",
   "report.again": "Le recréer",
-  "report.preview": "Le rapport (en anglais, pour la personne qui vous aide)",
+  "report.preview": "Le rapport",
   "report.copy": "Copier le rapport",
   "report.copied": "Copié. Collez-le dans le formulaire.",
   "report.copyFailed": "La copie n’a pas fonctionné, mais le rapport est sélectionné : appuyez sur Cmd+C.",

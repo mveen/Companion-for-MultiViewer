@@ -811,7 +811,7 @@ export const nl: Record<MessageKey, string> = {
   "report.leftOut": "Staat er nooit in: sleutels, adressen, je naam, mappen op je Mac, de namen van je setups of iets anders wat je zelf hebt getypt. Het formulier is openbaar, dus lees het verslag door voordat je het deelt.",
   "report.make": "Verslag maken",
   "report.again": "Opnieuw maken",
-  "report.preview": "Het verslag (in het Engels, voor wie je helpt)",
+  "report.preview": "Het verslag",
   "report.copy": "Verslag kopiëren",
   "report.copied": "Gekopieerd. Plak het in het formulier.",
   "report.copyFailed": "Kopiëren lukte niet, maar het verslag is geselecteerd: druk op Cmd+C.",
