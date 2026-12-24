@@ -138,7 +138,7 @@ describe("the backup covers everything that is stored", () => {
     for (const secret of secrets) expect(BACKUP_FILES).not.toContain(secret);
     expect([...BACKUP_FILES].sort()).toEqual([...listed].sort());
     const rust: string = readFileSync(new URL("../../src-tauri/src/backup.rs", import.meta.url), "utf8");
-    const list = /pub const FILES: \[&str; \d+\] = \[([^\]]*)\]/.exec(rust)?.[1] ?? "";
+    const list = /pub const FILES: \[&str; \d+\] =\s*\[([^\]]*)\]/.exec(rust)?.[1] ?? "";
     const names = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
     expect(names.sort()).toEqual([...BACKUP_FILES].sort());
   });

@@ -32,7 +32,8 @@ at the start of every task.
 
 ## Rust
 
-- Edition 2024. `cargo clippy` must pass without a single warning **(test)**.
+- Edition 2024. `cargo fmt` decides the layout **(test)**; its few settings are in `src-tauri/rustfmt.toml`.
+- `cargo clippy` must pass without a single warning **(test)**.
 - No `unwrap` or `expect` on anything that comes from outside. In the released app a panic closes
   everything.
 - `unsafe` only for calls to macOS that have no other way, as small as possible, with the reason.

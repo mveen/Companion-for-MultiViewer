@@ -17,7 +17,7 @@ macOS and of the real MultiViewer, is tried by hand on a Mac.
 | Whole core | The real loop against a fake server for MultiViewer, the phone and the Hue Bridge | cargo test | in `src-tauri/tests` |
 | Contract | Recorded real sessions still hold everything Companion needs | cargo test | `npm run contract` |
 | Screens | Every window of the built app in a real browser, in five languages | Playwright with Chrome | `npm run build && npm run test:screens` |
-| Rust quality | Suspicious code, no warnings allowed | clippy | part of `npm run verify` |
+| Rust quality | The layout, and suspicious code with no warnings allowed | rustfmt, clippy | part of `npm run verify` |
 | Mac-only code | clippy and the Rust tests on a Mac of GitHub | [`mac.yml`](../.github/workflows/mac.yml) | when `src-tauri` changes |
 | Known vulnerabilities | npm and Rust packages | npm audit, cargo audit | every Monday |
 | Newest Rust | Everything in `ci.yml` on `main`, also when nothing changed | [`weekly.yml`](../.github/workflows/weekly.yml) | every Monday |
