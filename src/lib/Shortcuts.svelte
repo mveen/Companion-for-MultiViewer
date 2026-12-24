@@ -107,7 +107,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="shortcuts" bind:this={scroller} tabindex="-1">
+<div class="shortcuts" bind:this={scroller} tabindex="-1" role="group" aria-labelledby="shortcuts-title">
   <div class="bar">
     <button class="back" onclick={onback}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -119,14 +119,16 @@
     <h2 id="shortcuts-title">{i18n.t("shortcuts.title")}</h2>
     <p>{i18n.t("shortcuts.intro")}</p>
     <p class="hint">{i18n.t("shortcuts.menuHint")}</p>
-    {#if last}
-      <p class="say" class:ok={last.tone === "ok"} class:warn={last.tone === "warn"} role="status">
-        <span class="dot"></span><span>{last.text}</span>
-      </p>
-    {/if}
+    <div class="announce" role="status">
+      {#if last}
+        <p class="say" class:ok={last.tone === "ok"} class:warn={last.tone === "warn"}>
+          <span class="dot"></span><span>{last.text}</span>
+        </p>
+      {/if}
+    </div>
   </section>
 
-  <section class="card list" aria-label={i18n.t("shortcuts.title")}>
+  <section class="card list">
     {#each SHORTCUT_ACTIONS as action (action)}
       {@const keys = settings.value.shortcuts[action]}
       {@const st = stateText(action)}
@@ -146,8 +148,7 @@
             class="key"
             class:active={recording === action}
             class:off={!keys}
-            aria-label={i18n.t("shortcuts.change", { name })}
-            aria-describedby="sc-{action}"
+            aria-label="{i18n.t("shortcuts.change", { name })}: {recording === action ? i18n.t("shortcuts.recording") : shortcutLabel(keys) || i18n.t("shortcuts.off")}"
             onclick={() => (recording === action ? stopRecording() : startRecording(action))}
           >
             {#if recording === action}{i18n.t("shortcuts.recording")}{:else if keys}{shortcutLabel(keys)}{:else}{i18n.t("shortcuts.off")}{/if}

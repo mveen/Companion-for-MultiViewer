@@ -4,7 +4,7 @@
   import { i18n } from "../i18n/i18n.svelte";
   import { parseNumber } from "../numberText";
 
-  /** `id`: the element that names this number. */
+  /** `id`: the element that names this number, or several with a space between them. */
   type Props = { id: string; value: number; min: number; max: number; set: (n: number) => void; step?: number; unit?: string };
   let { id, value, min, max, set, step = 1, unit = "" }: Props = $props();
 
@@ -34,6 +34,7 @@
     aria-valuenow={value}
     aria-valuemin={min}
     aria-valuemax={max}
+    aria-valuetext={unit ? `${value} ${unit}` : undefined}
     {value}
     onchange={(e) => typed(e.currentTarget)}
     onkeydown={arrows}

@@ -144,7 +144,7 @@
   .axis {
     display: flex;
     gap: 2px;
-    font-size: 10px;
+    font-size: 11px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -175,7 +175,7 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-size: 10px;
+    font-size: 11px;
     text-transform: uppercase;
     color: var(--text-muted);
   }

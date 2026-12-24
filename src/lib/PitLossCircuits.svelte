@@ -77,7 +77,7 @@
   <span class="badge {src === 'share' ? 'default' : src}">{i18n.t(badgeKey(src))}</span>
 {/snippet}
 
-<div class="pitloss" bind:this={scroller} tabindex="-1">
+<div class="pitloss" bind:this={scroller} tabindex="-1" role="group" aria-labelledby="pitloss-title">
   <div class="bar">
     <button class="back" onclick={onback}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -111,7 +111,7 @@
           <th scope="col">{i18n.t("pitTable.col.basis")}</th>
           <th scope="col" class="num">{i18n.t("pitTable.col.vsc")}</th>
           <th scope="col">{i18n.t("pitTable.col.basis")}</th>
-          <th scope="col"><span class="sr">{i18n.t("pitTable.reset")}</span></th>
+          <th scope="col"><span class="unseen">{i18n.t("pitTable.reset")}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -251,7 +251,7 @@
     padding: 1px 7px;
     border: 1px solid var(--c-line);
     border-radius: 999px;
-    font-size: 11.5px;
+    font-size: 12px;
     white-space: nowrap;
   }
   .badge.data {
@@ -351,13 +351,6 @@
   }
   :global(:root[data-theme="light"]) .reset {
     color: var(--c-accent);
-  }
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
   }
   /* Narrow window: the notes behind the labels go, the numbers and labels stay. */
   @media (max-width: 820px) {

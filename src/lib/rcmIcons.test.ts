@@ -1,6 +1,10 @@
+// @ts-expect-error type error without @types/node package
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import rustSource from "../../src-tauri/src/model.rs?raw";
 import { ICON_FOR, ICON_SVG, MESSAGE_KINDS, TONE_COLOUR } from "./rcmIcons";
+
+const theme: string = readFileSync(new URL("./theme.css", import.meta.url), "utf8");
 
 describe("message icons", () => {
   it("has an icon for every kind, and every icon is drawn", () => {
@@ -8,7 +12,8 @@ describe("message icons", () => {
       const entry = ICON_FOR[kind];
       expect(entry, kind).toBeDefined();
       expect(ICON_SVG[entry.icon], `${kind} -> ${entry.icon}`).toBeTruthy();
-      expect(TONE_COLOUR[entry.tone]).toMatch(/^#[0-9a-f]{6}$/);
+      const name = /^var\((--[\w-]+)\)$/.exec(TONE_COLOUR[entry.tone])?.[1];
+      expect(theme).toMatch(new RegExp(`${name}: #[0-9a-f]{6};`));
     }
   });
 

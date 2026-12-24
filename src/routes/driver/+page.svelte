@@ -142,7 +142,7 @@
 
     {#if wear && !car.out}
       <section class="wear">
-        <span class="side">{i18n.t("driver.tyreWear")}</span>
+        <span class="first"><span class="side">{i18n.t("driver.tyreWear")}</span></span>
         {#if wear.loss === null}
           <span class="muted">{i18n.t("driver.tyreCollecting")}</span>
         {:else}
@@ -258,7 +258,7 @@
   .who {
     display: flex;
     align-items: center;
-    gap: 0.8em;
+    gap: 0.6em;
     padding: 0.8em;
     border-bottom: 1px solid var(--hairline);
   }
@@ -280,7 +280,7 @@
   }
   .name p {
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   .tyre {
     display: flex;
@@ -290,7 +290,7 @@
   }
   .tyre small {
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
   }
   .badge {
     margin: 0.5em 0.8em 0;
@@ -312,7 +312,7 @@
   }
   .pit .top b {
     color: var(--pit-orange);
-    font-size: 0.85em;
+    font-size: var(--size-small);
     text-transform: uppercase;
   }
   .pit .top strong {
@@ -322,7 +322,7 @@
   .pit p {
     margin-top: 0.2em;
     color: var(--text-soft);
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   .pit .change {
     display: flex;
@@ -347,7 +347,7 @@
     border-radius: var(--corner);
     background: var(--good-bg);
     color: var(--good-soft);
-    font-size: 0.8em;
+    font-size: var(--size-label);
     font-weight: 700;
     text-transform: uppercase;
   }
@@ -370,7 +370,7 @@
   }
   .side {
     color: var(--text-muted);
-    font-size: 0.8em;
+    font-size: var(--size-label);
     text-transform: uppercase;
   }
   .other {
@@ -386,10 +386,10 @@
   .gap small {
     grid-column: 2 / -1;
     color: var(--text-soft);
-    font-size: 0.8em;
+    font-size: var(--size-small);
   }
   .gap small.good {
-    color: #4fd08a;
+    color: var(--closing);
   }
   .gap small.bad {
     color: var(--bad);
@@ -411,12 +411,12 @@
     border-bottom: 1px solid var(--hairline);
     font-variant-numeric: tabular-nums;
   }
-  .wear .side {
-    /* 5.5em of the window's text, like the lines below it. */
-    width: 6.875em;
+  /* As wide as the first column of the lines below it. */
+  .wear .first {
+    width: 5.5em;
   }
   .wear small {
-    font-size: 0.8em;
+    font-size: var(--size-small);
   }
   .wear .cliff {
     padding: 0 0.4em;
@@ -450,10 +450,10 @@
     font-size: 1.15em;
   }
   .weekend small {
-    font-size: 0.8em;
+    font-size: var(--size-small);
   }
   .weekend .good {
-    color: #4fd08a;
+    color: var(--closing);
     font-weight: 700;
   }
   .weekend .bad {
@@ -465,12 +465,12 @@
     align-items: center;
     gap: 0.35em;
     color: var(--text-soft);
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   h3 {
     padding: 0.6em 0.9em 0.2em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     text-transform: uppercase;
   }
   ul {
@@ -478,7 +478,7 @@
     margin: 0;
     padding: 0 0.8em 0.6em;
     overflow: hidden;
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   li {
     padding: 0.25em 0;

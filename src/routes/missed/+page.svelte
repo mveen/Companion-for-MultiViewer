@@ -218,7 +218,7 @@
     height: 100vh;
     container-type: size;
     /* Looks transparent while nothing shows, but is solid enough to catch a click anywhere. */
-    background: rgba(0, 0, 0, 0.004);
+    background: var(--see-through);
     color: var(--text);
     font-family: var(--font-ui);
     font-size: clamp(11px, 2.3cqw, 28px);
@@ -281,7 +281,7 @@
   .sub {
     margin-top: 0.15em;
     color: var(--text-soft);
-    font-size: 0.88em;
+    font-size: var(--size-small);
   }
   .action {
     flex: none;
@@ -289,7 +289,7 @@
     border: 1px solid var(--control-on);
     border-radius: var(--corner);
     background: var(--message-blue);
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   .action.on {
     background: transparent;
@@ -306,7 +306,7 @@
     border-radius: 50%;
     background: transparent;
     color: var(--text-soft);
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   .icon:hover {
     color: var(--text);
@@ -342,6 +342,12 @@
   .fill.waiting {
     animation-play-state: paused;
   }
+  /* Reduce motion: the ring fills in four calm steps. The animation stays, because its end closes the line. */
+  @media (prefers-reduced-motion: reduce) {
+    .fill {
+      animation-timing-function: steps(4);
+    }
+  }
   @keyframes fill-up {
     to {
       stroke-dashoffset: 0;
@@ -358,7 +364,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 4.6em 1fr 1em;
+    grid-template-columns: 5.2em 1fr 1em;
     align-items: baseline;
     gap: 0.5em;
     width: 100%;
@@ -367,7 +373,7 @@
     border-top: 1px solid var(--hairline);
     background: transparent;
     text-align: left;
-    font-size: 0.9em;
+    font-size: var(--size-small);
   }
   .row:not(:disabled):hover {
     background: var(--panel-raised);
@@ -378,7 +384,7 @@
   }
   .time {
     color: var(--text-muted);
-    font-size: 0.9em;
+    font-size: var(--size-small);
     white-space: nowrap;
   }
   .line {
@@ -387,7 +393,7 @@
   }
   .play {
     color: var(--text-muted);
-    font-size: 0.8em;
+    font-size: var(--size-label);
   }
   footer {
     flex: none;
@@ -398,6 +404,6 @@
     padding: 0.4em 0.8em;
     border-top: 1px solid var(--hairline);
     color: var(--text-muted);
-    font-size: 0.8em;
+    font-size: var(--size-label);
   }
 </style>

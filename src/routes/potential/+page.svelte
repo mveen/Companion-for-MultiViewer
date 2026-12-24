@@ -147,16 +147,16 @@
     font-variant-numeric: tabular-nums;
   }
   th {
-    padding: 0.5em 0.5em 0.2em;
+    padding: 0.5em 0.4em 0.2em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 500;
     text-align: left;
     text-transform: uppercase;
     white-space: nowrap;
   }
   td {
-    padding: 0.4em 0.5em;
+    padding: 0.4em;
     border-top: 1px solid var(--hairline);
     white-space: nowrap;
   }
@@ -196,7 +196,7 @@
     border-radius: var(--corner);
     background: var(--panel-raised);
     color: var(--text-soft);
-    font-size: 0.8em;
+    font-size: var(--size-label);
     text-align: center;
   }
   /* Purple, as F1 shows the fastest sector of the session. */
@@ -210,17 +210,17 @@
   }
   /* Knocked out in an earlier part: still listed, but clearly no longer in it (as MultiViewer does). */
   tr.out td {
-    opacity: 0.4;
+    opacity: 0.6;
   }
   tr.divider td {
     padding: 0.5em 0.9em 0.2em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 500;
     text-transform: uppercase;
   }
   .state {
-    font-size: 0.85em;
+    font-size: var(--size-small);
     font-weight: 700;
     color: var(--text-soft);
   }
@@ -247,16 +247,16 @@
   .theory .label {
     margin-right: 0.5em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     text-transform: uppercase;
   }
   .theory .muted {
-    font-size: 0.8em;
+    font-size: var(--size-small);
   }
   footer {
     margin-top: auto;
     padding: 0.4em 0.9em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
   }
 </style>

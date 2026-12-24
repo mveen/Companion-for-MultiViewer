@@ -32,8 +32,8 @@
     <button class="link" onclick={() => void updater.look(true)}><Icon d={FOOTER_ICONS.updates} size={17} />{i18n.t("update.checkNow")}</button>
     <button class="link" disabled={core.busy} title={i18n.t("backup.exportHint")} onclick={() => backup.export()}><Icon d={FOOTER_ICONS.exportSettings} size={17} />{i18n.t("backup.export")}</button>
     <button class="link" disabled={core.busy} title={i18n.t("backup.importHint")} onclick={() => backup.import()}><Icon d={FOOTER_ICONS.importSettings} size={17} />{i18n.t("backup.import")}</button>
-    <button class="link" onclick={() => showView("shortcuts")}><Icon d={FOOTER_ICONS.shortcuts} size={17} />{i18n.t("shortcuts.open")}</button>
-    <button class="link" onclick={() => showView("about")}><Icon d={FOOTER_ICONS.about} size={17} />{i18n.t("about.open")}</button>
+    <button class="link" id="open-shortcuts" onclick={() => showView("shortcuts")}><Icon d={FOOTER_ICONS.shortcuts} size={17} />{i18n.t("shortcuts.open")}</button>
+    <button class="link" id="open-about" onclick={() => showView("about")}><Icon d={FOOTER_ICONS.about} size={17} />{i18n.t("about.open")}</button>
   </div>
 </footer>
 

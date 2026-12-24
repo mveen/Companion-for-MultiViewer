@@ -53,8 +53,8 @@
 
 {#snippet colourOf(id: string, colour: string, set: (colour: string) => void)}
   <span class="colour">
-    <input type="color" value={colour} aria-labelledby={id} onchange={(e) => set(e.currentTarget.value)} />
-    <input class="hex" type="text" autocomplete="off" spellcheck="false" maxlength="7" value={colour} aria-labelledby={id} onchange={(e) => typed(e.currentTarget, colour, set)} />
+    <input type="color" value={colour} aria-labelledby="{id} lv-col-colour" onchange={(e) => set(e.currentTarget.value)} />
+    <input class="hex" type="text" autocomplete="off" spellcheck="false" maxlength="7" value={colour} aria-labelledby="{id} lv-col-colour" onchange={(e) => typed(e.currentTarget, colour, set)} />
   </span>
 {/snippet}
 
@@ -148,7 +148,7 @@
         {#if now.base?.kind === "colour"}
           {@const fixed = now.base}
           {@render colourOf("lv-base-name", fixed.colour, (colour) => lights.update({ base: { ...fixed, colour } }))}
-          <Stepper id="lv-base-name" value={fixed.brightness} min={BRIGHTNESS_MIN} max={BRIGHTNESS_MAX} step={BRIGHTNESS_STEP} unit="%" set={(brightness) => lights.update({ base: { ...fixed, brightness } })} />
+          <Stepper id="lv-base-name lv-col-brightness" value={fixed.brightness} min={BRIGHTNESS_MIN} max={BRIGHTNESS_MAX} step={BRIGHTNESS_STEP} unit="%" set={(brightness) => lights.update({ base: { ...fixed, brightness } })} />
           <span id="lv-base-name" hidden>{i18n.t("lights.fixed")}</span>
         {/if}
         <button class="ghost" disabled={!now.base || sceneGone} onclick={() => lights.try(null)}>{i18n.t("lights.tryNow")}</button>
@@ -164,9 +164,9 @@
           <thead>
             <tr>
               <th scope="col" colspan="2">{i18n.t("lights.col.situation")}</th>
-              <th scope="col">{i18n.t("lights.col.colour")}</th>
-              <th scope="col">{i18n.t("lights.col.brightness")}</th>
-              <th scope="col">{i18n.t("lights.col.length")}</th>
+              <th scope="col" id="lv-col-colour">{i18n.t("lights.col.colour")}</th>
+              <th scope="col" id="lv-col-brightness">{i18n.t("lights.col.brightness")}</th>
+              <th scope="col" id="lv-col-length">{i18n.t("lights.col.length")}</th>
               <th></th>
             </tr>
           </thead>
@@ -178,7 +178,7 @@
                 <td class="on"><Switch on={rule.on} labelledby={id} onclick={() => change(s, { on: !rule.on })} /></td>
                 <th scope="row" {id}>{i18n.t(situationKey(s))}</th>
                 <td class="tint">{@render colourOf(id, rule.colour, (colour) => change(s, { colour }))}</td>
-                <td class="bright"><Stepper {id} value={rule.brightness} min={BRIGHTNESS_MIN} max={BRIGHTNESS_MAX} step={BRIGHTNESS_STEP} unit="%" set={(brightness) => change(s, { brightness })} /></td>
+                <td class="bright"><Stepper id="{id} lv-col-brightness" value={rule.brightness} min={BRIGHTNESS_MIN} max={BRIGHTNESS_MAX} step={BRIGHTNESS_STEP} unit="%" set={(brightness) => change(s, { brightness })} /></td>
                 <td class="time">
                   <span class="length">
                     {#if !isMoment(s)}
@@ -189,7 +189,7 @@
                         </select>
                       </span>
                     {/if}
-                    {#if !rule.hold}<Stepper {id} value={rule.seconds} min={SECONDS_MIN} max={SECONDS_MAX} unit="s" set={(seconds) => change(s, { seconds })} />{/if}
+                    {#if !rule.hold}<Stepper id="{id} lv-col-length" value={rule.seconds} min={SECONDS_MIN} max={SECONDS_MAX} unit="s" set={(seconds) => change(s, { seconds })} />{/if}
                   </span>
                 </td>
                 <td class="end"><button class="ghost" disabled={!now.base} aria-label={`${i18n.t("lights.try")}: ${i18n.t(situationKey(s))}`} onclick={() => lights.try(s)}>{i18n.t("lights.try")}</button></td>
@@ -337,7 +337,7 @@
   .dim th,
   .dim .colour,
   .dim .length {
-    opacity: 0.55;
+    opacity: 0.7;
   }
   /* Narrow window: each situation on lines of its own, so nothing hides behind a scroll bar. */
   @media (max-width: 1200px) {

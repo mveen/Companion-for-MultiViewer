@@ -157,7 +157,7 @@
     box-sizing: border-box;
     height: 100vh;
     /* Looks transparent while no message shows, but is solid enough to catch a click anywhere. */
-    background: rgba(0, 0, 0, 0.004);
+    background: var(--see-through);
     color: var(--text);
     font-family: var(--font-ui);
     font-size: 16px;
@@ -182,6 +182,11 @@
   .bar.visible {
     opacity: 1;
     transform: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bar {
+      transform: none;
+    }
   }
   .stripe {
     flex: none;
@@ -212,7 +217,7 @@
     color: var(--text);
   }
   .line:nth-child(2) {
-    font-size: 0.82em;
+    font-size: var(--size-small);
     font-weight: 400;
     color: var(--text-soft);
   }
@@ -235,7 +240,7 @@
     font-size: 0.92em;
   }
   .red {
-    color: var(--f1-red);
+    color: var(--red-text);
   }
   .orange {
     color: var(--flag-yellow);

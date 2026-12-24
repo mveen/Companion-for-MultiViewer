@@ -108,5 +108,6 @@ Before a release, with a replay open:
 
 ## What is not covered
 
-There is no automatic test of the real Mac app or a live broadcast, no comparison of pictures, no
-automatic accessibility check and no measured coverage. See the [backlog](backlog.md).
+There is no automatic test of the real Mac app or a live broadcast, no comparison of pictures and no
+measured coverage. Accessibility is only checked in part: text sizes, reduced motion, flashing and the
+keyboard in the settings window, but not contrast, colour blindness or a screen reader. See the [backlog](backlog.md).

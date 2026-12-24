@@ -224,7 +224,7 @@
         <div class="label">
           {i18n.t("director.screen")}
           {#if (screens?.length ?? 0) > 1}
-            <select value={screen?.id ?? ""} onchange={(e) => void choose(e.currentTarget.value)}>
+            <select aria-label={i18n.t("director.screen")} value={screen?.id ?? ""} onchange={(e) => void choose(e.currentTarget.value)}>
               {#each screens ?? [] as s (s.id)}
                 <option value={s.id}>{s.tla || s.id}</option>
               {/each}
@@ -237,7 +237,7 @@
             <span class="tla" style="color: {tint(colour)}">{shot.tla}</span>
             <span class="why">{reasonText(shot.reason)}</span>
           </div>
-          <div class="bar"><i style="width: {progress * 100}%"></i></div>
+          <div class="bar" aria-hidden="true"><i style="width: {progress * 100}%"></i></div>
         {:else}
           <p class="muted">{i18n.t("director.waiting")}</p>
         {/if}
@@ -311,7 +311,7 @@
     gap: 0.6em;
     margin-bottom: 0.5em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
@@ -334,7 +334,7 @@
     padding: 0.15em 0.4em;
     border-radius: var(--corner);
     background: var(--f1-red);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -360,7 +360,7 @@
   .muted {
     margin: 0.4em 0 0;
     color: var(--text-muted);
-    font-size: 0.8em;
+    font-size: var(--size-small);
   }
   .label + .muted {
     margin-top: 0;
@@ -388,7 +388,7 @@
     color: var(--text-soft);
   }
   .log {
-    font-size: 0.85em;
+    font-size: var(--size-small);
     color: var(--text-muted);
   }
   .log .time {
@@ -406,7 +406,7 @@
     background: var(--panel-raised);
     color: var(--text);
     font: inherit;
-    font-size: 0.85em;
+    font-size: var(--size-small);
     cursor: pointer;
   }
   button:disabled {
@@ -424,7 +424,7 @@
     gap: 1em;
     padding: 0.3em 0;
     color: var(--text-soft);
-    font-size: 0.9em;
+    font-size: var(--size-small);
     cursor: pointer;
   }
   .toggle input {

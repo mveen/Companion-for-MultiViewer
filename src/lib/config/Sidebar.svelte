@@ -57,7 +57,7 @@
         <button class="pick" id="page-{name}" aria-current={page === name ? "page" : undefined} onclick={() => onselect(name)}>
           <span class="tile-icon"><Icon d={PAGE_ICONS[name]} size={22} /></span>
           <span class="name">{i18n.t(`config.page.${name}`)}</span>
-          <span class="now" class:warn={now[name].warn}>{#if now[name].warn}<span class="dot"></span>{/if}<span class="now-text">{now[name].text}</span></span>
+          <span class="now" class:warn={now[name].warn}>{#if now[name].warn}<span class="dot"></span>{/if}<span class="now-text">{now[name].text}</span>{#if now[name].warn}<span class="unseen">, {i18n.t("config.attention")}</span>{/if}</span>
         </button>
       </li>
     {/each}
@@ -193,7 +193,7 @@
   .filter button {
     flex: 1 1 auto;
     padding: 0 5px;
-    font-size: 12.5px;
+    font-size: 12px;
   }
   h3 {
     margin: 0;
@@ -201,14 +201,5 @@
     font-size: 12px;
     font-weight: 500;
     color: var(--c-muted);
-  }
-  /* Read out, not shown: the dot has it as its title. */
-  .unseen {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 </style>

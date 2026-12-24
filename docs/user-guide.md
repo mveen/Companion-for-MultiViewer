@@ -58,6 +58,7 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Crash detection**: invisible until a car stops on track, then flashes the
   driver's name. It watches speed and engine revs, and also the car's position: after
   a heavy crash the last speed can stay on screen while the car stands still.
+  With **Reduce motion** on in macOS it does not flash but stays red with a white edge.
 - **Rain radar**: rain around the circuit over the last 10 minutes and the
   next hour, with a 3-hour rain outlook.
 - **Moments**: the race control list, filtered by incidents, penalties or your

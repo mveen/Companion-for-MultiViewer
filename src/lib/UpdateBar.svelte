@@ -15,8 +15,9 @@
   const percent = $derived(phase.kind === "downloading" ? progressPercent(phase.received, phase.total) : null);
 </script>
 
+<div class="announce" role="status">
 {#if barVisible(phase)}
-  <section class="update {tone}" role="status" aria-live="polite" aria-label={i18n.t("update.title")}>
+  <section class="update {tone}" aria-label={i18n.t("update.title")}>
     <span class="dot"></span>
     <div class="text">
       {#if phase.kind === "checking"}
@@ -37,7 +38,8 @@
       {:else if phase.kind === "downloading"}
         <p>
           <b>{i18n.t("update.downloading", { version: versionName(phase.version) })}</b>
-          {percent === null ? i18n.t("update.megabytes", { mb: megabytes(phase.received) }) : `${percent}%`}
+          <!-- The bar below says it too; reading out every per cent would never stop. -->
+          <span aria-hidden="true">{percent === null ? i18n.t("update.megabytes", { mb: megabytes(phase.received) }) : `${percent}%`}</span>
         </p>
         <progress max="100" value={percent ?? undefined} aria-label={i18n.t("update.progress")}></progress>
       {:else if phase.kind === "restarting"}
@@ -65,6 +67,7 @@
     </div>
   </section>
 {/if}
+</div>
 
 <style>
   .update {

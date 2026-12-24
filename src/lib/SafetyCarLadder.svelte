@@ -89,7 +89,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5em;
-    font-size: 0.8em;
+    font-size: var(--size-label);
   }
   .what {
     color: var(--alert-yellow);
@@ -120,7 +120,7 @@
     position: relative;
     height: 3.6em;
     margin: 0.2em 0.9em;
-    font-size: 0.8em;
+    font-size: var(--size-label);
   }
   .axis {
     position: absolute;
@@ -135,7 +135,7 @@
     top: 1.15em;
     height: 1.3em;
     border: 1px dashed var(--alert-yellow);
-    background: repeating-linear-gradient(45deg, rgba(240, 214, 42, 0.18) 0 5px, rgba(240, 214, 42, 0.07) 5px 10px);
+    background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--alert-yellow) 18%, transparent) 0 5px, color-mix(in srgb, var(--alert-yellow) 7%, transparent) 5px 10px);
   }
   .ghost {
     position: absolute;
@@ -167,7 +167,7 @@
     top: 0;
     transform: translateX(-50%);
     font-weight: 700;
-    font-size: 0.85em;
+    font-size: var(--size-small);
     white-space: nowrap;
   }
   .label.below {
@@ -191,7 +191,7 @@
   }
   .after small {
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     white-space: nowrap;
   }
   .after .rejoin {
@@ -206,7 +206,7 @@
   }
   .gap {
     color: var(--text-soft);
-    font-size: 0.9em;
+    font-size: var(--size-small);
   }
   .none {
     color: var(--text-muted);
@@ -223,10 +223,10 @@
   }
   @container (max-width: 21em) {
     .after {
-      gap: 0 0.5em;
+      gap: 0 0.45em;
     }
     .after > div + div {
-      padding-left: 0.5em;
+      padding-left: 0.4em;
     }
   }
 </style>

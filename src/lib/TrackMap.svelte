@@ -139,7 +139,7 @@
     dominant-baseline: central;
   }
   .num {
-    font-size: 0.8em;
+    font-size: var(--size-label);
     fill: var(--text-muted);
   }
   .num.on {
@@ -187,7 +187,7 @@
     stroke-width: 1.5;
   }
   .name text {
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   .name .dark {
     fill: var(--ink);

@@ -107,7 +107,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.3em 0.6em;
-    font-size: 0.8em;
+    font-size: var(--size-small);
   }
   input {
     width: 3.5em;
@@ -126,7 +126,7 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 0.85em;
+    font-size: var(--size-small);
     cursor: pointer;
   }
   form button[type="submit"] {
@@ -134,7 +134,7 @@
     background: var(--message-blue);
   }
   .edit {
-    font-size: 0.75em;
+    font-size: var(--size-label);
   }
   .muted {
     color: var(--text-muted);

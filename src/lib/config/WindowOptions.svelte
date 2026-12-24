@@ -163,8 +163,8 @@
   <StepRow id="s-jump" text={i18n.t("config.jumpSeconds")} value={settings.value.jumpSeconds} min={JUMP_SECONDS_MIN} max={JUMP_SECONDS_MAX} step={5} set={(n) => settings.update({ jumpSeconds: n })} />
 {:else if name === "missed"}
   <div class="row">
-    <span>{i18n.t("shortcuts.action.away")}</span>
-    <button class="ghost" onclick={() => showView("shortcuts")}>{shortcutLabel(settings.value.shortcuts.away) || i18n.t("shortcuts.off")}</button>
+    <span id="s-away">{i18n.t("shortcuts.action.away")}</span>
+    <button class="ghost" id="open-shortcuts-away" aria-describedby="s-away" onclick={() => showView("shortcuts")}>{shortcutLabel(settings.value.shortcuts.away) || i18n.t("shortcuts.off")}</button>
   </div>
 {:else if name === "quali"}
   <StepRow id="s-quali" text={i18n.t("config.qualiRows")} value={settings.value.qualiRows} min={QUALI_ROWS_MIN} max={QUALI_ROWS_MAX} set={(n) => settings.update({ qualiRows: n })} />
@@ -191,7 +191,7 @@
       {i18n.t("pitTable.row")}
       <small class="row-note">{i18n.t("pitTable.rowSummary", { n: lossRows.length, own: lossRows.filter((r) => r.own).length, check: lossRows.filter((r) => r.normalSource === "few" || r.normalSource === "default").length })}</small>
     </span>
-    <button class="ghost" aria-describedby="s-pittable" onclick={() => showView("pitLoss")}>{i18n.t("pitTable.open")} ›</button>
+    <button class="ghost" id="open-pitloss" aria-describedby="s-pittable" onclick={() => showView("pitLoss")}>{i18n.t("pitTable.open")} ›</button>
   </div>
   <StepRow id="s-scshare" text={i18n.t("config.scLossShare")} value={settings.value.scLossShare} min={LOSS_SHARE_MIN} max={LOSS_SHARE_MAX} step={LOSS_SHARE_STEP} set={(n) => settings.update({ scLossShare: n })} />
   <StepRow id="s-vscshare" text={i18n.t("config.vscLossShare")} value={settings.value.vscLossShare} min={LOSS_SHARE_MIN} max={LOSS_SHARE_MAX} step={LOSS_SHARE_STEP} set={(n) => settings.update({ vscLossShare: n })} />
@@ -205,7 +205,7 @@
       {i18n.t("director.help.open")}
       <small class="row-note">{i18n.t("director.help.summary", { on: TRIGGERS.filter((t) => settings.value.directorTriggers[t]).length, all: TRIGGERS.length })}</small>
     </span>
-    <button class="ghost" aria-describedby="s-director" onclick={() => showView("director")}>{i18n.t("pitTable.open")} ›</button>
+    <button class="ghost" id="open-director" aria-describedby="s-director" onclick={() => showView("director")}>{i18n.t("pitTable.open")} ›</button>
   </div>
 {/if}
 

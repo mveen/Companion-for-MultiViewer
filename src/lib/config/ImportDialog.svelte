@@ -46,7 +46,7 @@
   }
   .confirm h2 {
     margin: 0 0 8px;
-    font-size: 17px;
+    font-size: 18px;
   }
   .confirm p,
   .confirm ul {

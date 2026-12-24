@@ -94,6 +94,11 @@
     flex-direction: column;
     height: 100%;
   }
+  /* The user lets the text grow and shrink with the window: then everything keeps its proportions. */
+  .body:not(.fixed) {
+    --size-small: 0.85em;
+    --size-label: 0.75em;
+  }
   /* Presses fall through to the body, which is a drag region: only the pressed element itself counts as one. */
   .body:not(.interactive) > *,
   .body.placing > * {

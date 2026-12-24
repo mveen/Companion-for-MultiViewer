@@ -405,11 +405,11 @@
     border: 1px solid var(--hairline);
     border-radius: var(--corner);
     background: transparent;
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   .duelHead button {
     padding: 0.1em 0.6em;
-    font-size: 1.2em;
+    font-size: 1.3em;
     line-height: 1;
   }
   nav button.on {
@@ -428,7 +428,7 @@
     padding: 0.35em 0.9em;
     background: var(--alert-yellow);
     color: var(--ink);
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   tr.mine td {
     background: var(--panel-raised);
@@ -441,7 +441,7 @@
     padding: 0.1em 0.5em;
     border-radius: var(--corner);
     font-weight: 700;
-    font-size: 0.9em;
+    font-size: var(--size-small);
   }
   .scv.free {
     background: var(--good-bg);
@@ -477,7 +477,7 @@
     padding: 0.4em 0.5em 0.2em;
     background: var(--panel);
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 500;
     text-align: left;
     text-transform: uppercase;
@@ -515,7 +515,7 @@
   }
   .passers {
     margin-left: 0.4em;
-    font-size: 0.9em;
+    font-size: var(--size-small);
   }
   .tyres {
     display: inline-flex;
@@ -544,7 +544,7 @@
     margin-top: auto;
     padding: 0.4em 0.9em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
   }
   .undercut {
     flex: 1;
@@ -573,7 +573,7 @@
   h2,
   .duelHead {
     margin: 0;
-    font-size: 0.85em;
+    font-size: var(--size-small);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -647,7 +647,7 @@
     background: var(--flag-red);
   }
   .big {
-    font-size: 1.4em;
+    font-size: 1.3em;
   }
   .rejoin b {
     font-size: 2em;
