@@ -1,34 +1,56 @@
-# Compiles and tests the Rust core on a Mac: ci.yml runs on Linux and never sees the code behind
-# #[cfg(target_os = "macos")]. Only runs when the core changes.
+# Runs the tests of the Rust core on a real Mac, at night: GitHub often has no Mac free, so a pull
+# request would wait for hours. Mistakes in the code behind #[cfg(target_os = "macos")] are already
+# found on Linux by ci.yml, for every pull request.
 #
-# Macs count ten times in the free minutes of a private repository, so there it only runs when
-# started by hand. In a public repository it is free and runs by itself.
+# Only when the core changed since the last time this succeeded. If no Mac was free, the check fails
+# and is tried again the next night.
+# In a public repository GitHub switches the schedule off after 60 days without activity.
 name: Mac
 
 on:
-  pull_request:
-    paths:
-      - src-tauri/**
-      - .github/workflows/mac.yml
-  push:
-    branches: [main]
-    paths:
-      - src-tauri/**
-      - .github/workflows/mac.yml
+  schedule:
+    - cron: "23 2 * * *" # 02:23 UTC
   workflow_dispatch:
 
-# A new push to the same pull request stops the previous check.
 concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: mac
 
 permissions:
   contents: read
 
 jobs:
+  changed:
+    name: Did the core change?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to find the last run that succeeded
+    outputs:
+      core: ${{ steps.compare.outputs.core }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: repos/${{ github.repository }}/actions/workflows/mac.yml/runs
+        run: |
+          last=$(gh api "$RUNS?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -n "$last" ] \
+            && git diff --quiet "$last" HEAD -- src-tauri .github/workflows/mac.yml; then
+            echo "Nothing changed since the last time."
+            echo "core=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "core=true" >> "$GITHUB_OUTPUT"
+          fi
+
   rust:
     name: Rust on a Mac (clippy, cargo test)
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    needs: changed
+    if: needs.changed.outputs.core == 'true'
     runs-on: macos-26 # Apple silicon, like the app
     timeout-minutes: 30
     env:

@@ -20,16 +20,19 @@ macOS and of the real MultiViewer, is tried by hand on a Mac.
 | The real app | It starts on Linux with a fake MultiViewer, shows the race and keeps running | [`app-check.mjs`](../tools/app-check.mjs) | `npm run app-check` (Linux only) |
 | Screens | Every window of the built app in a real browser, in five languages | Playwright with Chrome | `npm run build && npm run test:screens` |
 | Rust quality | The layout, and suspicious code with no warnings allowed | rustfmt, clippy | part of `npm run verify` |
-| Mac-only code | clippy and the Rust tests on a Mac of GitHub | [`mac.yml`](../.github/workflows/mac.yml) | when `src-tauri` changes |
+| Mac-only code | Whether it compiles, and suspicious code, without a Mac | clippy, [`mac-check.mjs`](../tools/mac-check.mjs) | `npm run mac-check` (Linux only) |
+| The core on a Mac | clippy and the Rust tests on a Mac of GitHub | [`mac.yml`](../.github/workflows/mac.yml) | every night, if `src-tauri` changed |
 | Known vulnerabilities | npm and Rust packages | npm audit, cargo audit | every Monday |
 | Newest Rust | Everything in `ci.yml` on `main`, also when nothing changed | [`weekly.yml`](../.github/workflows/weekly.yml) | every Monday |
 | The outside world | Services, the published version, new versions of MultiViewer | [`health.yml`](../.github/workflows/health.yml) | every day |
 
-**`npm run verify` runs everything except the real app and the last four.** GitHub Actions
+**`npm run verify` runs everything except the two checks for Linux only and the last four.** GitHub Actions
 ([`ci.yml`](../.github/workflows/ci.yml)) does the same for every pull request and every change on
-`main`, and starts the real app too. It runs on Linux, so it does not compile the Mac-only code. That happens in
-`mac.yml` and with `npm run dmg` on a Mac. GitHub does not always have a Mac free; then start that check again
-later (**Actions → Mac**).
+`main`, and those two as well. All of that runs on Linux, so a pull request never waits for a Mac.
+
+GitHub often has no Mac free. That is why the tests on a Mac run at night, on `main`. If no Mac was free then
+either, the check fails and is tried again the next night; **Actions → Mac** starts it by hand. To be sure before
+merging a change to the Mac-only code, run `npm run verify` on a Mac: that tests the same.
 
 The screen tests use the installed Google Chrome, or the browser `CHROME_PATH` points to, and have no
 internet access.
