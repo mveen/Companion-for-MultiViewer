@@ -208,6 +208,7 @@ export function linksIn(text) {
 /**
  * Only an answer that says the page is gone, or a name that no longer exists, is a broken link.
  * Anything else can be a website that is busy or does not like programs.
+ * @param {{ status?: number, code?: string }} answer
  */
 export function isGone({ status, code }) {
   return status === 404 || status === 410 || code === "ENOTFOUND";
