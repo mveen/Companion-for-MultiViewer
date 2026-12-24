@@ -175,7 +175,7 @@ async fn poll<S: EventSink>(
         {
             let now_needed = (d.need)();
             if now_needed.cars() && !need.cars() {
-                session.reset(Reset::Gap);
+                session.reset(Reset::Unwatched);
             }
             need = now_needed;
             checked = Some(Instant::now());

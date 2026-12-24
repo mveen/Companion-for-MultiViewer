@@ -175,10 +175,12 @@ export function crossingsFromOpenF1(
 export function neutralLapsFromOpenF1(rows: { lap_number: number | null; message: string; flag: string | null }[]): number[] {
   const laps = new Set<number>();
   let from: number | null = null;
+  let last = 0;
   for (const r of rows) {
     const m = r.message.toUpperCase();
     const lap = r.lap_number;
     if (lap === null) continue;
+    last = Math.max(last, lap);
     // Older seasons write "VIRTUAL SAFETY CAR DEPLOYED", 2026 writes "VSC DEPLOYED".
     if (/(SAFETY CAR|VSC) DEPLOYED/.test(m) || r.flag === "RED") from ??= lap;
     const ends = /SAFETY CAR IN THIS LAP|(SAFETY CAR|VSC) ENDING|RESUME|RESTART/.test(m) || (r.flag === "GREEN" && from !== null && /TRACK CLEAR/.test(m));
@@ -187,6 +189,8 @@ export function neutralLapsFromOpenF1(rows: { lap_number: number | null; message
       from = null;
     }
   }
+  // Still going on at the end: the race finished that way.
+  if (from !== null) for (let l = from; l <= last; l++) laps.add(l);
   return [...laps].sort((a, b) => a - b);
 }
 

@@ -67,6 +67,13 @@ describe("OpenF1 conversion", () => {
         { lap_number: 47, message: "VSC ENDING", flag: null },
       ]),
     ).toEqual([23, 24, 25, 26, 31, 32, 46, 47]);
+    // Finished behind the Safety Car.
+    expect(
+      neutralLapsFromOpenF1([
+        { lap_number: 50, message: "SAFETY CAR DEPLOYED", flag: null },
+        { lap_number: 52, message: "CHEQUERED FLAG", flag: "CHEQUERED" },
+      ]),
+    ).toEqual([50, 51, 52]);
   });
 });
 

@@ -23,6 +23,8 @@ struct Inner {
     button: bool,
     /// Does not answer (network gone).
     down: bool,
+    /// Carries out a command at once, but answers this much later.
+    slow: Duration,
     /// No longer knows the key.
     forgotten: bool,
     /// Every command: when, address and content.
@@ -104,6 +106,8 @@ impl FakeBridge {
                         if buf.len() >= end + 4 + length {
                             let body = serde_json::from_slice(&buf[end + 4..]).unwrap_or(Value::Null);
                             let (status, answer) = respond(&inner, &head, body);
+                            let slow = inner.lock().unwrap().slow;
+                            tokio::time::sleep(slow).await;
                             let text = answer.to_string();
                             let reply = format!(
                                 "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}",
@@ -435,4 +439,21 @@ async fn a_preview_works_without_a_session() {
     wait_until("the answer", || rig.lights.status().showing.is_none()).await;
     rig.lights.preview(None);
     wait_until("the default", || rig.bridge.log().len() == 3).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quitting_or_forgetting_while_a_command_is_on_its_way_also_puts_the_scene_back() {
+    for how in ["quit-early", "forget-early"] {
+        let rig = Rig::new(how).await;
+        rig.bridge.set(|b| b.slow = Duration::from_millis(300));
+        rig.track(TrackState::Red);
+        wait_until("red on its way", || rig.bridge.log() == [RED]).await;
+        assert_eq!(rig.lights.status().showing, None, "not answered yet");
+        match how {
+            "quit-early" => rig.lights.close().await,
+            _ => rig.lights.forget().await.unwrap(),
+        }
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(rig.bridge.log(), [RED, "scene s1"], "{how}");
+    }
 }

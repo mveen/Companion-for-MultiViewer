@@ -111,6 +111,7 @@ fn open_step(app: &AppHandle, label: &str, step: Step) -> Result<(), String> {
             placement::move_and_remember(app, label, rect)?;
             let window = app.get_webview_window(label).ok_or_else(|| format!("window not found: {label}"))?;
             crate::window_menu::show_on_active_desktop(&window).map_err(|e| e.to_string())?;
+            crate::shortcuts::forget_hidden(app, label);
             let _ =
                 app.emit("overlay-visibility", crate::OverlayVisibility { label: label.to_string(), visible: true });
             crate::overlays_changed(app);

@@ -222,6 +222,12 @@ impl CrashDetector {
         self.caution_at = None;
     }
 
+    /// The same, after a time we did not see: a car first has to drive before it can be reported.
+    pub fn reset_unseen(&mut self) {
+        self.reset();
+        self.assume_moving = false;
+    }
+
     fn reset_streaks(&mut self) {
         for track in self.tracks.values_mut() {
             track.weird = 0;
@@ -249,8 +255,7 @@ impl CrashDetector {
         if let (Some(previous), Some(now)) = (self.last_secs, now_secs)
             && (now - previous).abs() > SEEK_JUMP_SECS
         {
-            self.reset();
-            self.assume_moving = false;
+            self.reset_unseen();
         }
         if now_secs.is_some() {
             self.last_secs = now_secs;
@@ -747,5 +752,14 @@ mod tests {
             json!({ "id": 3, "number": "1", "name": "Max VERSTAPPEN",
                     "tla": "VER", "color": "#3671C6" })
         );
+    }
+
+    #[test]
+    fn a_car_that_stood_still_before_we_looked_is_no_new_crash() {
+        let mut rig = Rig::race();
+        rig.det.reset_unseen();
+        assert!(rig.ticks(60, &field_with_stopped(&["1"])).is_empty());
+        // Another car that stops after that is.
+        assert_eq!(rig.ticks(10, &field_with_stopped(&["1", "2"])).len(), 1);
     }
 }

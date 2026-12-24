@@ -157,8 +157,8 @@ followed screen is paused.
 
 Press ⌃⌥A (or **Step away** in Moments) before you leave the room, and again when you are back. **What I missed** then
 shows in one line what happened: overtakes, pit stops, messages, flags and stopped cars. It closes by itself, but waits
-while you open the list or hold the mouse over it. In Moments the list stays until you step away again. In a replay, click
-a row to watch it.
+while you open the list or hold the mouse over it. In Moments the list stays until you step away again or another
+session starts. In a replay, click a row to watch it.
 
 Overtakes are not sent by F1: Companion sees them in the running order. In two races of 2026, 98% of what it found
 was also in OpenF1.
@@ -195,6 +195,7 @@ Right-click a window for **Reload** and **Always on top**, and in a My driver wi
 the active window; closing the settings window quits the app. **Cmd+Q** quits.
 
 A window you have never placed opens on the screen with your mouse pointer; the others return to where you left them.
+A place on a screen that is not connected is kept until you place the window somewhere else.
 
 ## Settings window
 

@@ -635,6 +635,18 @@ async fn a_stopped_car_is_reported_once_and_disappears_after_the_display_time() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_pit_stops_go_with_the_session() {
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(crash_body(0, 250.0))));
+    let url = start_server(mode.clone()).await;
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(Recorder::default(), shared.clone(), url, Duration::from_millis(40)));
+    wait_until("pit stops", || shared.lock().unwrap().pits.is_some()).await;
+    *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
+    wait_until("no pit stops", || shared.lock().unwrap().pits.is_none()).await;
+    task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn alerts_are_cleared_when_multiviewer_goes_away_or_has_no_session() {
     let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(crash_body(0, 250.0))));
     let url = start_server(mode.clone()).await;
