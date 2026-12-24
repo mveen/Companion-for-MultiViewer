@@ -28,10 +28,8 @@ installed copies. Then, for every version:
    With `npm run release -- --dry-run` nothing is uploaded.
 4. Install the new version through the bar in the app, and check the build number.
 
-A release stays a draft until every file is uploaded. If it fails halfway, run the command again: it only does what is
-missing. It publishes here and in the
-[old downloads repository](https://github.com/mveen/companion-for-multiviewer-releases), because apps installed before
-24 December 2026 only look there, until that one is archived.
+A release stays a draft until every file is uploaded, and the app does not find it before that. If it fails halfway, run
+the command again.
 
 ## Checksums and the list of packages
 

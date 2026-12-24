@@ -6,9 +6,7 @@
 //  2. builds the app as version 0.1.<build> with the update files (tools/build.mjs);
 //  3. makes a release v0.1.<build> with the .dmg, the update archive (.app.tar.gz),
 //     latest.json (the file the app checks, always read from the newest release), the list
-//     of all packages and the signed checksums of all these files;
-//  4. does the same in mveen/companion-for-multiviewer-releases, where the downloads used to
-//     be and older installed apps still look. That stops by itself once it is archived.
+//     of all packages and the signed checksums of all these files.
 //
 // `npm run release -- --dry-run` does steps 1 and 2 and puts all files of the release in
 // one folder, without uploading anything. `--checked` skips the question whether the checks by hand
@@ -36,8 +34,6 @@ import { appVersion, baseVersion, buildNumber, git } from "./version.mjs";
 export const FORGE = "https://github.com";
 export const OWNER = "mveen";
 export const REPO = "Companion-for-MultiViewer";
-/** Where the downloads were until December 2026. Apps installed before then only look there. */
-export const OLD_REPO = "companion-for-multiviewer-releases";
 export const PLATFORM = "darwin-aarch64";
 export const KEY_PATH = join(homedir(), ".tauri", "companion-for-multiviewer.key");
 export const KEYCHAIN_KEY_PASSWORD = "companion-updater-key";
@@ -264,34 +260,24 @@ function newest(dir, suffix) {
   return last ? join(dir, last) : null;
 }
 
-/**
- * The repositories that get this version: this one, and the old one until it is archived.
- * Stops when this one is private: nobody could download from it.
- */
-export function targets() {
-  const state = (repo) => JSON.parse(gh(["api", `repos/${OWNER}/${repo}`]));
-  if (state(REPO).private) stop(`${SLUG} is still private, so nobody could download this version. Make it public first.`);
-  return state(OLD_REPO).archived ? [REPO] : [REPO, OLD_REPO];
-}
-
 /** The tag of the previous version, or "" for the first. */
 function lastVersionTag() {
   return git("describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^") || "";
 }
 
-/** Releases of a repository, drafts included. */
-function releases(repo) {
-  return JSON.parse(gh(["api", `repos/${OWNER}/${repo}/releases?per_page=100`]) || "[]");
+/** All releases, drafts included. */
+function releases() {
+  return JSON.parse(gh(["api", `repos/${SLUG}/releases?per_page=100`]) || "[]");
 }
 
 /** Whether this version is already out (a draft left by a failed run does not count). */
-export function isPublished(tag, repo = REPO) {
-  return releases(repo).some((r) => r.tag_name === tag && !r.draft);
+export function isPublished(tag) {
+  return releases().some((r) => r.tag_name === tag && !r.draft);
 }
 
 /**
  * Puts all files of a release in a folder, under their final names, and returns their paths.
- * The checksums are made here, of exactly what is uploaded: latest.json differs per repository.
+ * The checksums are made here, of exactly what is uploaded.
  * `signer` signs the list; tests swap in a fake one.
  */
 export function collectFiles(dir, { version, dmg, archive, feedFile, sbomFile, signer = sign }) {
@@ -313,14 +299,13 @@ export function collectFiles(dir, { version, dmg, archive, feedFile, sbomFile, s
 /**
  * Makes the release with its files. It stays a draft until every file is there,
  * so the app's update check (which reads the newest release) never sees half of one.
- * `commit`: what the tag points at; only for the repository that has the source code.
+ * `commit`: what the tag points at.
  */
 /** @param {Record<string, any>} release */
-export function publishRelease({ repo = REPO, commit = "", version, tag, notes, ...sources }) {
-  const slug = `${OWNER}/${repo}`;
+export function publishRelease({ commit, version, tag, notes, ...sources }) {
   // A draft left behind by an earlier run that failed halfway is replaced.
-  for (const r of releases(repo)) {
-    if (r.draft && r.tag_name === tag) gh(["api", "-X", "DELETE", `repos/${slug}/releases/${r.id}`]);
+  for (const r of releases()) {
+    if (r.draft && r.tag_name === tag) gh(["api", "-X", "DELETE", `repos/${SLUG}/releases/${r.id}`]);
   }
   // gh names each file after the file itself, so the files go to a folder under their final names.
   const dir = mkdtempSync(join(tmpdir(), "companion-release-"));
@@ -328,21 +313,21 @@ export function publishRelease({ repo = REPO, commit = "", version, tag, notes, 
     const files = collectFiles(dir, /** @type {any} */ ({ version, ...sources }));
     const notesFile = join(dir, "notes.md");
     writeFileSync(notesFile, releaseBody(version, notes));
-    console.log(`\nUploading the release to ${slug}`);
-    gh(["release", "create", tag, ...files, "--repo", slug, "--title", `Companion for MultiViewer ${version}`,
-      "--notes-file", notesFile, "--draft", ...(commit ? ["--target", commit] : [])]);
-    gh(["release", "edit", tag, "--repo", slug, "--draft=false", "--latest"]);
+    console.log(`\nUploading the release to ${SLUG}`);
+    gh(["release", "create", tag, ...files, "--repo", SLUG, "--title", `Companion for MultiViewer ${version}`,
+      "--notes-file", notesFile, "--draft", "--target", commit]);
+    gh(["release", "edit", tag, "--repo", SLUG, "--draft=false", "--latest"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-/** The repositories that still miss this version. Stops when none does. */
-export function remaining(version) {
-  // After an upload that failed halfway, only the repository that misses this version gets it.
-  const repos = targets().filter((repo) => !isPublished(`v${version}`, repo));
-  if (repos.length === 0) stop(`Version ${version} is already published.`);
-  return repos;
+/** Stops when nobody could download this version, or when it is already out. */
+export function checkCanPublish(version) {
+  if (JSON.parse(gh(["api", `repos/${SLUG}`])).private) {
+    stop(`${SLUG} is still private, so nobody could download this version. Make it public first.`);
+  }
+  if (isPublished(`v${version}`)) stop(`Version ${version} is already published.`);
 }
 
 /** Shows the checks by hand and stops unless they were done. */
@@ -366,7 +351,7 @@ async function main() {
 
   const version = appVersion(baseVersion(), buildNumber());
   const tag = `v${version}`;
-  const repos = dryRun ? [REPO] : remaining(version);
+  if (!dryRun) checkCanPublish(version);
   if (!dryRun && !args.includes("--checked")) await askForChecks();
 
   process.env.TAURI_SIGNING_PRIVATE_KEY = key;
@@ -385,21 +370,17 @@ async function main() {
   const sbomFile = join(BUNDLE, SBOM);
   writeSbom(version, commit, sbomFile);
   const feedFile = join(BUNDLE, "latest.json");
-  // Each repository refers to its own files: a signature only fits the build it was made for.
-  const writeFeed = (repo) => {
-    const feed = latestJson({
-      version,
-      notes,
-      date: new Date(),
-      url: downloadUrl(tag, assetName(version, "update"), FORGE, OWNER, repo),
-      signature: readFileSync(`${archive}.sig`, "utf8"),
-    });
-    writeFileSync(feedFile, `${JSON.stringify(feed, null, 2)}\n`);
-  };
+  const feed = latestJson({
+    version,
+    notes,
+    date: new Date(),
+    url: downloadUrl(tag, assetName(version, "update")),
+    signature: readFileSync(`${archive}.sig`, "utf8"),
+  });
+  writeFileSync(feedFile, `${JSON.stringify(feed, null, 2)}\n`);
   console.log(`\nBuilt ${basename(dmg)}`);
   const sources = { version, dmg, archive, feedFile, sbomFile };
   if (dryRun) {
-    writeFeed(REPO);
     const dir = join(BUNDLE, "upload");
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir);
@@ -408,10 +389,7 @@ async function main() {
     return;
   }
 
-  for (const repo of repos) {
-    writeFeed(repo);
-    publishRelease({ repo, commit: repo === REPO ? commit : "", tag, notes, ...sources });
-  }
+  publishRelease({ commit, tag, notes, ...sources });
   // Where "What's new" of the next version starts.
   git("tag", "-f", tag);
   console.log(`\n✔ Published ${version}: ${FORGE}/${OWNER}/${REPO}/releases/tag/${tag}\n`);

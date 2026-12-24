@@ -56,7 +56,8 @@ off by default, with a key in the QR code. No app per phone, and no server on th
 ## 10. One public repository with its full history (December 2026)
 
 Code and downloads come together here, with every earlier pull request: a clean start would hide how the app was made.
-Installed apps still look in the old repository, so that is archived later and never deleted.
+Apps from before then look for updates in the old downloads repository. Its last version, 0.1.482, leads them here, so
+that repository can be archived but never deleted.
 
 ## 11. Dependabot for package updates (December 2026)
 

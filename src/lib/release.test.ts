@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assetName, checksByHand, collectFiles, isPublished, remaining, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, OLD_REPO, PLATFORM, prTitle, releaseBody, targets } from "../../tools/release.mjs";
+import { assetName, checksByHand, collectFiles, checkCanPublish, isPublished, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, PLATFORM, prTitle, releaseBody } from "../../tools/release.mjs";
 import { CHECKSUMS } from "../../tools/checksums.mjs";
 import tauriConf from "../../src-tauri/tauri.conf.json";
 
@@ -26,7 +26,7 @@ describe("publishing a version", () => {
   });
 
   it("puts latest.json exactly where the app looks for it", () => {
-    expect(tauriConf.plugins.updater.endpoints).toEqual([feedUrl(), feedUrl(undefined, undefined, OLD_REPO)]);
+    expect(tauriConf.plugins.updater.endpoints).toEqual([feedUrl()]);
     expect(feedUrl()).toBe("https://github.com/mveen/Companion-for-MultiViewer/releases/latest/download/latest.json");
   });
 
@@ -106,14 +106,13 @@ describe("uploading to GitHub", () => {
   type Call = string[];
 
   /** A fake GitHub CLI that remembers every command. */
-  function fakeGh(state: { private?: boolean; archived?: boolean; releases: { id: number; tag_name: string; draft: boolean }[] }) {
+  function fakeGh(state: { private?: boolean; releases: { id: number; tag_name: string; draft: boolean }[] }) {
     const calls: Call[] = [];
     setGh((args: string[]) => {
       calls.push(args);
       if (args[0] === "api" && args.length === 2) {
         if (args[1].includes("/releases")) return JSON.stringify(state.releases);
-        const old = args[1].endsWith(OLD_REPO);
-        return JSON.stringify({ private: !old && !!state.private, archived: old && !!state.archived });
+        return JSON.stringify({ private: !!state.private });
       }
       return "";
     });
@@ -145,24 +144,9 @@ describe("uploading to GitHub", () => {
     expect(new Set([...listed, CHECKSUMS, `${CHECKSUMS}.minisig`])).toEqual(new Set(readdirSync(dir)));
   });
 
-  it("also publishes in the old repository until that is archived", () => {
-    fakeGh({ releases: [] });
-    expect(targets()).toEqual(["Companion-for-MultiViewer", "companion-for-multiviewer-releases"]);
-    fakeGh({ archived: true, releases: [] });
-    expect(targets()).toEqual(["Companion-for-MultiViewer"]);
-  });
-
   it("does not publish where nobody can download", () => {
     fakeGh({ private: true, releases: [] });
-    expect(() => targets()).toThrow(/still private/);
-  });
-
-  it("gives the old repository its own release, without a commit it does not have", () => {
-    const calls = fakeGh({ releases: [] });
-    publishRelease({ repo: OLD_REPO, version: "0.1.180", tag: "v0.1.180", notes: "", ...files() });
-    expect(calls[0]).toEqual(["api", "repos/mveen/companion-for-multiviewer-releases/releases?per_page=100"]);
-    expect(calls[1][calls[1].indexOf("--repo") + 1]).toBe("mveen/companion-for-multiviewer-releases");
-    expect(calls[1]).not.toContain("--target");
+    expect(() => checkCanPublish("0.1.180")).toThrow(/still private/);
   });
 
   it("counts only a finished release as published", () => {
@@ -196,11 +180,11 @@ describe("uploading to GitHub", () => {
     expect(calls).toHaveLength(4);
   });
 
-  it("after a run that stopped halfway, does only what is missing", () => {
+  it("tries again after a run that stopped halfway, but never publishes a version twice", () => {
     const published = { id: 1, tag_name: "v0.1.180", draft: false };
     fakeGh({ releases: [{ ...published, draft: true }] });
-    expect(remaining("0.1.180")).toEqual(["Companion-for-MultiViewer", OLD_REPO]);
+    expect(() => checkCanPublish("0.1.180")).not.toThrow();
     fakeGh({ releases: [published] });
-    expect(() => remaining("0.1.180")).toThrow(/already published/);
+    expect(() => checkCanPublish("0.1.180")).toThrow(/already published/);
   });
 });
