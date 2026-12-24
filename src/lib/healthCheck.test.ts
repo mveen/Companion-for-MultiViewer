@@ -1,6 +1,5 @@
 // The daily check (tools/health-check.mjs) without network: what counts as a good answer,
 // when it looks again, and which issues it opens and closes.
-// @ts-expect-error Node type definitions are not installed
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {

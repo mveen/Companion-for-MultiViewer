@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript build tool, run by Node; Node type definitions are not installed.
 // Which open-source packages end up in the app, with their licences and licence
 // texts. Collected anew on every `npm run build` (also by `npm run dmg`), so the
 // About view can never fall behind the code:

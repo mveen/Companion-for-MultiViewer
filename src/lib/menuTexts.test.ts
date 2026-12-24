@@ -1,4 +1,3 @@
-// @ts-expect-error type error without @types/node package
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { translate } from "./i18n/core";

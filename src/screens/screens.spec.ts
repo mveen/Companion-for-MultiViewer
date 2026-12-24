@@ -1,9 +1,7 @@
 // Opens every window of the built app in a real browser, with example data, in every
 // language, and checks that it shows what it should without errors.
 // Run with `npm run build && npm run test:screens`.
-// @ts-expect-error type error without @types/node package
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-// @ts-expect-error type error without @types/node package
 import process from "node:process";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { preview, type PreviewServer } from "vite";

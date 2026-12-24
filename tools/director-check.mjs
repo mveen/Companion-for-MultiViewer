@@ -94,7 +94,7 @@ async function swap(old, tla, lead) {
     }
     if (typeof t === "number") last = t;
     // Does it not load while covered? After 5 s, sync first, then bring it to the front (like Companion).
-    if (fresh && tReveal === null && Date.now() - t0 - tId > 5000) {
+    if (fresh && tId !== null && tReveal === null && Date.now() - t0 - tId > 5000) {
       tReveal = Date.now() - t0;
       if (!fresh.state?.live) {
         await gql("mutation($id: ID!) { playerSync(id: $id) }", { id: lead.id });

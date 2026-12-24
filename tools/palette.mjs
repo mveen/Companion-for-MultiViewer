@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript build tool, run by Node; Node type definitions are not installed.
 // Draws docs/images/palette.svg, the colours in docs/design-system.md, from the real
 // colours in theme.css and config.css. Run `npm run palette` after changing a colour;
 // src/lib/docs.test.ts fails when the picture is out of date.

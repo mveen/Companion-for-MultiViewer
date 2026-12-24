@@ -1,6 +1,5 @@
 // A new window has to be registered in the core, the app settings, its page, the texts
 // the README and the user guide too. These tests compare each of them with the list in windows.ts.
-// @ts-expect-error type error without @types/node package
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TILE_ICONS } from "./configIcons";

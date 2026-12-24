@@ -36,7 +36,7 @@ function csv(name) {
   const [head, ...rows] = fs.readFileSync(path.join(dir, name), "utf8").trim().split(/\r?\n/);
   const cols = head.split(",");
   return rows.map((r) => {
-    const v = r.match(/("([^"]*)"|[^,]*)(,|$)/g).map((x) => x.replace(/,$/, "").replace(/^"|"$/g, ""));
+    const v = (r.match(/("([^"]*)"|[^,]*)(,|$)/g) ?? []).map((x) => x.replace(/,$/, "").replace(/^"|"$/g, ""));
     return Object.fromEntries(cols.map((c, i) => [c, v[i]]));
   });
 }
@@ -102,7 +102,7 @@ const rows = Object.entries(byCircuit)
       to: Math.max(...years),
     };
   })
-  .filter(Boolean)
+  .filter((r) => r !== null)
   .sort((a, b) => a.key - b.key);
 
 const lines = rows.map((r) => `  ${r.key}: { seconds: ${r.seconds}, stops: ${r.stops}, from: ${r.from}, to: ${r.to} }, // ${r.ref}`);

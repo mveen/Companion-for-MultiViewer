@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript build tool, run by Node; Node type definitions are not installed.
 // The app's version number, the same everywhere: in the config window, in the
 // About view, in the update check and in the name of the .dmg.
 //

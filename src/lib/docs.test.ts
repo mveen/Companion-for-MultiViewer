@@ -1,6 +1,5 @@
 // The documentation is checked against the code, so it cannot quietly fall behind:
 // links between files, the privacy page, the picture of the colours and the core's files.
-// @ts-expect-error type error without @types/node package
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONNECTIONS, STORED } from "./about";

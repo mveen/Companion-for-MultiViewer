@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript tool, run by Node; Node type definitions are not installed.
 // Looks from the outside whether everything Companion depends on still works. GitHub runs it
 // every day (.github/workflows/health.yml); it does not need MultiViewer or a Mac.
 //
@@ -56,7 +55,7 @@ const LAP_QUERY = "/laps?session_key=9839&driver_number=1&lap_number=5";
 /** Zandvoort. */
 const CIRCUIT = "/55/2026";
 /** Spa-Francorchamps: a circuit with its own forecast model. */
-const FORECAST_CIRCUIT = circuitByKey(7);
+const FORECAST_CIRCUIT = /** @type {import("../src/lib/radar/circuits.ts").Circuit} */ (circuitByKey(7));
 
 // ---- Judging, without network (covered by src/lib/healthCheck.test.ts) ----
 // Every judge returns what is wrong, as a list of short sentences. Empty means good.
@@ -138,6 +137,7 @@ export function parseVersion(text) {
 
 export function isNewer(version, known) {
   const [a, b] = [parseVersion(version), parseVersion(known)];
+  if (!a || !b) throw new Error(`not a version: ${a ? known : version}`);
   const at = a.findIndex((n, i) => n !== b[i]);
   return at >= 0 && a[at] > b[at];
 }
@@ -277,6 +277,10 @@ export const ISSUES = {
 /** A problem we can describe ourselves; its message may be shown. */
 class Unexpected extends Error {}
 
+/**
+ * @param {string} url
+ * @param {RequestInit & { seconds?: number }} options
+ */
 async function ask(url, { seconds = TIMEOUT_S, ...options } = {}) {
   return fetch(url, {
     ...options,
@@ -423,7 +427,11 @@ export async function attempt(check) {
 
 const failed = (results) => results.some((r) => r.status === "problem");
 
-/** Every check, and once more after a pause for what failed: first shortly, then after `secondTryMs`. */
+/**
+ * Every check, and once more after a pause for what failed: first shortly, then after `secondTryMs`.
+ * @param {any[]} checks
+ * @param {{ secondTryMs?: number, wait?: (ms: number) => Promise<unknown> }} options
+ */
 export async function runChecks(checks, { secondTryMs = 0, wait = sleep } = {}) {
   const twice = async (check) => {
     const first = await attempt(check);

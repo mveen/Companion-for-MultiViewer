@@ -1,7 +1,6 @@
 // Each window may only call the app commands it uses (src-tauri/capabilities).
 // A command without permission fails silently for the user, so this checks both
 // ways: nothing missing, and nothing more than needed.
-// @ts-expect-error type error without @types/node package
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

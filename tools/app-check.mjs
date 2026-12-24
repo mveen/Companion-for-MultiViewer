@@ -1,4 +1,3 @@
-// @ts-nocheck: a plain JavaScript tool, run by Node; Node type definitions are not installed.
 // Starts the real app on Linux against the fake MultiViewer and looks from the outside whether
 // it works: the window, the data, the way back to MultiViewer, and no crash. GitHub runs it with
 // every pull request (.github/workflows/ci.yml).
@@ -55,6 +54,7 @@ const logs = { app: "", mock: "" };
 
 function start(command, args, options) {
   // In a group of its own, so that the helpers of the app (WebKit) stop with it.
+  /** @type {import("node:child_process").ChildProcessWithoutNullStreams & { failed?: string }} */
   const child = spawn(command, args, { detached: true, ...options });
   child.on("error", (e) => (child.failed = e.message));
   started.push(child);
@@ -108,7 +108,7 @@ function freePort(port = 0) {
     const server = createServer();
     server.once("error", () => fail(new Error(`port ${port} is in use; is Companion running?`)));
     server.listen(port, "0.0.0.0", () => {
-      const found = server.address().port;
+      const { port: found } = /** @type {import("node:net").AddressInfo} */ (server.address());
       server.close(() => done(found));
     });
   });
@@ -159,7 +159,7 @@ async function listen(key, heard) {
   if (response.status !== 200) throw new Error(`the phone got ${response.status}`);
   void (async () => {
     const messages = new Messages();
-    for await (const part of response.body)
+    for await (const part of response.body ?? [])
       for (const sealed of messages.push(part))
         for (const { event, payload } of session.news(sealed)) heard[event] = { payload, at: Date.now() };
   })().catch(() => {}); // The app stopped: `alive` tells. A message that does not open: nothing new is heard.

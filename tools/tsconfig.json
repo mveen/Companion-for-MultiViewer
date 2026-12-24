@@ -1,16 +1,20 @@
 {
-  // Only for `npm run lint`: it lets the rules see which calls in these scripts return a promise.
-  // The scripts themselves are plain JavaScript, run by Node; their types are not checked.
+  // Types for the scripts in this folder, checked by `npm run check`. They are plain JavaScript, so a
+  // parameter without a type is fine here; the pages have a stricter configuration of their own.
+  "include": ["*.mjs", "../vite.config.js"],
   "compilerOptions": {
     "allowJs": true,
-    "checkJs": false,
-    "strict": true,
+    "checkJs": true,
     "noEmit": true,
     "target": "esnext",
     "module": "esnext",
     "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
-    "types": []
-  },
-  "include": ["*.mjs"]
+    "types": ["node"],
+    "strict": true,
+    "noImplicitAny": false,
+    "useUnknownInCatchVariables": false
+  }
 }
