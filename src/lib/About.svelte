@@ -222,21 +222,23 @@
     <p>{i18n.t("about.store.intro")}</p>
     <div class="places">
       {#each PLACES as place (place)}
-        <div class="place">
-          <h3>{i18n.t(`about.store.place.${place}` as MessageKey)}</h3>
-          {#if placePath(place)}<p class="mono selectable path">{placePath(place)}</p>{/if}
-          {#if place === "cache"}
-            <p class="hint">{i18n.t("about.store.cacheText")}</p>
-          {:else}
-            <dl>
-              {#each STORED.filter((s) => s.place === place) as item (item.name)}
-                <dt class="mono selectable">{item.name}</dt>
-                <dd>{i18n.t(item.text)}</dd>
-              {/each}
-            </dl>
-          {/if}
-          {#if place === "support"}<p class="hint">{i18n.t("about.store.backupNote")}</p>{/if}
-          {#if place === "logs"}<p class="hint">{i18n.t("about.store.logsNote")}</p>{/if}
+        <div class="slot">
+          <div class="place">
+            <h3>{i18n.t(`about.store.place.${place}` as MessageKey)}</h3>
+            {#if placePath(place)}<p class="mono selectable path">{placePath(place)}</p>{/if}
+            {#if place === "cache"}
+              <p class="hint">{i18n.t("about.store.cacheText")}</p>
+            {:else}
+              <dl>
+                {#each STORED.filter((s) => s.place === place) as item (item.name)}
+                  <dt class="mono selectable">{item.name}</dt>
+                  <dd>{i18n.t(item.text)}</dd>
+                {/each}
+              </dl>
+            {/if}
+            {#if place === "support"}<p class="hint">{i18n.t("about.store.backupNote")}</p>{/if}
+            {#if place === "logs"}<p class="hint">{i18n.t("about.store.logsNote")}</p>{/if}
+          </div>
         </div>
       {/each}
     </div>
@@ -268,12 +270,16 @@
       {/each}
       <div class="place">
         <h3>{i18n.t("about.security.extra")}</h3>
-        {#each CAPABILITIES.extra as cap (cap.permissions[0])}
-          <p class="hint">{cap.windows.map((w) => i18n.t(`window.${w}` as MessageKey)).join(", ")}</p>
-          <ul class="mono selectable perms">
-            {#each cap.permissions as perm (perm)}<li>{perm}</li>{/each}
-          </ul>
-        {/each}
+        <div class="extra">
+          {#each CAPABILITIES.extra as cap (cap.permissions[0])}
+            <div>
+              <p class="hint">{cap.windows.map((w) => i18n.t(`window.${w}` as MessageKey)).join(", ")}</p>
+              <ul class="mono selectable perms">
+                {#each cap.permissions as perm (perm)}<li>{perm}</li>{/each}
+              </ul>
+            </div>
+          {/each}
+        </div>
       </div>
     </div>
   </section>
@@ -374,16 +380,18 @@
   .checks {
     list-style: none;
     padding: 0;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    /* Two columns when there is room: the full width would make very long lines. */
+    columns: 2 440px;
+    column-gap: 32px;
+    margin: 0 0 -8px;
   }
   .checks li {
+    break-inside: avoid;
+    /* No margin: a browser may drop that at the end of a column. */
+    padding-bottom: 8px;
     display: flex;
     gap: 10px;
     align-items: flex-start;
-    max-width: 90ch;
   }
   .checks svg {
     flex: none;
@@ -437,11 +445,25 @@
     border-color: var(--c-ok-line);
     color: var(--c-ok-text);
   }
-  .places,
+  /* Columns, not a grid: a short card does not get the height of the longest one beside it. */
+  .places {
+    columns: 440px;
+    column-gap: 10px;
+    margin-bottom: -10px;
+  }
+  .slot {
+    break-inside: avoid;
+    padding-bottom: 10px;
+  }
   .caps {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    display: flex;
+    flex-direction: column;
     gap: 10px;
+  }
+  .extra {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 10px 18px;
   }
   .place {
     display: flex;
@@ -490,8 +512,13 @@
   }
   .perms {
     margin: 0;
+    columns: 210px;
+    column-gap: 18px;
     padding-left: 18px;
     color: var(--c-soft);
+  }
+  .perms li {
+    break-inside: avoid;
   }
   .chips {
     list-style: none;

@@ -101,7 +101,6 @@
   }
   .head .muted {
     margin-top: 3px;
-    max-width: 90ch;
   }
   .pair {
     flex-direction: row;

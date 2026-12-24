@@ -625,6 +625,19 @@ describe("the configuration window", () => {
     }
   });
 
+  it.concurrent("uses the width of a wide window in About", async ({ expect }) => {
+    const opened = await openConfig();
+    const { page } = opened;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.locator("footer .link").last().click();
+    const rights = (selector: string) => page.locator(selector).evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().right)));
+    const [text] = await rights("#about-report p");
+    const [card] = await rights("#about-report");
+    expect(card - text).toBeLessThan(30);
+    for (const list of ["#about-summary li", "#about-security .checks li", ".slot"]) expect(new Set(await rights(list)).size, list).toBe(2);
+    await check(opened);
+  });
+
   it.concurrent("selects the problem report when copying is refused", async ({ expect }) => {
     // No answer from the core either: the rest of the report is still there.
     const opened = await openConfig({ problem_report_data: null });

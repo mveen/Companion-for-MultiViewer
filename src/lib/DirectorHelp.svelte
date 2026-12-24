@@ -65,7 +65,6 @@
 
 <style>
   .rules {
-    max-width: 90ch;
     color: var(--c-soft);
   }
   ol,

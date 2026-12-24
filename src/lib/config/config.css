@@ -369,7 +369,6 @@ body {
 }
 :where(.subpage) p {
   margin: 0;
-  max-width: 90ch;
   color: var(--c-soft);
 }
 :where(.subpage) .hint {

@@ -218,7 +218,6 @@
   }
   .head .muted {
     margin-top: 3px;
-    max-width: 90ch;
   }
   .setup-row label {
     min-width: 130px;
