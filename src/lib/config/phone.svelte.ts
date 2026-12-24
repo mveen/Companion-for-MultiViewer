@@ -1,9 +1,7 @@
 // The page "Phone" in the settings window: what the core says about the phone's connection.
 import { invoke } from "@tauri-apps/api/core";
 import { listenAll } from "../events";
-
-export type PhoneDoor = { interface: string; address: string; qr: string; size: number };
-export type PhoneStatus = { enabled: boolean; error: "port" | null; phones: number; addresses: PhoneDoor[] };
+import type { PhoneStatus } from "../coreTypes";
 
 class Phone {
   status = $state<PhoneStatus | null>(null);

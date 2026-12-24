@@ -9,7 +9,31 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The kinds of session for which a setup can open by itself.
-pub const KINDS: [&str; 3] = ["practice", "qualifying", "race"];
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SetupKind {
+    Practice,
+    Qualifying,
+    Race,
+}
+
+impl SetupKind {
+    const ALL: [SetupKind; 3] = [SetupKind::Practice, SetupKind::Qualifying, SetupKind::Race];
+
+    /// As the settings window and the file with setups write it.
+    pub fn name(self) -> &'static str {
+        match self {
+            SetupKind::Practice => "practice",
+            SetupKind::Qualifying => "qualifying",
+            SetupKind::Race => "race",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<SetupKind> {
+        SetupKind::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+}
 
 /// Longest name we save (characters).
 pub const NAME_MAX: usize = 60;
@@ -32,7 +56,7 @@ pub struct Setup {
 pub type Setups = Vec<Setup>;
 
 pub fn is_kind(kind: &str) -> bool {
-    KINDS.contains(&kind)
+    SetupKind::from_name(kind).is_some()
 }
 
 /// A name without spaces around it and not too long. `None` if nothing is left.
@@ -121,10 +145,11 @@ pub fn serialize(setups: &Setups) -> String {
 
 /// What the settings window shows of a setup.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "SetupSummary"))]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub name: String,
-    pub session: Option<String>,
+    pub session: Option<SetupKind>,
     /// The windows, in the fixed order.
     pub windows: Vec<String>,
     /// Saved with the same screens as now.
@@ -136,7 +161,7 @@ pub fn summary(setups: &[Setup], screens: &[Rect]) -> Vec<Summary> {
         .iter()
         .map(|s| Summary {
             name: s.name.clone(),
-            session: s.session.clone(),
+            session: s.session.as_deref().and_then(SetupKind::from_name),
             windows: windows::OVERLAYS
                 .iter()
                 .filter(|label| s.windows.contains_key(**label))
@@ -183,9 +208,9 @@ pub fn plan(layout: &Layout, monitors: &[Rect]) -> Vec<(&'static str, Step)> {
 /// Which kind of session MultiViewer shows, and exactly which session (`id`), so that
 /// the settings window opens a profile once per session and not at every measurement.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct SessionType {
-    /// `practice`, `qualifying` or `race` (like `KINDS`).
-    pub kind: &'static str,
+    pub kind: SetupKind,
     pub id: String,
 }
 
@@ -194,9 +219,9 @@ pub struct SessionType {
 pub fn session_type(state: &serde_json::Value) -> Option<SessionType> {
     let info = state.get("SessionInfo")?;
     let kind = match info.get("Type").and_then(serde_json::Value::as_str)? {
-        "Practice" => KINDS[0],
-        "Qualifying" => KINDS[1],
-        "Race" => KINDS[2],
+        "Practice" => SetupKind::Practice,
+        "Qualifying" => SetupKind::Qualifying,
+        "Race" => SetupKind::Race,
         _ => return None,
     };
     let text = |key: &str| match info.get(key) {
@@ -204,7 +229,7 @@ pub fn session_type(state: &serde_json::Value) -> Option<SessionType> {
         Some(serde_json::Value::Number(n)) => n.to_string(),
         _ => String::new(),
     };
-    let id = format!("{}|{}|{}|{}", text("Key"), text("StartDate"), kind, text("Name"));
+    let id = format!("{}|{}|{}|{}", text("Key"), text("StartDate"), kind.name(), text("Name"));
     Some(SessionType { kind, id })
 }
 
@@ -218,16 +243,25 @@ mod tests {
         let fp = read(
             serde_json::json!({"Key": 9550, "Type": "Practice", "Name": "Practice 2", "StartDate": "2026-08-28T15:00:00"}),
         );
-        assert_eq!(fp.as_ref().map(|s| s.kind), Some("practice"));
+        assert_eq!(fp.as_ref().map(|s| s.kind), Some(SetupKind::Practice));
         assert_eq!(fp.unwrap().id, "9550|2026-08-28T15:00:00|practice|Practice 2");
         assert_eq!(
             read(serde_json::json!({"Type": "Qualifying", "Name": "Sprint Qualifying"})).unwrap().kind,
-            "qualifying"
+            SetupKind::Qualifying
         );
-        assert_eq!(read(serde_json::json!({"Type": "Race", "Name": "Sprint"})).unwrap().kind, "race");
+        assert_eq!(read(serde_json::json!({"Type": "Race", "Name": "Sprint"})).unwrap().kind, SetupKind::Race);
         let fp1 = read(serde_json::json!({"Key": 1, "Type": "Practice", "Name": "Practice 1"})).unwrap();
         let fp2 = read(serde_json::json!({"Key": 2, "Type": "Practice", "Name": "Practice 2"})).unwrap();
         assert_ne!(fp1.id, fp2.id);
+    }
+
+    #[test]
+    fn a_kind_has_one_name_in_the_file_and_in_the_windows() {
+        for kind in SetupKind::ALL {
+            assert_eq!(SetupKind::from_name(kind.name()), Some(kind));
+            assert_eq!(serde_json::to_value(kind).unwrap(), kind.name());
+        }
+        assert_eq!(SetupKind::from_name("sprint"), None);
     }
 
     #[test]

@@ -11,6 +11,7 @@ pub const DUEL_RESPONSE_LAPS: u32 = 8;
 const MAX_DUELS: usize = 12;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum DuelStatus {
     /// The defender has not stopped yet, or their out lap is still in progress.
@@ -22,6 +23,7 @@ pub enum DuelStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DuelDriver {
     pub number: String,
@@ -33,6 +35,7 @@ pub struct DuelDriver {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DuelLap {
     pub lap: u32,
@@ -41,6 +44,7 @@ pub struct DuelLap {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Duel {
     pub id: String,
@@ -48,6 +52,7 @@ pub struct Duel {
     pub attacker: DuelDriver,
     /// Was driving directly ahead.
     pub defender: DuelDriver,
+    /// On the lap before the first stop, like `DuelLap::gap`.
     pub gap_before: f64,
     pub laps: Vec<DuelLap>,
     pub status: DuelStatus,

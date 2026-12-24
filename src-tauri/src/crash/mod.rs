@@ -85,6 +85,7 @@ impl Default for CrashConfig {
 
 /// One alert as the window shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CrashAlert {
     /// Increasing number; the window recognises a new alert by it.

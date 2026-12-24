@@ -50,6 +50,7 @@ miss. The rest is in the documentation:
   and each action must be in the list `Act`.
 - `src/lib/config` holds the parts of the settings window, `src/lib/windows.ts` the list
   of all overlay windows.
+- `src/lib/coreTypes.ts` is made from the Rust types: after changing one, `npm run types`.
 - Colours used in more than one place have a name in `src/lib/theme.css` (settings
   window: `src/lib/config/config.css`).
 

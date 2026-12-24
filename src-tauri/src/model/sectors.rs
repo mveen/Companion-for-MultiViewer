@@ -6,6 +6,7 @@ use serde_json::Value;
 
 /// Flag state of one track sector (marshal sector).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum SectorFlag {
     Yellow,
@@ -16,6 +17,7 @@ pub enum SectorFlag {
 
 /// A sector where a flag is waving now. Sectors that are not in the list are clear.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct FlaggedSector {
     pub sector: u32,
@@ -24,6 +26,7 @@ pub struct FlaggedSector {
 
 /// Overview of all sectors, derived from the Race Control messages.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SectorOverview {
     /// Highest sector number that appeared in a message (even if it is clear again).

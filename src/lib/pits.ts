@@ -2,56 +2,9 @@
 // undercut duels; this decides what each row says and where a car would rejoin.
 import { PIT_LOSS_BY_CIRCUIT, type CircuitPitLoss } from "./pitLossHistory";
 import type { Field } from "./race";
+import type { Duel, PitBoard, PitStop } from "./coreTypes";
 
-export type Stage = "inLane" | "outLap" | "done";
-export type PitStop = {
-  id: string;
-  number: string;
-  tla: string;
-  name: string;
-  colour: string;
-  lap: number;
-  at: number | null;
-  /** Seconds from pit entry to pit exit. */
-  pitLane: number | null;
-  /** `pitLane` comes from F1 itself, not from our own measurement. */
-  official: boolean;
-  /** Stationary time, only when F1 sends it. */
-  stationary: number | null;
-  compoundBefore: string;
-  ageBefore: number | null;
-  compoundAfter: string;
-  newAfter: boolean | null;
-  positionBefore: number | null;
-  positionAfter: number | null;
-  /** Gap to the leader just before pit entry. */
-  gapBefore?: number | null;
-  neutralised: boolean;
-  stage: Stage;
-  loss: number | null;
-  /** Started from the pit lane: not a real stop, left out of every comparison. */
-  pitLaneStart: boolean;
-};
-export type DuelStatus = "waiting" | "worked" | "failed" | "stayedOut";
-export type DuelDriver = { number: string; tla: string; name: string; colour: string; lap: number | null; compound: string };
-export type Duel = {
-  id: string;
-  attacker: DuelDriver;
-  defender: DuelDriver;
-  /** Positive = attacker ahead. */
-  gapBefore: number;
-  laps: { lap: number; gap: number }[];
-  status: DuelStatus;
-  gain: number | null;
-};
-export type PitBoard = {
-  stops: PitStop[];
-  duels: Duel[];
-  loss: { seconds: number | null; stops: number };
-  leaderGaps: { number: string; gap: number | null }[];
-  /** Track time (ms, player clock) of this board, only while a car is in the pit lane. */
-  now?: number | null;
-};
+export type { Duel, PitBoard, PitStop } from "./coreTypes";
 
 /** Same as `DUEL_MAX_GAP` in the core: an undercut starts within this gap. */
 export const DUEL_MAX_GAP = 5.0;

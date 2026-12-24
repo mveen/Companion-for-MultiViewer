@@ -180,6 +180,7 @@ pub async fn save_backup(
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "OpenedBackup"))]
 pub struct Opened {
     name: String,
     text: String,

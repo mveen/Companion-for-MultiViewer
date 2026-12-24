@@ -66,6 +66,8 @@ flate2 = "1"
 # For the fake Hue Bridge: https with its own certificate.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+# Makes the TypeScript types of what the windows get (ts_types.rs, decision 16); not in the app.
+ts-rs = { version = "12", default-features = false, features = ["serde-compat", "no-serde-warnings"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -158,6 +158,7 @@ pub fn valid_tla(tla: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "DirectorScreen"))]
 #[serde(rename_all = "camelCase")]
 pub struct Screen {
     pub id: String,
@@ -169,6 +170,7 @@ pub struct Screen {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "DirectorCut"))]
 #[serde(rename_all = "camelCase")]
 pub struct Cut {
     pub tla: String,

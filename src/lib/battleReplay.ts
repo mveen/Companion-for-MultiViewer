@@ -51,11 +51,12 @@ function fieldAt(race: RaceLaps, lap: number, history: Map<string, LapGap[]>): F
     const pitting = race.pitLaps[d]?.includes(lap) ?? false;
     const h = history.get(d) ?? [];
     const disturbed = pitting || race.neutralLaps.includes(lap) || lap === 1;
-    h.push({ lap, gap, ahead, disturbed });
+    h.push({ lap, gap, ahead, disturbed, time: null, compound: "" });
     history.set(d, h.slice(-20));
     return {
-      number: d, tla: d, name: d, team: "", colour: "", position: i + 1, gap, laps: lap,
-      inPit: pitting, out: false, compound: "", tyreAge: null, history: [...(history.get(d) as LapGap[])],
+      number: d, tla: d, name: d, team: "", colour: "", position: i + 1, gap, gapToLeader: null, laps: lap,
+      inPit: pitting, out: false, stopped: false, compound: "", tyreAge: null, lastLap: null, history: [...(history.get(d) as LapGap[])],
+      sectors: [],
     };
   });
   return { race: true, lap, totalLaps: race.totalLaps, cars };

@@ -1,7 +1,9 @@
 // Text of a race control message: where to break the lines and what to highlight.
 // Pure functions, covered by rcm.test.ts.
+import type { DriverTag } from "./coreTypes";
 
-export type DriverTag = { number: string; tla: string; colour: string };
+export type { DriverTag } from "./coreTypes";
+
 export type Tone = "red" | "orange" | "green";
 export type Segment = { text: string; colour?: string; tone?: Tone };
 

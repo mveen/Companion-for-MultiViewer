@@ -1,5 +1,8 @@
 // Rows of the sector overview. Pure functions, covered by sectors.test.ts.
 import type { Tone } from "./tone";
+import type { SectorFlag, SectorOverview } from "./coreTypes";
+
+export type { SectorOverview } from "./coreTypes";
 
 /** How the window shows the sectors. */
 export const SECTOR_VIEWS = ["blocks", "circuit"] as const;
@@ -8,13 +11,6 @@ export type SectorView = (typeof SECTOR_VIEWS)[number];
 export const MAP_DRIVERS = ["none", "mine", "all"] as const;
 export type MapDrivers = (typeof MAP_DRIVERS)[number];
 
-export type SectorFlag = "yellow" | "doubleYellow" | "slippery";
-export type SectorOverview = {
-  highest: number;
-  /** Number of marshal sectors of the circuit (from MultiViewer's circuit data); null until known. */
-  total: number | null;
-  flagged: Array<{ sector: number; flag: SectorFlag }>;
-};
 export type SectorRow = { sector: number; flag: SectorFlag | "clear" };
 
 /**

@@ -28,6 +28,7 @@ pub const DRY: [&str; 3] = ["SOFT", "MEDIUM", "HARD"];
 
 /// One lap of a long run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct RunLap {
     /// Lap number in the session.
@@ -40,6 +41,7 @@ pub struct RunLap {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LongRun {
     /// Name of the session as F1 writes it ("Practice 2").
@@ -147,6 +149,7 @@ pub fn find_runs(session: &str, laps: &[&LapRecord], fuel: f64) -> Vec<LongRun> 
 
 /// A driver who is doing a long run now (only in the current session).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Running {
     pub number: String,
@@ -188,6 +191,7 @@ pub fn running(number: &str, laps: &[&LapRecord], stint: usize, in_pit: bool, fu
 
 /// Kind of session in the weekend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "SessionKind"))]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     Practice,
@@ -214,6 +218,7 @@ impl Kind {
 
 /// What we know about a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "SessionState"))]
 #[serde(rename_all = "camelCase")]
 pub enum State {
     /// Not in the archive yet (session in progress or just over).
@@ -296,6 +301,7 @@ impl Store {
 
 /// What the windows receive.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SessionSummary {
     pub key: u64,
@@ -308,17 +314,20 @@ pub struct SessionSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DriverWeekend {
     pub number: String,
     pub tla: String,
     pub name: String,
     pub team: String,
+    /// Without "#", as F1 sends it.
     pub colour: String,
     pub runs: Vec<LongRun>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct WeekendBoard {
     /// The session that is running in MultiViewer now.

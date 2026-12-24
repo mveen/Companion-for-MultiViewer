@@ -7,6 +7,7 @@ use std::time::Duration;
 
 /// Track status as F1 sends it (codes 1, 2, 4, 5, 6, 7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum TrackState {
     AllClear,
@@ -34,6 +35,7 @@ impl TrackState {
 
 /// What the window needs to show the track information.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub track: TrackState,
@@ -56,6 +58,7 @@ impl Snapshot {
 
 /// State of the connection to MultiViewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ConnectionState {
     /// MultiViewer can be reached, but no live timing or replay is running yet.

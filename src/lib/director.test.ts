@@ -30,7 +30,7 @@ import { DEFAULT_SETTINGS } from "./settings";
 function car(number: string, position: number, gap: number | null = 2.5, extra: Partial<Car> = {}): Car {
   return {
     number, tla: `D${number}`, name: "", team: "", colour: "#ff0000", position, gap, laps: 20,
-    inPit: false, out: false, compound: "HARD", tyreAge: 5, history: [], ...extra,
+    inPit: false, out: false, compound: "HARD", tyreAge: 5, history: [], gapToLeader: null, stopped: false, lastLap: null, sectors: [], ...extra,
   };
 }
 const field = (cars: Car[], lap = 20): Field => ({ race: true, lap, totalLaps: 50, cars: [...cars].sort((a, b) => a.position - b.position) });
@@ -257,7 +257,7 @@ describe("lapping", () => {
 
   it("not when the leader's last lap was disturbed or behind the Safety Car", () => {
     const m = newMemory();
-    const disturbed = lap(88.8).map((c) => (c.number === "1" ? { ...c, history: [{ lap: 19, gap: null, ahead: "", disturbed: true }] } : c));
+    const disturbed = lap(88.8).map((c) => (c.number === "1" ? { ...c, history: [{ lap: 19, gap: null, ahead: "", disturbed: true, time: null, compound: "" }] } : c));
     observe(m, field(disturbed), 0);
     expect(candidates(m, input({ field: field(disturbed) }))).toEqual([]);
     observe(m, field(lap(88.8)), 1000, { track: "safetyCar" });
@@ -280,7 +280,7 @@ describe("qualifying", () => {
   function qcar(n: number, best: number | null, extra: Partial<QualiCar> = {}): QualiCar {
     return {
       number: String(n), tla: `C${n}`, name: "", colour: "", position: n, best, knockedOut: false, phase: "pit",
-      afterOutLap: false, sectors: [null, null], bestSectors: [28, 30, 29], ...extra,
+      afterOutLap: false, sectors: [null, null], bestSectors: [28, 30, 29], sessionBest: null, lapMs: null, ...extra,
     };
   }
 
@@ -291,6 +291,9 @@ describe("qualifying", () => {
       cars: Array.from({ length: 16 }, (_, i) =>
         qcar(i + 1, 87 + (i + 1) / 10, i + 1 === 13 ? { phase: "lap", sectors: [27.9, 29.8] } : {}),
       ),
+      out: [],
+      paused: false,
+      practice: false,
     };
     const list = candidates(newMemory(), input({ quali }));
     expect(list).toHaveLength(1);

@@ -1,7 +1,7 @@
 // The director: which onboard to put on the director screen, and when.
 // Pure functions, covered by director.test.ts. The window calls `observe` with every
 // new field, then `decide`; the Rust core does the actual switch in MultiViewer.
-import type { Crash } from "./crash";
+import type { CrashAlert } from "./coreTypes";
 import { buildBoard, type Quali } from "./quali";
 import { findBattles, type BattleRules, type Car, type Field } from "./race";
 
@@ -235,7 +235,7 @@ export type Input = {
   now: number;
   field: Field | null;
   neutral: boolean;
-  crashes: readonly Crash[];
+  crashes: readonly CrashAlert[];
   stoppedMessages: readonly StoppedMessage[];
   quali: Quali | null;
   battle: BattleRules;

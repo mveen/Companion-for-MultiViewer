@@ -178,20 +178,24 @@ pub fn set_on_top(app: AppHandle, label: String, on: bool) -> Result<(), String>
 /// "Switch driver" for a My driver window: the drivers per team, like
 /// "Switch Stream" in MultiViewer. The page supplies the list.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DriverMenu {
     title: String,
+    /// Racing number of the driver shown now; empty if there is none.
     current: String,
     groups: Vec<DriverGroup>,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DriverGroup {
     team: String,
     cars: Vec<DriverChoice>,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DriverChoice {
     number: String,
     text: String,
@@ -214,7 +218,8 @@ fn parse_driver_menu_id(id: &str) -> Option<(&str, &str)> {
 }
 
 #[derive(Clone, Serialize)]
-struct DriverPicked {
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DriverPicked {
     label: String,
     number: String,
 }

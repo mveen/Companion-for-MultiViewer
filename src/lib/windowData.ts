@@ -1,7 +1,7 @@
 // Which sentence a data window shows while it has nothing to display.
-import type { Connection } from "./live.svelte";
+import type { ConnectionState } from "./coreTypes";
 
-export function waitingKey(connection: Connection | null, hasData: boolean) {
+export function waitingKey(connection: ConnectionState | null, hasData: boolean) {
   if (connection?.kind === "disconnected") return "status.waiting" as const;
   if (connection?.kind === "waitingForSession") return "status.noSession" as const;
   if (connection === null) return "status.connecting" as const;

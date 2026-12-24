@@ -7,6 +7,7 @@ use serde_json::Value;
 
 /// A driver mentioned in a message, with the team colour from MultiViewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DriverTag {
     pub number: String,
@@ -61,6 +62,7 @@ pub fn drivers_in(text: &str, driver_list: Option<&Value>) -> Vec<DriverTag> {
 
 /// A message as the race control window shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DisplayMessage {
     pub utc: String,

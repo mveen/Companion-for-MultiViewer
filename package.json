@@ -19,6 +19,7 @@
     "test:screens": "vitest run --config vitest.screens.config.ts",
     "screens:data": "node tools/screen-data.mjs",
     "contract": "cargo test --manifest-path src-tauri/Cargo.toml --test contract -- --nocapture",
+    "types": "COMPANION_WRITE_TYPES=1 cargo test --manifest-path src-tauri/Cargo.toml --lib ts_types",
     "palette": "node tools/palette.mjs",
     "mv-check": "node tools/mv-check.mjs",
     "app-check": "node tools/app-check.mjs",

@@ -5,9 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Update } from "@tauri-apps/plugin-updater";
 import { settings } from "./settings.svelte";
 import { errorText, stillWanted, type UpdatePhase } from "./updates";
-
-/** The answer of the core (src-tauri/src/updates.rs). */
-type Answer = { update: (ConstructorParameters<typeof Update>[0] & { test: boolean }) | null; testFailed: boolean };
+import type { UpdateAnswer } from "./coreTypes";
 
 class UpdaterStore {
   phase = $state<UpdatePhase>({ kind: "idle" });
@@ -27,10 +25,10 @@ class UpdaterStore {
     this.phase = { kind: "checking", manual };
     const question = ++this.asked;
     try {
-      const { update, testFailed } = await invoke<Answer>("look_for_update", { testVersions: settings.value.testVersions });
+      const { update, testFailed } = await invoke<UpdateAnswer>("look_for_update", { testVersions: settings.value.testVersions });
       if (question !== this.asked) return;
       if (update) {
-        this.found = new Update(update);
+        this.found = new Update({ ...update, body: update.body ?? undefined });
         this.phase = { kind: "available", version: update.version, notes: (update.body ?? "").trim(), test: update.test };
         // Switched off while the answer was on its way.
         if (!stillWanted(update, settings.value.testVersions)) this.dismiss();

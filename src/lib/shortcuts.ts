@@ -2,9 +2,12 @@
 // press into the text the app keeps ("Control+Alt+KeyR") and shows ("⌃⌥R").
 // The keys are registered by the app itself (src-tauri/src/shortcuts.rs), so they
 // also work while MultiViewer or another app is in front. Pure functions, unit-tested.
+import type { ShortcutAction } from "./coreTypes";
+import { everyOf } from "./everyOf";
 
-/** Must match `Action::key` in src-tauri/src/shortcuts.rs (checked by shortcuts.test.ts). */
-export const SHORTCUT_ACTIONS = [
+export type { Registration, ShortcutAction } from "./coreTypes";
+
+export const SHORTCUT_ACTIONS = everyOf<ShortcutAction>()([
   "pauseAll",
   "skipRedFlag",
   "sessionStart",
@@ -13,8 +16,7 @@ export const SHORTCUT_ACTIONS = [
   "return",
   "toggleOverlays",
   "away",
-] as const;
-export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
+]);
 export type ShortcutKeys = Record<ShortcutAction, string>;
 
 /** Control + Option (⌃⌥) with a key: hardly used by macOS or other apps. */
@@ -33,9 +35,6 @@ export const DEFAULT_SHORTCUTS: ShortcutKeys = {
 export const LEAD_IN_MIN = 0;
 export const LEAD_IN_MAX = 120;
 export const LEAD_IN_DEFAULT = 30;
-
-/** How the app answered for each shortcut (`Registration` in shortcuts.rs). */
-export type Registration = "ok" | "off" | "invalid" | "duplicate" | "taken";
 
 const MODIFIERS = ["Control", "Alt", "Shift", "Super"] as const;
 const MODIFIER_SIGNS: Record<(typeof MODIFIERS)[number], string> = { Control: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘" };

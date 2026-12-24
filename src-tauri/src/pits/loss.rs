@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 const LOSS_MIN_STOPS: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct PitLoss {
     /// Median of the clean stops; `None` as long as there are too few.

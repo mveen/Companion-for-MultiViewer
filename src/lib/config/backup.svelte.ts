@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { backupFileName, backupText, makeBackup, parseBackup, restoreStorage, type ParsedBackup } from "../backup";
 import { buildInfo, versionLabel } from "../buildInfo";
+import type { OpenedBackup } from "../coreTypes";
 import { i18n } from "../i18n/i18n.svelte";
 import { core } from "./core.svelte";
 
@@ -41,7 +42,7 @@ class SettingsBackup {
     core.error = "";
     this.notice = "";
     try {
-      const opened = await invoke<{ name: string; text: string } | null>("open_backup", { filter: i18n.t("backup.fileKind") });
+      const opened = await invoke<OpenedBackup | null>("open_backup", { filter: i18n.t("backup.fileKind") });
       if (!opened) return;
       const parsed = parseBackup(opened.text);
       if (!parsed.ok) {

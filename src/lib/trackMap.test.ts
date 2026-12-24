@@ -17,7 +17,7 @@ const yellow3 = [{ sector: 3, flag: "yellow" as const }];
 
 const car = (number: string, more: Partial<Car> = {}): Car => ({
   number, tla: `T${number}`, name: "", team: "", colour: "#3671C6", position: Number(number), gap: null,
-  laps: 5, inPit: false, out: false, compound: "SOFT", tyreAge: 1, history: [], ...more,
+  laps: 5, inPit: false, out: false, compound: "SOFT", tyreAge: 1, history: [], gapToLeader: null, stopped: false, lastLap: null, sectors: [], ...more,
 });
 const field = (...cars: Car[]): Field => ({ race: true, lap: 5, totalLaps: 50, cars });
 /** Cars at a part of the lap: { "1": 0.3 }. */

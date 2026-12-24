@@ -17,6 +17,7 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// What the page needs to show the update and to have it installed.
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FoundUpdate"))]
 #[serde(rename_all = "camelCase")]
 pub struct Found {
     /// How the page names this update when it asks Tauri's updater to install it.
@@ -24,12 +25,14 @@ pub struct Found {
     current_version: String,
     version: String,
     body: Option<String>,
+    #[cfg_attr(test, ts(type = "Record<string, unknown>"))]
     raw_json: serde_json::Value,
     /// It is a test version, and there is no normal version that is as new.
     test: bool,
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "UpdateAnswer"))]
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
     update: Option<Found>,

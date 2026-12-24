@@ -18,6 +18,7 @@ const VISIBLE_SLACK_MS: i64 = 5_000;
 
 /// The gap on starting a lap.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LapGap {
     pub lap: u32,
@@ -34,6 +35,7 @@ pub struct LapGap {
 
 /// A completed sector: time, tyre and whether there was anything unusual in it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SectorRun {
     /// The lap the sector was in (1 = first lap).
@@ -49,6 +51,7 @@ pub struct SectorRun {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Car {
     pub number: String,
@@ -80,6 +83,7 @@ pub struct Car {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Field {
     /// Race or sprint: only then do gaps and battles have a meaning.
@@ -91,6 +95,7 @@ pub struct Field {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum MomentTag {
     Stop,
@@ -106,6 +111,7 @@ pub enum MomentTag {
 
 /// Something to scrub back to.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Moment {
     pub id: String,
@@ -119,6 +125,7 @@ pub struct Moment {
     pub drivers: Vec<DriverTag>,
     /// For an overtake: the place that the overtaking car gained.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub position: Option<u32>,
 }
 

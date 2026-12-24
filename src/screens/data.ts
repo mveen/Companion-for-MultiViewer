@@ -1,7 +1,7 @@
 // Example data for the screen tests. The files in data/ are what the real core sends
 // for the fake MultiViewer (renew them with `npm run screens:data`). The rest is not
 // in the fake MultiViewer and is written out here, checked against the types.
-import type { Crash } from "../lib/crash";
+import type { CrashAlert } from "../lib/coreTypes";
 import type { AwayStatus } from "../lib/missed";
 import type { SyncStatus } from "../lib/race";
 import type { WeekendBoard } from "../lib/weekend";
@@ -122,7 +122,7 @@ export const onCircuit: Capture = {
   },
 };
 
-const crashes: Crash[] = [{ id: 1, number: "43", name: "Franco Colapinto", tla: "COL", color: "#2293D1" }];
+const crashes: CrashAlert[] = [{ id: 1, number: "43", name: "Franco Colapinto", tla: "COL", color: "#2293D1" }];
 export const crashed: Capture = { ...race, shared: { ...race.shared, crashes } };
 
 const place = (number: string, tla: string, position: number) => ({ number, tla, colour: "E8002D", position, out: false });

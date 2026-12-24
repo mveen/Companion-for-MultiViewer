@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { onMount, untrack } from "svelte";
+  import type { OverlayVisibility } from "../../lib/coreTypes";
   import { buildCrossover, type CrossRow, type Gamble, type Kind } from "../../lib/crossover";
   import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
@@ -80,7 +81,7 @@
   onMount(() => {
     let alive = true;
     let unlisten: (() => void) | undefined;
-    void listen<{ label: string; visible: boolean }>("overlay-visibility", (e) => {
+    void listen<OverlayVisibility>("overlay-visibility", (e) => {
       if (e.payload.label === "crossover") open = e.payload.visible;
     }).then((fn) => {
       if (alive) unlisten = fn;

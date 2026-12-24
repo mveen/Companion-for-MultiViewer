@@ -1,20 +1,13 @@
-// @ts-expect-error type error without @types/node package
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { baseValue, DEFAULT_LIGHTS, errorKey, isMoment, lightsLine, lightsShort, normalizeLights, readBaseValue, readColour, situationKey, SITUATIONS, type LightsStatus } from "./lights";
 import { normalizeSettings } from "./settings";
-
-const rust = (file: string): string => readFileSync(new URL(`../../src-tauri/src/${file}`, import.meta.url), "utf8");
-const names = (source: string, name: string) =>
-  [...new RegExp(`pub enum ${name} \\{([^}]+)\\}`).exec(source)![1].matchAll(/^\s+([A-Z]\w+),/gm)].map((m) => m[1][0].toLowerCase() + m[1].slice(1));
 
 const scene = { kind: "scene", id: "s-1", smart: false } as const;
 const chosen = normalizeLights({ enabled: true, group: "g-1", base: scene });
 
 describe("light settings", () => {
-  it("have the same names as the core", () => {
-    expect(names(rust("lights.rs"), "Situation").sort()).toEqual([...SITUATIONS].sort());
-    for (const error of names(rust("hue.rs"), "HueError")) expect(errorKey(error)).toBe(`lights.error.${error}`);
+  it("have a text for an error that is not known", () => {
+    expect(errorKey("linkButton")).toBe("lights.error.linkButton");
     expect(errorKey("something new")).toBe("lights.error.other");
   });
 

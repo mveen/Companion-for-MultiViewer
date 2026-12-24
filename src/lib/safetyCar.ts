@@ -6,7 +6,7 @@ import type { Field } from "./race";
 import { pitLoss, type Loss, type PitBoard } from "./pits";
 import type { Settings } from "./settings";
 import { VSC_GAIN_BY_CIRCUIT } from "./vscGain";
-import type { Snapshot } from "./live.svelte";
+import type { Snapshot } from "./coreTypes";
 
 export type NeutralPhase = "safetyCar" | "virtualSafetyCar";
 

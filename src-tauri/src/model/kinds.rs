@@ -5,6 +5,7 @@ use serde::Serialize;
 
 /// Kind of Race Control message; determines which icon the window shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum MessageKind {
     FlagBlackOrange,

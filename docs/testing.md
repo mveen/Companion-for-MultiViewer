@@ -16,6 +16,7 @@ macOS and of the real MultiViewer, is tried by hand on a Mac.
 | Types | TypeScript and Svelte | svelte-check | `npm run check` |
 | Rules, core | Calculations in `src-tauri/src`, tested in the file itself | cargo test | `cargo test --manifest-path src-tauri/Cargo.toml` |
 | Whole core | The real loop against a fake server for MultiViewer, the phone and the Hue Bridge | cargo test | in `src-tauri/tests` |
+| Same types | `src/lib/coreTypes.ts` matches the Rust types; `npm run types` renews it | cargo test, [ts-rs](https://github.com/Aleph-Alpha/ts-rs) | with the core |
 | Contract | Companion still finds everything it needs in recordings in the form of MultiViewer | cargo test | `npm run contract` |
 | The real app | It starts on Linux with a fake MultiViewer, shows the race and keeps running | [`app-check.mjs`](../tools/app-check.mjs) | `npm run app-check` (Linux only) |
 | Screens | Every window of the built app in a real browser, in five languages | Playwright with Chrome | `npm run build && npm run test:screens` |

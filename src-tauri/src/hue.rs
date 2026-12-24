@@ -26,6 +26,7 @@ const FADE_BACK_MS: u32 = 1500;
 
 /// What went wrong. The texts are under `lights.error.*` in the translations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum HueError {
     Unreachable,
@@ -47,6 +48,7 @@ pub enum HueError {
 
 /// A Bridge we found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "FoundBridge"))]
 pub struct Found {
     pub id: String,
     pub address: String,
@@ -66,6 +68,7 @@ pub struct Bridge {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "HueScene"))]
 pub struct Scene {
     pub id: String,
     pub name: String,
@@ -74,6 +77,7 @@ pub struct Scene {
 
 /// A room or zone from the Hue app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "HueRoom"))]
 pub struct Room {
     /// `grouped_light`: all lights of the room in one command.
     pub id: String,

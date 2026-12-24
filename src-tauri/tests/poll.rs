@@ -476,7 +476,7 @@ async fn the_session_type_is_sent_once_per_session() {
     // Another session (another start time) is reported again.
     *mode.lock().unwrap() = Mode::Body(state_on_circuit(10, "2026-03-08T04:00:00", vec![]));
     wait_until("new session", || recorder.count("sessionType") == 2).await;
-    assert_eq!(shared.lock().unwrap().session_type.as_ref().unwrap().kind, "race");
+    assert_eq!(shared.lock().unwrap().session_type.as_ref().unwrap().kind.name(), "race");
 
     task.abort();
 }

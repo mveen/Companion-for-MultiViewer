@@ -2,11 +2,7 @@
 import type { MessageKey } from "../i18n/core";
 import type { Reason } from "../director";
 
-/** Everything the phone may ask for; the same list as `Act` in src-tauri/src/phone.rs. */
-export type Act =
-  | { do: "pauseAll" | "back" | "forward" | "skipRedFlag" | "return" | "away" | "directorNext" }
-  | { do: "jump"; at: number; before: number }
-  | { do: "directorHold"; on: boolean };
+export type { Act } from "../coreTypes";
 
 export type Answer = { ok: true; detail: string | null } | { ok: false; error: string };
 

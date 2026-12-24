@@ -1,5 +1,6 @@
 // The right-click menu of every window (Reload, Always on top). The core builds
 // and handles it; the page only asks for it, with texts in the chosen language.
+import type { DriverMenu } from "./coreTypes";
 
 /** Text fields keep their own menu (cut, copy, paste). */
 export function keepsOwnMenu(target: unknown): boolean {
@@ -29,12 +30,6 @@ export function installWindowMenu(host: Host, show: () => Promise<unknown>): () 
 
 // "Switch driver" in the right-click menu of a "my driver" window, grouped by
 // team like MultiViewer's "Switch Stream".
-export type DriverMenu = {
-  title: string;
-  /** Racing number of the driver shown now; "" = none. */
-  current: string;
-  groups: Array<{ team: string; cars: Array<{ number: string; text: string }> }>;
-};
 
 type MenuCar = { number: string; tla: string; name: string; team: string };
 

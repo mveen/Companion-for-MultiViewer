@@ -1,30 +1,10 @@
 // "What I missed": what happened between "step away" and "I'm back" (one key or
 // button, see src-tauri/src/away.rs). Pure functions, covered by missed.test.ts.
 import type { MessageKey, Params } from "./i18n/core";
-import type { Moment, MomentTag } from "./race";
-import type { PitStop } from "./pits";
-import { segments, splitMessage, type DriverTag, type Segment } from "./rcm";
+import { segments, splitMessage, type Segment } from "./rcm";
+import type { AwayStatus, DriverTag, Moment, MomentTag, PitStop, Place } from "./coreTypes";
 
-export type AwayState = "off" | "away" | "back";
-export type Place = { number: string; tla: string; colour: string; position: number; out: boolean };
-export type AwayStatus = {
-  state: AwayState;
-  /** Video time (ms since 1970) when you stepped away. */
-  since: number | null;
-  sinceLap: number | null;
-  /** Video time when you came back. */
-  until: number | null;
-  untilLap: number | null;
-  /** Mac clock when you stepped away and came back. */
-  markedAt: number | null;
-  backAt: number | null;
-  before: Place[];
-  after: Place[];
-  /** Moments of the period, kept when you came back (rewinding does not hide them). */
-  moments: Moment[];
-  /** All pit stops up to coming back. */
-  stops: PitStop[];
-};
+export type { AwayStatus, Place } from "./coreTypes";
 
 export const NO_AWAY: AwayStatus = {
   state: "off",

@@ -33,6 +33,7 @@ const SAMPLE_DELAY: u8 = 4;
 const JUMP_MS: i64 = 3_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Stage {
     /// In the pit lane.
@@ -44,6 +45,7 @@ pub enum Stage {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct PitStop {
     pub id: String,
@@ -81,6 +83,7 @@ pub struct PitStop {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LeaderGap {
     pub number: String,
@@ -89,6 +92,7 @@ pub struct LeaderGap {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct PitBoard {
     /// Oldest first.

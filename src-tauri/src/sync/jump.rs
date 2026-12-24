@@ -11,6 +11,7 @@ const ARRIVED_S: f64 = 3.0;
 
 /// What belongs to a jump, for the log.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct JumpLabel {
     pub text: String,

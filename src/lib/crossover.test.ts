@@ -28,6 +28,9 @@ function car(number: string, position: number, compound: string, sectors: Sector
     tyreAge: 3,
     history: [],
     sectors,
+    gapToLeader: null,
+    stopped: false,
+    lastLap: null,
     ...extra,
   };
 }
@@ -54,6 +57,7 @@ function stop(number: string, lap: number, from: string, to: string, extra: Part
     stage: "done",
     loss: null,
     pitLaneStart: false,
+    gapBefore: null,
     ...extra,
   };
 }

@@ -21,6 +21,7 @@
     type Trigger,
   } from "../../lib/director";
   import { readSessionType } from "../../lib/configView";
+  import type { DirectorScreen } from "../../lib/coreTypes";
   import { triggerText } from "../../lib/directorText";
   import { listenAll } from "../../lib/events";
   import { formatClock } from "../../lib/i18n/format";
@@ -38,7 +39,6 @@
   const BLOCK_MS = 30_000;
   const LOG_LINES = 6;
 
-  type Screen = { id: string; tla: string; director: boolean; onScreen: boolean };
   type LogLine = { at: number; tla: string; colour: string; reason: Reason };
 
   const connected = $derived(live.connection?.kind === "connected");
@@ -53,7 +53,7 @@
   const blocked = new Map<string, number>();
 
   let now = $state(Date.now());
-  let screens = $state<Screen[] | null>(null);
+  let screens = $state<DirectorScreen[] | null>(null);
   let shot = $state<Shot | null>(null);
   let colour = $state("");
   let next = $state<Candidate[]>([]);
@@ -106,7 +106,7 @@
 
   async function refreshScreens() {
     try {
-      screens = await invoke<Screen[]>("director_screens");
+      screens = await invoke<DirectorScreen[]>("director_screens");
     } catch {
       screens = null;
     }
