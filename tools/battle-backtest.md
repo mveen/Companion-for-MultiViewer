@@ -4,6 +4,8 @@ Tested on 9 December 2026 on the 23 races of 2026 for which OpenF1 has data (Bah
 missing). Every race went lap by lap through the same code that the window uses (`findBattles` in
 `src/lib/race.ts`), with the gaps at the finish line.
 
+Calculated from [OpenF1](https://openf1.org/), so these results have its licence: CC BY-NC-SA 4.0.
+
 ## Result with the default limits
 
 Limits: now ≤ 1.0 s, over > 1.5 s, coming ≤ 3.0 s, ≥ 0.3 s per lap, within 5 laps.

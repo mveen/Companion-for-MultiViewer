@@ -107,6 +107,8 @@ sample data.
 2. Open the app once and close the warning with **Done**.
 3. Go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway** and confirm.
 
+Want to be sure the download is the real one? [Check it](SECURITY.md#check-a-download).
+
 macOS asks this once, because the app is not notarised by Apple: that needs a paid developer
 account. Later versions install from within the app, only when you press **Install and restart**, and
 only when they are signed with the project’s own key.
@@ -159,7 +161,7 @@ The `.dmg` appears in `src-tauri/target/release/bundle/dmg/`.
 ## Licence
 
 The code is under the [MIT licence](LICENSE). Data, fonts and packages from others keep their own
-licence: see [Data sources and licences](docs/data-sources.md).
+licence, also the values from OpenF1 in `src/lib/openf1`: see [Data sources and licences](docs/data-sources.md).
 
 <sub>Companion for MultiViewer is not affiliated with MultiViewer, Formula 1 or any related company.
 F1, FORMULA 1 and related marks are trademarks of Formula One Licensing B.V. The rain radar is not a

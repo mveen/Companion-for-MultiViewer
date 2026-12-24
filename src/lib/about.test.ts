@@ -138,6 +138,11 @@ describe("the About view tells the truth about updates", () => {
     for (const locale of [en, nl]) expect(locale["about.conn.updates.sends"]).toContain("{agent}");
   });
 
+  it("the second address, for test versions, is at the same host", () => {
+    const address = /TEST_VERSIONS: &str =\s*"([^"]+)"/.exec(read("src-tauri/src/updates.rs"))![1];
+    expect(CONNECTIONS.find((c) => c.key === "updates")!.hosts).toContain(new URL(address).host);
+  });
+
   it("no longer claims there is no update check, in any language", () => {
     for (const locale of [en, nl]) {
       const all = Object.entries(locale)

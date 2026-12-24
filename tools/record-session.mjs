@@ -1,9 +1,9 @@
-// Records what MultiViewer passes on: to analyse an alert, or as a test recording
-// (src-tauri/tests/fixtures). Asks for the same as the app (TOPICS in src-tauri/src/client.rs).
+// Records what MultiViewer passes on: to analyse an alert, or to check its form
+// (docs/testing.md). Asks for the same as the app (TOPICS in src-tauri/src/client.rs).
 // Read only, local only. Stop with Ctrl+C.
 // Usage:   node tools/record-session.mjs                (the file goes into Downloads)
 //          node tools/record-session.mjs recording.jsonl.gz
-//          EVERY=5 node tools/record-session.mjs   (one sample per 5 seconds: a small file, for a test recording)
+//          EVERY=5 node tools/record-session.mjs   (one sample per 5 seconds: a small file, for the contract test)
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";

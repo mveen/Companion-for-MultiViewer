@@ -204,8 +204,42 @@ describe("glideMs", () => {
   });
 });
 
+describe("racing numbers on the map", () => {
+  const numbered = (cars: { number: string; numbered: boolean }[]) => cars.filter((c) => c.numbered).map((c) => c.number).sort();
+  const cars = field(car("1"), car("2"), car("3"), car("4"));
+
+  it("replace the dot of every car that has room, except those with a name", () => {
+    const all = new CarsOnMap().update(layout(), positions(1000, { "1": 0.1, "2": 0.4, "3": 0.6, "4": 0.8 }), cars, "all", ["1"]);
+    expect(numbered(all)).toEqual(["2", "3", "4"]);
+  });
+
+  it("hide no other car: close together the one in front has its number", () => {
+    // About 16 px between them on a circuit of about 340 px across.
+    const all = new CarsOnMap().update(layout(), positions(1000, { "2": 0.115, "3": 0.1, "4": 0.6 }), cars, "all", []);
+    expect(numbered(all)).toEqual(["2", "4"]);
+    // On top of each other nobody has one.
+    expect(numbered(new CarsOnMap().update(layout(), positions(1000, { "2": 0.103, "3": 0.1 }), cars, "all", []))).toEqual([]);
+  });
+
+  it("do not flicker when the distance wavers around the limit", () => {
+    const map = new CarsOnMap();
+    // The same two cars, a little closer and further apart each time.
+    const seen = Array.from({ length: 40 }, (_, i) =>
+      numbered(map.update(layout(), positions(1000 + i * 250, { "2": 0.1 + 0.006 + 0.00035 * i + (i % 2) * 0.0007, "3": 0.1 }), cars, "all", [])).includes("2"),
+    );
+    expect(seen[0]).toBe(false);
+    expect(seen.at(-1)).toBe(true);
+    expect(seen.filter((now, i) => i > 0 && now !== seen[i - 1])).toHaveLength(1);
+  });
+
+  it("stay away in the pits", () => {
+    const f = field(car("1", { inPit: true }), car("2"));
+    expect(numbered(new CarsOnMap().update(layout(), positions(1000, { "1": 0.1, "2": 0.5 }), f, "all", []))).toEqual(["2"]);
+  });
+});
+
 describe("inkOn", () => {
   it("is readable on every team colour", () => {
-    expect(["#FF8000", "#27F4D2", "#B6BABD", "#E8002D", "#1868DB", ""].map(inkOn)).toEqual(["dark", "dark", "dark", "light", "light", "light"]);
+    expect(["#FF8000", "#27F4D2", "#B6BABD", "#E8002D", "#1868DB", "#229971", ""].map(inkOn)).toEqual(["dark", "dark", "dark", "light", "light", "dark", "light"]);
   });
 });

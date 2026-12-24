@@ -26,10 +26,11 @@
   /* Accents */
   --f1-red: #e5090a;
   /* Red as text: a touch lighter than F1 red, so it stays readable on a dark panel */
-  --red-text: #ff3b3b;
+  --red-text: #ff5050;
   --message-blue: #1e3a70;
-  /* Race control bar: background equal to the F1 TV timing table rows (colour and see-through level) */
-  --message-bg: rgba(27, 28, 39, 0.85);
+  /* Race control bar: the colour of the F1 TV timing table rows. Those are more see-through (0.85), but
+     then coloured words are hard to read over a white picture. */
+  --message-bg: rgba(27, 28, 39, 0.95);
   --alert-yellow: #f0d62a;
   /* Better and worse: gained or lost time, places, tyres */
   --good: #5be584;

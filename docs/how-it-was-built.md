@@ -48,7 +48,7 @@ used with real sessions.
 
 - **No independent software developer has reviewed the code.** Reviews of security, architecture and quality were
   done by Claude too, and an AI can miss its own kind of mistakes.
-- Tests written by the same AI as the code can share a wrong assumption. Recordings of real sessions and use on a
+- Tests written by the same AI as the code can share a wrong assumption. Use with real sessions and on a
   real Mac reduce that, but do not remove it.
 - The translations were not checked by native speakers, apart from Dutch.
 - It is a hobby project: fine for watching a race, not meant for anything where a mistake matters.

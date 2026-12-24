@@ -123,6 +123,29 @@ describe("restoring web storage", () => {
     restoreStorage(parsed.backup, store);
     expect(Object.fromEntries(store.data)).toEqual({ "companion.locale": "nl", "companion.setupSession": "s", other: "o" });
   });
+
+  const before = { "companion.settings": '{"textSize":15}', "companion.pitsTab": "tyres", other: "o" };
+  const after = () => makeBackup(new MemoryStore({ "companion.settings": '{"textSize":20}', "companion.locale": "nl" }), {}, NOW, "v");
+
+  it("can be undone, for when the settings files cannot be replaced", () => {
+    const store = new MemoryStore(before);
+    const undo = restoreStorage(after(), store);
+    expect(store.getItem("companion.locale")).toBe("nl");
+    undo();
+    expect(Object.fromEntries(store.data)).toEqual(before);
+  });
+
+  it("changes nothing when one value does not fit", () => {
+    class FullStore extends MemoryStore {
+      setItem(key: string, value: string) {
+        if (key === "companion.locale") throw new Error("QuotaExceededError");
+        super.setItem(key, value);
+      }
+    }
+    const store = new FullStore(before);
+    expect(() => restoreStorage(after(), store)).toThrow("QuotaExceededError");
+    expect(Object.fromEntries(store.data)).toEqual(before);
+  });
 });
 
 describe("the backup covers everything that is stored", () => {

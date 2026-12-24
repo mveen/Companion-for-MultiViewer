@@ -24,7 +24,8 @@ What Companion stores and which connections it makes is in [PRIVACY.md](../PRIVA
 Download [Companion-for-MultiViewer.dmg](https://github.com/mveen/Companion-for-MultiViewer/releases/latest/download/Companion-for-MultiViewer.dmg)
 (always the newest version; all versions are on
 [the downloads page](https://github.com/mveen/Companion-for-MultiViewer/releases)),
-open it and drag **Companion for MultiViewer** to **Applications**.
+open it and drag **Companion for MultiViewer** to **Applications**. If you like, first
+[check that the download is the real one](../SECURITY.md#check-a-download).
 
 ### First start
 
@@ -43,6 +44,14 @@ always works). A new version is only downloaded and installed when you press
 **Install and restart**, and only when it is signed with the project's own key.
 Updates installed this way do not need the **Open Anyway** step again.
 
+**Also get test versions**, next to it, is off by default. Switch it on to try changes before
+everyone gets them; they may have faults, and we like to hear about those through **Report a problem**.
+The bar says when something is a test version. You keep getting normal versions too: the app
+offers whichever is newest. Switch it off to stop. You then keep the version you have until a
+newer normal version is out. To go back sooner, export your settings, download the normal version
+from the [downloads page](https://github.com/mveen/Companion-for-MultiViewer/releases/latest) and
+drag it to **Applications** again.
+
 ## Windows
 
 - **Race control message**: each new message from race control (including DRS,
@@ -50,6 +59,9 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Sector overview**: session time left, track status, and flags and slippery
   surface per marshal sector: as blocks, or drawn on the shape of the circuit with,
   if you like, your drivers or all cars on it (choose this in the window's settings).
+  Your drivers and the cars at a flag have their name; the others show their racing number.
+  Where cars are too close together for that, some are a dot in their team colour: a larger
+  window shows more numbers.
   A window that is too small for the circuit shows the blocks; the settings then say so,
   with a button to make it larger.
   The circuit has north at the top; you can turn it, and every circuit remembers how.
@@ -391,7 +403,8 @@ The settings window also has:
   are connected now.
 - **Export settings** and **Import settings** (at the bottom): all settings, window
   positions and setups in one file, as a backup or to move to another Mac. Importing
-  asks for confirmation first. Logs are not included.
+  asks for confirmation first. If something goes wrong, your old settings stay. Logs are
+  not included.
 - **Shortcuts** (at the bottom): change, switch off or reset each keyboard shortcut,
   and how many seconds before the restart a skip lands.
 - A notice when MultiViewer sends data that Companion does not recognise, for

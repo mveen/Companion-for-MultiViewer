@@ -1,5 +1,7 @@
 {
   "source": "OpenF1 (openf1.org)",
+  "licence": "CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/), not the MIT licence of the code; see LICENSE.md in this folder",
+  "changes": "Calculated from the lap gaps and pit stops of OpenF1 by tools/pit-loss-openf1.mjs",
   "years": [
     2023,
     2024,

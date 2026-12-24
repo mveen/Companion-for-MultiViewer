@@ -18,7 +18,7 @@ tracking.
 | **MultiViewer on your Mac** | `127.0.0.1:10101` | All timing data, and moving the video | All the time while Companion runs | Nothing leaves your Mac |
 | **MultiViewer circuit data** | `api.multiviewer.app` | The shape of the circuit and its sectors | Once per circuit while the app runs | Circuit number and year |
 | **[OpenF1](https://openf1.org/)** | `api.openf1.org` | Lap times and race control messages of finished sessions | In a replay when laps are missing or you use a spoiler-free jump; in a race weekend for earlier practice sessions | Session or weekend number; or year, circuit and session name |
-| **Update check** | `github.com`, `release-assets.githubusercontent.com` | Is there a newer version? | At startup (can be switched off) and when you ask | A request for one small file, and for the download if you install it |
+| **Update check** | `github.com`, `release-assets.githubusercontent.com` | Is there a newer version? | At startup (can be switched off), when you ask, and when you switch on test versions | A request for one small file, or two if you also get test versions, and for the download if you install it |
 | **[LibreWXR](https://librewxr.net/)** | `api.librewxr.net` | Radar images | While the rain radar is open | Position of the circuit |
 | **[Open-Meteo](https://open-meteo.com/)** | `api.open-meteo.com` | Rain outlook | While the rain radar is open | Position of the circuit |
 | **[OpenFreeMap](https://openfreemap.org/)** | `tiles.openfreemap.org` | The map under the radar | While the rain radar is open | Which map pieces are needed |

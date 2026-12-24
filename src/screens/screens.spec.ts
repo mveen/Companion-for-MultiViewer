@@ -110,6 +110,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       director_cut: { ok: true },
       set_window_bounds: null,
       grow_window: null,
+      look_for_update: { update: null, testFailed: false },
       set_placing: null,
       ...answers,
     },
@@ -372,6 +373,23 @@ describe("the configuration window", () => {
     await page.getByText("“Beamer” was shown automatically").waitFor();
     const all = await page.evaluate(() => (window as unknown as FakeWindow).__calls);
     expect(all.filter((c) => c.command === "open_setup")).toEqual([{ command: "open_setup", args: { name: "Beamer" } }]);
+    await check(opened);
+  });
+
+  it.concurrent.each(SUPPORTED_LOCALES)("offers test versions only when you ask for them, in %s", async (locale) => {
+    const update = { rid: 1, currentVersion: "0.1.402", version: "0.1.410", body: "- Faster (#1)", rawJson: {}, test: true };
+    const opened = await open("config", locale, race, null, { checkUpdates: false }, { ...answers, look_for_update: { update, testFailed: false } });
+    const { page } = opened;
+    const testVersions = page.locator("[aria-labelledby=test-versions]");
+    await testVersions.waitFor();
+    expect(await testVersions.getAttribute("aria-checked")).toBe("false");
+    expect(await sent(page, () => testVersions.click())).toContainEqual(["look_for_update", { testVersions: true }]);
+    const bar = page.locator(".update.new");
+    expect(await bar.innerText()).toContain("410");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // Off again: the test version is no longer on offer, and nothing is asked.
+    expect((await sent(page, () => testVersions.click())).map(([c]) => c)).not.toContain("look_for_update");
+    expect(await bar.count()).toBe(0);
     await check(opened);
   });
 
@@ -693,6 +711,21 @@ describe("the configuration window", () => {
     expect(await page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "director_cut"))).toEqual([]);
     expect(await page.getByRole("button", { name: "Next", exact: true }).isDisabled()).toBe(true);
     await check(opened);
+  });
+
+  it.concurrent("keeps everything as it was when a backup cannot be put back", async ({ expect }) => {
+    const text = JSON.stringify({ app: "companion-for-multiviewer", format: 1, storage: { "companion.locale": "nl", "companion.settings": '{"textSize":20}' }, files: {} });
+    const kept = (page: Page) => page.evaluate(() => [localStorage.getItem("companion.locale"), localStorage.getItem("companion.settings")]);
+    for (const [fails, says] of [["zoom.json: disk full", "Nothing was changed. (zoom.json: disk full)"], ["halfRestored", "some of the old ones could not be put back"]]) {
+      const opened = await openConfig({ open_backup: { name: "Old.json", text }, apply_backup: { fails } });
+      const { page } = opened;
+      const before = await kept(page);
+      await page.evaluate(() => (window as unknown as FakeWindow).__emit("import-settings", null));
+      await page.getByRole("button", { name: "Replace settings" }).click();
+      await page.getByText(says).waitFor();
+      expect(await kept(page)).toEqual(before);
+      await check(opened);
+    }
   });
 
   it.concurrent("follows the app menu, also while another view is open", async ({ expect }) => {

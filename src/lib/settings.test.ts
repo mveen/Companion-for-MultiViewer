@@ -11,7 +11,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", scLossShare: 50, vscLossShare: 70, pitLossOwn: { "39": { normal: 24.5, vsc: 15 } }, textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, pauseAll: "", back: "Super+Shift+KeyJ" }, skipLeadIn: 45, directorTriggers: { stopped: false, start: true, pit: false, pitExit: true, lastLap: false, quali: false, teammates: true, battle: true, lapping: false, rain: true, quiet: true }, tyresShowRule: false, sectorsView: "circuit" as const, sectorsDrivers: "all" as const, sectorsTurn: { "46": 165 }, lights: { ...DEFAULT_SETTINGS.lights, enabled: true, group: "g-1", base: { kind: "scene" as const, id: "s-1", smart: false } } };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, pitLoss: 23.5, pitDriver: "16", scLossShare: 50, vscLossShare: 70, pitLossOwn: { "39": { normal: 24.5, vsc: 15 } }, textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false, testVersions: true, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, pauseAll: "", back: "Super+Shift+KeyJ" }, skipLeadIn: 45, directorTriggers: { stopped: false, start: true, pit: false, pitExit: true, lastLap: false, quali: false, teammates: true, battle: true, lapping: false, rain: true, quiet: true }, tyresShowRule: false, sectorsView: "circuit" as const, sectorsDrivers: "all" as const, sectorsTurn: { "46": 165 }, lights: { ...DEFAULT_SETTINGS.lights, enabled: true, group: "g-1", base: { kind: "scene" as const, id: "s-1", smart: false } } };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -161,5 +161,11 @@ describe("looking for updates at startup", () => {
     expect(normalizeSettings({}).checkUpdates).toBe(true);
     expect(normalizeSettings({ checkUpdates: false }).checkUpdates).toBe(false);
     expect(normalizeSettings({ checkUpdates: "no" }).checkUpdates).toBe(true);
+  });
+
+  it("only offers test versions when you ask for them", () => {
+    expect(DEFAULT_SETTINGS.testVersions).toBe(false);
+    expect(normalizeSettings({ testVersions: true }).testVersions).toBe(true);
+    expect(normalizeSettings({ testVersions: 1 }).testVersions).toBe(false);
   });
 });

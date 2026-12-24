@@ -14,7 +14,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | Every change | Secrets in the code | GitHub refuses a push with a known kind of key | Keep |
 | Daily | Do the outside services still answer in the form we expect: OpenF1, circuit data, radar, forecast, map? | [Automatic](testing.md#the-daily-check), with an issue when it fails twice | Keep |
 | Daily | Is there a new version of MultiViewer? Its old player disappears on 1 February 2027 | Automatic issue, then `mv-check` on the Mac | Keep |
-| Daily | Can the newest version be downloaded, and does `latest.json` fit it? | Automatic, with an issue when it fails twice | Keep |
+| Daily | Can the newest version be downloaded, and do `latest.json` and the signed checksums fit it? | Automatic, with an issue when it fails twice | Keep |
 | Weekly | Known vulnerabilities in packages | Automatic, on Monday | Keep |
 | Weekly | Updates of packages and GitHub Actions | Automatic pull requests on Monday, merged by hand | Keep |
 | Weekly | Suspicious patterns in the code | Clippy and ESLint with every change; CodeQL every week, which does not read Svelte files | Keep |
@@ -30,9 +30,8 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
 | S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone_seal.rs`, `phone.rs`, `hue.rs` and the updater |
-| S10 | 3 | rustls advises against its ring encryption, because that has no post-quantum protection | Try `aws-lc-rs` for the connections to the internet; check the size of the app and the build on the Mac |
 | S7 | 3 | The phone page itself still loads over HTTP; someone who can change traffic on the network could replace it ([decision 15](decisions.md#15-encryption-inside-the-phone-page-december-2026)) | Look every year whether browsers offer something for devices at home |
-| S8 | 3 | Users cannot check that a download was built from this code | List the packages per release (SBOM) and publish checksums |
+| S8 | 3 | Users can check that a download [comes from the maintainer](../SECURITY.md#check-a-download), but not that it was built from this code: two builds are never the same | See which differences are left when the time of the build and folder names are fixed |
 | S9 | 3 | Not notarised by Apple | Needs a paid account; reconsider if many people use the app |
 
 ## Quality
@@ -43,8 +42,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | Q7 | 2 | How often crash alerts are missed or false is unknown | Collect recordings of crashes and quiet laps, and count |
 | Q8 | 3 | Large files: `crash.rs`, `model.rs`, `sync.rs`, `pits.rs` | Split when they need work anyway |
 | Q9 | 3 | Rust and TypeScript describe the same data separately | Investigate generating the types |
-| Q11 | 3 | In a practice replay the missing laps and the weekend are fetched at the same time, possibly over the limit of OpenF1 (3 per second) | Let both wait for the same clock |
-| Q12 | 3 | Restoring a backup writes file by file; if one fails, the rest is already replaced | Write everything next to it first, then swap |
 | Q10 | 3 | Svelte is not on the newest version; that one warns about older notation | Convert the notation, then update, and remove the exception in `.github/dependabot.yml` |
 
 ## Operations
@@ -52,7 +49,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
 | O4 | 2 | One person, one Mac and one key can publish | Describe who could take over, and test the backup of the key |
-| O5 | 3 | Test versions reach testers by hand | A separate channel for test versions |
+| O6 | 3 | The [test channel](releasing.md#publish-a-test-version) was never used for real, only with a fake GitHub | Publish one test version, and install it from an app with **Also get test versions** on |
 
 ## Users
 
@@ -61,17 +58,13 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | U1 | 2 | The settings window was never tried with VoiceOver on a Mac | Try it; the names and announcements are there |
 | U3 | 2 | German, French and Spanish were not read by native speakers | Ask users for corrections, per language |
 | U4 | 2 | The phone page was never tried on a real iPhone | Find a tester |
-| U6 | 3 | A few texts still have little contrast: race control over a white picture, and knocked-out rows in Potential | Choose colours together with the maintainer |
-| U7 | 3 | On the circuit map, cars without a name differ only by team colour | Try numbers or shapes on a real race |
-| U8 | 3 | “now” in the rain radar is always in English | Use a translated text |
+| U7 | 3 | On the circuit map, cars close together in a small window have no room for their number and differ only by team colour; the numbers were only tried with made-up positions | Look at it during a real race |
 
 ## Data and terms
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| D2 | 2 | Small recordings with F1 timing data are in the tests | Replace them with made-up data in the same form |
-| D3 | 3 | Values measured with OpenF1 have a stricter licence than the code | Keep them apart, or measure them during races |
-| D4 | 3 | RainViewer is commercial and not open source | Look again for an open radar for its five circuits |
+| D4 | 3 | RainViewer is commercial and not open source; on 24 December 2026 [no open radar fitted](decisions.md#12-rainviewer-stays-for-five-circuits-december-2026) its five circuits | Look again when LibreWXR covers one of them |
 
 ## Going public
 

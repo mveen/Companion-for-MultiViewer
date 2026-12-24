@@ -106,14 +106,14 @@ mod tests {
     #[test]
     fn the_newest_sample_counts_and_cars_without_a_signal_are_left_out() {
         let position = json!({ "Position": [
-            { "Timestamp": "2025-08-31T14:12:25.584Z", "Entries": { "16": { "Status": "OnTrack", "X": 1537, "Y": 2714, "Z": 5 } } },
-            { "Timestamp": "2025-08-31T14:12:25.1840000Z", "Entries": { "16": { "X": 1, "Y": 1 } } },
+            { "Timestamp": "2025-08-31T14:10:00.500Z", "Entries": { "16": { "Status": "OnTrack", "X": 1500, "Y": 2700, "Z": 5 } } },
+            { "Timestamp": "2025-08-31T14:10:00.1840000Z", "Entries": { "16": { "X": 1, "Y": 1 } } },
         ] });
         let p = newest(&position).unwrap();
-        assert_eq!(p.at % 100_000, 45_584);
-        assert_eq!(p.cars, [CarPosition { number: "16".into(), x: 1537, y: 2714 }]);
+        assert_eq!(p.at % 100_000, 500);
+        assert_eq!(p.cars, [CarPosition { number: "16".into(), x: 1500, y: 2700 }]);
 
-        let odd = json!({ "Position": [{ "Timestamp": "2025-08-31T14:12:25Z",
+        let odd = json!({ "Position": [{ "Timestamp": "2025-08-31T14:10:00Z",
             "Entries": { "1": { "X": 0, "Y": 0 }, "4": { "X": "a", "Y": 2 }, "81": { "X": -12.6, "Y": 0 }, "5": null } }] });
         assert_eq!(newest(&odd).unwrap().cars, [CarPosition { number: "81".into(), x: -13, y: 0 }]);
     }

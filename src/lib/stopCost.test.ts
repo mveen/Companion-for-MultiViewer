@@ -3,9 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 // A fixed table, so the test does not depend on the generated numbers.
 vi.mock("./pitLossHistory", () => ({
   PIT_LOSS_BY_CIRCUIT: {
-    39: { seconds: 25, stops: 80, from: 2022, to: 2026, vsc: { gain: 9, stops: 6 } },
-    7: { seconds: 18.5, stops: 80, from: 2022, to: 2026, vsc: { gain: 6, stops: 2 } },
+    39: { seconds: 25, stops: 80, from: 2022, to: 2026 },
+    7: { seconds: 18.5, stops: 80, from: 2022, to: 2026 },
     2: { seconds: 22, stops: 40, from: 2022, to: 2026 },
+  },
+}));
+vi.mock("./vscGain", () => ({
+  VSC_GAIN_BY_CIRCUIT: {
+    39: { gain: 9, stops: 6 },
+    7: { gain: 6, stops: 2 },
   },
 }));
 

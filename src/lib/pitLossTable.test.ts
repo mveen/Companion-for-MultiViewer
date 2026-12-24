@@ -4,10 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./pitLossHistory", () => ({
   PIT_LOSS_BY_CIRCUIT: {
     39: { seconds: 25.4, stops: 88, from: 2022, to: 2026 },
-    10: { seconds: 21.1, stops: 43, from: 2022, to: 2026, vsc: { gain: 7.4, stops: 8 } },
-    7: { seconds: 18.5, stops: 84, from: 2022, to: 2026, vsc: { gain: 6, stops: 2 } },
+    10: { seconds: 21.1, stops: 43, from: 2022, to: 2026 },
+    7: { seconds: 18.5, stops: 84, from: 2022, to: 2026 },
     153: { seconds: 26.7, stops: 11, from: 2026, to: 2026 },
-    12: { seconds: 27, stops: 19, from: 2026, to: 2026, vsc: { gain: 4.6, stops: 6 } },
+    12: { seconds: 27, stops: 19, from: 2026, to: 2026 },
+  },
+}));
+vi.mock("./vscGain", () => ({
+  VSC_GAIN_BY_CIRCUIT: {
+    10: { gain: 7.4, stops: 8 },
+    7: { gain: 6, stops: 2 },
+    12: { gain: 4.6, stops: 6 },
   },
 }));
 vi.mock("./radar/circuits", () => ({
