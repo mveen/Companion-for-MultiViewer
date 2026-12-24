@@ -44,7 +44,7 @@ pub struct Archive {
 fn utc_ms(v: Option<&Value>) -> Option<i64> {
     let text = v?.as_str()?.trim();
     let text = text.strip_suffix("+00:00").unwrap_or(text);
-    crate::crash::utc_seconds(text).map(|s| (s * 1000.0).round() as i64)
+    crate::common::utc_seconds(text).map(|s| (s * 1000.0).round() as i64)
 }
 
 /// The session status from the messages ("SESSION STARTED", "SESSION ABORTED", ...), by time.

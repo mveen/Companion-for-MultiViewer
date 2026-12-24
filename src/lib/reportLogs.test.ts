@@ -1,9 +1,10 @@
-// @ts-expect-error type error without @types/node package
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { codePlace, crashLines, jumpLines, laptimerLines, lastLines, LOG_LIMITS } from "./reportLogs";
 
-const sync: string = readFileSync(new URL("../../src-tauri/src/sync.rs", import.meta.url), "utf8").split("#[cfg(test)]")[0];
+/** The code of all files of the sync, without their tests. */
+const sync = Object.values(import.meta.glob<string>("../../src-tauri/src/sync/*.rs", { eager: true, query: "?raw", import: "default" }))
+  .map((source) => source.split("#[cfg(test)]")[0])
+  .join("");
 
 describe("jumps.log in the report", () => {
   it("keeps the lines as Companion writes them", () => {
@@ -18,7 +19,7 @@ describe("jumps.log in the report", () => {
     expect(jumpLines(log.join("\n") + "\n\n")).toEqual(log);
   });
 
-  it("knows every word that sync.rs can write", () => {
+  it("knows every word that the sync can write", () => {
     let count = 0;
     for (const [, call] of sync.matchAll(/self\.note\(([\s\S]*?)\);\n/g)) {
       for (const [, text] of call.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {

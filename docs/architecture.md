@@ -61,7 +61,7 @@ flowchart LR
   P -->|events| W["windows<br>live.svelte.ts"]
   P --> T["phone_task.rs<br>lights_task.rs"]
   W -->|commands| R["lib.rs"]
-  R --> Y["sync.rs, director.rs<br>placement.rs, ..."]
+  R --> Y["sync, director.rs<br>placement.rs, ..."]
   Y --> MV
 ```
 
@@ -92,6 +92,9 @@ flowchart LR
 | Files and logs | `storage`, `backup`, `lap_log`, `panic_log`, `problem_report` |
 | Updates | `updates` |
 | Start and shared helpers | `main`, `lib`, `common` |
+
+`model`, `crash`, `pits` and `sync` are folders with one file per subject. The top of their `mod.rs` says what
+is where; the rest of the app uses the names from `mod.rs`.
 
 | Part | Files in `src` |
 | --- | --- |
@@ -150,9 +153,8 @@ app itself is built, signed and published by hand on a Mac: see [Releasing](rele
 
 - **Everything rests on MultiViewer’s local API**, which can change with any update. That is why the
   contract check and `tools/mv-check.mjs` exist.
-- **The Mac-only code is not compiled by the automatic checks**, only by a build on the Mac.
-- **Some files are large**: `crash.rs`, `model.rs`, `sync.rs` and `pits.rs` have more than a thousand
-  lines each, tests included.
+- **The Mac-only code is compiled by the automatic checks, but not tried**: windows, menus and desktops are
+  only looked at by hand on a Mac.
 - **The core and the pages describe the same data twice**, once in Rust and once in TypeScript. Tests
   compare names in places, but nothing generates one from the other.
 

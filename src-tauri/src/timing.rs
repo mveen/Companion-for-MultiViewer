@@ -1,7 +1,8 @@
 //! The field (all drivers), the lap history and the list of moments. Without Tauri and the
 //! network, so it can be checked with `cargo test`.
 
-use crate::crash::{CrashAlert, utc_seconds};
+use crate::common::utc_seconds;
+use crate::crash::CrashAlert;
 use crate::model::{DriverTag, MessageKind, RaceControlMessage, classify, drivers_in, messages};
 use crate::quali::lap_seconds;
 use serde::Serialize;

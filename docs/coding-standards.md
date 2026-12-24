@@ -33,6 +33,9 @@ at the start of every task.
 ## Rust
 
 - Edition 2024. `cargo fmt` decides the layout **(test)**; its few settings are in `src-tauri/rustfmt.toml`.
+- A file that gets too long to oversee becomes a folder with one file per subject, not per kind of code. `mod.rs`
+  holds the main part and says at the top what is where. Tests go along with what they test; what several of
+  them share is in `testing.rs`.
 - `cargo clippy` must pass without a single warning **(test)**.
 - No `unwrap` or `expect` on anything that comes from outside. In the released app a panic closes
   everything.

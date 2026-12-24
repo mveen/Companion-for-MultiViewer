@@ -1,5 +1,5 @@
 // Icon and colour per kind of race control message. Own drawings (24x24).
-// The kinds must match `MessageKind` in src-tauri/src/model.rs (checked by rcmIcons.test.ts).
+// The kinds must match `MessageKind` in src-tauri/src/model/kinds.rs (checked by rcmIcons.test.ts).
 
 export const MESSAGE_KINDS = [
   "flagBlackOrange",

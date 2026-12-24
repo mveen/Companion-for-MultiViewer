@@ -5,7 +5,7 @@
 //! hold up the other data. The map wants them with every measurement, the crash detection has
 //! enough with twice a second.
 
-use crate::crash::utc_seconds;
+use crate::common::utc_seconds;
 use crate::multiviewer::MultiViewer;
 use serde::Serialize;
 use serde_json::Value;

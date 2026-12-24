@@ -1,7 +1,7 @@
 // @ts-expect-error type error without @types/node package
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import rustSource from "../../src-tauri/src/model.rs?raw";
+import rustSource from "../../src-tauri/src/model/kinds.rs?raw";
 import { ICON_FOR, ICON_SVG, MESSAGE_KINDS, TONE_COLOUR } from "./rcmIcons";
 
 const theme: string = readFileSync(new URL("./theme.css", import.meta.url), "utf8");

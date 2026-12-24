@@ -41,7 +41,8 @@ miss. The rest is in the documentation:
 
 - `src-tauri/src/client.rs` is the polling loop; `multiviewer.rs` asks the questions,
   `session.rs` holds everything remembered during a session (with one `reset`), and
-  `publish.rs` tells the windows what changed.
+  `publish.rs` tells the windows what changed. `model`, `crash`, `pits` and `sync` are folders; the top
+  of their `mod.rs` says what is where.
 - `src-tauri/src/phone.rs` is the web server for the phone (without Tauri), `phone_task.rs`
   connects it to the app. `phone_seal.rs` and `src/lib/phone/seal.ts` are the two sides of its
   encryption: change them together, with the test vectors. The page is `src/routes/phone`, its

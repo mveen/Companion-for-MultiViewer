@@ -219,7 +219,7 @@ export function openPenalties(moments: readonly Moment[], number: string): Penal
 /**
  * Whether cars can be racing. In a race F1 only sets the session status to "Started"
  * at lights out; on the grid and in the formation lap it is "Inactive", when stopped
- * "Aborted". An unknown status counts as underway. Same rule as `underway` in model.rs.
+ * "Aborted". An unknown status counts as underway. Same rule as `underway` in model/state.rs.
  */
 export const isUnderway = (session: string | undefined): boolean => session !== "Inactive" && session !== "Aborted";
 
