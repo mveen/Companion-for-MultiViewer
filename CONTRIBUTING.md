@@ -27,7 +27,7 @@ European services go first.
 
 1. Read [Architecture](docs/architecture.md) and [Coding standards](docs/coding-standards.md); for
    anything visible also the [Design system](docs/design-system.md).
-2. Set up: [Node.js](https://nodejs.org/) 24 and [Rust](https://rustup.rs/), then `npm install`.
+2. Set up: [Node.js](https://nodejs.org/) 24 and [Rust](https://rustup.rs/), then `npm ci`.
    Without MultiViewer, `MODE=race node tools/mock-multiviewer.mjs` plays a fake one and
    `npm run tauri dev` runs the app.
 3. Run `npm run verify` before you open the pull request. See [Testing](docs/testing.md).

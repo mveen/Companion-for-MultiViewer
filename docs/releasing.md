@@ -5,7 +5,7 @@ Publishing is always done by hand, by the maintainer, on a Mac: the key that sig
 ## Build for yourself
 
 ```
-git switch main && git pull --ff-only && npm install && npm run dmg
+git switch main && git pull --ff-only && npm ci && npm run dmg
 ```
 
 The `.dmg` appears in `src-tauri/target/release/bundle/dmg/`. Check that the build number in the settings window is higher
@@ -22,7 +22,7 @@ installed copies. Then, for every version:
 3. Publish:
 
    ```
-   git switch main && git pull --ff-only && npm install && npm run release
+   git switch main && git pull --ff-only && npm ci && npm run release
    ```
 
    With `npm run release -- --dry-run` nothing is uploaded.
@@ -36,7 +36,7 @@ missing. It publishes here and in the
 ## Publish a test version
 
 ```
-git switch main && git pull --ff-only && npm install && npm run release -- --test
+git switch main && git pull --ff-only && npm ci && npm run release -- --test
 ```
 
 - It becomes a pre-release, `test-v0.1.<build>`. Only apps with **Also get test versions** on are offered it; the
