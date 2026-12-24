@@ -37,7 +37,7 @@ connect things.
 
 **Decision.** Prefer open source and European services; no service that needs an account or a key.
 **Exceptions, on purpose.** RainViewer, a commercial service, at five circuits where no open ground
-radar was found. GitHub (Microsoft, United States), for the code and downloads: Codeberg, the European
+radar was found ([decision 12](#12-rainviewer-stays-for-five-circuits-december-2026)). GitHub (Microsoft, United States), for the code and downloads: Codeberg, the European
 alternative, [excludes projects mostly written by AI](https://linuxiac.com/codeberg-bans-projects-mostly-written-by-generative-ai/).
 **Consequence.** Some data is less detailed, and the app says so where it matters.
 
@@ -88,3 +88,26 @@ still look in the old repository: it gets one more version and is then archived,
 **Not chosen.** Renovate: also open source and with more options, but its hosted version is one more
 company with write access to the code.
 **Consequence.** The maintainer still merges every update, after the automatic checks.
+
+## 12. RainViewer stays for five circuits (December 2026)
+
+**Situation.** Searched on 24 December 2026 for an open radar to replace RainViewer: free, without an account,
+key or own server, allowed to show, and as pictures that a web page can load.
+
+| Circuit | What exists | Why it does not fit |
+| --- | --- | --- |
+| All five | [LibreWXR](https://github.com/JoshuaKimsey/LibreWXR) 1.2.0, already used elsewhere | No ground radar in these countries, only a satellite estimate |
+| Melbourne | [Bureau of Meteorology](https://www.bom.gov.au/catalogue/data-feeds.shtml) | Pictures over FTP only; [publishing needs an agreement](https://www.bom.gov.au/copyright) |
+| Istanbul | [MGM](https://www.mgm.gov.tr/sondurum/radar.aspx?rG=anm&rR=34C) | [No reuse without permission](https://mgm.gov.tr/site/yasal-uyari.aspx) |
+| Istanbul | [European composite](https://eumetnet.github.io/openradardata-documentation/1-ORD-API-overview/), CC BY 4.0 | Raw files, no map pictures; we found nothing that says Türkiye is in it |
+| São Paulo | [REDEMET](https://ajuda.decea.mil.br/base-de-conhecimento/api-redemet-produtos-radar/) | Needs an account and a key |
+| São Paulo | [INPE](https://www.gov.br/pt-br/servicos/obter-dados-para-previsao-de-curtissimo-prazo-em-tempo-quase-real-inpe) | A website; no documented way for an app to ask |
+| Mexico City | The website of the weather service (SMN) | No open licence or interface found, only [an archive from 2004](https://data.ucar.edu/hu/dataset/42681651-534f-43ae-9cbc-4992ba7d9a48) |
+| Shanghai | [CMA](https://www.uni-jena.de/394405/nmdsc) | Needs registration, with little data per day for foreign users |
+
+**Decision.** Keep RainViewer there. This was judged from documentation and terms; the services themselves
+were not tried.
+**Not chosen.** The satellite estimate of LibreWXR, which is coarser than ground radar, and turning raw radar files
+into pictures on an own server.
+**Consequence.** One commercial service remains, for five circuits. The first to look at again is LibreWXR: a
+country it adds needs only a small change in the app.
