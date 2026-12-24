@@ -31,7 +31,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | --- | --- | --- | --- |
 | S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone_seal.rs`, `phone.rs`, `hue.rs` and the updater |
 | S10 | 3 | rustls advises against its ring encryption, because that has no post-quantum protection | Try `aws-lc-rs` for the connections to the internet; check the size of the app and the build on the Mac |
-| S7 | 3 | The phone page itself still loads over HTTP; someone who can change traffic on the network could replace it ([decision 12](decisions.md#12-encryption-inside-the-phone-page-december-2026)) | Look every year whether browsers offer something for devices at home |
+| S7 | 3 | The phone page itself still loads over HTTP; someone who can change traffic on the network could replace it ([decision 15](decisions.md#15-encryption-inside-the-phone-page-december-2026)) | Look every year whether browsers offer something for devices at home |
 | S8 | 3 | Users cannot check that a download was built from this code | List the packages per release (SBOM) and publish checksums |
 | S9 | 3 | Not notarised by Apple | Needs a paid account; reconsider if many people use the app |
 

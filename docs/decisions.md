@@ -65,7 +65,7 @@ non-commercial use, and data appears some time after a session.
 
 ## 9. The phone page over plain HTTP (December 2026)
 
-*Replaced by [decision 12](#12-encryption-inside-the-phone-page-december-2026).*
+*Replaced by [decision 15](#15-encryption-inside-the-phone-page-december-2026).*
 
 **Situation.** A phone browser shows heavy warnings for a certificate made at home.
 **Decision.** A page over HTTP within the own network, off by default, with a key in the QR code and a
@@ -91,7 +91,7 @@ still look in the old repository: it gets one more version and is then archived,
 company with write access to the code.
 **Consequence.** The maintainer still merges every update, after the automatic checks.
 
-## 12. Encryption inside the phone page (December 2026)
+## 15. Encryption inside the phone page (December 2026)
 
 **Situation.** Over plain HTTP ([decision 9](#9-the-phone-page-over-plain-http-december-2026)) anyone listening in
 on the Wi-Fi could copy the key and press the buttons. A certificate made at home still gives heavy warnings.
