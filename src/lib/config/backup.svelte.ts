@@ -62,15 +62,27 @@ class SettingsBackup {
     core.busy = true;
     try {
       // First the web storage, so the windows that reload next read the new values.
-      restoreStorage(parsed.backup, localStorage);
-      await invoke("apply_backup", { files: parsed.backup.files });
-      sessionStorage.setItem(NOTICE_KEY, i18n.t("backup.imported", { name }));
-      // Everything on this page (settings, language, chosen setup) starts again from the backup.
-      location.reload();
+      const undo = restoreStorage(parsed.backup, localStorage);
+      try {
+        // All the files or none (backup.rs).
+        await invoke("apply_backup", { files: parsed.backup.files });
+      } catch (e) {
+        undo();
+        throw e;
+      }
     } catch (e) {
       core.busy = false;
-      core.error = i18n.t("backup.importFailed", { reason: String(e) });
+      const reason = String(e);
+      core.error = reason === "halfRestored" ? i18n.t("backup.halfRestored") : i18n.t("backup.importFailed", { reason });
+      return;
     }
+    try {
+      sessionStorage.setItem(NOTICE_KEY, i18n.t("backup.imported", { name }));
+    } catch {
+      // Then without the line that says it worked.
+    }
+    // Everything on this page (settings, language, chosen setup) starts again from the backup.
+    location.reload();
   }
 }
 

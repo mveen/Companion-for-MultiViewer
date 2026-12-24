@@ -713,6 +713,21 @@ describe("the configuration window", () => {
     await check(opened);
   });
 
+  it.concurrent("keeps everything as it was when a backup cannot be put back", async ({ expect }) => {
+    const text = JSON.stringify({ app: "companion-for-multiviewer", format: 1, storage: { "companion.locale": "nl", "companion.settings": '{"textSize":20}' }, files: {} });
+    const kept = (page: Page) => page.evaluate(() => [localStorage.getItem("companion.locale"), localStorage.getItem("companion.settings")]);
+    for (const [fails, says] of [["zoom.json: disk full", "Nothing was changed. (zoom.json: disk full)"], ["halfRestored", "some of the old ones could not be put back"]]) {
+      const opened = await openConfig({ open_backup: { name: "Old.json", text }, apply_backup: { fails } });
+      const { page } = opened;
+      const before = await kept(page);
+      await page.evaluate(() => (window as unknown as FakeWindow).__emit("import-settings", null));
+      await page.getByRole("button", { name: "Replace settings" }).click();
+      await page.getByText(says).waitFor();
+      expect(await kept(page)).toEqual(before);
+      await check(opened);
+    }
+  });
+
   it.concurrent("follows the app menu, also while another view is open", async ({ expect }) => {
     const opened = await openConfig({ open_backup: null });
     const { page } = opened;

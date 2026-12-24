@@ -1,8 +1,10 @@
 //! Contract test: does MultiViewer still deliver what Companion expects?
 //!
-//! Runs on a recorded session (`tests/fixtures`, made with
-//! `tools/record-session.mjs`). With `COMPANION_RECORDINGS=<folder>`, all
-//! `*.jsonl.gz` recordings in that folder are checked too, for example your Downloads:
+//! Runs on the recordings in `tests/fixtures`. Those are made up, in the form of MultiViewer
+//! (`tools/made-up-recordings.mjs`), so they only show whether Companion still reads that form.
+//! Whether MultiViewer still delivers it, only a real recording can tell: with
+//! `COMPANION_RECORDINGS=<folder>`, all `*.jsonl.gz` recordings in that folder (made with
+//! `tools/record-session.mjs`) are checked too, for example your Downloads:
 //!
 //!     COMPANION_RECORDINGS=~/Downloads npm run contract
 //!
@@ -47,7 +49,7 @@ fn fixtures() -> PathBuf {
 }
 
 fn race() -> PathBuf {
-    fixtures().join("zandvoort-2026-race.jsonl.gz")
+    fixtures().join("made-up-race.jsonl.gz")
 }
 
 fn recordings() -> Vec<PathBuf> {
@@ -135,20 +137,20 @@ fn quali_board(name: &str) -> Quali {
     board.expect("no board")
 }
 
-/// Q1 of qualifying at Spa 2026: 22 cars, of which 16 go through.
+/// Q1 of the made-up qualifying: 22 cars, of which 16 go through.
 #[test]
 fn recorded_qualifying_fills_the_knockout_board() {
-    let board = quali_board("spa-2026-quali.jsonl.gz");
+    let board = quali_board("made-up-quali.jsonl.gz");
     assert_eq!((board.part, board.through, board.practice), (Some(1), Some(16), false));
     assert_eq!((board.cars.len(), board.out.len()), (22, 0));
     assert_eq!(board.cars.iter().filter(|c| c.best.is_some()).count(), 16, "cars with a lap time");
     assert!(board.cars.iter().all(|c| c.best_sectors.iter().any(Option::is_some)), "best sectors");
 }
 
-/// Practice 3 at Spa 2026: no parts and no cut-off, but there are laps for Potential.
+/// The made-up practice: no parts and no cut-off, but there are laps for Potential.
 #[test]
 fn recorded_practice_fills_the_potential_window() {
-    let board = quali_board("spa-2026-practice.jsonl.gz");
+    let board = quali_board("made-up-practice.jsonl.gz");
     assert_eq!((board.part, board.through, board.practice), (None, None, true));
     assert_eq!(board.cars.len(), 22);
     assert!(board.cars.iter().any(|c| c.session_best.is_some()), "not a single lap time");

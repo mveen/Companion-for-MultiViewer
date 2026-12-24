@@ -163,11 +163,22 @@ export function parseBackup(text: string): ParsedBackup {
 /**
  * Puts the web storage part of a backup in place. A key that is not in the backup
  * is removed, so you get back exactly what was exported (the default applies).
+ * Gives back a function that undoes it; if it fails halfway (storage full), it has
+ * undone itself already.
  */
-export function restoreStorage(backup: Backup, store: KeyValueStore): void {
-  for (const key of BACKUP_KEYS) {
-    const value = backup.storage[key];
-    if (value === undefined) store.removeItem(key);
-    else store.setItem(key, value);
+export function restoreStorage(backup: Backup, store: KeyValueStore): () => void {
+  const before = BACKUP_KEYS.map((key) => [key, store.getItem(key)] as const);
+  const put = (key: string, value: string | null | undefined) => (value === null || value === undefined ? store.removeItem(key) : store.setItem(key, value));
+  const undo = () => {
+    // First make everything empty: then there is room for what was there.
+    for (const [key] of before) store.removeItem(key);
+    for (const [key, value] of before) put(key, value);
+  };
+  try {
+    for (const key of BACKUP_KEYS) put(key, backup.storage[key]);
+  } catch (e) {
+    undo();
+    throw e;
   }
+  return undo;
 }

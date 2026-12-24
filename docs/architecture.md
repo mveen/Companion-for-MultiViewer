@@ -130,6 +130,8 @@ such as `placement.rs` and `phone_task.rs`, connect the rules to real windows.
 | MultiViewer closed | Says so, waits longer between attempts, continues by itself |
 | MultiViewer changed its API | Falls back to a simpler question, and names what is missing |
 | OpenF1 or the circuit data unreachable | The window works with less, for example blocks instead of the map |
+| Several windows need OpenF1 at once | All questions wait for the same turns in `openf1.rs`, half a second apart, without holding up the measurements |
+| Importing settings fails halfway | Everything is written next to the real files first, then swapped by renaming; the old files and the stored choices of the windows come back |
 | The app stops while saving | Files are written to a temporary file first, so the old one stays whole |
 | Companion itself crashes | Place and reason go to `crash.log` on your Mac |
 

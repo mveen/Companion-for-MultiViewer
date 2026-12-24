@@ -33,16 +33,16 @@ const phases = [
 ];
 // Steward-style messages for the race control window (the window shows these, not the flag messages).
 const stewards = [
-  { Category: "Other", SubCategory: "LapTimeDeleted", Message: "CAR 43 (COL) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:41:36" },
-  { Category: "Other", SubCategory: "IncidentUnderInvestigation", Message: "FIA STEWARDS: TURN 14 INCIDENT INVOLVING CAR 43 (COL) UNDER INVESTIGATION - YELLOW FLAG INFRINGEMENT (15:04:50)" },
-  { Category: "Other", SubCategory: "DriveThroughPenalty", Message: "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:04:50)" },
-  { Category: "Other", SubCategory: "IncidentNoted", Message: "INCIDENT INVOLVING CAR 5 (BOR) NOTED - LEAVING PIT EXIT ON RED LIGHT (15:33:53)" },
+  { Category: "Other", SubCategory: "LapTimeDeleted", Message: "CAR 43 (COL) TIME 1:31.500 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:30:00" },
+  { Category: "Other", SubCategory: "IncidentUnderInvestigation", Message: "FIA STEWARDS: TURN 14 INCIDENT INVOLVING CAR 43 (COL) UNDER INVESTIGATION - YELLOW FLAG INFRINGEMENT (15:10:00)" },
+  { Category: "Other", SubCategory: "DriveThroughPenalty", Message: "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:10:00)" },
+  { Category: "Other", SubCategory: "IncidentNoted", Message: "INCIDENT INVOLVING CAR 5 (BOR) NOTED - LEAVING PIT EXIT ON RED LIGHT (15:20:00)" },
   { Category: "Flag", Flag: "BLACK AND WHITE", Scope: "Driver", Message: "BLACK AND WHITE FLAG FOR CAR 5 (BOR) - TRACK LIMITS" },
   { Category: "Other", SubCategory: "OvertakeMode", Flag: "ENABLED", Message: "OVERTAKE ENABLED" },
   { Category: "Other", Message: "PIT EXIT OPEN" },
   { Category: "Other", Message: "STANDING START" },
   { Category: "Other", Message: "EXTRA FORMATION LAP" },
-  { Category: "Other", Message: "FIA STEWARDS: PENALTY SERVED - 5 SECOND TIME PENALTY FOR CAR 43 (COL) (14:50:05)" },
+  { Category: "Other", Message: "FIA STEWARDS: PENALTY SERVED - 5 SECOND TIME PENALTY FOR CAR 43 (COL) (14:40:00)" },
 ];
 // Assumed shape (from UF1): no sector field, the number is in the text.
 const slippery = { Category: "Other", SubCategory: "TrackSurfaceSlippery", Message: "TRACK SURFACE SLIPPERY IN TRACK SECTOR 12" };
@@ -244,7 +244,7 @@ function raceState() {
     { Utc: at(-280), Lap: 5, Category: "SafetyCar", Message: "VIRTUAL SAFETY CAR DEPLOYED" },
     { Utc: at(-120), Lap: 8, Category: "Other", SubCategory: "IncidentUnderInvestigation", Message: "FIA STEWARDS: TURN 1 INCIDENT INVOLVING CARS 43 (COL) AND 5 (BOR) UNDER INVESTIGATION - CAUSING A COLLISION" },
     { Utc: at(-60), Lap: 9, Category: "Other", SubCategory: "TimePenalty", Message: "FIA STEWARDS: 5 SECOND TIME PENALTY FOR CAR 43 (COL) - CAUSING A COLLISION" },
-    { Utc: at(-20), Lap: 10, Category: "Other", SubCategory: "LapTimeDeleted", Message: "CAR 1 (VER) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 9" },
+    { Utc: at(-20), Lap: 10, Category: "Other", SubCategory: "LapTimeDeleted", Message: "CAR 1 (VER) TIME 1:31.500 DELETED - TRACK LIMITS AT TURN 3 LAP 9" },
   ]
     .filter((m) => Date.parse(m.Utc + "Z") <= trackTime())
     .sort((a, b) => a.Utc.localeCompare(b.Utc));

@@ -559,7 +559,7 @@ async fn every_jump_is_written_to_the_log_and_restarts_the_windows() {
     for part in [
         "jump to \"SAFETY CAR DEPLOYED\" (lap 48",
         "leader \"F1 LIVE\"",
-        "seek -2000.0 s",
+        "seek -2000.", // the video runs on, so on a busy computer a tenth more
         "video loaded",
         "sync 1: sent",
         "timing follows",

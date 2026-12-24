@@ -4,8 +4,8 @@
 // that stop is "free" (no places lost). Pure logic, so it can be tested.
 import type { Field } from "./race";
 import { pitLoss, type Loss, type PitBoard } from "./pits";
-import { PIT_LOSS_BY_CIRCUIT } from "./pitLossHistory";
 import type { Settings } from "./settings";
+import { VSC_GAIN_BY_CIRCUIT } from "./vscGain";
 import type { Snapshot } from "./live.svelte";
 
 export type NeutralPhase = "safetyCar" | "virtualSafetyCar";
@@ -61,7 +61,7 @@ export function stopCost(
   if (!phase) return { normal, now: normal.seconds, nowSource: null, nowStops: 0 };
   if (phase === "virtualSafetyCar") {
     if (own?.vsc) return { normal, now: own.vsc, nowSource: "own", nowStops: 0 };
-    const vsc = circuit === null ? undefined : PIT_LOSS_BY_CIRCUIT[circuit]?.vsc;
+    const vsc = circuit === null ? undefined : VSC_GAIN_BY_CIRCUIT[circuit];
     if (vsc && vsc.stops >= MIN_VSC_STOPS) {
       // Stored as the time saved against a normal stop, so it also follows the user's own normal value.
       return { normal, now: Math.max(1, Math.round((normal.seconds - vsc.gain) * 10) / 10), nowSource: "circuit", nowStops: vsc.stops };

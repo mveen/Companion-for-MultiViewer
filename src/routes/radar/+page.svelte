@@ -12,7 +12,7 @@
   import { browserDeps, type RadarImage } from "../../lib/radar/browser";
   import { chosenCircuit } from "../../lib/radar/circuits";
   import { createFeed, frameKey, type FeedState } from "../../lib/radar/feed";
-  import { ageMinutes, formatOffset, holdMs, imageZoom, latestObserved, offsetMinutes, STALE_MINUTES } from "../../lib/radar/frames";
+  import { ageMinutes, formatOffset, holdMs, imageZoom, latestObserved, offsetMinutes, STALE_MINUTES, type Frame } from "../../lib/radar/frames";
   import { mapZoomFor, placeAt, placeImage, radiusPx, ringsFor } from "../../lib/radar/geo";
   import { createOutlookFeed, type OutlookState } from "../../lib/radar/outlookFeed";
   import OutlookStrip from "../../lib/radar/OutlookStrip.svelte";
@@ -80,10 +80,9 @@
 
   const clock = (time: number) =>
     formatClock(time * 1000, i18n.locale);
-  const firstLabel = $derived(radar.frames.length > 0 ? formatOffset(offsetMinutes(radar.frames[0], radar.frames)) : "");
-  const lastLabel = $derived(
-    radar.frames.length > 0 ? formatOffset(offsetMinutes(radar.frames[radar.frames.length - 1], radar.frames)) : "",
-  );
+  const axisLabel = (f: Frame | undefined) => (f ? formatOffset(offsetMinutes(f, radar.frames), i18n.t("radar.now")) : "");
+  const firstLabel = $derived(axisLabel(radar.frames[0]));
+  const lastLabel = $derived(axisLabel(radar.frames[radar.frames.length - 1]));
   const playing = $derived(frame ? radar.frames.indexOf(frame) : -1);
   const label = $derived.by(() => {
     if (!frame) return "";

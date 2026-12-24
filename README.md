@@ -161,7 +161,7 @@ The `.dmg` appears in `src-tauri/target/release/bundle/dmg/`.
 ## Licence
 
 The code is under the [MIT licence](LICENSE). Data, fonts and packages from others keep their own
-licence: see [Data sources and licences](docs/data-sources.md).
+licence, also the values from OpenF1 in `src/lib/openf1`: see [Data sources and licences](docs/data-sources.md).
 
 <sub>Companion for MultiViewer is not affiliated with MultiViewer, Formula 1 or any related company.
 F1, FORMULA 1 and related marks are trademarks of Formula One Licensing B.V. The rain radar is not a

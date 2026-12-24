@@ -59,10 +59,10 @@ describe("radar frames", () => {
 
 describe("formatOffset", () => {
   it("labels the ends of the timeline", () => {
-    expect(formatOffset(-10)).toBe("\u221210 min");
-    expect(formatOffset(0)).toBe("now");
-    expect(formatOffset(25)).toBe("+25 min");
-    expect(formatOffset(60)).toBe("+1:00");
-    expect(formatOffset(75)).toBe("+1:15");
+    expect(formatOffset(-10, "nu")).toBe("\u221210 min");
+    expect(formatOffset(0, "nu")).toBe("nu");
+    expect(formatOffset(25, "nu")).toBe("+25 min");
+    expect(formatOffset(60, "nu")).toBe("+1:00");
+    expect(formatOffset(75, "nu")).toBe("+1:15");
   });
 });

@@ -2,20 +2,27 @@
 //! only gives the last lap time; if you jump forward, the laps in between are missing. OpenF1
 //! has them, free from about 30 minutes after the session. We only ask for them in a replay
 //! and only if laps are missing: usually three requests per session, at most five if OpenF1
-//! knows it under another number (it allows 3 per second).
+//! knows it under another number.
+//!
+//! Every question of the app goes through `OpenF1`, also those for the weekend and the
+//! spoiler-free jump, so that together they stay within what OpenF1 allows.
 //!
 //! What we send: only the session number (or year, circuit and session name). No data about
 //! the user.
 
+use crate::common::http_client;
 use crate::laps::{LapRecord, Source};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
-pub const DEFAULT_URL: &str = "https://api.openf1.org/v1";
-pub const TIMEOUT: Duration = Duration::from_secs(15);
-/// Between two requests (OpenF1: at most 3 per second).
-const SPACING: Duration = Duration::from_millis(400);
+const DEFAULT_URL: &str = "https://api.openf1.org/v1";
+/// For the answer to one question; waiting for a turn does not count.
+const TIMEOUT: Duration = Duration::from_secs(15);
+/// Between the start of two questions. OpenF1 allows 3 per second; this leaves room for one that
+/// takes longer to get there than the next.
+const SPACING: Duration = Duration::from_millis(500);
 /// We expect the archive this long after the planned end of the session.
 const READY_AFTER_END_MS: i64 = 60 * 60 * 1000;
 
@@ -180,18 +187,81 @@ pub fn records(laps: &Value, stint_rows: &Value, control: &Value) -> Vec<(String
     out
 }
 
-async fn get(http: &reqwest::Client, url: &str) -> Result<Value, String> {
-    let response = http.get(url).send().await.map_err(|e| e.to_string())?;
-    let status = response.status();
-    // OpenF1 answers 404 if there is nothing (yet).
-    if status == reqwest::StatusCode::NOT_FOUND {
-        return Ok(Value::Array(Vec::new()));
+/// Hands out turns with some time in between, in the order in which they are asked for.
+#[derive(Debug, Default)]
+struct Turns {
+    next: Mutex<Option<Instant>>,
+}
+
+impl Turns {
+    /// Takes the next turn; gives how long to wait for it. Does not wait itself.
+    fn take(&self, now: Instant, spacing: Duration) -> Duration {
+        let mut next = self.next.lock().unwrap_or_else(|e| e.into_inner());
+        let turn = next.map_or(now, |n| n.max(now));
+        *next = Some(turn + spacing);
+        turn - now
     }
-    if !status.is_success() {
-        return Err(format!("HTTP {status}"));
+}
+
+/// The one way to OpenF1. Copies share their turns. Waiting happens in the task that asks, so
+/// always ask in the background and never in the polling loop.
+#[derive(Clone)]
+pub struct OpenF1 {
+    http: reqwest::Client,
+    base: String,
+    timeout: Duration,
+    spacing: Duration,
+    turns: Arc<Turns>,
+}
+
+impl OpenF1 {
+    /// The one that the whole app shares: `COMPANION_OPENF1_URL` or the real address.
+    pub fn shared() -> OpenF1 {
+        static SHARED: OnceLock<OpenF1> = OnceLock::new();
+        SHARED
+            .get_or_init(|| {
+                OpenF1::new(&std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| DEFAULT_URL.to_string()))
+            })
+            .clone()
     }
-    let body: Value = response.json().await.map_err(|e| e.to_string())?;
-    Ok(if body.is_array() { body } else { Value::Array(Vec::new()) })
+
+    /// One with turns of its own (tests).
+    pub fn new(base: &str) -> OpenF1 {
+        OpenF1 {
+            http: http_client(TIMEOUT),
+            base: base.trim_end_matches('/').to_string(),
+            timeout: TIMEOUT,
+            spacing: SPACING,
+            turns: Arc::default(),
+        }
+    }
+
+    /// The same turns, but giving up on an answer sooner or later.
+    pub fn with_timeout(self, timeout: Duration) -> OpenF1 {
+        OpenF1 { timeout, ..self }
+    }
+
+    /// Less time between two questions, so that a test does not have to wait.
+    pub fn with_spacing(self, spacing: Duration) -> OpenF1 {
+        OpenF1 { spacing, ..self }
+    }
+
+    /// Asks one question, such as `laps?session_key=1`, when it is its turn.
+    pub(crate) async fn get(&self, question: &str) -> Result<Value, String> {
+        tokio::time::sleep(self.turns.take(Instant::now(), self.spacing)).await;
+        let request = self.http.get(format!("{}/{question}", self.base)).timeout(self.timeout);
+        let response = request.send().await.map_err(|e| e.to_string())?;
+        let status = response.status();
+        // OpenF1 answers 404 if there is nothing (yet).
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Ok(Value::Array(Vec::new()));
+        }
+        if !status.is_success() {
+            return Err(format!("HTTP {status}"));
+        }
+        let body: Value = response.json().await.map_err(|e| e.to_string())?;
+        Ok(if body.is_array() { body } else { Value::Array(Vec::new()) })
+    }
 }
 
 fn is_empty(v: &Value) -> bool {
@@ -200,65 +270,51 @@ fn is_empty(v: &Value) -> bool {
 
 /// All race control messages of a session (for spoiler-free jumping, timeline.rs). If
 /// MultiViewer's session number does not work, we search by year, circuit and name.
-pub async fn race_control(http: &reqwest::Client, base: &str, session: &SessionRef) -> Result<Value, String> {
-    let base = base.trim_end_matches('/');
+pub async fn race_control(openf1: &OpenF1, session: &SessionRef) -> Result<Value, String> {
     let mut rows = Value::Array(Vec::new());
     if let Some(k) = session.key {
-        rows = get(http, &format!("{base}/race_control?session_key={k}")).await?;
+        rows = openf1.get(&format!("race_control?session_key={k}")).await?;
     }
     if is_empty(&rows)
         && let (Some(year), Some(circuit)) = (session.year, session.circuit_key)
         && !session.name.is_empty()
     {
-        tokio::time::sleep(SPACING).await;
         let name: String = session.name.chars().map(|c| if c == ' ' { '+' } else { c }).collect();
-        let found =
-            get(http, &format!("{base}/sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
+        let found = openf1.get(&format!("sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
         let other = found.as_array().and_then(|a| a.first()).and_then(|s| s.get("session_key")).and_then(Value::as_u64);
         if let Some(k) = other.filter(|k| Some(*k) != session.key) {
-            tokio::time::sleep(SPACING).await;
-            rows = get(http, &format!("{base}/race_control?session_key={k}")).await?;
+            rows = openf1.get(&format!("race_control?session_key={k}")).await?;
         }
     }
     Ok(rows)
 }
 
 /// Fetches the laps of a session. `Ok(vec![])`: nothing in the archive (yet).
-pub async fn fetch(
-    http: &reqwest::Client,
-    base: &str,
-    session: &SessionRef,
-) -> Result<Vec<(String, LapRecord)>, String> {
-    let base = base.trim_end_matches('/');
+pub async fn fetch(openf1: &OpenF1, session: &SessionRef) -> Result<Vec<(String, LapRecord)>, String> {
     let mut key = session.key;
     let mut laps = Value::Array(Vec::new());
     if let Some(k) = key {
-        laps = get(http, &format!("{base}/laps?session_key={k}")).await?;
+        laps = openf1.get(&format!("laps?session_key={k}")).await?;
     }
     // Different number at OpenF1: look up the session by year, circuit and name.
     if is_empty(&laps)
         && let (Some(year), Some(circuit)) = (session.year, session.circuit_key)
         && !session.name.is_empty()
     {
-        tokio::time::sleep(SPACING).await;
         let name: String = session.name.chars().map(|c| if c == ' ' { '+' } else { c }).collect();
-        let found =
-            get(http, &format!("{base}/sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
+        let found = openf1.get(&format!("sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
         let other = found.as_array().and_then(|a| a.first()).and_then(|s| s.get("session_key")).and_then(Value::as_u64);
         if other.is_some() && other != key {
             key = other;
-            tokio::time::sleep(SPACING).await;
-            laps = get(http, &format!("{base}/laps?session_key={}", key.unwrap_or_default())).await?;
+            laps = openf1.get(&format!("laps?session_key={}", key.unwrap_or_default())).await?;
         }
     }
     let Some(k) = key else { return Ok(Vec::new()) };
     if is_empty(&laps) {
         return Ok(Vec::new());
     }
-    tokio::time::sleep(SPACING).await;
-    let stints = get(http, &format!("{base}/stints?session_key={k}")).await?;
-    tokio::time::sleep(SPACING).await;
-    let control = get(http, &format!("{base}/race_control?session_key={k}")).await?;
+    let stints = openf1.get(&format!("stints?session_key={k}")).await?;
+    let control = openf1.get(&format!("race_control?session_key={k}")).await?;
     Ok(records(&laps, &stints, &control))
 }
 
@@ -266,6 +322,25 @@ pub async fn fetch(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn everyone_waits_for_the_same_turns() {
+        let turns = Turns::default();
+        let start = Instant::now();
+        let ms = Duration::from_millis;
+        let take = |at: u64| turns.take(start + ms(at), ms(500));
+        // Three questions at the same moment, one shortly after, and one when it has long been quiet.
+        assert_eq!([take(0), take(0), take(0)], [ms(0), ms(500), ms(1000)]);
+        assert_eq!(take(700), ms(800));
+        assert_eq!(take(9000), ms(0));
+        // Time without questions is not saved up.
+        assert_eq!(take(9100), ms(400));
+    }
+
+    #[test]
+    fn openf1_never_gets_more_than_three_questions_in_a_second() {
+        assert!(SPACING * 3 > Duration::from_secs(1));
+    }
 
     #[test]
     fn laps_become_records_with_tyres_and_pit_laps() {

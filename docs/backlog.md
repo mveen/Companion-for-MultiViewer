@@ -42,8 +42,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | Q7 | 2 | How often crash alerts are missed or false is unknown | Collect recordings of crashes and quiet laps, and count |
 | Q8 | 3 | Large files: `crash.rs`, `model.rs`, `sync.rs`, `pits.rs` | Split when they need work anyway |
 | Q9 | 3 | Rust and TypeScript describe the same data separately | Investigate generating the types |
-| Q11 | 3 | In a practice replay the missing laps and the weekend are fetched at the same time, possibly over the limit of OpenF1 (3 per second) | Let both wait for the same clock |
-| Q12 | 3 | Restoring a backup writes file by file; if one fails, the rest is already replaced | Write everything next to it first, then swap |
 | Q10 | 3 | Svelte is not on the newest version; that one warns about older notation | Convert the notation, then update, and remove the exception in `.github/dependabot.yml` |
 
 ## Operations
@@ -60,17 +58,13 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | U1 | 2 | The settings window was never tried with VoiceOver on a Mac | Try it; the names and announcements are there |
 | U3 | 2 | German, French and Spanish were not read by native speakers | Ask users for corrections, per language |
 | U4 | 2 | The phone page was never tried on a real iPhone | Find a tester |
-| U6 | 3 | A few texts still have little contrast: race control over a white picture, and knocked-out rows in Potential | Choose colours together with the maintainer |
-| U7 | 3 | On the circuit map, cars without a name differ only by team colour | Try numbers or shapes on a real race |
-| U8 | 3 | “now” in the rain radar is always in English | Use a translated text |
+| U7 | 3 | On the circuit map, cars close together in a small window have no room for their number and differ only by team colour; the numbers were only tried with made-up positions | Look at it during a real race |
 
 ## Data and terms
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| D2 | 2 | Small recordings with F1 timing data are in the tests | Replace them with made-up data in the same form |
-| D3 | 3 | Values measured with OpenF1 have a stricter licence than the code | Keep them apart, or measure them during races |
-| D4 | 3 | RainViewer is commercial and not open source | Look again for an open radar for its five circuits |
+| D4 | 3 | RainViewer is commercial and not open source; on 24 December 2026 [no open radar fitted](decisions.md#12-rainviewer-stays-for-five-circuits-december-2026) its five circuits | Look again when LibreWXR covers one of them |
 
 ## Going public
 
