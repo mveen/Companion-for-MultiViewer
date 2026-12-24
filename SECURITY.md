@@ -18,19 +18,8 @@ reward. You do get a fix or an honest explanation, and credit in the release not
 
 ## Check a download
 
-You do not have to do this. Updates from within the app are checked by the app itself, and it refuses a
-download that was not signed by the maintainer. You can check the first download
-yourself. Every [release](https://github.com/mveen/Companion-for-MultiViewer/releases) has these files, except the
-oldest ones:
-
-| File | What is in it |
-| --- | --- |
-| `SHA256SUMS.txt` | The checksum of every file: a number that changes completely when anything in the file changes |
-| `SHA256SUMS.txt.minisig` | The signature of that list, made with the key that also signs updates |
-| `sbom.cdx.json` | Every open-source package in the app with its version (an SBOM in [CycloneDX](https://cyclonedx.org/) form), and the exact code the app was built from |
-
-**Is the download complete and unchanged?** Download the newest `.dmg` to **Downloads**, open **Terminal** and
-paste this. Everything it uses is already on your Mac:
+You do not have to: updates from within the app are checked by the app itself. To check the first download, get the
+newest `.dmg` in **Downloads**, open **Terminal** and paste:
 
 ```
 cd ~/Downloads
@@ -38,28 +27,20 @@ curl -sLO https://github.com/mveen/Companion-for-MultiViewer/releases/latest/dow
 grep ' Companion-for-MultiViewer.dmg$' SHA256SUMS.txt | shasum -a 256 -c
 ```
 
-It should answer `Companion-for-MultiViewer.dmg: OK`. If it says `FAILED`, do not open the file: download both
-again, because an older `.dmg` does not fit the newest list either. For another version, take both files from the
-page of that version.
+It should answer `Companion-for-MultiViewer.dmg: OK`. On `FAILED`, do not open the file, but download both again.
 
-**Does it come from the maintainer?** The list is in the same place as the download, so someone who takes over
-the GitHub account could replace both. They cannot make the signature: that key is only on the maintainer’s Mac.
-macOS has no program to check it, so this needs [minisign](https://jedisct1.github.io/minisign/)
-(`brew install minisign`), in the same folder:
+Someone who takes over the GitHub account could replace both files, but cannot sign them: that key is only on the
+maintainer’s Mac. To check the signature too, install [minisign](https://jedisct1.github.io/minisign/)
+(`brew install minisign`) and run this in the same folder:
 
 ```
 curl -sLO https://github.com/mveen/Companion-for-MultiViewer/releases/latest/download/SHA256SUMS.txt.minisig
 minisign -Vm SHA256SUMS.txt -P RWSW9DKwJ5FbnuiPX/IXYobu+MuHdeh5s8hnotk/ieqfkoaPj+iuTtPl
 ```
 
-It should answer `Signature and comment signature verified`, with the version behind `version:`. The app shows the
-number of the same key under **About Companion**.
-
-**What this does not prove.** It proves that the file comes from the maintainer and was not changed on the way, not
-that it was built from exactly the code in this repository. For that you have to believe the maintainer, or build
-the app yourself from the tag of that version (see the [README](README.md#documentation)). A build of your own is
-never the same byte for byte: the time of the build, folder names of the Mac and the packaging are in it. So you can
-compare what is inside, such as the list of packages, but equal checksums are not possible yet.
+It should answer `Signature and comment signature verified`. This proves that the file comes from the maintainer, not that
+it was built from exactly the code in this repository. Every release also has `sbom.cdx.json`, the list of all packages in
+the app. The oldest releases have none of these files.
 
 ## What we protect against
 
@@ -84,15 +65,13 @@ The app needs no administrator rights and no Accessibility or Input Monitoring p
 - The app is **not notarised by Apple**, so macOS cannot vouch for the first download. Download it only
   from the links in the [README](README.md), and [check it](#check-a-download) if you want to be sure.
 - Nobody can **prove that a download was built from this code**: two builds are never the same byte for byte.
-- The **page for the phone itself comes over HTTP**, because a browser does not accept a certificate made at
-  home. Someone who only listens in learns that a phone is connected, when something happens and roughly how much
-  data that is, but not the key, the data or which button you pressed. Someone who can **change** the traffic,
-  such as whoever controls the router, could replace the page while it loads and so get the key. Use Phone on a
-  network you trust. After doubt: **Unpair all phones**, clear the page’s data in the phone’s browser, and scan again.
-- Versions up to 0.1.402 did send the phone’s key without encryption. Did you use Phone on a network with
-  strangers then? **Unpair all phones** once.
-- All paired phones share one key, and there is no forward secrecy: someone who recorded the traffic and gets
-  hold of the key later can still read that recording. It holds timing data and button presses.
+- The **page for the phone comes over HTTP**; everything after that is encrypted. Someone who only listens in learns
+  that a phone is connected and when something happens. Someone who can **change** the traffic, such as whoever controls
+  the router, could replace the page and get the key. Use Phone on a network you trust. In doubt: **Unpair all phones**.
+- Versions up to 0.1.402 sent the phone’s key without encryption. If you used Phone on a network with strangers then,
+  **Unpair all phones** once.
+- All paired phones share one key. Someone who recorded the traffic and gets the key later can read that recording:
+  timing data and button presses.
 - Companion trusts **MultiViewer’s local API**, which has no password. Any program on your Mac can use
   that API, with or without Companion.
 - **No independent security review** has been done. Reviews so far were by Claude, the AI that also

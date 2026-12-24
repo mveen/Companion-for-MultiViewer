@@ -33,9 +33,7 @@ at the start of every task.
 ## Rust
 
 - Edition 2024. `cargo fmt` decides the layout **(test)**; its few settings are in `src-tauri/rustfmt.toml`.
-- A file that gets too long to oversee becomes a folder with one file per subject, not per kind of code. `mod.rs`
-  holds the main part and says at the top what is where. Tests go along with what they test; what several of
-  them share is in `testing.rs`.
+- A file that gets too long becomes a folder with one file per subject. The top of `mod.rs` says what is where.
 - `cargo clippy` must pass without a single warning **(test)**.
 - No `unwrap` or `expect` on anything that comes from outside. In the released app a panic closes
   everything.
@@ -48,15 +46,12 @@ at the start of every task.
 ## TypeScript and Svelte
 
 - Strict TypeScript; `npm run check` must pass **(test)**. No `any` to silence an error.
-- `npm run lint` must pass without a single warning **(test)**. It looks for mistakes, not for style. A rule
-  that finds none is switched off in `eslint.config.js` with the reason, not with comments in the code.
+- `npm run lint` must pass without a single warning **(test)**. A rule is switched off in `eslint.config.js` with the
+  reason, not with comments in the code.
 - A promise is awaited, or marked with `void` **(test)**. Handle its failure with `.catch`.
-- Svelte 5 with runes (`$state`, `$derived`, `$props`), and no notation that Svelte is phasing out **(test)**:
-  - a class with a condition: `class={["name", { on: condition }]}`, not `class:on`. Do not give a name both as a
-    fixed class and with a condition;
-  - a value inside the page: `{const x = $derived(…)}`, not `{@const}`. Without `$derived` it never changes;
-  - code for an element: an attachment, `{@attach …}`, not `use:`. It starts again when something it read
-    changes, so pass a function for values it only needs later, as `edgeResize` does.
+- Svelte 5 with runes, and no notation that Svelte is phasing out **(test)**: `class={["name", { on: condition }]}`,
+  `{const x = $derived(…)}` and `{@attach …}`. An attachment starts again when something it read changes, so pass a
+  function for values it only needs later, as `edgeResize` does.
 - Shared state is in a `.svelte.ts` file; pure logic in a `.ts` file with a `.test.ts` next to it.
 - Colours used in more than one place have a name in `theme.css` or `config.css`; see the
   [design system](design-system.md).
@@ -69,9 +64,8 @@ at the start of every task.
 - **A new command** goes in `lib.rs`, `build.rs` and a file in `capabilities/`, only for the windows
   that use it **(test)**.
 - **A type that the core sends or a window sends back** is written in Rust only, with
-  `#[cfg_attr(test, derive(ts_rs::TS))]`. If an event or command sends it itself, it also goes in the list in
-  `ts_types.rs`. `npm run types` then renews `src/lib/coreTypes.ts` **(test)**. A list with all values of
-  such a type is made with `everyOf`, so that `npm run check` finds what is missing.
+  `#[cfg_attr(test, derive(ts_rs::TS))]`, and in the list in `ts_types.rs` if an event or command sends it itself. Then
+  run `npm run types` **(test)**.
 - **A new connection or stored file** also goes in `src/lib/about.ts`, the texts of the About view and
   [PRIVACY.md](../PRIVACY.md) **(test)**.
 - **A new package** needs a reason in the pull request. Prefer what is already there, open source and
@@ -88,8 +82,10 @@ at the start of every task.
 
 ## Documentation
 
-**Every pull request goes past this list** and changes what no longer fits, in the same pull request. The description
-says which documents changed, or why none had to. A new document gets a row here **(test)**.
+**Good enough, not complete.** Say what a reader needs, in as few words as possible, and leave out how we got there: that is
+in the pull requests. New work gets no more room than old. If it can be shorter, make it shorter.
+
+Every pull request goes past this list and changes what no longer fits. A new document gets a row here **(test)**.
 
 | Document | Look at it when |
 | --- | --- |
@@ -100,7 +96,7 @@ says which documents changed, or why none had to. A new document gets a row here
 | [SECURITY.md](../SECURITY.md) | Protection, permissions, keys, updates, or a limit that is new or gone |
 | [data-sources.md](data-sources.md) | A source, its terms, a font or an icon |
 | [architecture.md](architecture.md) | A file of the core, a part, or how parts work together |
-| [decisions.md](decisions.md) | A choice with a serious alternative, or an old one that no longer holds |
+| [decisions.md](decisions.md) | A choice with a serious alternative, in a few lines, or an old one that no longer holds |
 | [design-system.md](design-system.md) | A colour, size, shape or way of working on screen; also `npm run palette` |
 | [coding-standards.md](coding-standards.md) | An agreement about the code, or a check |
 | [testing.md](testing.md) | A kind of test, a command, or something that is not tested |
@@ -110,5 +106,5 @@ says which documents changed, or why none had to. A new document gets a row here
 | [CLAUDE.md](../CLAUDE.md) | An agreement or a place in the code that is easy to miss |
 | [battle-backtest.md](../tools/battle-backtest.md) | The rules of the battle radar |
 
-**After a merge**, whoever made the change reads these documents on `main` once more: pull requests that were
-merged together can contradict each other. What does not fit goes in a new pull request straight away.
+**After a merge**, read these documents on `main` once more: pull requests that were merged together can contradict each
+other. Solve what does not fit straight away.
