@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the newest version gets fixes, also when you use test versions. The app checks for it at startup, unless you switched that off.
+Only the newest version gets fixes. The app checks for it at startup, unless you switched that off.
 
 ## Report a vulnerability
 
@@ -48,7 +48,7 @@ the app. The oldest releases have none of these files.
 | --- | --- | --- |
 | A window loads or runs foreign code | A strict Content Security Policy: scripts only from the app, connections only to listed hosts | `src-tauri/tauri.conf.json` |
 | One window misuses the app’s powers | Each window may call only the commands it needs; a test compares the list with the code, both ways | `src-tauri/capabilities`, `src/lib/permissions.test.ts` |
-| A tampered update | Updates are signed (minisign); the app refuses a wrong signature, and installs only when you say so. The same goes for test versions | `tools/release.mjs` |
+| A tampered update | Updates are signed (minisign); the app refuses a wrong signature, and installs only when you say so | `tools/release.mjs` |
 | A tampered first download | Every release has signed checksums, which you can [check](#check-a-download), and which are compared with the files every day | `tools/checksums.mjs`, `tools/health-check.mjs` |
 | Someone else on the network uses the phone page | Off by default. Only private addresses on a real network interface, a 256-bit key from the QR code, a check of the `Host` header against DNS rebinding, a fixed list of actions | `src-tauri/src/phone.rs` |
 | Someone listens in on the connection to the phone, or copies and repeats a button press | Everything after the page itself is encrypted with ChaCha20-Poly1305. The key is never sent; every connection gets new keys, and every message works once, in order and only shortly after it was made | `src-tauri/src/phone_seal.rs`, `src/lib/phone/seal.ts` |

@@ -56,8 +56,6 @@ export type Settings = {
   autoProfile: boolean;
   /** Look for a newer version of Companion when it starts. Installing always waits for the user. */
   checkUpdates: boolean;
-  /** Also offer test versions (docs/releasing.md); normal versions keep coming as well. */
-  testVersions: boolean;
   /** Director: which kinds of moments it switches the onboard for. */
   directorTriggers: Triggers;
   /** Global keyboard shortcuts per action ("Control+Alt+KeyR"); "" = off. */
@@ -176,7 +174,6 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: "auto",
   autoProfile: true,
   checkUpdates: true,
-  testVersions: false,
   directorTriggers: { ...DEFAULT_TRIGGERS },
   shortcuts: { ...DEFAULT_SHORTCUTS },
   tyresShowRule: true,
@@ -262,7 +259,6 @@ export function normalizeSettings(raw: unknown): Settings {
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,
     autoProfile: typeof input.autoProfile === "boolean" ? input.autoProfile : DEFAULT_SETTINGS.autoProfile,
     checkUpdates: typeof input.checkUpdates === "boolean" ? input.checkUpdates : DEFAULT_SETTINGS.checkUpdates,
-    testVersions: typeof input.testVersions === "boolean" ? input.testVersions : DEFAULT_SETTINGS.testVersions,
     directorTriggers: normalizeTriggers(input.directorTriggers),
     shortcuts: normalizeShortcuts(input.shortcuts),
     skipLeadIn: clampInt(input.skipLeadIn, LEAD_IN_MIN, LEAD_IN_MAX, DEFAULT_SETTINGS.skipLeadIn),

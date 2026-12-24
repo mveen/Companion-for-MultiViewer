@@ -90,7 +90,6 @@ flowchart LR
 | Windows and menus | `windows`, `placement`, `places`, `geometry`, `on_top`, `window_menu`, `app_menu`, `zoom`, `profiles`, `profile_windows` |
 | Own network | `phone`, `phone_seal` (its encryption) and `phone_task`, `hue`, `lights` and `lights_task` |
 | Files and logs | `storage`, `backup`, `lap_log`, `panic_log`, `problem_report` |
-| Updates | `updates` |
 | Start and shared helpers | `main`, `lib`, `common`, `reading` (single values from MultiViewer) |
 | Only in the tests | `ts_types` (makes `lib/coreTypes.ts`) |
 

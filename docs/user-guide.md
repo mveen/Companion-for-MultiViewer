@@ -41,9 +41,6 @@ At startup Companion checks whether there is a newer version (you can switch thi
 window; **Check for Updates…** in the app menu always works). It is only installed when you press **Install and
 restart**, and only when it is signed with the project's own key.
 
-**Also get test versions** lets you try changes early; they may have faults. You keep getting normal versions too. Switch
-it off to stop: you then keep the version you have until a newer normal one is out.
-
 ## Windows
 
 - **Race control message**: each new message from race control, shown briefly over the video.

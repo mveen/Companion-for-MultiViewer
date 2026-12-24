@@ -69,11 +69,10 @@ For Melbourne, Shanghai, Istanbul, Mexico City and São Paulo we found no open r
 gives pictures an app may show. LibreWXR, used everywhere else, only has a coarser satellite estimate there. We judged
 this from documentation and terms, on 24 December 2026.
 
-## 13. A fixed address for test versions, and checksums signed with our own key (December 2026)
+## 13. Checksums signed with our own key (December 2026)
 
-Test versions are GitHub pre-releases, and one fixed pre-release says which is the newest. That needs no extra host and no
-other version numbers. Checksums are signed with the key for updates. Only a build by GitHub could prove what a download
-was made from, and that goes against [decision 7](#7-publishing-by-hand-december-2026).
+Checksums are signed with the key for updates. Only a build by GitHub could prove what a download was made from,
+and that goes against [decision 7](#7-publishing-by-hand-december-2026).
 
 ## 14. Encryption by ring, not aws-lc-rs (December 2026)
 

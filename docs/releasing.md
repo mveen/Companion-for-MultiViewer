@@ -33,19 +33,6 @@ missing. It publishes here and in the
 [old downloads repository](https://github.com/mveen/companion-for-multiviewer-releases), because apps installed before
 24 December 2026 only look there, until that one is archived.
 
-## Publish a test version
-
-```
-npm run latest && npm run release -- --test
-```
-
-- It becomes a pre-release, `test-v0.1.<build>`. Only apps with **Also get test versions** on are offered it; the
-  download link and everyone else stay on the normal version.
-- Those apps read the fixed pre-release `test-channel`. **Never delete that one**, nor the newest test version.
-- When it is good, publish normally; that can be the same build. Testers get normal versions too.
-- **It is broken:** publish a next one. Until then, stop offering it with
-  `gh release delete-asset test-channel latest.json --repo mveen/Companion-for-MultiViewer --yes`.
-
 ## Checksums and the list of packages
 
 Every release has `SHA256SUMS.txt`, its signature `SHA256SUMS.txt.minisig`, and `sbom.cdx.json` with all packages in the app.

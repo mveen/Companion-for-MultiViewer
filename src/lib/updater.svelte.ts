@@ -1,17 +1,16 @@
-// Has the core look for a newer version, and Tauri's updater install it when the user
+// Looks for a newer version with Tauri's updater and installs it when the user
 // presses Install. Only the configuration window uses this (and only it may:
 // src-tauri/capabilities/config.json). The steps and their wording: updates.ts.
 import { invoke } from "@tauri-apps/api/core";
-import { Update } from "@tauri-apps/plugin-updater";
-import { settings } from "./settings.svelte";
-import { errorText, stillWanted, type UpdatePhase } from "./updates";
-import type { UpdateAnswer } from "./coreTypes";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { errorText, type UpdatePhase } from "./updates";
+
+/** Give up asking after this long, so a slow network never leaves "Checking…" on screen. */
+const CHECK_TIMEOUT_MS = 20_000;
 
 class UpdaterStore {
   phase = $state<UpdatePhase>({ kind: "idle" });
   private found: Update | null = null;
-  /** Counts the questions: an answer to an older one no longer counts. */
-  private asked = 0;
 
   /**
    * Asks whether there is a newer version. At startup (`manual` false) only a found
@@ -23,33 +22,18 @@ class UpdaterStore {
     // An update that was already found stays on offer; asking again changes nothing.
     if (this.phase.kind === "available") return;
     this.phase = { kind: "checking", manual };
-    const question = ++this.asked;
     try {
-      const { update, testFailed } = await invoke<UpdateAnswer>("look_for_update", { testVersions: settings.value.testVersions });
-      if (question !== this.asked) return;
+      const update = await check({ timeout: CHECK_TIMEOUT_MS });
       if (update) {
-        this.found = new Update({ ...update, body: update.body ?? undefined });
-        this.phase = { kind: "available", version: update.version, notes: (update.body ?? "").trim(), test: update.test };
-        // Switched off while the answer was on its way.
-        if (!stillWanted(update, settings.value.testVersions)) this.dismiss();
+        this.found = update;
+        this.phase = { kind: "available", version: update.version, notes: (update.body ?? "").trim() };
       } else {
-        this.phase = manual ? { kind: "upToDate", testFailed } : { kind: "idle" };
+        this.phase = manual ? { kind: "upToDate" } : { kind: "idle" };
       }
     } catch (e) {
-      if (question !== this.asked) return;
       console.warn("[companion] update check failed:", e);
       this.phase = manual ? { kind: "failed", step: "check", message: errorText(e) } : { kind: "idle" };
     }
-  }
-
-  /** The switch for test versions. On: looks at once. Off: a test version is no longer on offer. */
-  setTestVersions(on: boolean) {
-    settings.update({ testVersions: on });
-    if (on) {
-      // Ask again: a normal version that is already on offer may not be the newest any more.
-      this.dismiss();
-      void this.look(true);
-    } else if (this.phase.kind === "available" && !stillWanted(this.phase, on)) this.dismiss();
   }
 
   /** Downloads, checks the signature, installs and restarts. */

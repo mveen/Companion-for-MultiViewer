@@ -10,7 +10,6 @@ import {
   failureHint,
   megabytes,
   progressPercent,
-  stillWanted,
   versionName,
   type UpdatePhase,
 } from "./updates";
@@ -116,18 +115,10 @@ describe("the update bar", () => {
 
   it("shows a check by hand, a found update and everything after it", () => {
     expect(shows({ kind: "checking", manual: true })).toBe(true);
-    expect(shows({ kind: "upToDate", testFailed: false })).toBe(true);
-    expect(shows({ kind: "available", version: "0.1.180", notes: "", test: false })).toBe(true);
+    expect(shows({ kind: "upToDate" })).toBe(true);
+    expect(shows({ kind: "available", version: "0.1.180", notes: "" })).toBe(true);
     expect(shows({ kind: "downloading", version: "0.1.180", received: 0, total: null })).toBe(true);
     expect(shows({ kind: "restarting", version: "0.1.180" })).toBe(true);
     expect(shows({ kind: "failed", step: "install", message: "x" })).toBe(true);
-  });
-});
-
-describe("test versions", () => {
-  it("disappear from the bar when you switch them off; a normal version stays", () => {
-    expect(stillWanted({ test: true }, true)).toBe(true);
-    expect(stillWanted({ test: true }, false)).toBe(false);
-    expect(stillWanted({ test: false }, false)).toBe(true);
   });
 });
