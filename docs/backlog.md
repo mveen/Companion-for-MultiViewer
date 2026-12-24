@@ -42,7 +42,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | Q7 | 2 | How often crash alerts are missed or false is unknown | Collect recordings of crashes and quiet laps, and count |
 | Q8 | 3 | Large files: `crash.rs`, `model.rs`, `sync.rs`, `pits.rs` | Split when they need work anyway |
 | Q9 | 3 | Rust and TypeScript describe the same data separately | Investigate generating the types |
-| Q10 | 3 | Svelte is not on the newest version; that one warns about older notation | Convert the notation, then update, and remove the exception in `.github/dependabot.yml` |
 
 ## Operations
 
