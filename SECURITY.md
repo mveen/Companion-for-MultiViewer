@@ -89,7 +89,7 @@ The app needs no administrator rights and no Accessibility or Input Monitoring p
   data that is, but not the key, the data or which button you pressed. Someone who can **change** the traffic,
   such as whoever controls the router, could replace the page while it loads and so get the key. Use Phone on a
   network you trust. After doubt: **Unpair all phones**, clear the page’s data in the phone’s browser, and scan again.
-- Versions before December 2026 did send the phone’s key without encryption. Did you use Phone on a network with
+- Versions up to 0.1.402 did send the phone’s key without encryption. Did you use Phone on a network with
   strangers then? **Unpair all phones** once.
 - All paired phones share one key, and there is no forward secrecy: someone who recorded the traffic and gets
   hold of the key later can still read that recording. It holds timing data and button presses.
