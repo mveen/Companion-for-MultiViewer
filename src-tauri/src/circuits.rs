@@ -1,4 +1,4 @@
-//! De vorm van de baan en haar marshalsectoren, uit de baandata van MultiViewer.
+//! The shape of the circuit and its marshal sectors, from MultiViewer's circuit data.
 
 use crate::common::http_client;
 use crate::model::{marshal_sector_count, CircuitRef};
@@ -8,46 +8,46 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Baandata van MultiViewer zelf (zelfde bron als FastF1 gebruikt). Eén verzoek per baan.
+/// Circuit data from MultiViewer itself (same source as FastF1 uses). One request per circuit.
 const DEFAULT_CIRCUIT_URL: &str = "https://api.multiviewer.app/api/v1/circuits";
 const CIRCUIT_TIMEOUT: Duration = Duration::from_secs(10);
-/// Na een mislukte poging pas na deze tijd opnieuw proberen.
+/// After a failed attempt, only try again after this time.
 const CIRCUIT_RETRY: Duration = Duration::from_secs(30);
 
-/// Adres van de baandata: `COMPANION_CIRCUIT_URL` of het standaardadres.
+/// Address of the circuit data: `COMPANION_CIRCUIT_URL` or the default address.
 pub fn base_url() -> String {
     std::env::var("COMPANION_CIRCUIT_URL").unwrap_or_else(|_| DEFAULT_CIRCUIT_URL.to_string())
 }
 
-/// Banen waar de wedstrijdleiding de marshalsectoren anders nummert dan de baandata van
-/// MultiViewer: sleutel, vanaf welk jaar, en het aantal sectoren van de wedstrijdleiding.
-/// Gevonden op 22 dec 2026 door alle vlaggen van 2023-2026 (OpenF1) te vergelijken met waar
-/// de auto's toen stilstonden. Waar de grenzen wel liggen is niet bekend.
+/// Circuits where race control numbers the marshal sectors differently from MultiViewer's
+/// circuit data: key, from which year, and race control's number of sectors.
+/// Found on 22 Dec 2026 by comparing all flags of 2023-2026 (OpenF1) with where the cars
+/// were standing still at the time. Where the boundaries really are is not known.
 const RENUMBERED: [(u32, u32, u32); 2] = [
-    (46, 2026, 29), // Suzuka: vlag in 21, auto in MultiViewers sector 14
-    (70, 2025, 30), // Yas Marina: vlag in 21, auto in MultiViewers sector 13
+    (46, 2026, 29), // Suzuka: flag in 21, car in MultiViewer's sector 14
+    (70, 2025, 30), // Yas Marina: flag in 21, car in MultiViewer's sector 13
 ];
 
-/// Een punt op de baan, in de maat van de autoposities (0,1 m).
+/// A point on the circuit, in the unit of the car positions (0.1 m).
 pub type Point = [i32; 2];
 
-/// De baan zoals het sectorvenster haar tekent.
+/// The circuit as the sector window draws it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackShape {
-    /// F1-sleutel van de baan.
+    /// F1 key of the circuit.
     pub key: u32,
-    /// Eén ronde, in rijrichting; het laatste punt sluit aan op het eerste.
+    /// One lap, in driving direction; the last point connects to the first.
     pub points: Vec<Point>,
-    /// Waar elke marshalsector begint: de eerste is sector 1, enzovoort. Leeg als de nummers
-    /// van de wedstrijdleiding niet bij deze baandata horen.
+    /// Where each marshal sector begins: the first is sector 1, and so on. Empty if race
+    /// control's numbers do not belong to this circuit data.
     pub sectors: Vec<Point>,
-    /// Zoveel graden tegen de klok in staat de baan op de officiële kaart. Ongedraaid is
-    /// noord boven (22 dec 2026 bij tien banen vergeleken met echte kaartcoördinaten).
+    /// The circuit is this many degrees anticlockwise on the official map. Unrotated, north is
+    /// up (compared with real map coordinates for ten circuits on 22 Dec 2026).
     pub rotation: i32,
 }
 
-/// Met minder punten is het geen herkenbare baan.
+/// With fewer points it is not a recognisable circuit.
 const MIN_POINTS: usize = 50;
 const MAX_POINTS: usize = 5_000;
 
@@ -55,7 +55,8 @@ fn coordinate(v: &Value) -> Option<i32> {
     v.as_f64().filter(|n| n.abs() < 1.0e6).map(|n| n.round() as i32)
 }
 
-/// De baanvorm uit de baandata. `None` als er iets ontbreekt: dan toont het venster blokjes.
+/// The circuit shape from the circuit data. `None` if anything is missing: then the window
+/// shows blocks.
 pub fn track_shape(key: u32, circuit: &Value) -> Option<TrackShape> {
     let axis = |name: &str| circuit.get(name)?.as_array()?.iter().map(coordinate).collect::<Option<Vec<i32>>>();
     let (xs, ys) = (axis("x")?, axis("y")?);
@@ -76,18 +77,18 @@ pub fn track_shape(key: u32, circuit: &Value) -> Option<TrackShape> {
     Some(TrackShape { key, points, sectors, rotation })
 }
 
-/// Wat we van een baan weten.
+/// What we know about a circuit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Circuit {
-    /// Aantal marshalsectoren.
+    /// Number of marshal sectors.
     pub sectors: u32,
     pub shape: Option<TrackShape>,
 }
 
 impl Circuit {
-    /// Past het hoogste sectornummer dat de wedstrijdleiding noemde niet bij de baandata,
-    /// dan kloppen de plekken niet meer. Eén extra sector komt vaker voor (Miami,
-    /// Silverstone); de andere nummers kloppen daar wel.
+    /// If the highest sector number race control mentioned does not fit the circuit data,
+    /// the places are no longer right. One extra sector is more common (Miami,
+    /// Silverstone); the other numbers are right there.
     pub fn matching(mut self, highest: u32) -> Self {
         if highest > self.sectors + 1 {
             self.forget_places();
@@ -102,7 +103,7 @@ impl Circuit {
     }
 }
 
-/// Een baan uit de baandata van MultiViewer.
+/// A circuit from MultiViewer's circuit data.
 fn read_circuit(circuit: CircuitRef, body: &Value) -> Option<Circuit> {
     let sectors = marshal_sector_count(body)?;
     let mut known = Circuit { sectors, shape: track_shape(circuit.key, body) };
@@ -115,7 +116,7 @@ fn read_circuit(circuit: CircuitRef, body: &Value) -> Option<Circuit> {
     Some(known)
 }
 
-/// De banen, eenmaal opgehaald en daarna onthouden.
+/// The circuits, fetched once and remembered after that.
 #[derive(Default)]
 struct Cache {
     known: HashMap<CircuitRef, Circuit>,
@@ -148,8 +149,8 @@ impl Circuits {
         Circuits { http: http_client(CIRCUIT_TIMEOUT), base, cache: Arc::default() }
     }
 
-    /// De baan, als die al bekend is. Zo niet, dan halen we haar op de achtergrond op. Blokkeert de 250 ms-meting niet; na een fout volgt na 30 s een
-    /// nieuwe poging.
+    /// The circuit, if it is already known. If not, we fetch it in the background. Does not
+    /// block the 250 ms measurement; after an error a new attempt follows after 30 s.
     pub fn get(&self, wanted: CircuitRef) -> Option<Circuit> {
         let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(circuit) = c.known.get(&wanted) {
@@ -186,12 +187,12 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Een ronde baan met vier sectoren, in de vorm van MultiViewers baandata.
+    /// A round circuit with four sectors, in the format of MultiViewer's circuit data.
     fn body() -> Value {
         let angle = |i: usize| i as f64 * std::f64::consts::TAU / 60.0;
         let x: Vec<f64> = (0..60).map(|i| 1000.4 * angle(i).cos()).collect();
         let y: Vec<f64> = (0..60).map(|i| 1000.4 * angle(i).sin()).collect();
-        // Bewust niet op volgorde.
+        // Deliberately not in order.
         let sectors: Vec<Value> = [3, 1, 4, 2]
             .iter()
             .map(|n| json!({ "number": n, "trackPosition": { "x": *n as f64 * 10.6, "y": -1.2 } }))
@@ -206,7 +207,7 @@ mod tests {
         assert_eq!(suzuka.sectors, 29);
         let shape = suzuka.shape.unwrap();
         assert_eq!((shape.points.len(), shape.sectors.len()), (60, 0));
-        // Ervoor klopten de nummers nog.
+        // Before that the numbers were still right.
         for (key, year) in [(46, 2024), (70, 2024), (55, 2026)] {
             let circuit = read(key, year);
             assert_eq!((circuit.sectors, circuit.shape.unwrap().sectors.len()), (4, 4));
@@ -239,9 +240,9 @@ mod tests {
         assert_eq!(change("/x", json!([1, 2, 3])), None);
         assert_eq!(change("/x/5", Value::Null), None);
         assert_eq!(change("/marshalSectors/0/trackPosition", Value::Null), None);
-        // Sector 2 ontbreekt.
+        // Sector 2 is missing.
         assert_eq!(change("/marshalSectors/3/number", json!(9)), None);
-        // Zonder draaiing blijft de baan bruikbaar.
+        // Without a rotation the circuit remains usable.
         assert_eq!(change("/rotation", Value::Null).unwrap().rotation, 0);
     }
 }

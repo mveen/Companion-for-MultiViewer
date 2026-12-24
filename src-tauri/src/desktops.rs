@@ -1,28 +1,28 @@
-//! Staat een venster van MultiViewer op een bureaublad dat nu te zien is?
+//! Is a MultiViewer window on a desktop that can be seen now?
 //!
-//! MultiViewer opent een nieuw venster altijd op het zichtbare bureaublad, en macOS laat een
-//! app de vensters van een andere app niet verplaatsen. De regisseur wacht daarom met
-//! wisselen zolang zijn onboard op een ander bureaublad staat.
+//! MultiViewer always opens a new window on the visible desktop, and macOS does not let one
+//! app move the windows of another app. That is why the Director waits to switch
+//! while its onboard is on another desktop.
 //!
-//! macOS geeft hiervoor alleen de eigenaar, plek en zichtbaarheid van vensters; geen inhoud,
-//! en er is geen toestemming voor nodig.
+//! For this macOS only gives the owner, place and visibility of windows; no content,
+//! and no permission is needed for it.
 
 use crate::geometry::Rect;
 
-/// Een venster van MultiViewer, zoals macOS het kent.
+/// A MultiViewer window, as macOS knows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SystemWindow {
     pub rect: Rect,
-    /// Op een zichtbaar bureaublad en niet geminimaliseerd. Bedekt telt als zichtbaar.
+    /// On a visible desktop and not minimised. Covered counts as visible.
     pub on_screen: bool,
 }
 
-/// Zoveel punten mag de plek afwijken (afronding).
+/// The place may be off by this many points (rounding).
 const TOLERANCE: f64 = 2.0;
 
-/// Is het venster op deze plek nu te zien? `None` als macOS daar geen venster van MultiViewer
-/// kent. MultiViewer houdt gesloten vensters soms onzichtbaar vast op dezelfde plek, dus één
-/// zichtbaar venster is genoeg.
+/// Can the window in this place be seen now? `None` if macOS knows no MultiViewer window
+/// there. MultiViewer sometimes keeps closed windows invisibly in the same place, so one
+/// visible window is enough.
 pub fn on_screen(windows: &[SystemWindow], rect: &Rect) -> Option<bool> {
     let near = |a: f64, b: f64| (a - b).abs() <= TOLERANCE;
     let mut here = windows
@@ -33,7 +33,7 @@ pub fn on_screen(windows: &[SystemWindow], rect: &Rect) -> Option<bool> {
     Some(here.any(|w| w.on_screen))
 }
 
-/// Alle vensters van MultiViewer, op elk bureaublad.
+/// All MultiViewer windows, on every desktop.
 #[cfg(target_os = "macos")]
 pub fn multiviewer_windows() -> Vec<SystemWindow> {
     use core_foundation::base::{CFType, TCFType};
@@ -46,8 +46,8 @@ pub fn multiviewer_windows() -> Vec<SystemWindow> {
     let Some(list) = cg::copy_window_info(cg::kCGWindowListOptionAll, cg::kCGNullWindowID) else { return Vec::new() };
     list.iter()
         .filter_map(|item| {
-            // SAFETY: macOS geeft een lijst van woordenboeken met tekst als sleutel; de lijst
-            // blijft bestaan zolang we erdoorheen lopen, en elke waarde wordt op soort gecontroleerd.
+            // SAFETY: macOS gives a list of dictionaries with text as keys; the list
+            // continues to exist while we go through it, and the type of every value is checked.
             let info: CFDictionary<CFString, CFType> =
                 unsafe { CFDictionary::wrap_under_get_rule(*item as CFDictionaryRef) };
             let get = |key: CFStringRef| info.find(unsafe { CFString::wrap_under_get_rule(key) }).map(|v| v.clone());
@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn closed_windows_left_behind_in_the_same_place_do_not_count() {
-        // Zo gemeten op de Mac van de gebruiker (22 dec): één zichtbaar, tien resten.
+        // Measured like this on the user's Mac (22 Dec): one visible, ten leftovers.
         let windows = [window(1359.0, false), window(1359.0, true), window(1359.0, false)];
         assert_eq!(on_screen(&windows, &Rect::new(1359.0, -1409.0, 649.0, 365.0)), Some(true));
     }
@@ -101,7 +101,7 @@ mod tests {
         assert_eq!(on_screen(&[window(5.0, true)], &Rect::new(50.0, -1409.0, 649.0, 365.0)), None);
     }
 
-    /// Alleen op een Mac met MultiViewer open: `cargo test --lib desktops -- --ignored --nocapture`.
+    /// Only on a Mac with MultiViewer open: `cargo test --lib desktops -- --ignored --nocapture`.
     #[test]
     #[ignore = "needs a Mac with MultiViewer open"]
     fn lists_the_windows_of_multiviewer() {

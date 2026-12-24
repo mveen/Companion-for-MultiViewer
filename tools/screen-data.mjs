@@ -1,7 +1,7 @@
-// Vernieuwt de voorbeelddata van de schermtests (src/screens/data/*.json): de echte
-// kern draait even tegen de nagebootste MultiViewer. Nodig als de kern iets nieuws of
-// iets anders naar de vensters stuurt. Duurt ongeveer anderhalve minuut.
-// Gebruik: npm run screens:data
+// Refreshes the sample data of the screen tests (src/screens/data/*.json): the real
+// core runs briefly against the fake MultiViewer. Needed when the core sends something
+// new or different to the windows. Takes about a minute and a half.
+// Usage: npm run screens:data
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync } from "node:fs";
@@ -9,15 +9,15 @@ import { fileURLToPath } from "node:url";
 
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const SETS = [
-  // Een race die nat wordt: gevechten, pitstops, banden en crossover.
+  // A race that turns wet: battles, pit stops, tyres and crossover.
   { name: "race", port: 10171, seconds: 85, env: { MODE: "race", WET: "1" } },
   { name: "quali", port: 10172, seconds: 30, env: { MODE: "quali" } },
-  // Wisselende vlaggen en berichten van de wedstrijdleiding.
+  // Changing flags and race control messages.
   { name: "flags", port: 10173, seconds: 45, env: { MODE: "cycle" } },
 ];
 const TEST = ["test", "--manifest-path", path("src-tauri/Cargo.toml"), "--test", "screen_data"];
 
-mkdirSync(path("build"), { recursive: true }); // Tauri wil deze map zien bij het compileren.
+mkdirSync(path("build"), { recursive: true }); // Tauri wants to see this folder when compiling.
 mkdirSync(path("src/screens/data"), { recursive: true });
 if (spawnSync("cargo", [...TEST, "--no-run"], { stdio: "inherit" }).status !== 0) process.exit(1);
 
@@ -29,7 +29,7 @@ const codes = await Promise.all(
     });
     await once(mock.stdout, "data");
     mock.stdout.resume();
-    const nowhere = "http://127.0.0.1:9"; // Geen internet: alleen de nagebootste data telt.
+    const nowhere = "http://127.0.0.1:9"; // No internet: only the fake data counts.
     const run = spawn("cargo", [...TEST, "--", "--ignored"], {
       env: {
         ...process.env,

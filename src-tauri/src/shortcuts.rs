@@ -1,11 +1,11 @@
-//! Globale sneltoetsen: ze werken ook als MultiViewer of een ander programma voorop
-//! staat. De toetsen zelf staan in de instellingen van het configuratievenster
-//! (`companion.settings`, dus ook in een backup); dat venster geeft ze bij het starten
-//! en na elke wijziging door met `set_shortcuts`.
+//! Global shortcuts: they also work when MultiViewer or another program is in
+//! front. The keys themselves are in the settings of the settings window
+//! (`companion.settings`, so also in a backup); that window passes them on at start-up
+//! and after every change with `set_shortcuts`.
 //!
-//! Op macOS gebruikt de plugin `RegisterEventHotKey`: daar is geen toestemming voor
-//! Toegankelijkheid of Invoermonitoring voor nodig. Heeft een ander programma dezelfde
-//! combinatie al, dan mislukt het vastleggen en ziet de gebruiker dat in de instellingen.
+//! On macOS the plugin uses `RegisterEventHotKey`: that needs no permission for
+//! Accessibility or Input Monitoring. If another program already has the same
+//! combination, registering fails and the user sees that in the settings.
 
 use std::collections::{BTreeMap, HashMap};
 use std::str::FromStr;
@@ -16,7 +16,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::sync::{Skip, Syncer};
 
-/// Wat een sneltoets doet. De namen zijn de sleutels in de instellingen.
+/// What a shortcut does. The names are the keys in the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Action {
     PauseAll,
@@ -29,7 +29,7 @@ pub enum Action {
     Away,
 }
 
-/// Zoveel seconden per druk op terug of vooruit.
+/// This many seconds per press on back or forward.
 pub const STEP_SECONDS: f64 = 10.0;
 
 impl Action {
@@ -62,25 +62,25 @@ impl Action {
     }
 }
 
-/// Uitkomst van het vastleggen van één sneltoets, voor de instellingen.
+/// Result of registering one shortcut, for the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Registration {
-    /// Werkt.
+    /// Works.
     Ok,
-    /// Uitgezet (geen toets gekozen).
+    /// Switched off (no key chosen).
     Off,
-    /// Geen geldige toetscombinatie (of zonder Control, Option of Command).
+    /// Not a valid key combination (or without Control, Option or Command).
     Invalid,
-    /// Dezelfde combinatie staat al bij een andere actie hierboven.
+    /// The same combination is already used by another action above.
     Duplicate,
-    /// macOS gaf hem niet: waarschijnlijk gebruikt een ander programma hem al.
+    /// macOS did not grant it: another program is probably already using it.
     Taken,
 }
 
-/// Leest een toetscombinatie zoals de instellingen die bewaren ("Control+Alt+Space").
-/// Een combinatie zonder Control, Option of Command zou gewoon typen onmogelijk maken
-/// (alleen Shift+letter bijvoorbeeld) en wordt geweigerd; F-toetsen mogen wel los.
+/// Reads a key combination the way the settings store it ("Control+Alt+Space").
+/// A combination without Control, Option or Command would make normal typing impossible
+/// (only Shift+letter for example) and is refused; F keys are allowed on their own.
 pub fn parse(text: &str) -> Option<Shortcut> {
     let text = text.trim();
     if text.is_empty() {
@@ -98,7 +98,7 @@ pub fn parse(text: &str) -> Option<Shortcut> {
     (shortcut.mods.intersects(strong) || function_key).then_some(shortcut)
 }
 
-/// Welke toetsen vastgelegd moeten worden, en wat er met de rest is. Zonder Tauri, getest.
+/// Which keys have to be registered, and what is the matter with the rest. Without Tauri, tested.
 pub fn plan(wanted: &HashMap<String, String>) -> (Vec<(Action, Shortcut)>, BTreeMap<String, Registration>) {
     let mut keep = Vec::new();
     let mut result = BTreeMap::new();
@@ -123,16 +123,16 @@ pub fn plan(wanted: &HashMap<String, String>) -> (Vec<(Action, Shortcut)>, BTree
     (keep, result)
 }
 
-/// Wat er nu vastligt, en het laatste moment per actie (tegen dubbel afgaan via
-/// sneltoets én menu).
+/// What is registered now, and the last moment per action (against firing twice via
+/// shortcut and menu).
 #[derive(Default)]
 pub struct Shortcuts {
     bound: Mutex<HashMap<u32, Action>>,
-    /// Per actie de toets zoals in de instellingen, voor het menu.
+    /// For each action the key as in the settings, for the menu.
     texts: Mutex<BTreeMap<Action, String>>,
     lead_in: std::sync::atomic::AtomicU32,
     last: Mutex<HashMap<Action, Instant>>,
-    /// Overlays die met de sneltoets verborgen zijn, om ze terug te kunnen zetten.
+    /// Overlays hidden with the shortcut, to be able to put them back.
     hidden: Mutex<Vec<String>>,
 }
 
@@ -141,13 +141,13 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Shortcuts {
-    /// Toets voor het menu, als die werkt.
+    /// Key for the menu, if it works.
     pub fn text_for(&self, action: Action) -> Option<String> {
         lock(&self.texts).get(&action).cloned()
     }
 }
 
-/// De plugin, met de afhandeling van een druk op een vastgelegde toets.
+/// The plugin, with the handling of a press on a registered key.
 pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, shortcut, event| {
@@ -162,8 +162,8 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// Legt de sneltoetsen uit de instellingen vast. `lead_in`: seconden vóór het einde van
-/// de rode vlag of de start van de sessie. Geeft per actie terug of het lukte.
+/// Registers the shortcuts from the settings. `lead_in`: seconds before the end of
+/// the red flag or the start of the session. Returns for each action whether it worked.
 #[tauri::command]
 pub fn set_shortcuts(app: AppHandle, shortcuts: HashMap<String, String>, lead_in: u32) -> BTreeMap<String, Registration> {
     let state = app.state::<Shortcuts>();
@@ -193,13 +193,13 @@ pub fn set_shortcuts(app: AppHandle, shortcuts: HashMap<String, String>, lead_in
     result
 }
 
-/// Voert een actie uit (vanuit een sneltoets of het menu). De vensters horen hoe het afliep
-/// via het event `shortcut`; mislukt het, dan klinkt het waarschuwingsgeluid van macOS,
-/// want vaak staat Companion op dat moment niet voorop.
+/// Carries out an action (from a shortcut or the menu). The windows hear how it went
+/// via the event `shortcut`; if it fails, the macOS alert sound plays, because
+/// Companion is often not in front at that moment.
 pub fn run(app: &AppHandle, action: Action) {
     let state = app.state::<Shortcuts>();
     {
-        // Sneltoets en menuregel kunnen allebei afgaan op één druk: één keer is genoeg.
+        // Shortcut and menu item can both fire on one press: once is enough.
         let mut last = lock(&state.last);
         let now = Instant::now();
         if last.get(&action).is_some_and(|t| now.duration_since(*t) < Duration::from_millis(300)) {
@@ -217,8 +217,8 @@ pub fn run(app: &AppHandle, action: Action) {
     });
 }
 
-/// Doet de actie en meldt de vensters hoe het ging; ook voor de telefoon, die het antwoord
-/// zelf laat zien (`phone_task`).
+/// Does the action and tells the windows how it went; also for the phone, which shows the
+/// answer itself (`phone_task`).
 pub async fn perform(app: &AppHandle, action: Action) -> Result<Option<&'static str>, String> {
     let lead_in = app.state::<Shortcuts>().lead_in.load(std::sync::atomic::Ordering::SeqCst);
     let syncer = app.state::<Syncer>().inner().clone();
@@ -230,7 +230,7 @@ pub async fn perform(app: &AppHandle, action: Action) -> Result<Option<&'static 
         Action::Return => syncer.back().await.map(|()| None),
         Action::SkipRedFlag | Action::SessionStart => {
             let kind = if action == Action::SkipRedFlag { Skip::RedFlag } else { Skip::SessionStart };
-            // Nog eens drukken tijdens het zoeken: stoppen.
+            // Pressed again during the search: stop.
             if syncer.cancel_search() {
                 Ok(Some("cancelling"))
             } else {
@@ -252,8 +252,8 @@ pub async fn perform(app: &AppHandle, action: Action) -> Result<Option<&'static 
     result
 }
 
-/// Verbergt alle zichtbare overlays, of zet de met de sneltoets verborgen overlays terug,
-/// op hun plek en zonder plaatsmodus.
+/// Hides all visible overlays, or puts the overlays hidden with the shortcut back,
+/// in their place and without placement mode.
 fn toggle_overlays(app: &AppHandle) -> Result<&'static str, String> {
     let shown: Vec<String> = crate::windows::OVERLAYS
         .iter()
@@ -278,8 +278,8 @@ fn toggle_overlays(app: &AppHandle) -> Result<&'static str, String> {
     Ok("shown")
 }
 
-/// Markeert "even weg", of sluit die periode af. De tijd is de getoonde baantijd:
-/// liefst die van de leidende speler, anders de laatst geziene, anders de klok.
+/// Marks "stepping away", or closes that period. The time is the track time shown:
+/// preferably that of the leading player, otherwise the last one seen, otherwise the clock.
 fn toggle_away(app: &AppHandle) -> &'static str {
     let wall = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -299,7 +299,7 @@ fn toggle_away(app: &AppHandle) -> &'static str {
     }
 }
 
-/// Het waarschuwingsgeluid van macOS.
+/// The macOS alert sound.
 fn beep() {
     #[cfg(target_os = "macos")]
     {
@@ -307,7 +307,7 @@ fn beep() {
         unsafe extern "C" {
             fn NSBeep();
         }
-        // SAFETY: NSBeep heeft geen argumenten en mag vanaf elke draad.
+        // SAFETY: NSBeep has no arguments and may be called from any thread.
         unsafe { NSBeep() };
     }
 }
@@ -342,7 +342,7 @@ mod tests {
         assert!(keep.is_empty());
         assert_eq!(result["pauseAll"], Registration::Off);
         assert_eq!(result["back"], Registration::Invalid);
-        // Alleen Shift: dan kun je geen hoofdletter A meer typen.
+        // Only Shift: then you can no longer type a capital A.
         assert_eq!(result["forward"], Registration::Invalid);
         assert_eq!(result["return"], Registration::Off);
     }

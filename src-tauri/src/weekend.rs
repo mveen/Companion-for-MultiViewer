@@ -1,60 +1,59 @@
-//! Weekendgeheugen: de long runs uit de vrije trainingen. Voor het venster "Long runs"
-//! en de regel in "My driver" met het tempo uit de trainingen.
-//! Zonder Tauri en netwerk, dus met `cargo test` te controleren; het ophalen bij
-//! OpenF1 staat in `weekend_fetch`.
+//! Weekend memory: the long runs from the free practice sessions. For the window "Long runs"
+//! and the line in "My driver" with the pace from practice. Without Tauri and the network, so
+//! it can be checked with `cargo test`; fetching from OpenF1 is in `weekend_fetch`.
 //!
-//! Waar het vandaan komt:
-//! - de sessie die nu in MultiViewer draait: het rondegeheugen (`laps`), dus live
-//!   opgebouwd terwijl je kijkt en in een replay alleen tot het getoonde moment;
-//! - eerdere sessies van hetzelfde weekend: OpenF1, gratis vanaf ongeveer een half
-//!   uur na het einde van een sessie. F1's eigen archief vraagt sinds december 2026
-//!   om een login (getest 18-22 dec).
+//! Where it comes from:
+//! - the session that is running in MultiViewer now: the lap memory (`laps`), so built up
+//!   live while you watch, and in a replay only up to the moment shown;
+//! - earlier sessions of the same weekend: OpenF1, free from about half an hour after the end
+//!   of a session. F1's own archive has required a login since December 2026 (tested 18-22
+//!   Dec).
 //!
-//! In een replay tonen we nooit sessies die na de getoonde sessie begonnen (spoilers).
+//! In a replay we never show sessions that started after the session shown (spoilers).
 
 use crate::laps::{LapMemory, LapRecord, Stint};
 use crate::tyres::slope;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Zoveel ronden die meetellen maken een stint tot long run.
+/// This many laps that count make a stint a long run.
 pub const MIN_RUN_LAPS: usize = 6;
-/// Een ronde meer dan zoveel seconden van de mediaan van de stint telt niet mee
-/// (afkoelronde, fout, verkeer, of juist een snelle ronde tussendoor).
+/// A lap more than this many seconds from the median of the stint does not count (cool-down
+/// lap, mistake, traffic, or a fast lap in between).
 const OFF_PACE_S: f64 = 3.0;
-/// Zoveel meetellende ronden in de huidige stint: "rijdt nu een long run".
+/// This many counting laps in the current stint: "doing a long run now".
 const RUNNING_MIN: usize = 3;
-/// Droge banden, in de volgorde van de vensters.
+/// Dry tyres, in the order of the windows.
 pub const DRY: [&str; 3] = ["SOFT", "MEDIUM", "HARD"];
 
-/// Eén ronde van een long run.
+/// One lap of a long run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunLap {
-    /// Rondenummer in de sessie.
+    /// Lap number in the session.
     pub lap: u32,
     pub time: f64,
-    /// Na brandstofcorrectie: alsof de auto even zwaar was als in de eerste ronde van de run.
+    /// After fuel correction: as if the car were as heavy as on the first lap of the run.
     pub corrected: f64,
-    /// Telt mee voor gemiddelde en slijtage. Zo niet: gele vlag of ver van het tempo.
+    /// Counts for average and wear. If not: yellow flag or far off the pace.
     pub counted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LongRun {
-    /// Naam van de sessie zoals F1 hem schrijft ("Practice 2").
+    /// Name of the session as F1 writes it ("Practice 2").
     pub session: String,
     pub compound: String,
     pub new: Option<bool>,
-    /// Leeftijd van de set bij het begin van de run (ook ronden uit eerdere sessies).
+    /// Age of the set at the start of the run (including laps from earlier sessions).
     pub start_age: Option<u32>,
     pub laps: Vec<RunLap>,
-    /// Ronden die meetellen.
+    /// Laps that count.
     pub count: u32,
-    /// Gemiddelde van de meetellende ronden, na brandstofcorrectie.
+    /// Average of the counting laps, after fuel correction.
     pub average: f64,
-    /// Seconden per ronde trager door slijtage (na brandstofcorrectie).
+    /// Seconds per lap slower because of wear (after fuel correction).
     pub wear: Option<f64>,
 }
 
@@ -72,20 +71,20 @@ fn median(values: &[f64]) -> Option<f64> {
     Some(if v.len().is_multiple_of(2) { (v[mid - 1] + v[mid]) / 2.0 } else { v[mid] })
 }
 
-/// Bruikbare ronden van een stint: tijd bekend, geen pitstraat, geen Safety Car,
-/// en helemaal gezien (of uit het archief).
+/// Usable laps of a stint: time known, no pit lane, no Safety Car, and seen completely (or
+/// from the archive).
 fn usable(r: &LapRecord) -> bool {
     r.clean()
 }
 
-/// Welke ronden van een stint meetellen: niet onder geel en dicht bij de mediaan.
+/// Which laps of a stint count: not under yellow and close to the median.
 fn counted_flags(laps: &[&LapRecord]) -> Vec<bool> {
     let times: Vec<f64> = laps.iter().filter(|r| !r.yellow).filter_map(|r| r.time).collect();
     let Some(mid) = median(&times) else { return vec![false; laps.len()] };
     laps.iter().map(|r| !r.yellow && r.time.is_some_and(|t| (t - mid).abs() <= OFF_PACE_S)).collect()
 }
 
-/// Maakt van een stint een long run, als er genoeg ronden meetellen.
+/// Turns a stint into a long run, if enough laps count.
 fn run_of(session: &str, laps: &[&LapRecord], fuel: f64) -> Option<LongRun> {
     let flags = counted_flags(laps);
     let first_idx = flags.iter().position(|c| *c)?;
@@ -121,11 +120,11 @@ fn run_of(session: &str, laps: &[&LapRecord], fuel: f64) -> Option<LongRun> {
     })
 }
 
-/// Groepeert ronden per stint (op volgorde) met alleen bruikbare ronden.
+/// Groups laps by stint (in order) with only usable laps.
 fn by_stint<'a>(laps: &[&'a LapRecord]) -> Vec<Vec<&'a LapRecord>> {
     let mut groups: BTreeMap<(usize, String), Vec<&LapRecord>> = BTreeMap::new();
     for r in laps.iter().copied().filter(|r| usable(r)) {
-        // Zonder stintnummer: op band, zodat het toch ergens bij hoort.
+        // Without a stint number: by tyre, so that it still belongs somewhere.
         groups.entry((r.stint.unwrap_or(usize::MAX), r.compound.clone())).or_default().push(r);
     }
     let mut out: Vec<Vec<&LapRecord>> = groups.into_values().collect();
@@ -136,31 +135,31 @@ fn by_stint<'a>(laps: &[&'a LapRecord]) -> Vec<Vec<&'a LapRecord>> {
     out
 }
 
-/// Alle long runs van één coureur in één sessie.
+/// All long runs of one driver in one session.
 pub fn find_runs(session: &str, laps: &[&LapRecord], fuel: f64) -> Vec<LongRun> {
     by_stint(laps).iter().filter_map(|g| run_of(session, g, fuel)).collect()
 }
 
-/// Een coureur die nu een long run rijdt (alleen in de sessie van nu).
+/// A driver who is doing a long run now (only in the current session).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Running {
     pub number: String,
     pub compound: String,
-    /// Meetellende ronden tot nu.
+    /// Counting laps so far.
     pub laps: u32,
-    /// Gemiddelde tot nu, na brandstofcorrectie.
+    /// Average so far, after fuel correction.
     pub average: f64,
 }
 
-/// Rijdt de coureur in zijn huidige stint een long run? `stint`: de stint van nu.
+/// Is the driver doing a long run in their current stint? `stint`: the current stint.
 pub fn running(number: &str, laps: &[&LapRecord], stint: usize, in_pit: bool, fuel: f64) -> Option<Running> {
     if in_pit {
         return None;
     }
     let current: Vec<&LapRecord> = laps.iter().copied().filter(|r| r.stint == Some(stint) && usable(r)).collect();
     let flags = counted_flags(&current);
-    // De laatste ronde moet meetellen: wie net een afkoelronde reed, rijdt geen run.
+    // The last lap must count: anyone who has just driven a cool-down lap is not doing a run.
     if !flags.last().copied().unwrap_or(false) {
         return None;
     }
@@ -182,7 +181,7 @@ pub fn running(number: &str, laps: &[&LapRecord], stint: usize, in_pit: bool, fu
     })
 }
 
-/// Soort sessie in het weekend.
+/// Kind of session in the weekend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
@@ -193,7 +192,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// Uit de naam ("Practice 1", "Sprint Qualifying", "Sprint Shootout", "Race").
+    /// From the name ("Practice 1", "Sprint Qualifying", "Sprint Shootout", "Race").
     pub fn from_name(name: &str) -> Kind {
         let n = name.to_lowercase();
         if n.contains("practice") {
@@ -208,17 +207,17 @@ impl Kind {
     }
 }
 
-/// Wat we van een sessie weten.
+/// What we know about a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum State {
-    /// Nog niet in het archief (sessie bezig of net voorbij).
+    /// Not in the archive yet (session in progress or just over).
     Waiting,
-    /// De sessie die nu in MultiViewer draait.
+    /// The session that is running in MultiViewer now.
     Live,
-    /// Uit het archief.
+    /// From the archive.
     Archive,
-    /// Het archief heeft niets (of het ophalen lukt niet).
+    /// The archive has nothing (or fetching does not succeed).
     Missing,
 }
 
@@ -228,18 +227,18 @@ pub struct Driver {
     pub tla: String,
     pub name: String,
     pub team: String,
-    /// Zonder #, zoals F1 het geeft.
+    /// Without #, as F1 gives it.
     pub colour: String,
 }
 
-/// Eén sessie van het weekend zoals het archief hem gaf.
+/// One session of the weekend as the archive gave it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub key: u64,
     pub name: String,
     pub kind: Kind,
-    /// Begin en einde in ms sinds 1970 (UTC).
+    /// Start and end in ms since 1970 (UTC).
     pub start_ms: Option<i64>,
     pub end_ms: Option<i64>,
     pub state: State,
@@ -249,7 +248,7 @@ pub struct Session {
     pub drivers: BTreeMap<String, Driver>,
 }
 
-/// Het hele weekend, zoals het op schijf staat.
+/// The whole weekend, as it is stored on disk.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Store {
@@ -258,7 +257,7 @@ pub struct Store {
 }
 
 impl Store {
-    /// Leest het bestand; bij een fout of ander formaat een leeg weekend.
+    /// Reads the file; on an error or a different format, an empty weekend.
     pub fn from_json(text: &str) -> Store {
         serde_json::from_str(text).unwrap_or_default()
     }
@@ -267,7 +266,7 @@ impl Store {
         self.sessions.iter_mut().find(|s| s.key == key)
     }
 
-    /// Nieuwe lijst sessies van het archief: bekende gegevens blijven.
+    /// New list of sessions from the archive: known data stays.
     pub fn set_sessions(&mut self, meeting: u64, list: Vec<Session>) {
         if self.meeting != Some(meeting) {
             self.meeting = Some(meeting);
@@ -290,7 +289,7 @@ impl Store {
     }
 }
 
-/// Wat de vensters krijgen.
+/// What the windows receive.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionSummary {
@@ -298,7 +297,7 @@ pub struct SessionSummary {
     pub name: String,
     pub kind: Kind,
     pub state: State,
-    /// Bij `Waiting`: vanaf wanneer het archief hem verwacht (ms, UTC).
+    /// For `Waiting`: from when the archive is expected to have it (ms, UTC).
     pub ready_ms: Option<i64>,
     pub runs: u32,
 }
@@ -317,7 +316,7 @@ pub struct DriverWeekend {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WeekendBoard {
-    /// De sessie die nu in MultiViewer draait.
+    /// The session that is running in MultiViewer now.
     pub current: Option<u64>,
     pub current_kind: Option<Kind>,
     pub fuel_per_lap: f64,
@@ -326,13 +325,13 @@ pub struct WeekendBoard {
     pub running: Vec<Running>,
 }
 
-/// De sessie van nu, uit MultiViewer.
+/// The current session, from MultiViewer.
 pub struct Now<'a> {
     pub key: u64,
     pub name: String,
     pub start_ms: Option<i64>,
     pub memory: &'a LapMemory,
-    /// Per startnummer: stints uit `TimingAppData`, in de pits, kenmerken.
+    /// Per racing number: stints from `TimingAppData`, in the pits, attributes.
     pub cars: Vec<NowCar>,
 }
 
@@ -343,16 +342,16 @@ pub struct NowCar {
     pub driver: Driver,
 }
 
-/// Zo lang na het einde verwacht OpenF1 een sessie (gratis na ongeveer 30 minuten).
+/// We expect a session at OpenF1 this long after the end (free after about 30 minutes).
 pub const READY_AFTER_END_MS: i64 = 45 * 60 * 1000;
 
-/// Bouwt het bord: eerdere sessies uit het archief, de sessie van nu live.
+/// Builds the board: earlier sessions from the archive, the current session live.
 pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> WeekendBoard {
     let current = now.map(|n| n.key);
     let current_start = now.and_then(|n| {
         n.start_ms.or_else(|| store.sessions.iter().find(|s| s.key == n.key).and_then(|s| s.start_ms))
     });
-    // Alleen sessies die voor de getoonde begonnen (geen spoilers in een replay).
+    // Only sessions that started before the one shown (no spoilers in a replay).
     let earlier: Vec<&Session> = store
         .sessions
         .iter()
@@ -445,7 +444,7 @@ pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> Weeken
         });
     }
     running_now.sort_by(|a, b| a.average.total_cmp(&b.average));
-    // Wie nu aan een run bezig is hoort er ook bij: het venster haalt zijn naam hier vandaan.
+    // Anyone who is on a run now belongs here too: the window gets their name from here.
     let drivers = drivers
         .into_values()
         .filter(|d| !d.runs.is_empty() || running_now.iter().any(|r| r.number == d.number))
@@ -484,7 +483,7 @@ mod tests {
         }
     }
 
-    /// Een VT-sessie: uitronde, 2 snelle ronden met afkoelronde, dan een run van 9 ronden.
+    /// A practice session: out lap, 2 fast laps with a cool-down lap, then a run of 9 laps.
     fn practice() -> Vec<LapRecord> {
         let mut v = vec![];
         let mut out = lap(2, 95.0, 0, "SOFT");
@@ -555,7 +554,7 @@ mod tests {
         assert_eq!(r.laps, 8);
         assert_eq!(r.compound, "MEDIUM");
         assert!(running("44", &refs, 1, true, 0.0).is_none());
-        // Na een afkoelronde geen run meer.
+        // After a cool-down lap no longer a run.
         let mut cooled = laps.clone();
         cooled.push(lap(16, 100.0, 1, "MEDIUM"));
         let refs: Vec<&LapRecord> = cooled.iter().collect();

@@ -1,30 +1,30 @@
-//! De tijdlijn van een hele sessie, voor spoilervrij springen: naar de start van de
-//! sessie en over een rode vlag heen. Uit het archief van OpenF1 (api.openf1.org, open
-//! source), dat Companion ook voor de rondetijden gebruikt.
+//! The timeline of a whole session, for spoiler-free jumping: to the start of the
+//! session and past a red flag. From the archive of OpenF1 (api.openf1.org, open
+//! source), which Companion also uses for the lap times.
 //!
-//! Companion ziet in MultiViewer alleen de gegevens tot het moment in beeld. Om te weten
-//! wanneer de race begint of de rode vlag eindigt, moest het vroeger vooruit kijken, en
-//! dat zag je in beeld (spoilers). OpenF1 heeft alle race control-berichten van de hele
-//! sessie, ook "SESSION STARTED" (bij een race: het doven van de lichten), "SESSION
-//! ABORTED" (rode vlag) en weer "SESSION STARTED" (herstart), tot op de milliseconde.
-//! (Het archief van F1 zelf, livetiming.formula1.com, geeft sinds december 2026 401.)
+//! In MultiViewer, Companion only sees the data up to the moment on screen. To know
+//! when the race starts or the red flag ends, it used to have to look ahead, and you
+//! saw that on screen (spoilers). OpenF1 has all race control messages of the whole
+//! session, including "SESSION STARTED" (in a race: the lights going out), "SESSION
+//! ABORTED" (red flag) and "SESSION STARTED" again (restart), to the millisecond.
+//! (F1's own archive, livetiming.formula1.com, has returned 401 since December 2026.)
 //!
-//! Alleen gevraagd als je zelf op de toets (of het menu) drukt, en alleen met het
-//! sessienummer (of jaar, baan en sessienaam). Geen gegevens over de gebruiker.
+//! Only requested when you press the key (or use the menu) yourself, and only with the
+//! session number (or year, circuit and session name). No data about the user.
 
 use serde_json::Value;
 use std::time::Duration;
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
-/// Bij een race opent de pitstraat ook al zo'n 40 minuten voor de start (verkenningsronden):
-/// berichten van vóór de geplande start min deze marge tellen niet als start.
+/// In a race the pit lane also opens about 40 minutes before the start (reconnaissance laps):
+/// messages from before the scheduled start minus this margin do not count as a start.
 const BEFORE_SCHEDULE_MS: i64 = 5 * 60_000;
-/// De sessiestatus "Started" komt soms net na het eerste groene licht.
+/// The session status "Started" sometimes comes just after the first green light.
 const BEFORE_STARTED_MS: i64 = 60_000;
-/// Onze schatting van "nu" kan een paar seconden naast die van het archief liggen.
+/// Our estimate of "now" can be a few seconds off that of the archive.
 const NOW_SLACK_MS: i64 = 10_000;
 
-/// Eén regel uit de statusreeks: baanstatus of sessiestatus vanaf `at` (ms, UTC).
+/// One entry from the status series: track status or session status from `at` (ms, UTC).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Status {
     pub at: i64,
@@ -32,22 +32,22 @@ pub struct Status {
     pub session: Option<String>,
 }
 
-/// Wat Companion uit het archief nodig heeft.
+/// What Companion needs from the archive.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Archive {
     pub status: Vec<Status>,
-    /// Race control-berichten: tijdstip (ms, UTC) en tekst.
+    /// Race control messages: time (ms, UTC) and text.
     pub messages: Vec<(i64, String)>,
 }
 
-/// "2026-08-23T13:05:28.123Z", "2026-11-08T17:03:21.863000+00:00" of zonder zone → ms (UTC).
+/// "2026-08-23T13:05:28.123Z", "2026-11-08T17:03:21.863000+00:00" or without a zone → ms (UTC).
 fn utc_ms(v: Option<&Value>) -> Option<i64> {
     let text = v?.as_str()?.trim();
     let text = text.strip_suffix("+00:00").unwrap_or(text);
     crate::crash::utc_seconds(text).map(|s| (s * 1000.0).round() as i64)
 }
 
-/// De sessiestatus uit de berichten ("SESSION STARTED", "SESSION ABORTED", ...), op tijd.
+/// The session status from the messages ("SESSION STARTED", "SESSION ABORTED", ...), by time.
 pub fn status_from(messages: &[(i64, String)]) -> Vec<Status> {
     messages
         .iter()
@@ -64,12 +64,12 @@ pub fn status_from(messages: &[(i64, String)]) -> Vec<Status> {
         .collect()
 }
 
-/// Race control-berichten (archief of MultiViewer), op tijd gesorteerd.
+/// Race control messages (archive or MultiViewer), sorted by time.
 pub fn parse_messages(value: &Value) -> Vec<(i64, String)> {
     let list = value.get("Messages").unwrap_or(value);
     let items: Vec<Value> = match list {
         Value::Array(a) => a.clone(),
-        // MultiViewer geeft ze soms als object met nummers als sleutel.
+        // MultiViewer sometimes gives them as an object with numbers as keys.
         Value::Object(o) => o.values().cloned().collect(),
         _ => Vec::new(),
     };
@@ -85,7 +85,7 @@ pub fn parse_messages(value: &Value) -> Vec<(i64, String)> {
     out
 }
 
-/// Eerste moment waarop de sessie "Started" was (niet ruim vóór de geplande start).
+/// First moment when the session was "Started" (not well before the scheduled start).
 pub fn first_started(status: &[Status], scheduled: Option<i64>) -> Option<i64> {
     status
         .iter()
@@ -94,12 +94,12 @@ pub fn first_started(status: &[Status], scheduled: Option<i64>) -> Option<i64> {
         .map(|s| s.at)
 }
 
-/// De start van de sessie: "SESSION STARTED" als OpenF1 dat heeft. Anders bij een race het
-/// bericht "RACE START", of anders het eerste
-/// "GREEN LIGHT - PIT EXIT OPEN" (dat komt zo'n tien seconden na het doven van de lichten);
-/// bij training en kwalificatie is dat bericht het begin van de sessie. Berichten van
-/// ruim vóór de start (pitstraat open voor de verkenningsronden) tellen niet.
-/// Zonder passend bericht: het moment dat de sessiestatus "Started" werd.
+/// The start of the session: "SESSION STARTED" if OpenF1 has it. Otherwise in a race the
+/// message "RACE START" or "SPRINT START", or else the first
+/// "GREEN LIGHT - PIT EXIT OPEN" (that comes about ten seconds after the lights go out);
+/// in practice and qualifying that message is the start of the session. Messages from
+/// well before the start (pit lane open for the reconnaissance laps) do not count.
+/// Without a suitable message: the moment the session status became "Started".
 pub fn session_start(messages: &[(i64, String)], started: Option<i64>, scheduled: Option<i64>) -> Option<i64> {
     let not_before = started.map(|s| s - BEFORE_STARTED_MS).or(scheduled.map(|s| s - BEFORE_SCHEDULE_MS));
     messages
@@ -110,14 +110,14 @@ pub fn session_start(messages: &[(i64, String)], started: Option<i64>, scheduled
             t.contains("RACE START") || t.contains("SPRINT START") || t.contains("PIT EXIT OPEN")
         })
         .map(|(at, _)| *at)
-        // "SESSION STARTED" (OpenF1) is het moment zelf: dat gaat voor als het eerder is.
+        // "SESSION STARTED" (OpenF1) is the moment itself: it takes priority if it is earlier.
         .map(|at| started.map_or(at, |s| s.min(at)))
         .or(started)
 }
 
-/// Einde van de rode vlag die `now` (ms) aan de gang is: de sessie was onderbroken
-/// ("Aborted") en begint weer ("Started"). `None` als er nu geen onderbreking loopt, of
-/// als de sessie niet meer verder ging.
+/// End of the red flag in progress at `now` (ms): the session was suspended
+/// ("Aborted") and starts again ("Started"). `None` if there is no suspension now, or
+/// if the session never resumed.
 pub fn red_flag_end(status: &[Status], now: i64) -> Option<i64> {
     let list: Vec<&Status> = status.iter().filter(|s| s.session.is_some()).collect();
     let red = list.iter().rposition(|s| s.at <= now + NOW_SLACK_MS && s.session.as_deref() == Some("Aborted"))?;
@@ -125,7 +125,7 @@ pub fn red_flag_end(status: &[Status], now: i64) -> Option<i64> {
     (end.at > now - NOW_SLACK_MS && end.session.as_deref() == Some("Started")).then_some(end.at)
 }
 
-/// Haalt alle race control-berichten van deze sessie bij OpenF1.
+/// Fetches all race control messages of this session from OpenF1.
 pub async fn fetch(http: &reqwest::Client, base: &str, session: &crate::openf1::SessionRef) -> Result<Archive, String> {
     let rows = crate::openf1::race_control(http, base, session).await?;
     let messages = parse_messages(&rows);
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn the_race_starts_when_the_session_starts_not_at_the_reconnaissance_laps() {
-        // Zoals São Paulo 2026: pitstraat open 43 min vóór de start, lichten uit om 17:03:21.863.
+        // Like São Paulo 2026: pit lane open 43 min before the start, lights out at 17:03:21.863.
         let lights = T0 + 3 * 60_000 + 21_863;
         let m = msgs(&[
             (T0 - 43 * 60_000, "GREEN LIGHT - PIT EXIT OPEN"),
@@ -174,17 +174,18 @@ mod tests {
         let started = first_started(&status, Some(T0));
         assert_eq!(started, Some(lights));
         assert_eq!(session_start(&m, started, Some(T0)), Some(lights));
-        // Zonder "SESSION STARTED" (berichten tot nu in MultiViewer): het eerste startbericht na het schema.
+        // Without "SESSION STARTED" (messages so far in MultiViewer): the first start message
+        // after the scheduled time.
         let only = msgs(&[(T0 - 43 * 60_000, "GREEN LIGHT - PIT EXIT OPEN"), (T0 + 192_000, "GREEN LIGHT - PIT EXIT OPEN")]);
         assert_eq!(session_start(&only, None, Some(T0)), Some(T0 + 192_000));
-        // "STANDING START" is een aankondiging, geen start.
+        // "STANDING START" is an announcement, not a start.
         assert_eq!(session_start(&msgs(&[(T0 - 60_000, "STANDING START")]), Some(T0 + 1_000), Some(T0)), Some(T0 + 1_000));
         assert_eq!(session_start(&[], None, Some(T0)), None);
     }
 
     #[test]
     fn a_red_flag_ends_when_the_session_starts_again() {
-        // Zoals Melbourne 2026, kwalificatie: twee onderbrekingen.
+        // Like Melbourne 2026, qualifying: two suspensions.
         let m = msgs(&[
             (T0, "SESSION STARTED"),
             (T0 + 10 * 60_000, "SESSION ABORTED"),
@@ -195,11 +196,11 @@ mod tests {
         ]);
         let status = status_from(&m);
         assert_eq!(red_flag_end(&status, T0 + 12 * 60_000), Some(T0 + 19 * 60_000));
-        // Net vóór de onderbreking volgens onze klok.
+        // Just before the suspension according to our clock.
         assert_eq!(red_flag_end(&status, T0 + 10 * 60_000 - 3_000), Some(T0 + 19 * 60_000));
-        // Groen: geen lopende rode vlag.
+        // Green: no red flag in progress.
         assert_eq!(red_flag_end(&status, T0 + 22 * 60_000), None);
-        // Nog geen herstart bekend.
+        // No restart known yet.
         assert_eq!(red_flag_end(&status, T0 + 63 * 60_000), None);
     }
 }

@@ -1,15 +1,15 @@
-//! De menubalk van macOS, met eigen regels voor Cmd+W en Cmd+Q.
+//! The macOS menu bar, with our own items for Cmd+W and Cmd+Q.
 //!
-//! De standaardregel "Sluit venster" van macOS doet niets bij vensters zonder
-//! titelbalk (de overlays), en de standaardregel "Stop" beëindigt de app zonder
-//! dat nog niet vastgezette vensters hun plek bewaren. Daarom regelen we beide zelf.
-//! "About" opent geen klein standaardvenster van macOS, maar de About-weergave in
-//! het configuratievenster: met verbindingen, opgeslagen gegevens en licenties.
-//! "Check for Updates…" zoekt een nieuwere versie, ook als dat bij de start uit staat.
-//! Het menu View zoomt het configuratievenster, met dezelfde toetsen als MultiViewer.
+//! The standard macOS item "Close Window" does nothing for windows without a
+//! title bar (the overlays), and the standard item "Quit" ends the app without
+//! windows that are not locked yet saving their position. That is why we handle both ourselves.
+//! "About" does not open a small standard macOS window, but the About view in
+//! the settings window: with connections, stored data and licences.
+//! "Check for Updates…" looks for a newer version, also when that is turned off at start.
+//! The View menu zooms the settings window, with the same keys as MultiViewer.
 //!
-//! De teksten komen van het configuratievenster, in de gekozen taal (`set_menu_texts`).
-//! Tot dat venster geladen is, staat er het Engels uit `ENGLISH`.
+//! The texts come from the settings window, in the chosen language (`set_menu_texts`).
+//! Until that window has loaded, the English from `ENGLISH` is shown.
 
 use crate::shortcuts::{Action, Shortcuts};
 use crate::{placement, windows, zoom};
@@ -28,11 +28,11 @@ const ZOOM_OUT: &str = "app-menu:zoom-out";
 const EXPORT: &str = "app-menu:export-settings";
 const IMPORT: &str = "app-menu:import-settings";
 const SHORTCUTS: &str = "app-menu:shortcuts";
-/// Menuregels voor de sneltoetsacties: dit voorvoegsel plus de sleutel van de actie.
+/// Menu items for the shortcut actions: this prefix plus the key of the action.
 const PLAYBACK: &str = "app-menu:playback:";
 
-/// Alle menuteksten in het Engels. De sleutels zijn die van `menu.bar.*` in
-/// `src/lib/i18n/locales`; `src/lib/menuTexts.test.ts` controleert dat ze gelijk blijven.
+/// All menu texts in English. The keys are those of `menu.bar.*` in
+/// `src/lib/i18n/locales`; `src/lib/menuTexts.test.ts` checks that they stay the same.
 const ENGLISH: &[(&str, &str)] = &[
     ("about", "About {app}"),
     ("checkUpdates", "Check for Updates…"),
@@ -69,11 +69,11 @@ const ENGLISH: &[(&str, &str)] = &[
     ("closeWindow", "Close Window"),
 ];
 
-/// De menuteksten in de gekozen taal, zoals het configuratievenster ze gaf.
+/// The menu texts in the chosen language, as the settings window gave them.
 #[derive(Default)]
 pub struct MenuTexts(Mutex<HashMap<String, String>>);
 
-/// De tekst bij een sleutel: in de gekozen taal, anders Engels, anders de sleutel zelf.
+/// The text for a key: in the chosen language, otherwise English, otherwise the key itself.
 fn text_of(chosen: &HashMap<String, String>, key: &str, app_name: &str) -> String {
     let text = chosen
         .get(key)
@@ -84,7 +84,7 @@ fn text_of(chosen: &HashMap<String, String>, key: &str, app_name: &str) -> Strin
     text.replace("{app}", app_name)
 }
 
-/// Zet de menubalk in een andere taal. Alleen bij een echte wijziging wordt hij opnieuw gebouwd.
+/// Puts the menu bar in another language. It is only rebuilt when something really changes.
 #[tauri::command]
 pub fn set_menu_texts(app: AppHandle, texts: HashMap<String, String>) {
     {
@@ -125,7 +125,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &quit,
         ],
     )?;
-    // Alle instellingen in één bestand bewaren of terugzetten (backup.rs).
+    // Save or restore all settings in one file (backup.rs).
     let file = Submenu::with_items(
         app,
         text("file"),
@@ -135,7 +135,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, IMPORT, text("importSettings"), true, None::<&str>)?,
         ],
     )?;
-    // Nodig om in een invoerveld te kunnen knippen en plakken.
+    // Needed to be able to cut and paste in an input field.
     let edit = Submenu::with_items(
         app,
         text("edit"),
@@ -150,7 +150,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::select_all(app, Some(&text("selectAll")))?,
         ],
     )?;
-    // Zelfde volgorde en toetsen als het menu View van MultiViewer.
+    // Same order and keys as MultiViewer's View menu.
     let view = Submenu::with_items(
         app,
         text("view"),
@@ -161,9 +161,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, ZOOM_OUT, text("zoomOut"), true, Some("CmdOrCtrl+-"))?,
         ],
     )?;
-    // De acties van de sneltoetsen, ook met de muis te kiezen. De toets staat erbij als
-    // hij werkt; de globale sneltoets vangt de druk zelf af (`shortcuts::run` voorkomt
-    // dat één druk twee keer telt).
+    // The actions of the shortcuts, which can also be chosen with the mouse. The key is shown if
+    // it works; the global shortcut catches the press itself (`shortcuts::run` prevents
+    // one press from counting twice).
     let known = app.try_state::<Shortcuts>();
     let mut actions = Vec::new();
     for (i, action) in Action::ALL.into_iter().enumerate() {
@@ -173,7 +173,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         let key = known.as_ref().and_then(|s| s.text_for(action));
         let id = format!("{PLAYBACK}{}", action.key());
         let label = text(&format!("action.{}", action.key()));
-        // Een toets die het menu niet kent, mag het menu niet breken: dan zonder toets.
+        // A key that the menu does not know must not break the menu: then without a key.
         let item = MenuItem::with_id(app, &id, &label, true, key.as_deref())
             .or_else(|_| MenuItem::with_id(app, &id, &label, true, None::<&str>))?;
         actions.push(Box::new(item));
@@ -191,7 +191,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(app, &[&application, &file, &edit, &view, &playback, &window])
 }
 
-/// Bouwt het menu opnieuw, na het wijzigen van de sneltoetsen.
+/// Rebuilds the menu, after changing the shortcuts.
 pub fn refresh(app: &AppHandle) {
     if !cfg!(target_os = "macos") {
         return;
@@ -206,8 +206,8 @@ pub fn refresh(app: &AppHandle) {
     }
 }
 
-/// Sluit het venster dat het toetsenbord heeft. Een overlay gaat dicht zoals met
-/// de knop Close; het configuratievenster sluiten sluit de app, zoals altijd.
+/// Closes the window that has the keyboard. An overlay closes as with
+/// the Close button; closing the settings window quits the app, as always.
 fn close_focused(app: &AppHandle) {
     let Some(window) = app
         .webview_windows()
@@ -227,8 +227,8 @@ fn close_focused(app: &AppHandle) {
     }
 }
 
-/// Haalt het configuratievenster naar voren en laat het `event` afhandelen:
-/// de About-weergave tonen, of zoeken naar een update.
+/// Brings the settings window to the front and lets it handle the `event`:
+/// showing the About view, or looking for an update.
 fn show_config_with(app: &AppHandle, event: &str) {
     let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
     let _ = window.unminimize();
@@ -241,7 +241,8 @@ fn show_config_with(app: &AppHandle, event: &str) {
     }
 }
 
-/// Voert About, updates zoeken, exporteren/importeren, zoomen, Cmd+W en Cmd+Q uit. Andere menuregels worden genegeerd.
+/// Carries out About, looking for updates, exporting/importing, zooming, Cmd+W and Cmd+Q.
+/// Other menu items are ignored.
 pub fn handle(app: &AppHandle, id: &str) {
     match id {
         ABOUT => show_config_with(app, "show-about"),
@@ -273,7 +274,7 @@ mod tests {
     fn a_text_comes_in_the_chosen_language_and_names_the_app() {
         let dutch = HashMap::from([("about".to_string(), "Over {app}".to_string()), ("quit".to_string(), " ".to_string())]);
         assert_eq!(text_of(&dutch, "about", "Companion"), "Over Companion");
-        // Ontbreekt een tekst of is hij leeg, dan staat er Engels.
+        // If a text is missing or empty, English is shown.
         assert_eq!(text_of(&dutch, "quit", "Companion"), "Quit Companion");
         assert_eq!(text_of(&HashMap::new(), "about", "Companion"), "About Companion");
     }

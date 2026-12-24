@@ -1,5 +1,5 @@
-//! De laatst bekende toestand, en het bijwerken van de vensters. Een venster krijgt alleen
-//! een event als er echt iets veranderd is.
+//! The last known state, and updating the windows. A window only gets an event if something
+//! has really changed.
 
 use crate::circuits::TrackShape;
 use crate::contract::Issue;
@@ -16,12 +16,12 @@ use serde::Serialize;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 
-/// Waar events naartoe gaan (in de app: de vensters).
+/// Where events go (in the app: the windows).
 pub trait EventSink: Send + Sync + 'static {
     fn emit(&self, event: &str, payload: Value);
 }
 
-/// Laatst bekende toestand, zodat een nieuw venster direct iets kan tonen.
+/// Last known state, so that a new window can show something immediately.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shared {
@@ -29,28 +29,29 @@ pub struct Shared {
     pub snapshot: Option<Snapshot>,
     pub sectors: Option<SectorOverview>,
     pub crashes: Vec<CrashAlert>,
-    /// Resterende sessietijd in seconden.
+    /// Remaining session time in seconds.
     pub remaining: Option<u32>,
-    /// F1-sleutel van de baan van de laatst geziene sessie (voor de regenradar).
-    /// Blijft staan als de sessie stopt: het weer is er dan nog steeds.
+    /// F1 key of the circuit of the last session seen (for the rain radar). Stays when the
+    /// session stops: the weather is still there then.
     pub circuit: Option<u32>,
-    /// Vorm van de baan van deze sessie (sectorvenster); `None` als die onbekend is.
+    /// Shape of the circuit of this session (sector window); `None` if it is unknown.
     pub track_shape: Option<TrackShape>,
-    /// Waar de auto's zijn; alleen zolang het sectorvenster erom vraagt (`positions`).
+    /// Where the cars are; only as long as the sector window asks for it (`positions`).
     pub positions: Option<CarPositions>,
     pub field: Option<Field>,
     pub moments: Vec<Moment>,
-    /// Alleen tijdens de kwalificatie.
+    /// Only during qualifying.
     pub quali: Option<Quali>,
     pub pits: Option<PitBoard>,
-    /// Bandenslijtage per coureur (venster "Tyre wear" en "My driver").
+    /// Tyre wear per driver (window "Tyre wear" and "My driver").
     pub tyres: Option<TyreBoard>,
-    /// Long runs uit de trainingen en bandensets van het weekend (venster "Long runs" en "My driver").
+    /// Long runs from practice and sets of tyres of the weekend (window "Long runs" and "My
+    /// driver").
     pub weekend: Option<WeekendBoard>,
-    /// Soort sessie (voor het automatisch openen van een vensterprofiel). Blijft staan
-    /// als de sessie stopt, zodat het profiel niet opnieuw opent bij dezelfde sessie.
+    /// Kind of session (for opening a setup automatically). Stays when the session stops, so
+    /// that the setup does not open again for the same session.
     pub session_type: Option<SessionType>,
-    /// Onderdelen die MultiViewer niet (meer) zoals verwacht levert; zie `contract`.
+    /// Parts that MultiViewer does not deliver as expected (any more); see `contract`.
     pub data_issues: Vec<Issue>,
 }
 
@@ -60,7 +61,7 @@ fn to_json<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-/// Houdt `Shared` bij en vertelt de vensters wat er verandert.
+/// Keeps `Shared` up to date and tells the windows what changes.
 pub struct Publisher<S> {
     sink: S,
     shared: SharedState,
@@ -71,8 +72,8 @@ impl<S: EventSink> Publisher<S> {
         Publisher { sink, shared }
     }
 
-    /// Bewaart een nieuwe waarde en verstuurt hem. Is hij gelijk aan de vorige, dan
-    /// gebeurt er niets. Geeft true terug als er iets veranderde.
+    /// Stores a new value and sends it. If it is equal to the previous one, nothing happens.
+    /// Returns true if something changed.
     pub fn set<T, V>(&self, event: &str, part: impl FnOnce(&mut Shared) -> &mut T, value: V) -> bool
     where
         T: PartialEq<V>,
@@ -88,7 +89,7 @@ impl<S: EventSink> Publisher<S> {
         true
     }
 
-    /// Een los bericht, dat niet bij de toestand hoort.
+    /// A separate message that is not part of the state.
     pub fn send<T: Serialize>(&self, event: &str, value: &T) {
         self.sink.emit(event, to_json(value));
     }
@@ -97,7 +98,7 @@ impl<S: EventSink> Publisher<S> {
         self.set("connection", |s| &mut s.connection, Some(connection))
     }
 
-    /// Is MultiViewer bij de laatste meting bereikt (met of zonder sessie)?
+    /// Was MultiViewer reached at the last measurement (with or without a session)?
     pub fn was_reached(&self) -> bool {
         matches!(
             self.shared.lock().unwrap_or_else(|e| e.into_inner()).connection,

@@ -1,5 +1,5 @@
-//! Houdt de lampen bij: kijkt naar de sessie (`lights`) en stuurt de Hue Bridge aan (`hue`).
-//! Draait los van de overlay-vensters. Doet niets zolang de koppeling uit staat.
+//! Keeps the lights up to date: watches the session (`lights`) and controls the Hue Bridge (`hue`).
+//! Runs separately from the overlay windows. Does nothing as long as the link is turned off.
 
 use crate::client::SharedState;
 use crate::hue::{self, Bridge, Found, HueError, Link, Room};
@@ -12,17 +12,17 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tokio::sync::Notify;
 
-/// Wachttijden; in de tests korter.
+/// Waiting times; shorter in the tests.
 #[derive(Debug, Clone, Copy)]
 pub struct Pace {
-    /// Zo vaak kijken we naar de sessie.
+    /// This is how often we look at the session.
     pub look: Duration,
-    /// Een kamer mag van Hue hooguit één opdracht per seconde krijgen.
+    /// Hue allows a room at most one command per second.
     pub between: Duration,
-    /// Na een fout; daarna steeds langer, tot `retry_max`.
+    /// After an error; then longer each time, up to `retry_max`.
     pub retry: Duration,
     pub retry_max: Duration,
-    /// Zo vaak zoeken we de Bridge hooguit opnieuw als hij niet antwoordt.
+    /// At most this often we look for the Bridge again if it does not answer.
     pub search: Duration,
 }
 
@@ -39,18 +39,18 @@ impl Default for Pace {
 }
 
 const DISCOVER_FOR: Duration = Duration::from_secs(4);
-/// Zo lang heb je om op de knop van de Bridge te drukken.
+/// This is how long you have to press the button on the Bridge.
 const PAIR_FOR: Duration = Duration::from_secs(30);
-/// Bij het afsluiten wachten we hooguit zo lang op de Bridge.
+/// On quitting we wait at most this long for the Bridge.
 const EXIT_WAIT: Duration = Duration::from_millis(1500);
 
-/// Wat het configuratievenster toont. De sleutel zit er bewust niet in.
+/// What the settings window shows. The key is deliberately not in it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct LightsStatus {
     pub bridge: Option<BridgeInfo>,
-    /// `None`: de laatste opdracht lukte (of er was er nog geen).
+    /// `None`: the last command worked (or there was none yet).
     pub error: Option<HueError>,
-    /// Wat er nu door Companion brandt; `None` als het licht van jou is.
+    /// What Companion has on now; `None` if the light is yours.
     pub showing: Option<What>,
 }
 
@@ -69,9 +69,9 @@ struct State {
     link: Option<Link>,
     path: Option<PathBuf>,
     error: Option<HueError>,
-    /// De laatste opdracht die nog geldt, en hoe het licht daarna terug moet.
+    /// The last command that still applies, and how the light should go back afterwards.
     sent: Option<(Order, Order)>,
-    /// Voor het eerst na het starten of koppelen vragen of de Bridge ons nog kent.
+    /// Ask for the first time after starting or pairing whether the Bridge still knows us.
     checked: bool,
     closing: bool,
 }
@@ -119,7 +119,7 @@ impl Lights {
         self.started.get_or_init(Instant::now).elapsed().as_millis() as u64
     }
 
-    /// Leest de gekoppelde Bridge.
+    /// Reads the paired Bridge.
     pub fn restore(&self, path: PathBuf) {
         let bridge = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok());
         let mut state = self.lock();
@@ -132,12 +132,12 @@ impl Lights {
         self.wake.notify_one();
     }
 
-    /// MultiViewer moet ook zonder open overlay vaak bevraagd worden.
+    /// MultiViewer must also be asked often without an open overlay.
     pub fn wants_live(&self) -> bool {
         self.lock().working()
     }
 
-    /// En ook de snelheden van de auto's, voor de crashmelding.
+    /// And also the speeds of the cars, for the crash alert.
     pub fn wants_crashes(&self) -> bool {
         let state = self.lock();
         state.working() && state.config.wants_crashes()
@@ -166,7 +166,7 @@ impl Lights {
         })
     }
 
-    /// Vergeet de Bridge, nadat het licht terug is gezet.
+    /// Forgets the Bridge, after the light has been put back.
     pub async fn forget(&self) -> Result<(), String> {
         self.put_back().await;
         let mut state = self.lock();
@@ -183,7 +183,7 @@ impl Lights {
         rooms
     }
 
-    /// Laat een situatie even zien; zonder situatie: zet de standaard aan.
+    /// Shows a situation briefly; without a situation: turns the default on.
     pub fn preview(&self, situation: Option<Situation>) {
         let now = self.now();
         let mut state = self.lock();
@@ -196,7 +196,7 @@ impl Lights {
         self.wake.notify_one();
     }
 
-    /// Zet het licht terug als Companion het veranderd had.
+    /// Puts the light back if Companion had changed it.
     async fn put_back(&self) {
         let (link, back) = {
             let mut state = self.lock();
@@ -208,13 +208,13 @@ impl Lights {
         }
     }
 
-    /// Bij het afsluiten: je kamer mag niet rood blijven.
+    /// On quitting: your room must not stay red.
     pub async fn close(&self) {
         self.lock().closing = true;
         let _ = tokio::time::timeout(EXIT_WAIT, self.put_back()).await;
     }
 
-    /// De lus. `changed` hoort het als de status verandert.
+    /// The loop. `changed` hears it when the status changes.
     pub async fn run(&self, shared: SharedState, pace: Pace, changed: impl Fn(&LightsStatus)) {
         let mut told = LightsStatus::default();
         let mut quiet_until = Instant::now();
@@ -235,7 +235,7 @@ impl Lights {
             } else {
                 self.wake.notified().await;
             }
-            // `shared` en onze eigen toestand nooit tegelijk vasthouden.
+            // Never hold `shared` and our own state at the same time.
             let seen = Seen::read(&shared.lock().unwrap_or_else(|e| e.into_inner()));
             let Some((link, job)) = self.next(seen, Instant::now() >= quiet_until) else { continue };
             let result = match &job {
@@ -261,7 +261,7 @@ impl Lights {
         }
     }
 
-    /// Wat er nu te doen is.
+    /// What there is to do now.
     fn next(&self, seen: Seen, may_send: bool) -> Option<(Link, Job)> {
         let now = self.now();
         let mut state = self.lock();
@@ -276,7 +276,8 @@ impl Lights {
             let back = Order { what: What::Base, light: state.config.base.clone()?, group: order.group.clone() };
             let job = match &state.sent {
                 Some((sent, _)) if *sent == order => None,
-                // Een andere kamer gekozen terwijl de vorige nog een vlagkleur heeft: die eerst terug.
+                // Another room chosen while the previous one still has a flag colour:
+                // put that one back first.
                 Some((sent, old_back)) if sent.group != order.group => Some(Job::Light(old_back.clone(), old_back.clone())),
                 _ => Some(Job::Light(order, back)),
             };
@@ -297,14 +298,14 @@ impl Lights {
                 return;
             }
             state.sent = None;
-            // Alleen klaar als dit de kamer van nu was; anders volgt die nog.
+            // Only done if this was the current room; otherwise that one is still to come.
             if order.group == state.config.group {
                 state.director.restored();
             }
         }
     }
 
-    /// De Bridge kan van de router een ander adres hebben gekregen.
+    /// The Bridge may have been given another address by the router.
     async fn find_again(&self) {
         let Some(id) = self.lock().bridge.as_ref().map(|b| b.id.clone()) else { return };
         let Some(found) = hue::discover(DISCOVER_FOR).await.into_iter().find(|f| f.id == id) else { return };
@@ -320,11 +321,11 @@ impl Lights {
 
 enum Job {
     Check,
-    /// De opdracht, en hoe het licht daarna terug moet.
+    /// The command, and how the light should go back afterwards.
     Light(Order, Order),
 }
 
-/// Leest de gekoppelde Bridge bij het starten.
+/// Reads the paired Bridge at start.
 pub fn restore(app: &AppHandle) {
     if let Ok(dir) = app.path().app_config_dir() {
         app.state::<Lights>().restore(dir.join("hue-bridge.json"));
@@ -334,7 +335,7 @@ pub fn restore(app: &AppHandle) {
 #[tauri::command]
 pub fn set_lights_config(app: AppHandle, lights: tauri::State<'_, Lights>, config: LightsConfig) {
     lights.configure(config);
-    // MultiViewer misschien vaker (of juist minder vaak) bevragen.
+    // Perhaps ask MultiViewer more often (or less often).
     crate::overlays_changed(&app);
 }
 

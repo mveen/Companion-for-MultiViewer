@@ -18,51 +18,52 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# macos-private-api is nodig voor een transparant venster op macOS.
+# macos-private-api is needed for a transparent window on macOS.
 tauri = { version = "2", features = ["macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# MultiViewer lokaal (http) en de baandata van MultiViewer zelf (https, via rustls).
+# MultiViewer locally (http) and the circuit data of MultiViewer itself (https, via rustls).
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["time", "rt", "sync", "macros", "net"] }
-# Philips Hue (lampen): de Bridge heeft een eigen certificaat dat geen browser kent. rustls
-# (dat reqwest al gebruikt) controleert hier of het steeds hetzelfde certificaat is; ring rekent
-# de vingerafdruk uit. mdns-sd zoekt de Bridge in het eigen netwerk, zonder server van Signify.
+# Philips Hue (lights): the Bridge has its own certificate that no browser knows. rustls
+# (which reqwest already uses) checks here that it is the same certificate every time; ring
+# works out the fingerprint. mdns-sd finds the Bridge in your own network, without a Signify server.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 ring = "0.17"
 mdns-sd = { version = "0.23", default-features = false }
-# De telefoon als afstandsbediening (phone.rs): een kleine webserver voor het eigen netwerk.
-# hyper zat er al in (via reqwest), if-addrs ook (via mdns-sd). qrcodegen maakt de QR-code.
+# The phone as a remote control (phone.rs): a small web server for your own network.
+# hyper was already in there (via reqwest), and so was if-addrs (via mdns-sd). qrcodegen
+# makes the QR code.
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = { version = "0.1", features = ["channel"] }
 if-addrs = "0.15"
 qrcodegen = "1.8"
-# Updates: zoekt bij de start naar een nieuwere versie (uit te zetten in de app),
-# controleert de handtekening en installeert pas als de gebruiker op Installeren drukt.
-# Standaard met rustls, net als reqwest hierboven.
+# Updates: looks for a newer version at start (can be turned off in the app),
+# checks the signature and only installs when the user presses Install.
+# With rustls by default, just like reqwest above.
 tauri-plugin-updater = "2.14"
-# Het standaardvenster van macOS om een plek of bestand te kiezen (instellingen
-# exporteren en importeren). Alleen vanuit Rust gebruikt.
+# The standard macOS window for choosing a location or file (exporting and
+# importing settings). Only used from Rust.
 tauri-plugin-dialog = "2"
-# Sneltoetsen die ook werken als een ander programma voorop staat (alles pauzeren,
-# spoelen, rode vlag overslaan). Op macOS via RegisterEventHotKey: geen extra toestemming nodig.
+# Shortcuts that also work when another program is in front (pausing everything,
+# scrubbing, skipping a red flag). On macOS via RegisterEventHotKey: no extra permission needed.
 tauri-plugin-global-shortcut = "2"
 
-# Om het configuratievenster een laag boven de overlay-vensters te zetten, en elk venster
-# op zijn eigen bureaublad te houden (macOS).
+# To put the settings window one level above the overlay windows, and to keep every window
+# on its own desktop (macOS).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-# Om te zien of de onboard van de regisseur op een zichtbaar bureaublad staat (tao gebruikt ze ook).
+# To see whether the Director's onboard is on a visible desktop (tao uses them too).
 core-foundation = "0.10"
 core-graphics = "0.25"
 
 [dev-dependencies]
-# Voor de integratietest met een nagebootste MultiViewer-server.
+# For the integration test with a fake MultiViewer server.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
-# Om opgenomen MultiViewer-sessies (.jsonl.gz) te lezen in de contracttest.
+# To read recorded MultiViewer sessions (.jsonl.gz) in the contract test.
 flate2 = "1"
-# Voor de nagebootste Hue Bridge: https met een eigen certificaat.
+# For the fake Hue Bridge: https with its own certificate.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 
@@ -72,6 +73,6 @@ codegen-units = 1
 lto = true
 opt-level = 3
 panic = "abort"
-# Wel de functienamen houden (geen debuginfo): dan leest het crashrapport van macOS
-# waar het misging. Kost ongeveer een paar MB.
+# Do keep the function names (no debuginfo): then the macOS crash report shows
+# where it went wrong. Costs about a few MB.
 strip = "debuginfo"

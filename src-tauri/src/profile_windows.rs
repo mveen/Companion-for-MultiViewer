@@ -1,4 +1,4 @@
-//! Setups bewaren, openen en verwijderen. De rekenregels staan in `profiles.rs`.
+//! Saving, opening and removing setups. The rules are in `profiles.rs`.
 
 use crate::profiles::{self, Layout, Setup, Setups, Step, Summary};
 use crate::{placement, windows};
@@ -17,7 +17,7 @@ fn config_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join("window-setups.json"))
 }
 
-/// Bij het starten: lees de bewaarde setups.
+/// At start: read the saved setups.
 pub fn restore(app: &AppHandle) {
     let setups = config_file(app)
         .and_then(|path| std::fs::read_to_string(path).ok())
@@ -26,7 +26,7 @@ pub fn restore(app: &AppHandle) {
     *lock(&app.state::<SavedSetups>()) = setups;
 }
 
-/// Schrijft de lijst weg en vertelt het configuratievenster dat ze veranderde.
+/// Writes the list to disk and tells the settings window that it changed.
 fn store(app: &AppHandle, setups: Setups) -> Result<(), String> {
     if let Some(path) = config_file(app) {
         crate::storage::write_atomic(&path, &profiles::serialize(&setups)).map_err(|e| e.to_string())?;
@@ -36,16 +36,16 @@ fn store(app: &AppHandle, setups: Setups) -> Result<(), String> {
     Ok(())
 }
 
-/// Alle setups, in de volgorde van bewaren, met of ze bij de huidige schermen passen.
+/// All setups, in the order they were saved, with whether they fit the current screens.
 #[tauri::command]
 pub fn setups_state(app: AppHandle) -> Vec<Summary> {
     let screens = placement::monitor_rects(&app);
     profiles::summary(&lock(&app.state::<SavedSetups>()), &screens)
 }
 
-/// Bewaart de vensters die nu open staan, met plek en grootte en de huidige schermen,
-/// onder deze naam. Een bestaande naam wordt vervangen. Zonder open vensters: fout
-/// `noWindows`; zonder naam: fout `noName`.
+/// Saves the windows that are open now, with position and size and the current screens,
+/// under this name. An existing name is replaced. Without open windows: error
+/// `noWindows`; without a name: error `noName`.
 #[tauri::command]
 pub fn save_setup(app: AppHandle, name: String, session: Option<String>) -> Result<(), String> {
     let name = profiles::clean_name(&name).ok_or_else(|| "noName".to_string())?;
@@ -76,11 +76,11 @@ pub fn delete_setup(app: AppHandle, name: String) -> Result<(), String> {
     store(&app, setups)
 }
 
-/// Opent een setup: de vensters uit de setup gaan open op hun bewaarde plek
-/// (vastgezet), alle andere overlay-vensters gaan dicht. Een venster waarvan de
-/// plek niet meer op een scherm valt, opent op het actieve scherm in de
-/// plaatsmodus, zodat je het meteen ziet en kunt neerzetten.
-/// Async, omdat een venster maken niet op de hoofddraad mag wachten.
+/// Opens a setup: the windows from the setup open at their saved position
+/// (locked), all other overlay windows close. A window whose
+/// position is no longer on a screen opens on the active screen in
+/// placement mode, so that you see it at once and can place it.
+/// Async, because creating a window must not wait on the main thread.
 #[tauri::command]
 pub async fn open_setup(app: AppHandle, name: String) -> Result<(), String> {
     let layout = profiles::find(&lock(&app.state::<SavedSetups>()), &name)
@@ -94,7 +94,7 @@ pub async fn open_setup(app: AppHandle, name: String) -> Result<(), String> {
         }
     }
     placement::save_positions(&app);
-    // Het configuratievenster houdt het toetsenbord.
+    // The settings window keeps the keyboard.
     if let Some(config) = app.get_webview_window(windows::CONFIG) {
         let _ = config.set_focus();
     }
@@ -106,7 +106,7 @@ fn open_step(app: &AppHandle, label: &str, step: Step) -> Result<(), String> {
         Step::Hide => crate::overlay_visible(app.clone(), label.to_string(), false),
         Step::Show(rect) => {
             placement::ensure_window(app, label)?;
-            // Stond het venster in de plaatsmodus, dan wordt het nu vastgezet.
+            // If the window was in placement mode, it is locked now.
             placement::end_placing(app, label);
             placement::move_and_remember(app, label, rect)?;
             let window = app

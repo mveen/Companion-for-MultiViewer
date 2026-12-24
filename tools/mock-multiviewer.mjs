@@ -1,15 +1,15 @@
-// Nagebootste MultiViewer-API voor testen zonder MultiViewer.
-// Gebruik:   node tools/mock-multiviewer.mjs                       (wisselt elke paar seconden van status)
-//            MODE=nosession node tools/mock-multiviewer.mjs        (MultiViewer draait, maar geen sessie)
-//            PORT=10102 node tools/mock-multiviewer.mjs
-//            MODE=race node tools/mock-multiviewer.mjs             (groene race met rondes, gaten en straffen)
-//            MODE=race WET=1 node tools/mock-multiviewer.mjs      (race die nat wordt: slicks steeds trager, wie stopt krijgt inters)
-//            MODE=race NEUTRAL=sc node tools/mock-multiviewer.mjs  (idem, met Safety Car: 20 s na de start uit,
-//                                                                 "SAFETY CAR IN THIS LAP" na 45 s, groen na 60 s; NEUTRAL=vsc: VSC, "ending" na 45 s)
-//            MODE=quali node tools/mock-multiviewer.mjs            (Q2: runs van pits, opwarmronde, snelle ronde, uitloopronde)
-//            LIVE=1 ...                                            (spelers tonen live beeld)
-//            REPLAY=1 MODE=race ...                                (de sessie ligt in het verleden: Companion vraagt OpenF1)
-// De berichtvorm is overgenomen van een echte MultiViewer-replay.
+// Fake MultiViewer API for testing without MultiViewer.
+// Usage:   node tools/mock-multiviewer.mjs                       (changes status every few seconds)
+//          MODE=nosession node tools/mock-multiviewer.mjs        (MultiViewer runs, but without a session)
+//          PORT=10102 node tools/mock-multiviewer.mjs
+//          MODE=race node tools/mock-multiviewer.mjs             (green race with laps, gaps and penalties)
+//          MODE=race WET=1 node tools/mock-multiviewer.mjs       (race that turns wet: slicks ever slower, who stops gets inters)
+//          MODE=race NEUTRAL=sc node tools/mock-multiviewer.mjs  (same, with a Safety Car: out 20 s after the start,
+//                                                                "SAFETY CAR IN THIS LAP" after 45 s, green after 60 s; NEUTRAL=vsc: VSC, "ending" after 45 s)
+//          MODE=quali node tools/mock-multiviewer.mjs            (Q2: runs of pits, out lap, push lap, cool-down lap)
+//          LIVE=1 ...                                            (players show live video)
+//          REPLAY=1 MODE=race ...                                (the session is in the past: Companion asks OpenF1)
+// The shape of the messages is taken from a real MultiViewer replay.
 import http from "node:http";
 
 const PORT = Number(process.env.PORT ?? 10101);
@@ -115,19 +115,19 @@ const grid = [
 const gaps = [[0, 0], [4.0, 0], [3.4, -0.2], [0.7, 0], [0.9, 0.0], [2.9, -0.35], [6.0, 0.1], [2.2, -0.1], [8.0, 0]];
 let raceStart = Date.now();
 let offsetMs = 0;
-/// SLOW_SYNC=1 bootst echte MultiViewer na: na een sprong laadt het beeld 2 s, en de
-/// live timing (klok en gegevens) volgt pas bij een sync nadat het beeld geladen is.
+/// SLOW_SYNC=1 imitates the real MultiViewer: after a jump the video loads for 2 s, and the
+/// live timing (clock and data) only follows on a sync after the video has loaded.
 const SLOW_SYNC = process.env.SLOW_SYNC === "1";
 let timingOffsetMs = 0;
 let loadingUntil = 0;
 let frozenVideo = 0;
-/// Baantijd van de live timing (klok en gegevens).
+/// Track time of the live timing (clock and data).
 const trackTime = () => Date.now() + (SLOW_SYNC ? timingOffsetMs : offsetMs);
-/// Baantijd die het beeld van de spelers toont.
+/// Track time shown by the video of the players.
 const videoTrackTime = () => (Date.now() < loadingUntil ? frozenVideo : Date.now() + offsetMs);
-/// De videostream begint zoveel eerder dan de race (zoals een echte replay).
+/// The video stream starts this much earlier than the race (like a real replay).
 const STREAM_LEAD_MS = 10 * 60 * 1000;
-/// STALE_CLOCK=1: de klok van de live timing loopt niet mee met spoelen (om Companion daartegen te testen).
+/// STALE_CLOCK=1: the live timing clock does not follow seeking (to test Companion against that).
 const STALE_CLOCK = process.env.STALE_CLOCK === "1";
 let staleOffsetMs = 0;
 // Pit stops (MODE=race): seconds after the start, seconds in the pit lane, seconds lost.
@@ -220,7 +220,7 @@ function raceState() {
     Apps[c.n] = { Stints: c.stints };
   });
   const at = (s) => new Date(raceStart + s * 1000).toISOString().slice(0, 19);
-  // NEUTRAL=sc of vsc: een Safety Car of VSC tijdens de race (zie bovenaan).
+  // NEUTRAL=sc or vsc: a Safety Car or VSC during the race (see the top).
   const NEUTRAL = process.env.NEUTRAL;
   const sc = NEUTRAL === "sc";
   const neutralMessages = NEUTRAL === "sc" || NEUTRAL === "vsc"
@@ -250,8 +250,8 @@ function raceState() {
     .sort((a, b) => a.Utc.localeCompare(b.Utc));
   return {
     ExtrapolatedClock: { Utc: new Date(raceStart).toISOString(), Remaining: "01:30:00", Extrapolating: true },
-    // Zoals bij F1: de hartslag komt elke ~15 s, dus hij loopt wat achter.
-    // Zoals in echte MultiViewer gezien: de hartslag staat 15 uur naast de klok.
+    // As with F1: the heartbeat comes every ~15 s, so it lags a little.
+    // As seen in the real MultiViewer: the heartbeat is 15 hours off from the clock.
     Heartbeat: { Utc: new Date(Math.floor(trackTime() / 15000) * 15000 - 15 * 3600 * 1000).toISOString() },
     TrackStatus,
     SessionStatus: { Status: "Started" },
@@ -428,5 +428,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`Nagebootste MultiViewer op http://127.0.0.1:${PORT}/api/graphql (modus: ${MODE})`);
+  console.log(`Fake MultiViewer at http://127.0.0.1:${PORT}/api/graphql (mode: ${MODE})`);
 });

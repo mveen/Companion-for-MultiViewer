@@ -1,7 +1,7 @@
-/// Alle eigen commando's van de app. Door deze lijst mag een venster een commando pas
-/// aanroepen als een bestand in `capabilities/` dat toestaat (`allow-<naam>`); zonder
-/// deze lijst mocht elk venster alles. `src/lib/permissions.test.ts` controleert dat de
-/// lijst gelijk is aan `generate_handler!` in lib.rs en dat elk venster krijgt wat het gebruikt.
+/// All of the app's own commands. Because of this list, a window may only call a command
+/// if a file in `capabilities/` allows it (`allow-<name>`); without
+/// this list every window could do anything. `src/lib/permissions.test.ts` checks that the
+/// list equals `generate_handler!` in lib.rs and that every window gets what it uses.
 const COMMANDS: &[&str] = &[
     "current_state",
     "away_status",
@@ -52,5 +52,5 @@ const COMMANDS: &[&str] = &[
 fn main() {
     let manifest = tauri_build::AppManifest::new().commands(COMMANDS);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
-        .expect("tauri-build is mislukt");
+        .expect("tauri-build failed");
 }

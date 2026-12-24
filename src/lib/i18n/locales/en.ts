@@ -839,7 +839,7 @@ export const en = {
   "about.conn.circuits.why": "The shape of the circuit and its marshal sectors, for the sector overview.",
   "about.conn.circuits.credit": "MultiViewer's public API.",
   "about.conn.openf1.name": "OpenF1 lap archive",
-  "about.conn.openf1.when": "In a replay: when lap times are missing after a jump forward and an overlay is shown (at least an hour after the session, at most four requests per session), and when you press “Skip red flag” or “Jump to session start” (one request, sometimes two). During a race weekend, while a window is shown: the earlier practice sessions, about 45 minutes after each one ends (at most 13 requests per weekend).",
+  "about.conn.openf1.when": "In a replay: when lap times are missing after a jump forward and an overlay is shown (at least an hour after the session, at most five requests per session), and when you press “Skip red flag” or “Jump to session start” (one request, sometimes two). During a race weekend, while a window is shown: the earlier practice sessions, about 45 minutes after each one ends (at most 13 requests per weekend).",
   "about.conn.openf1.sends": "The session or weekend number, or the year, circuit number and session name.",
   "about.conn.openf1.why": "The lap times and tyre stints of the whole session, for the tyre wear and long runs windows and the practice pace in My driver; and the race control messages of the whole session, so the two replay shortcuts know when the session starts or the red flag ends without looking ahead in the video.",
   "about.conn.openf1.credit": "Open-source community project (CC BY-NC-SA 4.0), free for non-commercial use. Not associated with Formula 1.",

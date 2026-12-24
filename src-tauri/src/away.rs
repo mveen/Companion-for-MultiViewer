@@ -1,9 +1,9 @@
-//! "Even weg": één toets (of knop) markeert het moment dat je wegloopt, dezelfde toets
-//! bij terugkomst sluit de periode af. De vensters laten dan zien wat er tussen die
-//! twee momenten gebeurde (inhaalacties, stops, straffen, gewonnen en verloren plekken).
+//! "Stepping away": one key (or button) marks the moment you walk away, the same key
+//! when you return closes the period. The windows then show what happened between those
+//! two moments (overtakes, stops, penalties, places gained and lost).
 //!
-//! De tijd is de getoonde baantijd, niet de klok van de Mac: in een herhaling of met
-//! vertraging klopt de periode zo met wat je op het scherm hebt gezien.
+//! The time is the track time shown, not the Mac's clock: in a replay or with a
+//! delay the period then matches what you saw on screen.
 
 use crate::pits::PitStop;
 use crate::timing::{Field, Moment};
@@ -14,16 +14,16 @@ use std::sync::atomic::{AtomicI64, Ordering};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AwayState {
-    /// Nog nooit gemarkeerd (of een nieuwe sessie).
+    /// Never marked yet (or a new session).
     #[default]
     Off,
-    /// Weggelopen, nog niet terug.
+    /// Walked away, not back yet.
     Away,
-    /// Terug: de periode `since`..`until` ligt vast.
+    /// Back: the period `since`..`until` is fixed.
     Back,
 }
 
-/// De plek van een auto op het moment van weggaan of terugkomen.
+/// A car's place at the moment of leaving or returning.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Place {
@@ -38,26 +38,26 @@ pub struct Place {
 #[serde(rename_all = "camelCase")]
 pub struct AwayStatus {
     pub state: AwayState,
-    /// Baantijd (ms sinds 1970) bij het weggaan.
+    /// Track time (ms since 1970) when leaving.
     pub since: Option<i64>,
     pub since_lap: Option<u32>,
-    /// Baantijd bij het terugkomen.
+    /// Track time when returning.
     pub until: Option<i64>,
     pub until_lap: Option<u32>,
-    /// Klok van de Mac bij het weggaan (ms sinds 1970), voor "weg om 21:42".
+    /// Clock of the Mac when leaving (ms since 1970), for "away at 21:42".
     pub marked_at: Option<i64>,
-    /// Klok van de Mac bij het terugkomen.
+    /// Clock of the Mac when returning.
     pub back_at: Option<i64>,
     pub before: Vec<Place>,
     pub after: Vec<Place>,
-    /// De momenten (berichten, stilstaande auto's, inhaalacties) uit de periode, vastgelegd
-    /// bij terugkomst: zo blijven ze in de lijst staan als je naar een ervan terugspoelt.
+    /// The moments (messages, stationary cars, overtakes) from the period, recorded
+    /// on return: that way they stay in the list when you rewind to one of them.
     pub moments: Vec<Moment>,
-    /// Alle pitstops tot de terugkomst; de vensters kiezen die uit de periode.
+    /// All pit stops up to the return; the windows pick those from the period.
     pub stops: Vec<PitStop>,
 }
 
-/// Wat er bij het terugkomen bekend is.
+/// What is known on return.
 #[derive(Default)]
 pub struct Seen<'a> {
     pub field: Option<&'a Field>,
@@ -83,13 +83,13 @@ fn places(field: Option<&Field>) -> Vec<Place> {
 }
 
 impl AwayStatus {
-    /// Weg → terug, of (uit of terug) → weg. `track`: getoonde baantijd; `wall`: klok van de Mac.
+    /// Away → back, or (off or back) → away. `track`: track time shown; `wall`: clock of the Mac.
     pub fn toggled(&self, track: i64, wall: i64, seen: Seen<'_>) -> AwayStatus {
         let field = seen.field;
         let lap = field.and_then(|f| f.lap);
         match self.state {
             AwayState::Away => {
-                // Teruggespoeld terwijl je weg was: dan is er niets gemist.
+                // Rewound while you were away: then nothing was missed.
                 let since = self.since.unwrap_or(track);
                 let until = track.max(since);
                 AwayStatus {
@@ -115,7 +115,7 @@ impl AwayStatus {
     }
 }
 
-/// De laatst getoonde baantijd, bijgehouden door de verbinding met MultiViewer (0 = onbekend).
+/// The last track time shown, kept up to date by the connection to MultiViewer (0 = unknown).
 static LAST_TRACK: AtomicI64 = AtomicI64::new(0);
 
 pub fn note_track(track: Option<i64>) {
@@ -212,7 +212,7 @@ mod tests {
         assert_eq!((s.since, s.until, s.until_lap, s.back_at), (Some(1_000), Some(9_000), Some(38), Some(60)));
         assert_eq!(s.before[0].number, "1");
         assert_eq!(s.after[0].number, "4");
-        // Nog eens: een nieuwe periode, de oude is weg.
+        // Once more: a new period, the old one is gone.
         let s = away.toggle(10_000, 70, Seen::default());
         assert_eq!(s.state, AwayState::Away);
         assert_eq!(s.until, None);

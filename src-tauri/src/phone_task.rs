@@ -1,5 +1,5 @@
-//! De app-kant van de telefoon (`phone`): aan- en uitzetten, de koppeling bewaren, en
-//! doorgeven wat de vensters ook krijgen.
+//! The app side of the phone (`phone`): turning it on and off, saving the pairing, and
+//! passing on what the windows get too.
 
 use crate::client::SharedState;
 use crate::phone::{self, Act, Answer, Board, Host};
@@ -14,16 +14,16 @@ use tauri::{AppHandle, Emitter, Listener, Manager};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-/// Wat de telefoon toont; onder deze namen krijgen de vensters het ook.
+/// What the phone shows; the windows get it under these names too.
 const EVENTS: [&str; 10] =
     ["connection", "snapshot", "remaining", "circuit", "field", "moments", "pits", "tyres", "sync", "away"];
-/// Komt van een venster en verandert zelden: ook bijhouden als de telefoon uit staat,
-/// want het wordt niet opnieuw gestuurd.
+/// Comes from a window and rarely changes: also keep track of it when the phone is off,
+/// because it is not sent again.
 const KEPT: [&str; 3] = ["settings-changed", "locale-changed", "director-state"];
-/// Een sprong begint hooguit zoveel seconden vóór het moment.
+/// A jump starts at most this many seconds before the moment.
 const MAX_BEFORE: u32 = 120;
 
-/// Wat in phone.json staat.
+/// What is in phone.json.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Saved {
     enabled: bool,
@@ -35,23 +35,23 @@ struct Saved {
 struct State {
     saved: Saved,
     path: Option<PathBuf>,
-    /// Zolang de server draait; veranderen stopt hem.
+    /// As long as the server runs; changing it stops the server.
     stop: Option<watch::Sender<bool>>,
-    /// Waarom hij niet draait terwijl hij aan staat.
+    /// Why it is not running while it is turned on.
     error: Option<&'static str>,
 }
 
 #[derive(Clone, Default)]
 pub struct Phone {
     state: Arc<Mutex<State>>,
-    /// Aan- en uitzetten gaat een voor een.
+    /// Turning on and off goes one at a time.
     turn: Arc<tokio::sync::Mutex<()>>,
     board: Board,
     count: Arc<AtomicUsize>,
 }
 
-/// Wat het configuratievenster toont. De QR-code bevat de sleutel; alleen dat venster mag
-/// ernaar vragen.
+/// What the settings window shows. The QR code contains the key; only that window may
+/// ask for it.
 #[derive(Debug, Clone, Serialize)]
 pub struct PhoneStatus {
     enabled: bool,
@@ -64,7 +64,7 @@ pub struct PhoneStatus {
 pub struct Door {
     interface: String,
     address: String,
-    /// Pad voor een SVG, en het aantal vakjes per zijde.
+    /// Path for an SVG, and the number of squares per side.
     qr: String,
     size: i32,
 }
@@ -74,7 +74,7 @@ impl Phone {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Kijkt er nu een telefoon mee?
+    /// Is a phone watching now?
     pub fn watching(&self) -> bool {
         self.count.load(Ordering::SeqCst) > 0
     }
@@ -116,13 +116,13 @@ impl Phone {
         }
     }
 
-    /// Start de server, als hij aan staat en nog niet draait.
+    /// Starts the server, if it is turned on and not running yet.
     async fn open(&self, app: &AppHandle) {
         let Saved { enabled, key } = self.lock().saved.clone();
         if !enabled || self.running() {
             return;
         }
-        // Net gestopt (opnieuw koppelen): de poort is soms een tel later pas vrij.
+        // Just stopped (pairing again): the port is sometimes only free a second later.
         let mut listener = TcpListener::bind(("0.0.0.0", phone::PORT)).await;
         for _ in 0..5 {
             if listener.is_ok() {
@@ -150,10 +150,10 @@ impl Phone {
         tauri::async_runtime::spawn(phone::serve(listener, Arc::new(host), self.board.clone(), key, stopped));
     }
 
-    /// De stand van nu, want zolang de telefoon uit stond hield niemand hem bij.
+    /// The state of now, because nobody kept track of it while the phone was off.
     fn fill(&self, app: &AppHandle) {
         {
-            // Vast tot alles op het bord staat: anders kan een nieuwer bericht ertussen komen.
+            // Held until everything is on the board: otherwise a newer message can come in between.
             let shared = app.state::<SharedState>();
             let shared = shared.lock().unwrap_or_else(|e| e.into_inner());
             let all = serde_json::to_value(&*shared).unwrap_or_default();
@@ -205,7 +205,7 @@ impl Host for AppHost {
                 let _ = app.emit("sync", syncer.status());
                 result.map(|()| None)
             }),
-            // De regisseur beslist in zijn eigen venster; dat luistert hiernaar.
+            // The Director decides in its own window; that listens to this.
             Act::DirectorHold { on } => director(&app, serde_json::json!({ "hold": on })),
             Act::DirectorNext => director(&app, serde_json::json!({ "next": true })),
         }
@@ -213,7 +213,7 @@ impl Host for AppHost {
 
     fn phones(&self, count: usize) {
         self.count.store(count, Ordering::SeqCst);
-        // Meteen weer vaak vragen aan MultiViewer (zie `client::Demand`).
+        // Ask MultiViewer often again at once (see `client::Demand`).
         crate::overlays_changed(&self.app);
         let _ = self.app.emit("phone", count);
     }
@@ -224,8 +224,8 @@ fn director(app: &AppHandle, what: serde_json::Value) -> Answer {
     Box::pin(async move { result })
 }
 
-/// Leest de koppeling, luistert mee met wat de vensters krijgen en start de server als hij
-/// aan stond.
+/// Reads the pairing, listens in on what the windows get and starts the server if it
+/// was on.
 pub fn start(app: &AppHandle) {
     let phone = app.state::<Phone>().inner().clone();
     if let Ok(dir) = app.path().app_config_dir() {
@@ -263,7 +263,7 @@ pub fn phone_status(phone: tauri::State<'_, Phone>) -> PhoneStatus {
     phone.status()
 }
 
-/// Zet de telefoon aan of uit. De eerste keer krijgt hij een sleutel; die blijft bij uitzetten.
+/// Turns the phone on or off. The first time it gets a key; that stays when turned off.
 #[tauri::command]
 pub async fn phone_enable(app: AppHandle, phone: tauri::State<'_, Phone>, on: bool) -> Result<PhoneStatus, String> {
     let _turn = phone.turn.lock().await;
@@ -282,7 +282,7 @@ pub async fn phone_enable(app: AppHandle, phone: tauri::State<'_, Phone>, on: bo
     Ok(phone.status())
 }
 
-/// Ontkoppelt alle telefoons: een nieuwe sleutel, dus ook een nieuwe QR-code.
+/// Unpairs all phones: a new key, so also a new QR code.
 #[tauri::command]
 pub async fn phone_unpair(app: AppHandle, phone: tauri::State<'_, Phone>) -> Result<PhoneStatus, String> {
     let _turn = phone.turn.lock().await;

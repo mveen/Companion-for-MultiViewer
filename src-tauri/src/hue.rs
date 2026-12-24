@@ -1,10 +1,10 @@
-//! De Philips Hue Bridge: zoeken, koppelen, kamers en scènes lezen en het licht zetten.
-//! Alles gaat rechtstreeks over je eigen netwerk (CLIP API v2, https); er komt geen account
-//! en geen server van Signify aan te pas.
+//! The Philips Hue Bridge: finding, pairing, reading rooms and scenes and setting the light.
+//! Everything goes directly over your own network (CLIP API v2, https); no account
+//! and no server of Signify is involved.
 //!
-//! Het certificaat van een Bridge is niet door een bekende instantie uitgegeven. Daarom
-//! onthouden we bij het koppelen de vingerafdruk, en praten we daarna alleen nog met een
-//! Bridge die precies dat certificaat heeft.
+//! A Bridge's certificate is not issued by a known authority. That is why
+//! we remember its fingerprint when pairing, and after that only talk to a
+//! Bridge that has exactly that certificate.
 
 use crate::lights::{colour_xy, Base, Order, What};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -18,50 +18,50 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(4);
-/// Zo heet Companion in de lijst met apps van de Bridge.
+/// This is Companion's name in the Bridge's list of apps.
 const DEVICE_TYPE: &str = "companion_multiviewer#mac";
-/// In zoveel ms gaat het licht naar een kleur, en terug naar de standaard. Geen harde sprong.
+/// In this many ms the light goes to a colour, and back to the default. No hard jump.
 const FADE_MS: u32 = 400;
 const FADE_BACK_MS: u32 = 1500;
 
-/// Wat er misging. De teksten staan bij `lights.error.*` in de vertalingen.
+/// What went wrong. The texts are under `lights.error.*` in the translations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HueError {
     Unreachable,
-    /// Een ander certificaat dan bij het koppelen.
+    /// A different certificate than when pairing.
     Certificate,
-    /// De knop op de Bridge is niet ingedrukt.
+    /// The button on the Bridge has not been pressed.
     LinkButton,
-    /// De Bridge kent onze sleutel niet meer.
+    /// The Bridge no longer knows our key.
     Refused,
-    /// De kamer of scène bestaat niet meer.
+    /// The room or scene no longer exists.
     Gone,
-    /// Geen adres in het eigen netwerk.
+    /// Not an address in your own network.
     Address,
-    /// Er antwoordt iets, maar geen Hue Bridge die we kennen.
+    /// Something answers, but not a Hue Bridge we know.
     NotHue,
     NotPaired,
     Other,
 }
 
-/// Een Bridge die we vonden.
+/// A Bridge we found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Found {
     pub id: String,
     pub address: String,
 }
 
-/// De gekoppelde Bridge, zoals bewaard in `hue-bridge.json`.
+/// The paired Bridge, as saved in `hue-bridge.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bridge {
     pub id: String,
     pub name: String,
     pub model: String,
     pub address: String,
-    /// De sleutel waarmee Companion het licht mag bedienen: blijft op deze Mac.
+    /// The key with which Companion may control the light: stays on this Mac.
     pub key: String,
-    /// SHA-256 van het certificaat.
+    /// SHA-256 of the certificate.
     pub fingerprint: String,
 }
 
@@ -72,17 +72,17 @@ pub struct Scene {
     pub smart: bool,
 }
 
-/// Een kamer of zone uit de Hue-app.
+/// A room or zone from the Hue app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Room {
-    /// `grouped_light`: alle lampen van de kamer in één opdracht.
+    /// `grouped_light`: all lights of the room in one command.
     pub id: String,
     pub name: String,
     pub zone: bool,
     pub scenes: Vec<Scene>,
 }
 
-/// Alleen een adres in je eigen netwerk, nooit een naam of een adres op internet.
+/// Only an address in your own network, never a name or an address on the internet.
 pub fn local_address(text: &str) -> Result<String, HueError> {
     let text = text.trim();
     let ip = text
@@ -92,7 +92,7 @@ pub fn local_address(text: &str) -> Result<String, HueError> {
     if ip.is_private() || ip.is_link_local() || ip.is_loopback() { Ok(text.to_string()) } else { Err(HueError::Address) }
 }
 
-/// Zoekt Bridges in het eigen netwerk (mDNS, `_hue._tcp`).
+/// Looks for Bridges in your own network (mDNS, `_hue._tcp`).
 pub async fn discover(wait: Duration) -> Vec<Found> {
     tokio::task::spawn_blocking(move || browse(wait)).await.unwrap_or_default()
 }
@@ -116,8 +116,8 @@ fn browse(wait: Duration) -> Vec<Found> {
     found
 }
 
-/// Controleert dat het steeds hetzelfde certificaat is. Bij de eerste keer (`expected` is
-/// `None`) onthoudt het alleen welk certificaat het zag.
+/// Checks that it is the same certificate every time. The first time (`expected` is
+/// `None`) it only remembers which certificate it saw.
 #[derive(Debug)]
 struct Pinned {
     expected: Option<String>,
@@ -142,7 +142,7 @@ impl ServerCertVerifier for Pinned {
         Ok(ServerCertVerified::assertion())
     }
 
-    // Dat de Bridge de sleutel van dit certificaat ook echt heeft, controleren we wel.
+    // We do check that the Bridge really has the key of this certificate.
     fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
         verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
     }
@@ -160,7 +160,7 @@ fn fingerprint(cert: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, cert).as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// De verbinding met één Bridge.
+/// The connection to one Bridge.
 #[derive(Debug, Clone)]
 pub struct Link {
     http: reqwest::Client,
@@ -217,14 +217,14 @@ impl Link {
         body.get("data").and_then(Value::as_array).cloned().ok_or(HueError::NotHue)
     }
 
-    /// Kent de Bridge ons nog?
+    /// Does the Bridge still know us?
     pub async fn check(&self) -> Result<(), HueError> {
         self.list("bridge").await.map(|_| ())
     }
 
     pub async fn rooms(&self) -> Result<Vec<Room>, HueError> {
         let (rooms, zones, scenes) = tokio::try_join!(self.list("room"), self.list("zone"), self.list("scene"))?;
-        // Een Bridge met oude software kent nog geen slimme scènes.
+        // A Bridge with old software does not know smart scenes yet.
         let smart = self.list("smart_scene").await.unwrap_or_default();
         Ok(read_rooms(&rooms, &zones, &scenes, &smart))
     }
@@ -246,9 +246,9 @@ fn failure(e: &reqwest::Error) -> HueError {
     HueError::Unreachable
 }
 
-/// Het adres en de inhoud van één opdracht.
+/// The address and content of one command.
 fn request_for(order: &Order) -> Option<(String, Value)> {
-    // De namen komen uit de instellingen en gaan het adres in: alleen wat een id kan zijn.
+    // The names come from the settings and go into the address: only what can be an id.
     let safe = |id: &str| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     let fade = if order.what == What::Base { FADE_BACK_MS } else { FADE_MS };
     let group = safe(&order.group).then(|| format!("/clip/v2/resource/grouped_light/{}", order.group));
@@ -309,8 +309,8 @@ fn read_rooms(rooms: &[Value], zones: &[Value], scenes: &[Value], smart: &[Value
     out
 }
 
-/// Koppelt: vraagt elke seconde een sleutel, tot je op de knop van de Bridge drukt of de
-/// tijd om is.
+/// Pairs: asks for a key every second, until you press the button on the Bridge or
+/// time runs out.
 pub async fn pair(address: &str, wait: Duration) -> Result<Bridge, HueError> {
     let first = Link::new(address, String::new(), None)?;
     let about = first.send(reqwest::Method::GET, "/api/config", None).await?;
@@ -319,7 +319,7 @@ pub async fn pair(address: &str, wait: Duration) -> Result<Bridge, HueError> {
         return Err(HueError::NotHue);
     }
     let fingerprint = first.seen.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or(HueError::Certificate)?;
-    // Vanaf hier alleen nog met precies deze Bridge.
+    // From here on only with exactly this Bridge.
     let link = Link::new(address, String::new(), Some(fingerprint.clone()))?;
     let end = Instant::now() + wait;
     loop {
@@ -371,7 +371,7 @@ mod tests {
         assert_eq!((path.as_str(), body), ("/clip/v2/resource/smart_scene/s-2", json!({ "recall": { "action": "activate" } })));
         assert_eq!(request_for(&order(What::Base, Base::Off)).unwrap().1["on"]["on"], false);
 
-        // Een vreemde naam komt nooit in het adres.
+        // An odd name never ends up in the address.
         assert!(request_for(&order(What::Base, Base::Scene { id: "../light/1".into(), smart: false })).is_none());
         assert!(request_for(&Order { group: "a/b".into(), ..order(What::Base, red) }).is_none());
     }

@@ -1,4 +1,4 @@
-//! Gelijkzetten en terugspoelen tegen een nagebootste MultiViewer.
+//! Syncing and scrubbing back against a fake MultiViewer.
 
 use companion_for_multiviewer_lib::sync::{Skip, SyncState, Syncer, Timing};
 use serde_json::{Value, json};
@@ -7,54 +7,56 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-/// 2026-07-05T15:00:00Z: de race begint 600 s na het begin van de stream.
+/// 2026-07-05T15:00:00Z: the race starts 600 s after the start of the stream.
 const RACE_START: i64 = 1_783_263_600_000;
 const STREAM_LEAD: f64 = 600.0;
 
 #[derive(Default)]
 struct Mock {
     players: Vec<Value>,
-    /// Een oudere MultiViewer, die `f1LiveTimingClock` nog niet kent; en hoe vaak daarnaar gevraagd is.
+    /// An older MultiViewer, which does not know `f1LiveTimingClock` yet; and how often
+    /// it was asked for.
     old_clock: bool,
     refused: u32,
     mutations: Vec<(String, Value)>,
-    /// Beeldtijd (s) van alle spelers bij de laatste sprong; `None` = oude mock zonder beeldtijd.
-    /// Het beeld loopt in echte tijd door vanaf `time_at`.
+    /// Video time (s) of all players at the last jump; `None` = old mock without video time.
+    /// The video runs on in real time from `time_at`.
     time: Option<f64>,
     time_at: Option<Instant>,
-    /// Computertijd (ms) bij `clock`; `None` = nu (de klok staat dan stil).
+    /// Computer time (ms) at `clock`; `None` = now (the clock then stands still).
     clock_sys: Option<i64>,
-    /// De klok van de live timing loopt niet mee met spoelen.
+    /// The live timing clock does not follow scrubbing.
     stale_clock: bool,
-    /// Baantijd die de klok noemt (bij `stale_clock` blijft die hangen).
+    /// Track time that the clock states (with `stale_clock` it gets stuck).
     clock: Option<i64>,
-    /// Hartslag in de gegevens.
+    /// Heartbeat in the data.
     beat: bool,
-    /// Zoals echte MultiViewer: de klok volgt pas bij een sync, en alleen als het beeld geladen is.
+    /// Like the real MultiViewer: the clock only follows at a sync, and only when
+    /// the video has loaded.
     clock_on_sync: bool,
-    /// Zoveel spelervragen na een sprong toont het beeld nog de oude tijd (laden).
+    /// For this many player queries after a jump the video still shows the old time (loading).
     load_queries: u32,
     loading: u32,
     old_time: Option<f64>,
-    /// Zoveel syncs worden genegeerd.
+    /// This many syncs are ignored.
     ignore_syncs: u32,
-    /// Begin van de live timing-gegevens (ms); `None` = niet meegeven.
+    /// Start of the live timing data (ms); `None` = do not include.
     timing_start: Option<i64>,
-    /// Rode vlag van .. tot (baantijd, ms): dan geeft de mock baan- en sessiestatus mee.
+    /// Red flag from .. to (track time, ms): then the mock includes track and session status.
     red: Option<(i64, i64)>,
-    /// Begin van de sessie (baantijd, ms); daarvoor is de sessie "Inactive".
+    /// Start of the session (track time, ms); before that the session is "Inactive".
     session_start: Option<i64>,
-    /// Alle spelers staan op pauze (via playerSetPaused).
+    /// All players are paused (through playerSetPaused).
     paused: bool,
-    /// Weigert een verzoek dat meer dan één scherm tegelijk pauzeert.
+    /// Refuses a request that pauses more than one screen at once.
     refuse_together: bool,
-    /// `SessionInfo` zoals MultiViewer die geeft (met `Path` voor het F1-archief).
+    /// `SessionInfo` as MultiViewer gives it (with `Path` for the F1 archive).
     session_info: Option<Value>,
-    /// Race control-berichten (baantijd, tekst); MultiViewer toont alleen die tot nu.
+    /// Race control messages (track time, text); MultiViewer only shows those up to now.
     messages: Vec<(i64, String)>,
 }
 
-/// Baantijd (ms) die bij een beeldtijd hoort.
+/// Track time (ms) that belongs to a video time.
 fn track_of(time: f64) -> i64 {
     RACE_START + ((time - STREAM_LEAD) * 1000.0) as i64
 }
@@ -65,7 +67,7 @@ fn utc(ms: i64) -> String {
 }
 
 impl Mock {
-    /// De beeldtijd nu.
+    /// The video time now.
     fn current(&self) -> Option<f64> {
         Some(self.time? + self.time_at.map_or(0.0, |at| at.elapsed().as_secs_f64()))
     }
@@ -121,12 +123,12 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                         if name == "pause" {
                             let pause = body["variables"]["paused"].as_bool().unwrap_or(false);
                             if pause != m.paused {
-                                // Het beeld staat stil op waar het nu is (of loopt weer vanaf daar).
+                                // The video stands still where it is now (or runs again from there).
                                 m.time = m.current();
                                 m.time_at = if pause { None } else { Some(Instant::now()) };
                             }
                             m.paused = pause;
-                            // Eén scherm ("id") of alle schermen in één verzoek ("id0", "id1", ...).
+                            // One screen ("id") or all screens in one request ("id0", "id1", ...).
                             let ids: Vec<Value> = body["variables"]
                                 .as_object()
                                 .map(|v| v.iter().filter(|(k, _)| k.starts_with("id")).map(|(_, id)| id.clone()).collect())
@@ -160,12 +162,12 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                         json!({ "data": {} })
                     } else if query.contains("Heartbeat") {
                         match (m.beat, m.time) {
-                            // De hartslag loopt een paar seconden achter op het beeld.
+                            // The heartbeat is a few seconds behind the video.
                             (true, Some(t)) => json!({ "data": { "f1LiveTimingState": { "Heartbeat": { "Utc": utc(track_of(t) - 4_000) } } } }),
                             _ => json!({ "data": { "f1LiveTimingState": null } }),
                         }
                     } else if let Some(real) = m.current() {
-                        // Tijdens het laden toont het beeld nog de oude tijd.
+                        // While loading, the video still shows the old time.
                         let t = if m.loading > 0 {
                             m.loading -= 1;
                             m.old_time.unwrap_or(real)
@@ -184,7 +186,7 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                         let clock = m.clock.unwrap_or_else(|| track_of(t));
                         let sys = if m.clock.is_some() { m.clock_sys.unwrap_or_else(epoch_ms) } else { epoch_ms() };
                         let start = m.timing_start.map(|s| s.to_string());
-                        // Stand van de live timing op de baantijd van de klok.
+                        // State of the live timing at the track time of the clock.
                         let at = if m.paused || m.clock.is_none() { clock } else { clock + (epoch_ms() - sys) };
                         let red = m.red.is_some_and(|(from, to)| at >= from && at < to);
                         let session = match m.session_start {
@@ -206,12 +208,12 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                         });
                         json!({ "data": { "players": players, "f1LiveTimingState": state, "liveTimingClock": { "paused": m.paused, "systemTime": sys.to_string(), "trackTime": clock.to_string(), "liveTimingStartTime": start } } })
                     } else {
-                        // Baantijd staat stil op 1 000 000 ms.
+                        // Track time stands still at 1,000,000 ms.
                         json!({ "data": { "players": m.players, "liveTimingClock": { "paused": true, "systemTime": "0", "trackTime": "1000000" } } })
                     }
                 }
                 .to_string();
-                // Zoals de echte MultiViewer: een onbekend onderdeel geeft HTTP 400.
+                // Like the real MultiViewer: an unknown part gives HTTP 400.
                 let status = if answer.starts_with("{\"errors\"") { "400 Bad Request" } else { "200 OK" };
                 let response = format!(
                     "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
@@ -266,7 +268,7 @@ async fn it_keeps_syncing_to_the_f1_live_screen() {
     assert!(syncer.status().last_sync.is_some());
 }
 
-/// Alleen de eerste vraag wordt geweigerd; daarna onthoudt Companion de oude naam.
+/// Only the first question is refused; after that Companion remembers the old name.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_older_multiviewer_with_the_old_clock_name_still_syncs() {
     let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false)]).await;
@@ -292,8 +294,8 @@ async fn it_does_nothing_when_off_paused_or_without_screens() {
     }
 }
 
-/// Eén scherm: er valt geen speler gelijk te zetten, maar de live timing (en daarmee
-/// Companion) moet wel met het beeld mee.
+/// One screen: there is no player to sync, but the live timing (and with it
+/// Companion) does have to follow the video.
 #[tokio::test(flavor = "multi_thread")]
 async fn with_one_screen_the_live_timing_still_follows_the_video() {
     let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false)]).await;
@@ -304,7 +306,8 @@ async fn with_one_screen_the_live_timing_still_follows_the_video() {
     assert_eq!((status.state, status.followers, status.following.as_deref()), (SyncState::Ready, 0, Some("F1 LIVE")));
 }
 
-/// Staat de gekozen leider niet open, dan volgt alles de internationale feed, anders het eerste scherm.
+/// If the chosen leader is not open, everything follows the international feed,
+/// otherwise the first screen.
 #[tokio::test(flavor = "multi_thread")]
 async fn without_the_chosen_screen_everything_follows_another_one() {
     for (players, expected) in [
@@ -320,7 +323,7 @@ async fn without_the_chosen_screen_everything_follows_another_one() {
     }
 }
 
-/// Zelf gespoeld met maar één scherm open: de live timing gaat binnen seconden mee.
+/// Scrubbed yourself with only one screen open: the live timing follows within seconds.
 #[tokio::test(flavor = "multi_thread")]
 async fn after_scrubbing_with_one_screen_the_live_timing_follows() {
     let mock = Arc::new(Mutex::new(Mock {
@@ -337,7 +340,7 @@ async fn after_scrubbing_with_one_screen_the_live_timing_follows() {
     let s = syncer.clone();
     let task = tokio::spawn(async move { s.run(|_| {}).await });
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(syncs(&mock).len(), 1, "de eerste sync na het opstarten");
+    assert_eq!(syncs(&mock).len(), 1, "the first sync after start");
     {
         let mut m = mock.lock().unwrap();
         let now = m.current().unwrap();
@@ -348,11 +351,11 @@ async fn after_scrubbing_with_one_screen_the_live_timing_follows() {
     task.abort();
     let m = mock.lock().unwrap();
     let t = m.current().unwrap();
-    let clock = m.clock.expect("de live timing ging niet mee");
-    assert!((clock - track_of(t)).abs() < 1_000, "live timing {clock} hoort bij beeld {}", track_of(t));
+    let clock = m.clock.expect("the live timing did not follow");
+    assert!((clock - track_of(t)).abs() < 1_000, "live timing {clock} belongs to video {}", track_of(t));
     drop(m);
     assert_eq!(syncs(&mock).len(), 2);
-    assert_eq!(hint.jumps(), 1, "de Companion-vensters beginnen opnieuw");
+    assert_eq!(hint.jumps(), 1, "the Companion windows start again");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -366,13 +369,13 @@ async fn jumping_seeks_the_lead_and_then_syncs_and_you_can_go_back() {
     syncer.back().await.unwrap();
     assert!(!syncer.status().can_return);
     let done = mock.lock().unwrap().mutations.clone();
-    // Eerst één sync om de verschuiving te leren.
+    // First one sync to learn the offset.
     assert_eq!(done.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["sync", "seek", "sync", "seek", "sync", "seek", "sync"]);
     assert_eq!(done[1].1["id"], json!("2"));
     let by = |i: usize| done[i].1["relative"].as_f64().unwrap();
     assert!((by(1) + 115.0).abs() < 0.5, "{}", by(1));
     assert!((by(3) + 85.0).abs() < 0.5, "{}", by(3));
-    // Terug naar waar je was vóór de eerste sprong.
+    // Back to where you were before the first jump.
     assert!((by(5) - 200.0).abs() < 0.5, "{}", by(5));
     let t = mock.lock().unwrap().time.unwrap();
     assert!((t - 1_000.0).abs() < 0.5, "{t}");
@@ -390,8 +393,8 @@ async fn going_back_returns_to_the_video_time_before_the_first_jump() {
     assert!((t - 4_000.0).abs() < 0.5, "{t}");
 }
 
-/// Wat de gebruiker zag: na de eerste sprong bleef de klok op de oude tijd hangen,
-/// waardoor de tweede sprong veel te ver terug ging.
+/// What the user saw: after the first jump the clock got stuck at the old time,
+/// so that the second jump went back much too far.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stuck_clock_after_a_jump_does_not_throw_later_jumps_off() {
     for beat in [true, false] {
@@ -403,25 +406,25 @@ async fn a_stuck_clock_after_a_jump_does_not_throw_later_jumps_off() {
             m.clock = Some(track_of(5_000.0));
             m.beat = beat;
         }
-        // Eerste sprong: de klok klopt nog.
+        // First jump: the clock is still right.
         syncer.jump(track_of(4_000.0) + 15_000, 15).await.unwrap();
         let near = |want: f64| (mock.lock().unwrap().time.unwrap() - want).abs() < 0.5;
         assert!(near(4_000.0), "heartbeat {beat}: {:?}", mock.lock().unwrap().time);
-        // De klok staat nog op 5 000 s, het beeld op 4 000 s.
+        // The clock is still at 5,000 s, the video at 4,000 s.
         syncer.jump(track_of(3_000.0) + 15_000, 15).await.unwrap();
         assert!(near(3_000.0), "heartbeat {beat}: {:?}", mock.lock().unwrap().time);
         syncer.jump(track_of(3_100.0) + 15_000, 15).await.unwrap();
         assert!(near(3_100.0), "heartbeat {beat}: {:?}", mock.lock().unwrap().time);
-        // De rest van de app (momenten, crashes) krijgt dezelfde, juiste baantijd.
+        // The rest of the app (moments, crashes) gets the same, correct track time.
         run_for(&syncer, 100).await;
-        let hint = syncer.track_hint().now().expect("baantijd bekend");
+        let hint = syncer.track_hint().now().expect("track time known");
         assert!((hint - track_of(3_100.0)).abs() < 1_000, "heartbeat {beat}: {hint}");
     }
 }
 
-/// Wat het logboek van de gebruiker liet zien: de hartslag stond 15 uur naast de klok, en
-/// de live timing liep achter omdat hij zelf in het beeld had gespoeld. Companion synct
-/// dan eerst, leert de verschuiving en springt goed.
+/// What the user's log showed: the heartbeat was 15 hours off the clock, and
+/// the live timing was behind because the user had scrubbed the video themselves. Companion
+/// then syncs first, learns the offset and jumps correctly.
 #[tokio::test(flavor = "multi_thread")]
 async fn without_an_offset_companion_syncs_first_and_then_jumps_right() {
     let (mock, syncer) = setup(vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)]).await;
@@ -429,7 +432,7 @@ async fn without_an_offset_companion_syncs_first_and_then_jumps_right() {
         let mut m = mock.lock().unwrap();
         m.time = Some(8_100.0);
         m.time_at = Some(Instant::now());
-        // De live timing staat nog 4 uur 42 terug.
+        // The live timing is still 4 hours 42 back.
         m.clock = Some(track_of(8_100.0) - 16_920_000);
         m.clock_sys = Some(epoch_ms());
         m.clock_on_sync = true;
@@ -438,10 +441,10 @@ async fn without_an_offset_companion_syncs_first_and_then_jumps_right() {
     syncer.jump(track_of(6_000.0) + 15_000, 15).await.unwrap();
     let t = mock.lock().unwrap().time.unwrap();
     assert!((t - 6_000.0).abs() < 0.5, "{t}");
-    assert_eq!(syncs(&mock).len(), 2, "eerst syncen om te leren, dan na de sprong");
+    assert_eq!(syncs(&mock).len(), 2, "first sync to learn, then after the jump");
 }
 
-/// Zelf gespoeld in MultiViewer: Companion synct meteen en laat zijn vensters opnieuw beginnen.
+/// Scrubbed yourself in MultiViewer: Companion syncs at once and makes its windows start again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_manual_jump_in_the_video_triggers_a_sync() {
     let mock = Arc::new(Mutex::new(Mock {
@@ -459,7 +462,7 @@ async fn a_manual_jump_in_the_video_triggers_a_sync() {
     let task = tokio::spawn(async move { s.run(|_| {}).await });
     tokio::time::sleep(Duration::from_millis(300)).await;
     let before = syncs(&mock).len();
-    assert_eq!(before, 1, "de eerste sync na het opstarten");
+    assert_eq!(before, 1, "the first sync after start");
     assert_eq!(hint.jumps(), 0);
     {
         let mut m = mock.lock().unwrap();
@@ -488,12 +491,12 @@ async fn after_a_jump_the_sync_waits_for_the_video_and_is_repeated_until_timing_
         syncer.jump(track_of(target) + 15_000, 15).await.unwrap();
         let m = mock.lock().unwrap();
         let t = m.time.unwrap();
-        assert!((t - target).abs() < 0.5, "{target}: beeld {t}");
+        assert!((t - target).abs() < 0.5, "{target}: video {t}");
         let clock = m.clock.unwrap();
-        assert!((clock - track_of(t)).abs() < 1_000, "{target}: de live timing ging niet mee");
+        assert!((clock - track_of(t)).abs() < 1_000, "{target}: the live timing did not follow");
     }
     let syncs = syncs(&mock).len();
-    assert_eq!(syncs, 4, "één extra sync voor de genegeerde");
+    assert_eq!(syncs, 4, "one extra sync for the ignored one");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -530,14 +533,14 @@ async fn every_jump_is_written_to_the_log_and_restarts_the_windows() {
     assert_eq!(hint.jumps(), 2);
     let log = std::fs::read_to_string(&path).unwrap();
     for part in ["jump to \"SAFETY CAR DEPLOYED\" (lap 48", "leader \"F1 LIVE\"", "seek -2000.0 s", "video loaded", "sync 1: sent", "timing follows", "result: video", "back to where I was"] {
-        assert!(log.contains(part), "{part} ontbreekt in:\n{log}");
+        assert!(log.contains(part), "{part} is missing in:\n{log}");
     }
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Wat het logboek van de gebruiker liet zien: na het einde van de race heeft MultiViewer geen
-/// live timing meer en noemt de klok een tijd ver vóór het begin van de gegevens. Companion
-/// leert daar geen verschuiving van, en schrijft in het logboek waarom.
+/// What the user's log showed: after the end of the race MultiViewer no longer has
+/// live timing and the clock states a time far before the start of the data. Companion
+/// does not learn an offset from that, and writes the reason in the log.
 #[tokio::test(flavor = "multi_thread")]
 async fn past_the_end_of_the_timing_data_no_wrong_offset_is_learned() {
     let mock = Arc::new(Mutex::new(Mock {
@@ -562,15 +565,15 @@ async fn past_the_end_of_the_timing_data_no_wrong_offset_is_learned() {
     let task = tokio::spawn(async move { s.run(|_| {}).await });
     tokio::time::sleep(Duration::from_millis(400)).await;
     task.abort();
-    assert_eq!(syncs(&mock).len(), 1, "de eerste sync na het opstarten");
-    assert_eq!(hint.now(), None, "geen verschuiving geleerd buiten de gegevens");
+    assert_eq!(syncs(&mock).len(), 1, "the first sync after start");
+    assert_eq!(hint.now(), None, "no offset learnt outside the data");
     let log = std::fs::read_to_string(&path).unwrap_or_default();
     assert!(log.contains("outside the live timing data"), "{log}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Zelf gespoeld terwijl het beeld nog laadt: Companion wacht tot het geladen is en synct
-/// opnieuw tot de live timing meegaat, in plaats van tot de volgende minuut te wachten.
+/// Scrubbed yourself while the video is still loading: Companion waits until it has loaded and
+/// syncs again until the live timing follows, instead of waiting until the next minute.
 #[tokio::test(flavor = "multi_thread")]
 async fn after_scrubbing_the_live_timing_follows_within_seconds() {
     let mock = Arc::new(Mutex::new(Mock {
@@ -586,14 +589,14 @@ async fn after_scrubbing_the_live_timing_follows_within_seconds() {
     let s = syncer.clone();
     let task = tokio::spawn(async move { s.run(|_| {}).await });
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(syncs(&mock).len(), 1, "de eerste sync na het opstarten");
+    assert_eq!(syncs(&mock).len(), 1, "the first sync after start");
     {
         let mut m = mock.lock().unwrap();
         let now = m.current().unwrap();
         m.old_time = Some(now);
         m.time = Some(now - 900.0);
         m.time_at = Some(Instant::now());
-        // Het beeld laadt nog even, en MultiViewer negeert de eerste sync.
+        // The video keeps loading for a while, and MultiViewer ignores the first sync.
         m.loading = 4;
         m.ignore_syncs = 1;
     }
@@ -601,13 +604,13 @@ async fn after_scrubbing_the_live_timing_follows_within_seconds() {
     task.abort();
     let m = mock.lock().unwrap();
     let t = m.current().unwrap();
-    let clock = m.clock.expect("de live timing ging niet mee");
-    assert!((clock - track_of(t)).abs() < 1_000, "live timing {clock} hoort bij beeld {}", track_of(t));
+    let clock = m.clock.expect("the live timing did not follow");
+    assert!((clock - track_of(t)).abs() < 1_000, "live timing {clock} belongs to video {}", track_of(t));
     drop(m);
-    assert_eq!(syncs(&mock).len(), 3, "opnieuw gesynct toen de eerste niet aankwam");
+    assert_eq!(syncs(&mock).len(), 3, "synced again when the first did not arrive");
 }
 
-/// De regisseur wisselt een onboard en zet die zelf gelijk: dan niet alle schermen opnieuw.
+/// The Director switches an onboard and syncs it itself: then not all screens again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_screen_from_the_director_does_not_resync_everything() {
     for quiet in [false, true] {
@@ -629,7 +632,7 @@ async fn a_new_screen_from_the_director_does_not_resync_everything() {
     }
 }
 
-/// Een opname met beeld en live timing die bij een sync meegaat, zoals echte MultiViewer.
+/// A recording with video and live timing that follows at a sync, like the real MultiViewer.
 async fn replay(at: f64, set: impl FnOnce(&mut Mock)) -> (Arc<Mutex<Mock>>, Syncer) {
     let mock = Arc::new(Mutex::new(Mock {
         players: vec![player("2", "F1 LIVE", false, false), player("3", "VER", false, false)],
@@ -654,14 +657,14 @@ fn count(mock: &Arc<Mutex<Mock>>, name: &str) -> usize {
 #[tokio::test(flavor = "multi_thread")]
 async fn pause_all_pauses_every_screen_and_then_resumes_them() {
     let (mock, syncer) = replay(3_000.0, |_| {}).await;
-    assert!(syncer.pause_all().await.unwrap(), "alles op pauze");
-    assert_eq!(count(&mock, "pause"), 1, "alle schermen in één verzoek");
+    assert!(syncer.pause_all().await.unwrap(), "everything paused");
+    assert_eq!(count(&mock, "pause"), 1, "all screens in one request");
     assert!(mock.lock().unwrap().players.iter().all(|p| p["state"]["paused"] == json!(true)));
     assert_eq!(syncer.status().state, SyncState::Paused);
-    assert!(!syncer.pause_all().await.unwrap(), "alles loopt weer");
+    assert!(!syncer.pause_all().await.unwrap(), "everything is running again");
     assert_eq!(count(&mock, "pause"), 2);
     assert!(mock.lock().unwrap().players.iter().all(|p| p["state"]["paused"] == json!(false)));
-    // Na elke keer gelijkzetten, zoals Shift+Spatie in MultiViewer.
+    // A sync after each time, like Shift+Space in MultiViewer.
     assert_eq!(syncs(&mock).len(), 2);
 }
 
@@ -670,7 +673,7 @@ async fn when_pausing_together_fails_every_screen_is_paused_on_its_own() {
     let (mock, syncer) = replay(3_000.0, |m| m.refuse_together = true).await;
     assert!(syncer.pause_all().await.unwrap());
     assert_eq!(mock.lock().unwrap().refused, 1);
-    assert_eq!(count(&mock, "pause"), 2, "per scherm één verzoek");
+    assert_eq!(count(&mock, "pause"), 2, "one request per screen");
     assert!(mock.lock().unwrap().players.iter().all(|p| p["state"]["paused"] == json!(true)));
     assert_eq!(syncer.status().state, SyncState::Paused);
     assert_eq!(syncs(&mock).len(), 1);
@@ -685,7 +688,7 @@ async fn steps_add_up_and_do_not_change_the_return_point() {
     c.unwrap();
     let t = video(&mock);
     assert!((t - 2_970.0).abs() < 2.0, "{t}");
-    // Drie keer drukken: hooguit twee sprongen (de eerste, en de rest samen).
+    // Pressing three times: at most two jumps (the first, and the rest together).
     assert!(count(&mock, "seek") <= 2, "{}", count(&mock, "seek"));
     syncer.step(10.0).await.unwrap();
     assert!((video(&mock) - 2_980.0).abs() < 2.0);
@@ -694,12 +697,12 @@ async fn steps_add_up_and_do_not_change_the_return_point() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn skipping_a_red_flag_lands_just_before_it_ends() {
-    // Rode vlag van beeld 3 000 s tot 4 900 s (ruim een half uur).
+    // Red flag from video 3,000 s to 4,900 s (a good half hour).
     let (mock, syncer) = replay(3_100.0, |m| m.red = Some((track_of(3_000.0), track_of(4_900.0)))).await;
     syncer.skip(Skip::RedFlag, 30).await.unwrap();
     let t = video(&mock);
     assert!((t - 4_870.0).abs() < 6.0, "landed at {t}");
-    // Terug naar waar je was: vóór het zoeken, niet een zoekstap.
+    // Back to where you were: before the search, not a search step.
     assert!(syncer.status().can_return);
     syncer.back().await.unwrap();
     assert!((video(&mock) - 3_100.0).abs() < 3.0, "{}", video(&mock));
@@ -714,11 +717,11 @@ async fn without_a_red_flag_nothing_moves() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn jumping_to_the_start_works_from_before_and_after_it() {
-    // Voorbeschouwing, zonder archief en zonder geplande tijd: niet vooruit kijken.
+    // Build-up, without archive and without a planned time: do not look ahead.
     let (mock, syncer) = replay(200.0, |m| m.session_start = Some(track_of(1_800.0))).await;
     assert_eq!(syncer.skip(Skip::SessionStart, 30).await, Err("notStartedYet".to_string()));
     assert!((video(&mock) - 200.0).abs() < 3.0, "{}", video(&mock));
-    // Al ver in de sessie, zonder berichten: terug zoeken (verklapt niets).
+    // Already far into the session, without messages: search backwards (gives nothing away).
     let (mock, syncer) = replay(5_000.0, |m| m.session_start = Some(track_of(1_800.0))).await;
     syncer.skip(Skip::SessionStart, 0).await.unwrap();
     let t = video(&mock);
@@ -734,7 +737,7 @@ async fn a_second_press_stops_the_search_and_returns() {
     assert!(syncer.cancel_search());
     assert_eq!(search.await.unwrap(), Err("cancelled".to_string()));
     assert!((video(&mock) - 3_100.0).abs() < 3.0, "{}", video(&mock));
-    assert!(!syncer.cancel_search(), "niets meer om te stoppen");
+    assert!(!syncer.cancel_search(), "nothing left to stop");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -743,7 +746,7 @@ async fn live_video_cannot_skip() {
     assert_eq!(syncer.skip(Skip::RedFlag, 30).await, Err("live".to_string()));
 }
 
-/// Een nagebootste OpenF1: geeft per adres een vaste tekst en telt de verzoeken.
+/// A fake OpenF1: gives a fixed text per address and counts the requests.
 async fn archive_server(files: Vec<(&'static str, String)>) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
@@ -769,11 +772,11 @@ async fn archive_server(files: Vec<(&'static str, String)>) -> (String, Arc<Mute
 }
 
 fn info() -> Value {
-    // Gepland: 15:00 plaatselijke tijd = RACE_START (GmtOffset 0).
+    // Planned: 15:00 local time = RACE_START (GmtOffset 0).
     json!({ "Key": 11412, "Name": "Race", "StartDate": utc(RACE_START), "GmtOffset": "00:00:00", "Type": "Race" })
 }
 
-/// `race_control` zoals OpenF1 die geeft.
+/// `race_control` as OpenF1 gives it.
 fn control(entries: &[(i64, &str)]) -> String {
     let list: Vec<Value> = entries.iter().map(|(t, m)| json!({ "date": format!("{}+00:00", utc(*t)), "message": m })).collect();
     json!(list).to_string()
@@ -781,7 +784,7 @@ fn control(entries: &[(i64, &str)]) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn with_openf1_the_start_is_found_without_looking_ahead() {
-    // Lichten uit 3 min na de geplande start; pitstraat open 12 s later.
+    // Lights out 3 min after the planned start; pit lane open 12 s later.
     let lights = track_of(STREAM_LEAD) + 180_000;
     let (url, asked) = archive_server(vec![(
         "race_control?session_key=11412",
@@ -797,7 +800,7 @@ async fn with_openf1_the_start_is_found_without_looking_ahead() {
     syncer.skip(Skip::SessionStart, 30).await.unwrap();
     let want = STREAM_LEAD + 180.0 - 30.0;
     assert!((video(&mock) - want).abs() < 3.0, "{} vs {want}", video(&mock));
-    // Eén sprong, geen proefstappen: niets van de race te zien.
+    // One jump, no trial steps: nothing of the race to be seen.
     assert_eq!(count(&mock, "seek"), 1);
     assert_eq!(asked.lock().unwrap().as_slice(), ["/v1/race_control?session_key=11412"]);
 }
@@ -823,7 +826,7 @@ async fn with_openf1_a_red_flag_is_skipped_in_one_jump() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn without_openf1_the_start_comes_from_the_schedule_or_the_messages() {
-    // Archief onbereikbaar. Voorbeschouwing: naar de geplande start, in één keer.
+    // Archive not reachable. Build-up: to the planned start, in one go.
     let (mock, syncer) = replay(200.0, |m| {
         m.session_info = Some(info());
         m.session_start = Some(track_of(STREAM_LEAD + 180.0));
@@ -833,7 +836,8 @@ async fn without_openf1_the_start_comes_from_the_schedule_or_the_messages() {
     syncer.skip(Skip::SessionStart, 30).await.unwrap();
     assert!((video(&mock) - (STREAM_LEAD - 30.0)).abs() < 3.0, "{}", video(&mock));
     assert_eq!(count(&mock, "seek"), 1);
-    // Al in de race: het eerste "PIT EXIT OPEN" na de geplande start, uit de berichten tot nu.
+    // Already in the race: the first "PIT EXIT OPEN" after the planned start, from the
+    // messages up to now.
     let open = track_of(STREAM_LEAD) + 192_000;
     let (mock, syncer) = replay(5_000.0, |m| {
         m.session_info = Some(info());
@@ -846,7 +850,7 @@ async fn without_openf1_the_start_comes_from_the_schedule_or_the_messages() {
     assert_eq!(count(&mock, "seek"), 1);
 }
 
-/// Het gelijkzetten op de achtergrond meet seconden na. Een sneltoets wacht daar niet op.
+/// Syncing in the background keeps measuring for seconds. A shortcut does not wait for that.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_command_does_not_wait_for_the_sync_in_the_background() {
     let (mock, _) = replay(3_000.0, |_| {}).await;
@@ -857,24 +861,24 @@ async fn a_command_does_not_wait_for_the_sync_in_the_background() {
     let s = syncer.clone();
     let task = tokio::spawn(async move { s.run(|_| {}).await });
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(syncs(&mock).len(), 1, "het gelijkzetten is bezig");
+    assert_eq!(syncs(&mock).len(), 1, "the sync is under way");
     let paused = tokio::time::timeout(Duration::from_secs(5), syncer.pause_all()).await;
-    assert_eq!(paused.expect("de sneltoets wachtte op de achtergrond"), Ok(true));
-    // Daarna gaat het gelijkzetten gewoon verder.
+    assert_eq!(paused.expect("the shortcut waited for the background"), Ok(true));
+    // After that the sync simply carries on.
     assert_eq!(tokio::time::timeout(Duration::from_secs(5), syncer.pause_all()).await.unwrap(), Ok(false));
     let before = syncs(&mock).len();
     tokio::time::sleep(Duration::from_millis(400)).await;
     task.abort();
-    assert!(syncs(&mock).len() > before, "na de opdracht alsnog gelijkgezet");
+    assert!(syncs(&mock).len() > before, "synced after all, after the command");
 }
 
-/// Is de verschuiving bekend en gaat de live timing mee, dan hoeft een sprong niet uit te wachten.
+/// If the offset is known and the live timing follows, a jump does not have to wait it out.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_jump_is_done_as_soon_as_the_live_timing_follows() {
     let (mock, _) = replay(3_000.0, |_| {}).await;
     let url = server(mock.clone()).await;
     let syncer = Syncer::new(url, Timing { after_sync: Duration::from_secs(3), ..fast() });
-    // De eerste sprong leert de verschuiving, en duurt dus wel.
+    // The first jump learns the offset, so it does take a while.
     syncer.jump(track_of(2_000.0), 0).await.unwrap();
     let started = Instant::now();
     syncer.step(10.0).await.unwrap();
@@ -883,8 +887,8 @@ async fn a_jump_is_done_as_soon_as_the_live_timing_follows() {
     assert!((m.clock.unwrap() - track_of(m.current().unwrap())).abs() < 1_000);
 }
 
-/// De tijdlijn van een afgelopen sessie verandert niet: nog eens springen vraagt niets opnieuw.
-/// Is de sessie nog bezig, dan wel.
+/// The timeline of a finished session does not change: jumping again asks for nothing again.
+/// If the session is still going on, it does.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_timeline_of_a_finished_session_is_fetched_once() {
     let start = track_of(STREAM_LEAD);

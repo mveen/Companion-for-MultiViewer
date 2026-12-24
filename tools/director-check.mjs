@@ -1,12 +1,12 @@
-// Meet hoe de regisseur een onboard wisselt, op dezelfde manier als Companion (director.rs).
-// MultiViewer kan de coureur van een open speler niet veranderen. Wisselen kan alleen
-// door een nieuwe speler op dezelfde plek te openen en de oude te sluiten. Deze test meet
-// elke stap: verborgen laden, gelijkzetten met sync, in beeld zetten.
+// Measures how the director switches an onboard, in the same way as Companion (director.rs).
+// MultiViewer cannot change the driver of an open player. The only way to switch is to open
+// a new player in the same place and close the old one. This test measures every step:
+// loading hidden, lining up with sync, bringing it into view.
 //
-// Gebruik:   node tools/director-check.mjs            alleen lezen (schema en open spelers)
-//            node tools/director-check.mjs --switch   wisselt één onboard naar een andere
-//                                                     coureur en na 10 s weer terug
-// MultiViewer moet open zijn met een replay (of live sessie) en minstens één onboard.
+// Usage:   node tools/director-check.mjs            read only (schema and open players)
+//          node tools/director-check.mjs --switch   switches one onboard to another
+//                                                   driver, and back again after 10 s
+// MultiViewer must be open with a replay (or live session) and at least one onboard.
 const URL_ = process.env.COMPANION_MV_URL ?? "http://127.0.0.1:10101/api/graphql";
 const SWITCH = process.argv.includes("--switch");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,7 +31,7 @@ const PLAYERS = `{ players { id type fullscreen alwaysOnTop maintainAspectRatio
 
 const players = async () => (await gql(PLAYERS)).players ?? [];
 const timeOf = (p) => p?.state?.interpolatedCurrentTime ?? p?.state?.currentTime ?? null;
-const nameOf = (p) => p.driverData?.tla ?? p.streamData?.title ?? `speler ${p.id}`;
+const nameOf = (p) => p.driverData?.tla ?? p.streamData?.title ?? `player ${p.id}`;
 const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
 async function schema() {
@@ -40,27 +40,27 @@ async function schema() {
     types { name kind enumValues { name } inputFields { name type { name kind ofType { name } } } } } }`;
   const sc = (await gql(q)).__schema;
   const typeName = (t) => t.name ?? `${t.ofType?.name}!`;
-  console.log("Speler-opdrachten in deze MultiViewer:");
+  console.log("Player commands in this MultiViewer:");
   for (const f of sc.mutationType.fields.filter((f) => /^player/i.test(f.name)))
     console.log(`  ${f.name}(${f.args.map((a) => `${a.name}: ${typeName(a.type)}`).join(", ")})`);
   const input = sc.types.find((t) => t.name === "PlayerCreateInput");
-  console.log(`\nWat je bij het openen van een speler kunt meegeven:`);
-  console.log(`  ${input ? input.inputFields.map((f) => `${f.name}: ${typeName(f.type)}`).join(", ") : "ONBEKEND"}`);
+  console.log(`\nWhat you can pass when opening a player:`);
+  console.log(`  ${input ? input.inputFields.map((f) => `${f.name}: ${typeName(f.type)}`).join(", ") : "UNKNOWN"}`);
   const kind = sc.types.find((t) => t.name === "PlayerType");
-  console.log(`Soorten spelers: ${kind?.enumValues?.map((v) => v.name).join(", ") ?? "onbekend"}`);
+  console.log(`Player types: ${kind?.enumValues?.map((v) => v.name).join(", ") ?? "unknown"}`);
   const other = sc.mutationType.fields.map((f) => f.name).filter((n) => !/^player/i.test(n));
-  console.log(`Overige opdrachten: ${other.join(", ") || "geen"}\n`);
+  console.log(`Other commands: ${other.join(", ") || "none"}\n`);
   return sc.mutationType.fields;
 }
 
-// Zoals Companion wisselt (director.rs): nieuwe onboard verborgen achter de oude laden,
-// gedempt, wachten tot hij speelt, sync met het hoofdbeeld en controleren, dan naar voren
-// halen en de oude sluiten. Meet elke stap.
+// Switches as Companion does (director.rs): load the new onboard hidden behind the old one,
+// muted, wait until it plays, sync with the main feed and check, then bring it to the front
+// and close the old one. Measures every step.
 async function swap(old, tla, lead) {
   const start = await players();
   const before = new Set(start.map((p) => p.id));
   const raise = !old.alwaysOnTop;
-  console.log(`\nWissel ${nameOf(old)} -> ${tla}${raise ? " (oude even bovenop gelegd)" : ""}`);
+  console.log(`\nSwitch ${nameOf(old)} -> ${tla}${raise ? " (old one kept on top for now)" : ""}`);
   if (raise) await gql("mutation($id: ID!) { playerSetAlwaysOnTop(id: $id, alwaysOnTop: true) }", { id: old.id });
   const input = {
     contentId: old.streamData.contentId,
@@ -94,7 +94,7 @@ async function swap(old, tla, lead) {
       break;
     }
     if (typeof t === "number") last = t;
-    // Laadt hij niet zolang hij bedekt is? Na 5 s eerst syncen, dan naar voren (zoals Companion).
+    // Does it not load while covered? After 5 s, sync first, then bring it to the front (like Companion).
     if (fresh && tReveal === null && Date.now() - t0 - tId > 5000) {
       tReveal = Date.now() - t0;
       if (!fresh.state?.live) {
@@ -105,10 +105,10 @@ async function swap(old, tla, lead) {
     }
     await sleep(150);
   }
-  if (!fresh) throw new Error("Nieuwe speler verscheen niet binnen 30 s.");
-  console.log(`  nieuwe speler in de API na ${s(tId)} (soort ${fresh.type}, ${nameOf(fresh)})`);
-  console.log(`  beeldtijd bekend na ${tTime === null ? "NOOIT" : s(tTime)}, speelt (verborgen) na ${tPlay === null ? "NOOIT (30 s)" : s(tPlay)}`);
-  console.log(`  verborgen laden: ${tReveal === null ? "werkt" : `liep niet, na ${s(tReveal)} naar voren gehaald`}`);
+  if (!fresh) throw new Error("The new player did not appear within 30 s.");
+  console.log(`  new player in the API after ${s(tId)} (type ${fresh.type}, ${nameOf(fresh)})`);
+  console.log(`  video time known after ${tTime === null ? "NEVER" : s(tTime)}, plays (hidden) after ${tPlay === null ? "NEVER (30 s)" : s(tPlay)}`);
+  console.log(`  loading hidden: ${tReveal === null ? "works" : `did not run, brought to the front after ${s(tReveal)}`}`);
 
   const gap = async () => {
     const all = await players();
@@ -117,18 +117,18 @@ async function swap(old, tla, lead) {
     return a === null || b === null ? null : a - b;
   };
   const f = (x) => (x === null ? "?" : `${x >= 0 ? "+" : ""}${x.toFixed(2)} s`);
-  console.log(`  t.o.v. ${nameOf(lead)} na laden: ${f(await gap())}`);
+  console.log(`  relative to ${nameOf(lead)} after loading: ${f(await gap())}`);
   if (!fresh.state?.live) {
     for (let i = 1; i <= 3; i++) {
       await gql("mutation($id: ID!) { playerSync(id: $id) }", { id: lead.id });
       await sleep(1500);
       const g = await gap();
-      console.log(`  sync ${i}: nu ${f(g)}`);
+      console.log(`  sync ${i}: now ${f(g)}`);
       if (g !== null && Math.abs(g) <= 5) break;
       if (i === 2 && g !== null) {
         await gql("mutation($id: ID!, $by: Float) { playerSeekTo(id: $id, relative: $by) }", { id: fresh.id, by: -g });
         await sleep(1500);
-        console.log(`  zelf gespoeld ${f(-g)}: nu ${f(await gap())}`);
+        console.log(`  own seek of ${f(-g)}: now ${f(await gap())}`);
       }
     }
   }
@@ -141,42 +141,42 @@ async function swap(old, tla, lead) {
   const now = (await players()).find((p) => p.id === fresh.id);
   const b = now?.bounds;
   const same = b && ["x", "y", "width", "height"].every((k) => Math.abs(b[k] - old.bounds[k]) <= 2);
-  console.log(`  in beeld gezet en oude gesloten (${s(Date.now() - tShow)}); hele wissel ${s(Date.now() - t0)}`);
-  console.log(`  zelfde plek en grootte: ${same ? "ja" : `NEE (${JSON.stringify(b)})`}; t.o.v. hoofdbeeld: ${f(await gap())}`);
+  console.log(`  brought into view and old one closed (${s(Date.now() - tShow)}); whole switch ${s(Date.now() - t0)}`);
+  console.log(`  same place and size: ${same ? "yes" : `NO (${JSON.stringify(b)})`}; relative to the main feed: ${f(await gap())}`);
   return now ?? fresh;
 }
 
 async function main() {
-  console.log(`MultiViewer op ${URL_}\n`);
+  console.log(`MultiViewer at ${URL_}\n`);
   const fields = await schema();
   const list = await players();
-  console.log("Open spelers:");
-  if (!list.length) console.log("  (geen)");
+  console.log("Open players:");
+  if (!list.length) console.log("  (none)");
   for (const p of list)
-    console.log(`  ${p.id}: ${nameOf(p)}, soort ${p.type}, content ${p.streamData?.contentId ?? "?"}, kanaal ${p.streamData?.channelId ?? "-"}, ${p.state?.live ? "LIVE" : "replay"}, ${p.state?.muted ? "geluid uit" : "geluid aan"}`);
-  if (!SWITCH) return console.log("\nAlleen gelezen. Voor de wisseltest: node tools/director-check.mjs --switch");
+    console.log(`  ${p.id}: ${nameOf(p)}, type ${p.type}, content ${p.streamData?.contentId ?? "?"}, channel ${p.streamData?.channelId ?? "-"}, ${p.state?.live ? "LIVE" : "replay"}, ${p.state?.muted ? "sound off" : "sound on"}`);
+  if (!SWITCH) return console.log("\nRead only. For the switch test: node tools/director-check.mjs --switch");
 
   const old = list.find((p) => p.type === "OBC");
-  if (!old) throw new Error("Geen onboard open. Open één onboard en probeer opnieuw.");
+  if (!old) throw new Error("No onboard open. Open one onboard and try again.");
   const lead =
     list.find((p) => p.id !== old.id && /INTERNATIONAL|F1 LIVE/i.test(p.streamData?.title ?? "")) ??
     list.find((p) => p.id !== old.id);
-  if (!lead) throw new Error("Open naast de onboard ook het hoofdbeeld (bijvoorbeeld International).");
+  if (!lead) throw new Error("Also open the main feed next to the onboard (International, for example).");
   const { f1LiveTimingState: st } = await gql("{ f1LiveTimingState { DriverList TimingData } }");
   const open = new Set(list.map((p) => p.driverData?.tla).filter(Boolean));
   const lines = st?.TimingData?.Lines ?? {};
   const drivers = Object.entries(st?.DriverList ?? {})
     .filter(([, d]) => d?.Tla && !open.has(d.Tla))
     .sort(([a], [b]) => Number(lines[a]?.Position ?? 99) - Number(lines[b]?.Position ?? 99));
-  if (!drivers.length) throw new Error("Geen andere coureur gevonden in de live timing.");
+  if (!drivers.length) throw new Error("No other driver found in the live timing.");
   const target = drivers[0][1].Tla;
   const back = old.driverData.tla;
 
   const swapped = await swap(old, target, lead);
-  console.log("\n10 s kijken...");
+  console.log("\nWatching for 10 s...");
   await sleep(10000);
   await swap(swapped, back, lead);
-  console.log("\nKlaar: de onboard staat weer op de oorspronkelijke coureur.");
+  console.log("\nDone: the onboard is back on the original driver.");
 }
 
 main().catch((e) => {

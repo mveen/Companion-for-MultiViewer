@@ -1,15 +1,15 @@
-//! Groter en kleiner maken van het configuratievenster, zoals in MultiViewer:
-//! Cmd+= (Zoom In), Cmd+- (Zoom Out) en Cmd+0 (Actual Size) in het menu View.
+//! Making the settings window larger and smaller, as in MultiViewer:
+//! Cmd+= (Zoom In), Cmd+- (Zoom Out) and Cmd+0 (Actual Size) in the View menu.
 //!
-//! Alleen het configuratievenster zoomt mee. De overlays hebben hun eigen
-//! tekstgrootte (groeit mee met het venster of vast), en een zoom daar zou die
-//! berekening verstoren. De gekozen zoom blijft bewaard in `zoom.json`.
+//! Only the settings window zooms. The overlays have their own
+//! text size (growing with the window, or fixed), and a zoom there would upset that
+//! calculation. The chosen zoom is kept in `zoom.json`.
 
 use crate::{storage, windows};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-/// Dezelfde stappen als in een webbrowser.
+/// The same steps as in a web browser.
 const STEPS: [f64; 11] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0];
 pub const ACTUAL: f64 = 1.0;
 
@@ -20,8 +20,8 @@ pub enum Change {
     Reset,
 }
 
-/// De volgende zoomstap. Een waarde tussen twee stappen in gaat naar de
-/// eerstvolgende stap in die richting; aan het eind blijft hij staan.
+/// The next zoom step. A value between two steps goes to the
+/// next step in that direction; at the end it stays where it is.
 pub fn next(current: f64, change: Change) -> f64 {
     const EPS: f64 = 1e-6;
     match change {
@@ -40,7 +40,7 @@ pub fn next(current: f64, change: Change) -> f64 {
     }
 }
 
-/// Leest de bewaarde zoom. Een kapot of vreemd bestand geeft gewoon 100%.
+/// Reads the saved zoom. A broken or odd file simply gives 100%.
 pub fn parse(text: &str) -> f64 {
     let value = serde_json::from_str::<serde_json::Value>(text)
         .ok()
@@ -73,7 +73,7 @@ fn set(app: &AppHandle, zoom: f64) {
     }
 }
 
-/// Bij het starten: de bewaarde zoom terugzetten.
+/// At start: restore the saved zoom.
 pub fn restore(app: &AppHandle) {
     let zoom = saved(app);
     if (zoom - ACTUAL).abs() > 1e-6 {
@@ -81,12 +81,12 @@ pub fn restore(app: &AppHandle) {
     }
 }
 
-/// Na het terugzetten van een backup: de bewaarde zoom, ook als die 100% is.
+/// After restoring a backup: the saved zoom, also when it is 100%.
 pub fn reapply(app: &AppHandle) {
     set(app, saved(app));
 }
 
-/// Een menuregel uit View: zoom aanpassen en bewaren.
+/// An item from the View menu: change the zoom and save it.
 pub fn change(app: &AppHandle, change: Change) {
     let zoom = next(saved(app), change);
     set(app, zoom);

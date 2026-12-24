@@ -1,6 +1,6 @@
-//! Het rechtsklikmenu van elk venster: Reload en "Altijd bovenop". Het vervangt
-//! het standaardmenu van de webweergave, waar niets aan toe te voegen is.
-//! De rekenregels staan in `on_top.rs`.
+//! The right-click menu of every window: Reload and "Always on top". It replaces
+//! the default menu of the web view, to which nothing can be added.
+//! The rules are in `on_top.rs`.
 
 use crate::on_top::{self, Action, Choices};
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
-/// Wat de gebruiker per venster koos.
+/// What the user chose per window.
 #[derive(Default)]
 pub struct OnTop(Mutex<Choices>);
 
@@ -37,29 +37,29 @@ fn apply(app: &AppHandle, label: &str, on: bool) {
         eprintln!("[companion] could not set always on top for {label}: {e}");
         return;
     }
-    // Bovenop is voor alle vensters dezelfde laag; dan wint wie het laatst naar voren
-    // kwam, en dat is vaak een overlay. Het configuratievenster gaat een laag hoger.
+    // On top is the same level for all windows; then the last one to come to the front
+    // wins, and that is often an overlay. The settings window goes one level higher.
     if on && label == crate::windows::CONFIG {
         raise_above_overlays(&window);
     }
 }
 
-/// macOS: zet het configuratievenster één laag boven de laag die "bovenop" net gaf.
-/// Let op: Tauri (tao) zet "bovenop" niet op Apple's laag 3 maar op laag 5, dus een
-/// vaste laag 4 lag ónder de overlays. Daarom lezen we de laag uit en tellen er één
-/// bij op; zo blijft het kloppen als tao dat ooit verandert. Menu's en meldingen van
-/// macOS liggen nog veel hoger (24 en hoger).
+/// macOS: puts the settings window one level above the level "on top" just gave.
+/// Note: Tauri (tao) does not put "on top" at Apple's level 3 but at level 5, so a
+/// fixed level 4 was below the overlays. That is why we read the level and add one
+/// to it; that way it stays right if tao ever changes it. Menus and notifications of
+/// macOS are much higher still (24 and up).
 #[cfg(target_os = "macos")]
 fn raise_above_overlays(window: &WebviewWindow) {
     let target = window.clone();
-    // Na `set_always_on_top`, dat via dezelfde wachtrij op de hoofddraad loopt; dus
-    // de laag die we hier lezen is die van "bovenop", zoals de overlays die ook hebben.
+    // After `set_always_on_top`, which goes through the same queue on the main thread; so
+    // the level we read here is that of "on top", as the overlays have it too.
     let result = window.run_on_main_thread(move || {
         let Ok(ns_window) = target.ns_window() else { return };
         if ns_window.is_null() {
             return;
         }
-        // SAFETY: een geldig NSWindow van dit venster, op de hoofddraad.
+        // SAFETY: a valid NSWindow of this window, on the main thread.
         unsafe {
             let ns_window = &*(ns_window as *const objc2::runtime::AnyObject);
             let floating: isize = objc2::msg_send![ns_window, level];
@@ -75,22 +75,22 @@ fn raise_above_overlays(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn raise_above_overlays(_window: &WebviewWindow) {}
 
-/// macOS: laat een venster op het bureaublad staan waar het staat, ook als daar een
-/// ander bureaublad te zien is (zie `on_top::own_desktop`).
+/// macOS: leaves a window on the desktop where it is, even if another desktop is
+/// showing there (see `on_top::own_desktop`).
 fn keep_on_own_desktop(window: &WebviewWindow) {
     change_desktop_behaviour(window, on_top::own_desktop);
 }
 
-/// Toont een venster dat de gebruiker opent. Was het dicht, dan verschijnt het op het
-/// bureaublad dat nu te zien is, niet op dat van de vorige keer; daarna blijft het daar.
+/// Shows a window that the user opens. If it was closed, it appears on the desktop that
+/// is showing now, not on that of the previous time; after that it stays there.
 pub(crate) fn show_on_active_desktop(window: &WebviewWindow) -> tauri::Result<()> {
     if window.is_visible().unwrap_or(false) {
         return window.show();
     }
     change_desktop_behaviour(window, on_top::active_desktop);
     let result = window.show();
-    // Pas even later vastzetten: meteen erachteraan blijft het venster op zijn oude
-    // bureaublad (gemeten op macOS 27; 50 ms was daar genoeg).
+    // Only fix it in place a little later: straight afterwards, the window stays on its old
+    // desktop (measured on macOS 27; 50 ms was enough there).
     let window = window.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(SETTLE).await;
@@ -99,10 +99,10 @@ pub(crate) fn show_on_active_desktop(window: &WebviewWindow) -> tauri::Result<()
     result
 }
 
-/// Zo lang krijgt macOS om een venster dat opengaat naar het actieve bureaublad te halen.
+/// This is how long macOS gets to bring a window that opens to the active desktop.
 const SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
 
-/// Past het bureaubladgedrag aan, na wat er al in de wachtrij op de hoofddraad staat.
+/// Adjusts the desktop behaviour, after what is already in the queue on the main thread.
 #[cfg(target_os = "macos")]
 fn change_desktop_behaviour(window: &WebviewWindow, change: fn(usize) -> usize) {
     let target = window.clone();
@@ -111,7 +111,7 @@ fn change_desktop_behaviour(window: &WebviewWindow, change: fn(usize) -> usize) 
         if ns_window.is_null() {
             return;
         }
-        // SAFETY: een geldig NSWindow van dit venster, op de hoofddraad.
+        // SAFETY: a valid NSWindow of this window, on the main thread.
         unsafe {
             let ns_window = &*(ns_window as *const objc2::runtime::AnyObject);
             let current: usize = objc2::msg_send![ns_window, collectionBehavior];
@@ -126,7 +126,7 @@ fn change_desktop_behaviour(window: &WebviewWindow, change: fn(usize) -> usize) 
 #[cfg(not(target_os = "macos"))]
 fn change_desktop_behaviour(_window: &WebviewWindow, _change: fn(usize) -> usize) {}
 
-/// Bij het starten: zet de bewaarde keuzes weer op de vensters.
+/// At start: applies the saved choices to the windows again.
 pub fn restore(app: &AppHandle) {
     for window in app.webview_windows().values() {
         keep_on_own_desktop(window);
@@ -138,13 +138,13 @@ pub fn restore(app: &AppHandle) {
     for (label, on) in &choices {
         apply(app, label, *on);
     }
-    // Het configuratievenster: de keuze van de gebruiker, standaard bovenop (en dan
-    // boven de overlays). Ook zonder bewaarde keuze, want de laag moet omhoog.
+    // The settings window: the user's choice, on top by default (and then
+    // above the overlays). Also without a saved choice, because the level has to go up.
     apply(app, crate::windows::CONFIG, on_top::effective(&choices, crate::windows::CONFIG));
     *lock(&app.state::<OnTop>()) = choices;
 }
 
-/// Zet de bewaarde keuze op een venster dat net is gemaakt.
+/// Applies the saved choice to a window that has just been created.
 pub fn apply_saved(app: &AppHandle, label: &str) {
     if let Some(window) = app.get_webview_window(label) {
         keep_on_own_desktop(&window);
@@ -153,14 +153,14 @@ pub fn apply_saved(app: &AppHandle, label: &str) {
     apply(app, label, on);
 }
 
-/// Welke vensters staan bovenop?
+/// Which windows are on top?
 #[tauri::command]
 pub fn on_top_state(state: tauri::State<'_, OnTop>) -> Choices {
     on_top::all(&lock(&state))
 }
 
-/// Zet "bovenop" voor een venster expliciet aan of uit, vanuit het configuratievenster.
-/// Doet hetzelfde als de menuregel, maar met een vaste waarde in plaats van een wissel.
+/// Turns "on top" for a window explicitly on or off, from the settings window.
+/// Does the same as the menu item, but with a fixed value instead of a toggle.
 #[tauri::command]
 pub fn set_on_top(app: AppHandle, label: String, on: bool) -> Result<(), String> {
     if !on_top::is_choosable(&label) {
@@ -178,8 +178,8 @@ pub fn set_on_top(app: AppHandle, label: String, on: bool) -> Result<(), String>
     Ok(())
 }
 
-/// "Switch driver" voor een Mijn coureur-venster: per team de coureurs, zoals
-/// "Switch Stream" in MultiViewer. De pagina levert de lijst.
+/// "Switch driver" for a My driver window: the drivers per team, like
+/// "Switch Stream" in MultiViewer. The page supplies the list.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DriverMenu {
@@ -206,7 +206,7 @@ fn driver_menu_id(label: &str, number: &str) -> String {
     format!("{DRIVER_PREFIX}:{label}:{number}")
 }
 
-/// Alleen voor Mijn coureur-vensters en een geldig startnummer.
+/// Only for My driver windows and a valid car number.
 fn parse_driver_menu_id(id: &str) -> Option<(&str, &str)> {
     let rest = id.strip_prefix(DRIVER_PREFIX)?.strip_prefix(':')?;
     let (label, number) = rest.split_once(':')?;
@@ -233,7 +233,7 @@ fn driver_submenu(
         if i > 0 {
             submenu.append(&PredefinedMenuItem::separator(app)?)?;
         }
-        // De teamnaam als kopje: grijs, niet te kiezen.
+        // The team name as a heading: grey, cannot be chosen.
         submenu.append(&MenuItem::new(app, &group.team, false, None::<&str>)?)?;
         for car in &group.cars {
             submenu.append(&CheckMenuItem::with_id(
@@ -249,7 +249,7 @@ fn driver_submenu(
     Ok(submenu)
 }
 
-/// Toont het menu bij de muisaanwijzer. De pagina geeft de teksten in de gekozen taal.
+/// Shows the menu at the mouse pointer. The page gives the texts in the chosen language.
 #[tauri::command]
 pub async fn show_window_menu(
     window: WebviewWindow,
@@ -296,9 +296,9 @@ pub async fn show_window_menu(
     window.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
-/// Voert de gekozen menuregel uit. Andere menu's (van macOS zelf) worden genegeerd.
+/// Carries out the chosen menu item. Other menus (of macOS itself) are ignored.
 pub fn handle(app: &AppHandle, id: &str) {
-    // Een coureur gekozen: het venster zelf past de instelling aan.
+    // A driver was chosen: the window itself changes the setting.
     if let Some((label, number)) = parse_driver_menu_id(id) {
         let picked = DriverPicked { label: label.to_string(), number: number.to_string() };
         if let Err(e) = app.emit("driver-picked", picked) {

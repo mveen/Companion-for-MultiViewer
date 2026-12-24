@@ -1,19 +1,19 @@
-//! Kleine instellingenbestanden veilig wegschrijven.
+//! Writing small settings files to disk safely.
 
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-/// Schrijft eerst een tijdelijk bestand en zet dat daarna op zijn plek. Stopt de app
-/// halverwege, dan blijft het oude bestand heel. Maakt de map aan als die ontbreekt.
+/// First writes a temporary file and then puts it in its place. If the app stops
+/// halfway, the old file stays intact. Creates the folder if it is missing.
 pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     write(path, text, |temp: &Path| fs::File::create(temp))
 }
 
-/// Zoals `write_atomic`, maar alleen leesbaar voor jouw gebruiker: voor een sleutel.
+/// Like `write_atomic`, but only readable by your user: for a key.
 pub fn write_private(path: &Path, text: &str) -> io::Result<()> {
     write(path, text, |temp: &Path| {
-        // Een achtergebleven tijdelijk bestand zou zijn oude rechten houden.
+        // A temporary file left behind would keep its old permissions.
         let _ = fs::remove_file(temp);
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
@@ -75,7 +75,7 @@ mod tests {
         let dir = folder("keep");
         let path = dir.join("settings.json");
         write_atomic(&path, "old").unwrap();
-        // Een map op de plek van het tijdelijke bestand laat het schrijven mislukken.
+        // A folder in the place of the temporary file makes the writing fail.
         fs::create_dir(path.with_extension("tmp")).unwrap();
         assert!(write_atomic(&path, "new").is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "old");

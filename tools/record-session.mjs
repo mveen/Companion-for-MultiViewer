@@ -1,9 +1,9 @@
-// Neemt op wat MultiViewer doorgeeft: om een melding te analyseren, of als testopname
-// (src-tauri/tests/fixtures). Vraagt hetzelfde als de app (TOPICS in src-tauri/src/client.rs).
-// Alleen lezen, alleen lokaal. Stoppen met Ctrl+C.
-// Gebruik:   node tools/record-session.mjs                (bestand komt in Downloads)
-//            node tools/record-session.mjs opname.jsonl.gz
-//            EVERY=5 node tools/record-session.mjs   (één meting per 5 seconden: klein bestand, voor een testopname)
+// Records what MultiViewer passes on: to analyse an alert, or as a test recording
+// (src-tauri/tests/fixtures). Asks for the same as the app (TOPICS in src-tauri/src/client.rs).
+// Read only, local only. Stop with Ctrl+C.
+// Usage:   node tools/record-session.mjs                (the file goes into Downloads)
+//          node tools/record-session.mjs recording.jsonl.gz
+//          EVERY=5 node tools/record-session.mjs   (one sample per 5 seconds: a small file, for a test recording)
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,12 +12,12 @@ import zlib from "node:zlib";
 
 const URL_ = process.env.COMPANION_MV_URL ?? "http://127.0.0.1:10101/api/graphql";
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-const file = process.argv[2] ?? path.join(os.homedir(), "Downloads", `crash-opname-${stamp}.jsonl.gz`);
+const file = process.argv[2] ?? path.join(os.homedir(), "Downloads", `crash-recording-${stamp}.jsonl.gz`);
 const every = Number(process.env.EVERY ?? 0.25) * 1000;
-if (!(every >= 100)) { console.error("EVERY moet een aantal seconden zijn, minstens 0.1."); process.exit(1); }
+if (!(every >= 100)) { console.error("EVERY must be a number of seconds, at least 0.1."); process.exit(1); }
 const TOPICS = "TrackStatus SessionStatus SessionInfo RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock";
 const CLOCK = "liveTimingClock: f1LiveTimingClock { paused systemTime trackTime }";
-// Kent deze MultiViewer een onderdeel niet, dan net als de app de volgende vraag.
+// If this MultiViewer does not know a part, try the next query, like the app.
 const queries = [
   `{ f1LiveTimingState { ${TOPICS} TimingStats Position } ${CLOCK} }`,
   `{ f1LiveTimingState { ${TOPICS} TimingStats } ${CLOCK} }`,
@@ -29,9 +29,9 @@ let working = 0;
 const gz = zlib.createGzip();
 const out = fs.createWriteStream(file);
 gz.pipe(out);
-out.on("error", (e) => { console.error(`\nKan niet schrijven: ${e.message}`); process.exit(1); });
+out.on("error", (e) => { console.error(`\nCannot write: ${e.message}`); process.exit(1); });
 
-// Alleen wat de detectie gebruikt: van CarData en Position de nieuwste meting.
+// Only what the detection uses: the newest sample of CarData and Position.
 function reduce(s) {
   if (!s) return s;
   const entries = s.CarData?.Entries;
@@ -77,7 +77,7 @@ function request(query) {
       });
       res.on("error", reject);
     });
-    req.on("timeout", () => req.destroy(new Error("time-out")));
+    req.on("timeout", () => req.destroy(new Error("timed out")));
     req.on("error", reject);
     req.end(body);
   });
@@ -87,19 +87,19 @@ let running = true, count = 0;
 const started = Date.now();
 process.on("SIGINT", () => { running = false; });
 process.on("SIGTERM", () => { running = false; });
-console.log(`Opnemen naar ${file}\nStoppen met Ctrl+C.`);
+console.log(`Recording to ${file}\nStop with Ctrl+C.`);
 
 while (running) {
   try {
     const state = reduce(await fetchState());
     gz.write(JSON.stringify({ ms: Date.now() - started, state }) + "\n");
     count++;
-    const utc = state?.CarData?.Entries?.[0]?.Utc ?? "geen CarData";
-    process.stdout.write(`\r${count} metingen, sessietijd ${utc}   `);
+    const utc = state?.CarData?.Entries?.[0]?.Utc ?? "no CarData";
+    process.stdout.write(`\r${count} samples, session time ${utc}   `);
   } catch (e) {
-    process.stdout.write(`\rMultiViewer niet bereikbaar: ${e.message}   `);
+    process.stdout.write(`\rMultiViewer cannot be reached: ${e.message}   `);
   }
   await new Promise((r) => setTimeout(r, every));
 }
 gz.end();
-out.on("finish", () => { console.log(`\nKlaar: ${count} metingen in ${file}`); process.exit(0); });
+out.on("finish", () => { console.log(`\nDone: ${count} samples in ${file}`); process.exit(0); });

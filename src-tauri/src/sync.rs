@@ -1,18 +1,18 @@
-//! Spelers van MultiViewer gelijk houden en terugspoelen. Zonder Tauri.
+//! Keeping MultiViewer's players in sync, and rewinding. Without Tauri.
 //!
-//! - Elke minuut (en kort nadat er schermen bij komen of weggaan, of nadat je zelf
-//!   spoelde) wordt alles gelijkgezet op de leidende speler, normaal "F1 LIVE": de andere
-//!   spelers én de live timing van MultiViewer. Ook met maar één speler, want dan moet de
-//!   live timing (en dus alles wat Companion toont) nog steeds met het beeld meegaan.
-//!   Staat de gekozen leider niet open, dan volgt alles de internationale feed of het
-//!   eerste scherm.
-//! - Terugspoelen: de leidende speler springt, daarna volgt de rest.
+//! - Every minute (and shortly after screens are added or closed, or after you seek
+//!   yourself) everything is synced to the leading player, normally "F1 LIVE": the other
+//!   players and MultiViewer's live timing. Also with only one player, because then the
+//!   live timing (and so everything Companion shows) still has to follow the picture.
+//!   If the chosen leader is not open, everything follows the international feed or the
+//!   first screen.
+//! - Rewinding: the leading player jumps, then the rest follows.
 //!
-//! Waar je in de race bent, leiden we af uit de beeldtijd van de leidende speler plus
-//! een vaste verschuiving tussen beeld en baantijd. Die verschuiving meten we vlak na
-//! een sync: dan volgt de live timing van MultiViewer de leider. Daarbuiten kan de live
-//! timing achterlopen (bijvoorbeeld als je zelf in het beeld spoelt). De `Heartbeat`
-//! uit de gegevens gebruiken we niet: die staat in MultiViewer uren naast de klok.
+//! Where you are in the race we derive from the video time of the leading player plus
+//! a fixed offset between picture and track time. We measure that offset right after
+//! a sync: then MultiViewer's live timing follows the leader. Outside that the live
+//! timing can lag behind (for example if you seek in the picture yourself). We do not use
+//! the `Heartbeat` from the data: in MultiViewer it is hours off the clock.
 
 use crate::common::{epoch_ms, http_client};
 use crate::graphql::{self, CLOCK, OLD_CLOCK};
@@ -27,36 +27,36 @@ use std::time::{Duration, Instant};
 pub const DEFAULT_LEAD: &str = "F1 LIVE";
 const QUERY: &str = "{ players { id state { paused live currentTime interpolatedCurrentTime } streamData { title } } \
      liveTimingClock: f1LiveTimingClock { paused systemTime trackTime } }";
-/// Twee metingen van de verschuiving zijn "gelijk" binnen zoveel ms.
+/// Two measurements of the offset are "equal" within this many ms.
 const STABLE_MS: f64 = 500.0;
-/// Zelf gespoeld: het beeld sprong meer dan zoveel seconden.
+/// Seeked by the user: the picture jumped more than this many seconds.
 const MANUAL_JUMP_S: f64 = 5.0;
-/// Het beeld is "aangekomen" binnen zoveel seconden van het doel.
+/// The picture has "arrived" within this many seconds of the target.
 const ARRIVED_S: f64 = 3.0;
-/// De live timing loopt mee als de klok zo dicht (ms) bij de beeldtijd ligt.
+/// The live timing is keeping up if the clock is this close (ms) to the video time.
 const FOLLOW_MS: i64 = 5_000;
-/// Zo vaak proberen we gelijk te zetten na een sprong.
+/// How often we try to sync after a jump.
 const SYNC_TRIES: u32 = 3;
-/// Zo lang na een sprong door Companion kijken we niet of je zelf spoelde.
+/// For this long after a jump by Companion we do not check whether you seeked yourself.
 const QUIET_AFTER_SEEK: Duration = Duration::from_secs(10);
-/// Zoeken (rode vlag overslaan, naar de start): eerste stap, grootste stap, hoe ver
-/// hooguit, en hoe precies het moment gevonden wordt.
+/// Searching (skipping a red flag, to the start): first step, largest step, how far
+/// at most, and how precisely the moment is found.
 const SEARCH_FIRST_STEP_MS: i64 = 2 * 60_000;
 const SEARCH_MAX_STEP_MS: i64 = 16 * 60_000;
 const SEARCH_MAX_MS: i64 = 4 * 3_600_000;
 const SEARCH_PRECISION_MS: i64 = 4_000;
-/// Een zoekstap is "aangekomen" als de klok van de live timing zo dicht bij het doel staat.
+/// A search step has "arrived" if the live timing clock is this close to the target.
 const PROBE_FOLLOW_MS: i64 = 8_000;
 const INFO_QUERY: &str = "{ f1LiveTimingState { SessionInfo RaceControlMessages } }";
 const STATE_QUERY: &str = "{ f1LiveTimingState { TrackStatus SessionStatus } liveTimingClock: f1LiveTimingClock { paused systemTime trackTime } }";
 
-/// Waarnaar `Syncer::skip` zoekt.
+/// What `Syncer::skip` searches for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Skip {
-    /// Het einde van de rode vlag.
+    /// The end of the red flag.
     RedFlag,
-    /// Het begin van de sessie.
+    /// The start of the session.
     SessionStart,
 }
 
@@ -68,7 +68,7 @@ impl Skip {
         }
     }
 
-    /// Is het gezochte moment op deze stand al voorbij?
+    /// Has the wanted moment already passed in this state?
     pub fn reached(self, state: &Value) -> bool {
         match self {
             Skip::RedFlag => !is_red(state),
@@ -80,7 +80,7 @@ impl Skip {
     }
 }
 
-/// Een status als tekst; MultiViewer geeft soms een getal.
+/// A status as text; MultiViewer sometimes gives a number.
 fn status_text(state: &Value, pointer: &str) -> Option<String> {
     match state.pointer(pointer)? {
         Value::String(s) => Some(s.trim().to_string()),
@@ -89,7 +89,7 @@ fn status_text(state: &Value, pointer: &str) -> Option<String> {
     }
 }
 
-/// Rode vlag: baanstatus 5, of de sessie is onderbroken.
+/// Red flag: track status 5, or the session has been suspended.
 pub fn is_red(state: &Value) -> bool {
     status_text(state, "/TrackStatus/Status").as_deref() == Some("5")
         || status_text(state, "/SessionStatus/Status").as_deref() == Some("Aborted")
@@ -97,23 +97,23 @@ pub fn is_red(state: &Value) -> bool {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Timing {
-    /// Hoe vaak de spelerlijst wordt bekeken.
+    /// How often the list of players is checked.
     pub check: Duration,
-    /// Hoe vaak er wordt gelijkgezet.
+    /// How often we sync.
     pub every: Duration,
-    /// Wachttijd nadat er schermen bij kwamen, zodat de nieuwe speler geladen is.
+    /// Waiting time after screens were added, so that the new player has loaded.
     pub settle: Duration,
-    /// Minimale wachttijd tussen springen en gelijkzetten.
+    /// Minimum wait between jumping and syncing.
     pub after_seek: Duration,
-    /// Zo lang wachten we hooguit tot het beeld na een sprong geladen is.
+    /// How long we wait at most until the picture has loaded after a jump.
     pub video_max: Duration,
-    /// Zo vaak kijken we of het beeld er al is.
+    /// How often we check whether the picture is there yet.
     pub poll: Duration,
-    /// Wachttijd na gelijkzetten voordat we controleren of de live timing meeging.
+    /// Waiting time after syncing before we check whether the live timing came along.
     pub after_sync: Duration,
-    /// Tijd tussen de twee metingen van de verschuiving.
+    /// Time between the two measurements of the offset.
     pub sample_gap: Duration,
-    /// Na zelf spoelen zo lang wachten (beeld laden) en dan syncen.
+    /// After the user seeks, wait this long (picture loading) and then sync.
     pub after_manual: Duration,
 }
 
@@ -136,15 +136,15 @@ impl Default for Timing {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SyncState {
-    /// MultiViewer niet bereikbaar.
+    /// MultiViewer cannot be reached.
     #[default]
     Offline,
-    /// Geen enkele speler open.
+    /// No player open at all.
     NoPlayers,
-    /// De leidende speler staat op pauze.
+    /// The leading player is paused.
     Paused,
     Ready,
-    /// Het gelijkzetten gaf een fout.
+    /// Syncing gave an error.
     Failed,
 }
 
@@ -153,18 +153,18 @@ pub enum SyncState {
 pub struct SyncStatus {
     pub enabled: bool,
     pub lead: String,
-    /// Het scherm dat nu gevolgd wordt: de gekozen leider, of een vervanger als die niet openstaat.
+    /// The screen now being followed: the chosen leader, or a substitute if it is not open.
     pub following: Option<String>,
     pub state: SyncState,
-    /// Titels van de open schermen (om een andere leider te kiezen).
+    /// Titles of the open screens (for choosing another leader).
     pub titles: Vec<String>,
-    /// Aantal andere schermen dat de leider volgt.
+    /// Number of other screens following the leader.
     pub followers: usize,
-    /// Moment (ms sinds 1970) van de laatste geslaagde gelijkzetting.
+    /// Moment (ms since 1970) of the last successful sync.
     pub last_sync: Option<u64>,
-    /// De leidende speler toont live beeld: terugspoelen kan niet.
+    /// The leading player is showing live pictures: rewinding is not possible.
     pub live: bool,
-    /// Er is een punt om naar terug te keren.
+    /// There is a point to return to.
     pub can_return: bool,
 }
 
@@ -174,16 +174,16 @@ struct Player {
     title: String,
     paused: bool,
     live: bool,
-    /// Beeldtijd in seconden.
+    /// Video time in seconds.
     time: Option<f64>,
 }
 
-/// Verschuiving tussen beeldtijd en baantijd voor één speler.
+/// Offset between video time and track time for one player.
 #[derive(Debug, Clone, PartialEq)]
 struct Mapping {
     player: String,
     title: String,
-    /// baantijd (ms) = offset + beeldtijd (s) * 1000
+    /// track time (ms) = offset + video time (s) * 1000
     offset: f64,
 }
 
@@ -194,18 +194,18 @@ struct Hint {
     paused: bool,
 }
 
-/// De baantijd van de leidende speler, gelezen uit zijn beeldtijd. Betrouwbaarder dan
-/// `liveTimingClock`, die na een sprong op de oude tijd kan blijven hangen.
+/// The track time of the leading player, read from its video time. More reliable than
+/// `liveTimingClock`, which can stay stuck on the old time after a jump.
 #[derive(Clone, Default)]
 pub struct TrackHint(Arc<Mutex<Option<Hint>>>, Arc<std::sync::atomic::AtomicU64>);
 
 impl TrackHint {
-    /// Telt de sprongen door Companion. Verandert hij, dan moeten de vensters opnieuw beginnen.
+    /// Counts the jumps by Companion. If it changes, the windows have to start again.
     pub fn jumps(&self) -> u64 {
         self.1.load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// Baantijd nu (ms sinds 1970), of `None` als die niet (recent) bekend is.
+    /// Track time now (ms since 1970), or `None` if it is not (recently) known.
     pub fn now(&self) -> Option<i64> {
         let hint = (*self.0.lock().unwrap_or_else(|e| e.into_inner()))?;
         let elapsed = hint.at.elapsed();
@@ -217,7 +217,7 @@ impl TrackHint {
     }
 }
 
-/// Wat er bij een sprong hoort, voor het logboek.
+/// What belongs to a jump, for the log.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JumpLabel {
@@ -226,13 +226,13 @@ pub struct JumpLabel {
     pub tag: Option<String>,
 }
 
-/// Baantijd (ms sinds 1970) als `HH:MM:SS UTC`.
+/// Track time (ms since 1970) as `HH:MM:SS UTC`.
 pub(crate) fn utc_clock(ms: i64) -> String {
     let s = ms.div_euclid(1000);
     format!("{:02}:{:02}:{:02} UTC", s.div_euclid(3600).rem_euclid(24), s.div_euclid(60).rem_euclid(60), s.rem_euclid(60))
 }
 
-/// Beeldtijd (s) als `H:MM:SS.s`.
+/// Video time (s) as `H:MM:SS.s`.
 fn video_clock(s: f64) -> String {
     let tenths = (s.max(0.0) * 10.0).round() as i64;
     format!("{}:{:02}:{:04.1}", tenths / 36_000, (tenths / 600) % 60, (tenths % 600) as f64 / 10.0)
@@ -242,56 +242,56 @@ fn opt<T>(v: Option<T>, f: impl Fn(T) -> String) -> String {
     v.map_or_else(|| "?".to_string(), f)
 }
 
-/// Waar een sprong heen gaat.
+/// Where a jump goes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Target {
-    /// Naar deze baantijd (ms).
+    /// To this track time (ms).
     At(i64),
-    /// Terug naar waar je was vóór de eerste sprong.
+    /// Back to where you were before the first jump.
     Return,
-    /// Zoveel seconden verder (negatief: terug). Verandert het terugkeerpunt niet.
+    /// This many seconds further on (negative: back). Does not change the return point.
     By(f64),
 }
 
 struct Inner {
     status: SyncStatus,
-    /// Beeldtijd (s) van de leidende speler vóór de eerste sprong.
+    /// Video time (s) of the leading player before the first jump.
     return_to: Option<(String, f64)>,
     mapping: Option<Mapping>,
-    /// Laatste sprong door Companion.
+    /// Last jump by Companion.
     last_seek: Option<Instant>,
 }
 
-/// Gedeeld tussen de achtergrondtaak en de opdrachten uit de vensters.
+/// Shared between the background task and the commands from the windows.
 #[derive(Clone)]
 pub struct Syncer {
     url: String,
     http: reqwest::Client,
-    /// Deze MultiViewer kent alleen de oude naam van de klok (zie `graphql`).
+    /// This MultiViewer only knows the old name of the clock (see `graphql`).
     old_clock: Arc<AtomicBool>,
     timing: Timing,
     inner: Arc<Mutex<Inner>>,
     hint: Arc<Mutex<Option<Hint>>>,
     jumps: Arc<std::sync::atomic::AtomicU64>,
-    /// Logboek van de sprongen (regels van de lopende sprong, en het bestand).
+    /// Log of the jumps (lines of the current jump, and the file).
     trace: Arc<Mutex<Vec<String>>>,
     log_path: Arc<Mutex<Option<std::path::PathBuf>>>,
-    /// Er loopt maar één actie tegelijk op de spelers.
+    /// Only one action on the players runs at a time.
     busy: Arc<tokio::sync::Mutex<()>>,
-    /// Een opdracht van de gebruiker wil aan de beurt: gelijkzetten op de achtergrond stopt dan.
+    /// A command from the user wants its turn: syncing in the background then stops.
     command: Arc<tokio::sync::Notify>,
-    /// Tot dit moment komen er spelers bij of gaan er weg zonder alles opnieuw gelijk te
-    /// zetten: de regisseur wisselt een onboard en zet die zelf gelijk.
+    /// Until this moment players are added or closed without syncing everything
+    /// again: the Director is switching an onboard and syncs it itself.
     quiet_until: Arc<Mutex<Option<Instant>>>,
-    /// Spoelstappen (ms) die nog moeten gebeuren: snel achter elkaar drukken telt op.
+    /// Seek steps (ms) that still have to happen: pressing in quick succession adds up.
     pending_step: Arc<std::sync::atomic::AtomicI64>,
-    /// Er loopt een zoektocht (rode vlag overslaan, naar de start).
+    /// A search is running (skipping a red flag, to the start).
     searching: Arc<std::sync::atomic::AtomicBool>,
-    /// Verzoek om die zoektocht te stoppen.
+    /// Request to stop that search.
     cancel: Arc<std::sync::atomic::AtomicBool>,
-    /// Adres van OpenF1 (timeline.rs); in tests een nagebootste server.
+    /// Address of OpenF1 (timeline.rs); in tests a simulated server.
     archive_url: Arc<Mutex<String>>,
-    /// De tijdlijn van een afgelopen sessie: nog eens springen vraagt niets opnieuw.
+    /// The timeline of a finished session: jumping once more does not ask for anything again.
     archive: Arc<Mutex<Option<(crate::openf1::SessionRef, crate::timeline::Archive)>>>,
 }
 
@@ -323,7 +323,7 @@ fn parse_players(body: &Value) -> Vec<Player> {
         .collect()
 }
 
-/// De baantijd die MultiViewer nu toont (ms sinds 1970).
+/// The track time MultiViewer is showing now (ms since 1970).
 pub fn track_now(clock: &Value, now_ms: u64) -> Option<i64> {
     let track = as_millis(clock.get("trackTime"))?;
     let paused = clock.get("paused").and_then(Value::as_bool)?;
@@ -361,7 +361,7 @@ impl Syncer {
         }
     }
 
-    /// De komende `period` geen nieuwe gelijkzetting omdat er spelers bij kwamen of weggingen.
+    /// For the coming `period` no new sync because players were added or closed.
     pub fn quiet_for(&self, period: Duration) {
         *self.quiet_until.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + period);
     }
@@ -370,12 +370,12 @@ impl Syncer {
         self.quiet_until.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|until| Instant::now() < until)
     }
 
-    /// Haal de tijdlijn bij deze OpenF1 vandaan (tests).
+    /// Get the timeline from this OpenF1 (tests).
     pub fn set_archive_url(&self, url: &str) {
         *self.archive_url.lock().unwrap_or_else(|e| e.into_inner()) = url.to_string();
     }
 
-    /// Schrijf het sprong-logboek naar dit bestand.
+    /// Write the jump log to this file.
     pub fn set_log_path(&self, path: std::path::PathBuf) {
         *self.log_path.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
     }
@@ -384,7 +384,7 @@ impl Syncer {
         self.trace.lock().unwrap_or_else(|e| e.into_inner()).push(line.into());
     }
 
-    /// Schrijft de regels van deze sprong weg (en naar de console).
+    /// Writes out the lines of this jump (and to the console).
     fn flush_trace(&self) {
         let lines = std::mem::take(&mut *self.trace.lock().unwrap_or_else(|e| e.into_inner()));
         if lines.is_empty() {
@@ -393,7 +393,7 @@ impl Syncer {
         let text = lines.join("\n") + "\n\n";
         eprint!("{text}");
         let Some(path) = self.log_path.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
-        // Niet eindeloos groeien: boven 1 MB begint het opnieuw.
+        // Do not grow endlessly: above 1 MB it starts again.
         let too_big = std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_000_000);
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -429,8 +429,8 @@ impl Syncer {
         }
     }
 
-    /// Een vraag met de klok erin. Kent MultiViewer de naam van de klok niet, dan proberen
-    /// we de andere en onthouden die.
+    /// A query with the clock in it. If MultiViewer does not know the name of the clock, we try
+    /// the other one and remember it.
     async fn ask(&self, query: &str) -> Result<Value, String> {
         let with = |old: bool| if old { query.replace(CLOCK, OLD_CLOCK) } else { query.to_string() };
         let old = self.old_clock.load(Ordering::Relaxed);
@@ -444,7 +444,7 @@ impl Syncer {
         }
     }
 
-    /// Spelers en klok; werkt de status bij.
+    /// Players and clock; updates the status.
     async fn look(&self) -> Result<(Vec<Player>, Value), String> {
         let body = match self.ask(QUERY).await {
             Ok(body) => body,
@@ -481,7 +481,7 @@ impl Syncer {
         Ok((players, clock))
     }
 
-    /// Werkt de baantijd bij die de andere onderdelen (momenten, crashes) gebruiken.
+    /// Updates the track time that the other parts (moments, crashes) use.
     fn update_hint(&self, players: &[Player]) {
         let mapping = self.inner().mapping.clone();
         let hint = self.seek_lead(players).and_then(|lead| {
@@ -491,7 +491,7 @@ impl Syncer {
         *self.hint.lock().unwrap_or_else(|e| e.into_inner()) = hint;
     }
 
-    /// Baantijd volgens de leidende speler, voor de rest van de app.
+    /// Track time according to the leading player, for the rest of the app.
     pub fn track_hint(&self) -> TrackHint {
         TrackHint(self.hint.clone(), self.jumps.clone())
     }
@@ -501,19 +501,19 @@ impl Syncer {
         players.iter().find(|p| normalise(&p.title) == wanted)
     }
 
-    /// De speler die springt: de gekozen leider, anders de internationale feed of het eerste scherm.
+    /// The player that jumps: the chosen leader, else the international feed or the first screen.
     fn seek_lead<'a>(&self, players: &'a [Player]) -> Option<&'a Player> {
         self.lead_of(players)
             .or_else(|| players.iter().find(|p| normalise(&p.title) == "INTERNATIONAL"))
             .or_else(|| players.first())
     }
 
-    /// Is de verschuiving voor deze speler al bekend?
+    /// Is the offset for this player already known?
     fn mapped(&self, lead: &Player) -> Option<Mapping> {
         self.inner().mapping.clone().filter(|m| m.player == lead.id && m.title == lead.title)
     }
 
-    /// Meet twee keer `live timing - beeld` (ms). Alleen als beide metingen gelijk zijn.
+    /// Measures `live timing - picture` (ms) twice. Only if both measurements are equal.
     async fn measure_offset(&self, lead_id: &str) -> Option<(f64, f64, i64)> {
         let mut samples: Vec<(f64, f64, i64)> = Vec::new();
         for i in 0..2 {
@@ -544,15 +544,15 @@ impl Syncer {
         self.update_hint(std::slice::from_ref(lead));
     }
 
-    /// Eerste gebeurtenis in de live timing (ms), als MultiViewer die geeft.
+    /// First event in the live timing (ms), if MultiViewer gives it.
     async fn timing_start(&self) -> Option<i64> {
         let body = self.ask("{ liveTimingClock: f1LiveTimingClock { liveTimingStartTime } }").await.ok()?;
         crate::model::as_millis(body.pointer("/data/liveTimingClock/liveTimingStartTime")).map(|v| v as i64)
     }
 
-    /// Wacht na een sync tot de live timing meegaat, hooguit `after_sync`. Is de verschuiving
-    /// al bekend, dan zijn twee metingen achter elkaar die er precies op uitkomen genoeg; dat
-    /// scheelt bij elke sprong seconden. Anders (`false`) volgt de uitgebreide meting.
+    /// Waits after a sync until the live timing comes along, at most `after_sync`. If the offset
+    /// is already known, two measurements in a row that match it exactly are enough; that
+    /// saves seconds with every jump. Otherwise (`false`) the full measurement follows.
     async fn follows_already(&self, lead: &Player) -> bool {
         let deadline = Instant::now() + self.timing.after_sync;
         let Some(known) = self.mapped(lead) else {
@@ -578,13 +578,13 @@ impl Syncer {
         false
     }
 
-    /// Vlak na een sync volgt de live timing de leider: meet dan de verschuiving.
+    /// Right after a sync the live timing follows the leader: measure the offset then.
     ///
-    /// Eén keer per speler: bij een opname ligt de verschuiving vast. Een latere meting die
-    /// afwijkt nemen we niet over: in MultiViewer springt de klok na het einde van de
-    /// live-timinggegevens naar een heel andere tijd (gezien: 28 u 42 eerder).
-    /// Daarom leren we ook niet als de klok vóór het begin van de gegevens staat.
-    /// Geeft terug of de live timing de verschuiving volgt (`None`: niet te meten).
+    /// Once per player: for a recording the offset is fixed. We do not take over a later
+    /// measurement that differs: in MultiViewer the clock jumps to a completely different time
+    /// after the end of the live timing data (seen: 28 h 42 earlier).
+    /// That is also why we do not learn if the clock is before the start of the data.
+    /// Returns whether the live timing follows the offset (`None`: cannot be measured).
     async fn learn_after_sync(&self, lead: &Player) -> Option<bool> {
         if self.follows_already(lead).await {
             return Some(true);
@@ -616,25 +616,25 @@ impl Syncer {
             if outside { "; live timing has no data here" } else { "" }
         ));
         if follows {
-            // Kleine correcties (afronding) wel overnemen.
+            // Do take over small corrections (rounding).
             self.set_mapping(lead, offset);
         }
         Some(follows)
     }
 
-    /// Waar de leider nu is in baantijd (ms).
+    /// Where the leader is now in track time (ms).
     async fn where_now(&self, lead: &Player, clock: &Value) -> Result<i64, String> {
         let clock_now = track_now(clock, epoch_ms());
         self.note(format!("  live timing clock {}", opt(clock_now, utc_clock)));
         if self.mapped(lead).is_none() && lead.time.is_some() {
-            // Nog niets geleerd: eerst gelijkzetten, dan meten.
+            // Nothing learned yet: sync first, then measure.
             self.note("  no offset yet: syncing first to learn it");
             if self.sync_to(&lead.id).await.is_ok() {
                 self.learn_after_sync(lead).await;
             }
         }
         if let (Some(m), Some(time)) = (self.mapped(lead), lead.time) {
-            // Het beeld liep door tijdens het leren: lees de beeldtijd opnieuw.
+            // The picture kept running while learning: read the video time again.
             let time = match self.look().await {
                 Ok((players, _)) => players.iter().find(|p| p.id == lead.id).and_then(|p| p.time).unwrap_or(time),
                 Err(_) => time,
@@ -647,7 +647,7 @@ impl Syncer {
         clock_now.ok_or_else(|| "noClock".to_string())
     }
 
-    /// Wacht tot de leider na een sprong op `expected` (s) staat en weer loopt.
+    /// Waits until the leader is at `expected` (s) after a jump and is running again.
     async fn wait_for_video(&self, lead_id: &str, expected: Option<f64>) {
         let Some(expected) = expected else {
             tokio::time::sleep(self.timing.after_seek).await;
@@ -661,7 +661,7 @@ impl Syncer {
                 && let Some(p) = parse_players(&body).into_iter().find(|p| p.id == lead_id)
                 && let Some(t) = p.time
             {
-                // Er, en loopt weer (of staat op pauze): het beeld is geladen.
+                // There, and running again (or paused): the picture has loaded.
                 let arrived = (t - expected).abs() <= ARRIVED_S;
                 let running = p.paused || last.is_some_and(|l| t > l);
                 if arrived && running {
@@ -685,8 +685,8 @@ impl Syncer {
         ));
     }
 
-    /// Zet de andere schermen gelijk na een sprong, en herhaalt dat tot de live
-    /// timing meeloopt (na een grote sprong mist de eerste keer soms).
+    /// Syncs the other screens after a jump, and repeats that until the live
+    /// timing keeps up (after a large jump the first time sometimes misses).
     async fn sync_after_seek(&self, lead: &Player) -> Result<(), String> {
         let mut result = Ok(());
         for attempt in 1..=SYNC_TRIES {
@@ -717,20 +717,20 @@ impl Syncer {
         }
     }
 
-    /// De beurt voor een opdracht van de gebruiker. Die hoeft niet te wachten tot het
-    /// gelijkzetten op de achtergrond klaar is (dat duurt seconden); alleen op een andere opdracht.
+    /// The turn for a command from the user. It does not have to wait until syncing
+    /// in the background is done (that takes seconds); only for another command.
     async fn command_turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.command.notify_waiters();
         self.busy.lock().await
     }
 
-    /// Zet nu alle schermen gelijk met de leider.
+    /// Syncs all screens with the leader now.
     pub async fn sync_now(&self) -> Result<(), String> {
         let _busy = self.command_turn().await;
         self.sync_inner(false).await
     }
 
-    /// Gelijkzetten op de achtergrond. `None`: afgebroken, omdat de gebruiker iets vroeg.
+    /// Syncing in the background. `None`: aborted, because the user asked for something.
     async fn sync_in_background(&self, after_scrub: bool) -> Option<Result<(), String>> {
         let command = self.command.notified();
         tokio::pin!(command);
@@ -748,14 +748,14 @@ impl Syncer {
         }
     }
 
-    /// `after_scrub`: zelf gespoeld. Dan eerst wachten tot het beeld geladen is, en opnieuw
-    /// syncen zolang de live timing niet meegaat (anders bleef die tot de volgende minuut achter).
-    /// De aanroeper heeft `busy` al.
+    /// `after_scrub`: the user seeked. Then first wait until the picture has loaded, and sync
+    /// again as long as the live timing does not come along (otherwise it lagged until the next
+    /// minute). The caller already has `busy`.
     async fn sync_inner(&self, after_scrub: bool) -> Result<(), String> {
         let (players, clock) = self.look().await?;
-        // Ook met één speler: dan gaat alleen de live timing mee.
+        // Also with one player: then only the live timing comes along.
         let lead = self.seek_lead(&players).ok_or("noPlayers")?;
-        // Eén regel in het logboek: hoe ver liep de live timing uit de pas?
+        // One line in the log: how far out of step was the live timing?
         let mapped = self.mapped(lead).and_then(|m| Some((m.offset + lead.time? * 1000.0) as i64));
         let drift = match (mapped, track_now(&clock, epoch_ms())) {
             (Some(m), Some(c)) => format!("live timing was {:+.1} s from the video", (c - m) as f64 / 1000.0),
@@ -796,7 +796,7 @@ impl Syncer {
         self.seek_logged(target, label).await
     }
 
-    /// Een sprong met logboek; de aanroeper heeft `busy` al.
+    /// A jump with a log; the caller already has `busy`.
     async fn seek_logged(&self, target: Target, label: Option<JumpLabel>) -> Result<(), String> {
         let started = Instant::now();
         self.trace.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -871,10 +871,10 @@ impl Syncer {
             }
             inner.status.can_return = inner.return_to.is_some();
         }
-        // Ook met één speler: de live timing moet mee naar het nieuwe moment.
+        // Also with one player: the live timing has to come along to the new moment.
         self.wait_for_video(&lead.id, lead.time.map(|t| (t + seconds).max(0.0))).await;
         self.sync_after_seek(&lead).await?;
-        // De Companion-vensters beginnen opnieuw vanaf het nieuwe moment.
+        // The Companion windows start again from the new moment.
         self.jumps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let target_ms = match target {
             Target::At(t) => Some(t),
@@ -884,14 +884,14 @@ impl Syncer {
         Ok(())
     }
 
-    /// Waar kwam de sprong uit, en wat tonen de gegevens nu?
+    /// Where did the jump end up, and what does the data show now?
     async fn report_landing(&self, lead: &Player, target_ms: Option<i64>, seek_at: Instant) {
         let Ok((players, _)) = self.look().await else { return };
         let Some(now) = players.iter().find(|p| p.id == lead.id) else { return };
         let mapped = self.mapped(now).and_then(|m| Some((m.offset + now.time? * 1000.0) as i64));
         let data = self.post(json!({ "query": "{ f1LiveTimingState { LapCount } }" })).await.ok();
         let lap = data.as_ref().and_then(|d| d.pointer("/data/f1LiveTimingState/LapCount/CurrentLap")).and_then(Value::as_u64);
-        // Sinds de sprong speelt het beeld door (behalve tijdens het laden).
+        // Since the jump the picture has kept playing (except while loading).
         let played = if now.paused { 0.0 } else { seek_at.elapsed().as_secs_f64() };
         let off = match (mapped, target_ms) {
             (Some(m), Some(t)) => format!(" = {:+.1} s from target, {played:.1} s after the jump", (m - t) as f64 / 1000.0),
@@ -905,38 +905,38 @@ impl Syncer {
         ));
     }
 
-    /// Springt alle schermen naar `at_ms` (baantijd), `before` seconden eerder.
+    /// Jumps all screens to `at_ms` (track time), `before` seconds earlier.
     pub async fn jump(&self, at_ms: i64, before: u32) -> Result<(), String> {
         self.jump_with(at_ms, before, None).await
     }
 
-    /// Zoals `jump`, met de melding erbij voor het logboek.
+    /// Like `jump`, with the message that goes with it, for the log.
     pub async fn jump_with(&self, at_ms: i64, before: u32, label: Option<JumpLabel>) -> Result<(), String> {
         self.seek(Target::At(at_ms - i64::from(before.min(600)) * 1000), label).await
     }
 
-    /// Terug naar waar je was vóór de eerste sprong.
+    /// Back to where you were before the first jump.
     pub async fn back(&self) -> Result<(), String> {
         self.seek(Target::Return, None).await
     }
 
-    /// Alle schermen `seconds` verder (negatief: terug). Snel achter elkaar drukken telt
-    /// op tot één sprong, zodat drie keer drukken niet drie keer laden kost.
+    /// All screens `seconds` further on (negative: back). Pressing in quick succession adds
+    /// up to one jump, so that pressing three times does not cost loading three times.
     pub async fn step(&self, seconds: f64) -> Result<(), String> {
         use std::sync::atomic::Ordering::SeqCst;
         self.pending_step.fetch_add((seconds * 1000.0).round() as i64, SeqCst);
         let _busy = self.command_turn().await;
         let ms = self.pending_step.swap(0, SeqCst);
         if ms == 0 {
-            // Al meegenomen door een eerdere druk die nog op zijn beurt wachtte.
+            // Already included by an earlier press that was still waiting for its turn.
             return Ok(());
         }
         self.seek_logged(Target::By(ms as f64 / 1000.0), None).await
     }
 
-    /// Zet alle schermen in één verzoek op pauze of weer aan, zodat ze vrijwel tegelijk
-    /// reageren. Gaat daar iets mis (bijvoorbeeld een scherm dat net dichtging), dan nog
-    /// eens per scherm: één kapot scherm houdt de andere niet tegen.
+    /// Pauses or resumes all screens in one request, so that they react almost at the same
+    /// time. If something goes wrong there (for example a screen that has just closed), then once
+    /// more per screen: one broken screen does not hold up the others.
     async fn set_paused(&self, players: &[Player], paused: bool) -> Result<(), String> {
         let ids: String = (0..players.len()).map(|i| format!(", $id{i}: ID!")).collect();
         let fields: String = (0..players.len()).map(|i| format!(" p{i}: playerSetPaused(id: $id{i}, paused: $paused)")).collect();
@@ -959,9 +959,9 @@ impl Syncer {
         first_error.map_or(Ok(()), Err)
     }
 
-    /// Pauzeert alle schermen, of laat ze allemaal weer lopen: wat de leidende speler
-    /// nu niet doet. Daarna gelijkzetten, zodat alles op hetzelfde beeld staat (zoals
-    /// Shift+Spatie in MultiViewer). Geeft terug of alles nu op pauze staat.
+    /// Pauses all screens, or lets them all run again: whatever the leading player is
+    /// not doing now. Then syncs, so that everything is on the same picture (like
+    /// Shift+Space in MultiViewer). Returns whether everything is now paused.
     pub async fn pause_all(&self) -> Result<bool, String> {
         let _busy = self.command_turn().await;
         let (players, _) = self.look().await?;
@@ -981,12 +981,12 @@ impl Syncer {
         }
         let synced = self.sync_to(&lead.id).await;
         self.flush_trace();
-        // Status (Paused/Ready) meteen bijwerken voor de vensters.
+        // Update the status (Paused/Ready) for the windows straight away.
         let _ = self.look().await;
         synced.map(|()| pause)
     }
 
-    /// Loopt er een zoektocht? Dan stopt die bij de volgende stap.
+    /// Is a search running? Then it stops at the next step.
     pub fn cancel_search(&self) -> bool {
         use std::sync::atomic::Ordering::SeqCst;
         let running = self.searching.load(SeqCst);
@@ -996,12 +996,12 @@ impl Syncer {
         running
     }
 
-    /// Rode vlag overslaan of naar de start van de sessie: zoekt het moment waarop de
-    /// rode vlag eindigt (of de sessie begint) en springt dan `lead_in` seconden ervoor.
+    /// Skip a red flag or go to the start of the session: searches for the moment when the
+    /// red flag ends (or the session begins) and then jumps to `lead_in` seconds before it.
     ///
-    /// Companion ziet alleen de gegevens tot het huidige moment, niet de toekomst. Daarom
-    /// kijkt het met steeds grotere stappen vooruit (of terug) en zoekt dan het precieze
-    /// moment door te halveren. Elke stap verzet het beeld en de live timing.
+    /// Companion only sees the data up to the current moment, not the future. That is why
+    /// it looks ahead (or back) in ever larger steps and then searches for the precise
+    /// moment by halving. Every step moves the picture and the live timing.
     pub async fn skip(&self, kind: Skip, lead_in: u32) -> Result<(), String> {
         use std::sync::atomic::Ordering::SeqCst;
         if self.searching.swap(true, SeqCst) {
@@ -1032,14 +1032,14 @@ impl Syncer {
         if lead.live {
             return Err("live".to_string());
         }
-        // Eerst weten waar we zijn (leert zo nodig de verschuiving).
+        // First know where we are (learns the offset if needed).
         let start = self.where_now(&lead, &clock).await?;
         let state = self.timing_state().await?;
         let past = kind.reached(&state);
         if kind == Skip::RedFlag && !is_red(&state) {
             return Err("noRedFlag".to_string());
         }
-        // Het terugkeerpunt is waar je was, niet een van de zoekstappen.
+        // The return point is where you were, not one of the search steps.
         {
             let mut inner = self.inner();
             if inner.return_to.is_none() {
@@ -1051,7 +1051,7 @@ impl Syncer {
         let target = match found {
             Ok(t) => t,
             Err(e) => {
-                // Mislukt of gestopt: terug naar waar je was.
+                // Failed or stopped: back to where you were.
                 self.note(format!("  search stopped ({e}): back to {}", utc_clock(start)));
                 let _ = self.seek_inner(Target::At(start), None).await;
                 return Err(e);
@@ -1063,10 +1063,10 @@ impl Syncer {
         self.seek_inner(Target::At(land), Some(label)).await
     }
 
-    /// Waar het heen moet. Eerst uit OpenF1: dat kent de hele sessie, dus er hoeft
-    /// niets vooruit bekeken te worden (geen spoilers). Zonder archief: naar de start via
-    /// de berichten tot nu of de geplande starttijd, en alleen terug zoeken (het verleden
-    /// verklapt niets); een rode vlag zoekt dan nog wel vooruit.
+    /// Where it has to go. First from OpenF1: that knows the whole session, so there is no
+    /// need to look ahead (no spoilers). Without the archive: to the start using the messages
+    /// so far or the scheduled start time, and only searching back (the past gives nothing
+    /// away); for a red flag it does still search ahead.
     async fn find_target(&self, kind: Skip, start: i64, past: bool) -> Result<i64, String> {
         use crate::timeline;
         let info = self.post(json!({ "query": INFO_QUERY })).await?;
@@ -1099,11 +1099,11 @@ impl Syncer {
                         self.note(format!("  start from the messages so far: {}", utc_clock(t)));
                         return Ok(t);
                     }
-                    // Terug zoeken kijkt alleen in het verleden: verklapt niets.
+                    // Searching back only looks at the past: gives nothing away.
                     let data_start = self.timing_start().await;
                     return self.search(kind, start, true, data_start).await;
                 }
-                // Nog vóór de start, zonder archief: naar de geplande start, niet verder kijken.
+                // Still before the start, no archive: to the scheduled start, look no further.
                 match scheduled {
                     Some(t) if t > start => {
                         self.note(format!("  planned start {}", utc_clock(t)));
@@ -1125,8 +1125,8 @@ impl Syncer {
         }
     }
 
-    /// De tijdlijn van deze sessie uit OpenF1. Die van een afgelopen sessie verandert niet meer:
-    /// dan is één keer ophalen genoeg.
+    /// The timeline of this session from OpenF1. That of a finished session no longer changes:
+    /// then fetching it once is enough.
     async fn archive_of(&self, wanted: &crate::openf1::SessionRef) -> Result<crate::timeline::Archive, String> {
         use crate::timeline;
         if let Some((session, archive)) = &*self.archive.lock().unwrap_or_else(|e| e.into_inner())
@@ -1142,9 +1142,9 @@ impl Syncer {
         Ok(archive)
     }
 
-    /// Zoekt het moment waarop `kind` bereikt wordt. `past`: dat is nu al zo (dan terug zoeken).
+    /// Searches for the moment when `kind` is reached. `past`: it already is now (then search back).
     async fn search(&self, kind: Skip, start: i64, past: bool, data_start: Option<i64>) -> Result<i64, String> {
-        // (voor, na): op `before` nog niet, op `after` wel bereikt.
+        // (before, after): not yet reached at `before`, reached at `after`.
         let (mut before, mut after) = if past {
             let mut after = start;
             let mut step = SEARCH_FIRST_STEP_MS;
@@ -1152,7 +1152,7 @@ impl Syncer {
                 let mut probe = after - step;
                 if let Some(first) = data_start {
                     if after <= first {
-                        // Al vanaf het begin van de gegevens bezig: daar beginnen.
+                        // Already under way from the start of the data: begin there.
                         return Ok(first);
                     }
                     probe = probe.max(first);
@@ -1194,9 +1194,9 @@ impl Syncer {
         Ok(after)
     }
 
-    /// Eén zoekstap: het beeld naar baantijd `at`, de live timing erachteraan, en dan de
-    /// stand daar lezen. Lichter dan een gewone sprong: niet opnieuw meten, alleen wachten
-    /// tot de klok van de live timing er is.
+    /// One search step: the picture to track time `at`, the live timing after it, and then read
+    /// the state there. Lighter than a normal jump: no new measurement, only waiting
+    /// until the live timing clock is there.
     async fn probe(&self, at: i64) -> Result<Value, String> {
         use std::sync::atomic::Ordering::SeqCst;
         if self.cancel.load(SeqCst) {
@@ -1223,7 +1223,7 @@ impl Syncer {
                 let body = self.ask(STATE_QUERY).await?;
                 let clock = body.pointer("/data/liveTimingClock").cloned().unwrap_or(Value::Null);
                 let Some(now) = track_now(&clock, epoch_ms()) else { continue };
-                // Het beeld loopt door tijdens het laden: een paar seconden verschil mag.
+                // The picture keeps running while loading: a few seconds of difference is fine.
                 if (now - at).abs() <= PROBE_FOLLOW_MS {
                     let state = body.pointer("/data/f1LiveTimingState").cloned().unwrap_or(Value::Null);
                     self.note(format!(
@@ -1240,13 +1240,13 @@ impl Syncer {
         Err("timingDidNotFollow".to_string())
     }
 
-    /// De stand van de live timing nu.
+    /// The state of the live timing now.
     async fn timing_state(&self) -> Result<Value, String> {
         let body = self.ask(STATE_QUERY).await?;
         Ok(body.pointer("/data/f1LiveTimingState").cloned().unwrap_or(Value::Null))
     }
 
-    /// De achtergrondtaak. `changed` krijgt elke nieuwe status.
+    /// The background task. `changed` gets every new status.
     pub async fn run(&self, changed: impl Fn(SyncStatus) + Send) {
         let mut sent: Option<SyncStatus> = None;
         let mut known: BTreeSet<String> = BTreeSet::new();
@@ -1259,7 +1259,7 @@ impl Syncer {
                 let _busy = self.busy.lock().await;
                 self.look().await
             };
-            // Zelf gespoeld in MultiViewer? Dan zo snel mogelijk alles gelijkzetten.
+            // Seeked in MultiViewer by the user? Then sync everything as soon as possible.
             if let Ok((players, _)) = &looked
                 && let Some(lead) = self.seek_lead(players)
                 && let (Some(t), false) = (lead.time, lead.live)
@@ -1299,7 +1299,7 @@ impl Syncer {
                     if let Some(result) = result {
                         match result {
                             Ok(()) if manual => {
-                                // Ook de Companion-vensters beginnen opnieuw.
+                                // The Companion windows start again too.
                                 self.jumps.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                             }
                             Ok(()) => {}
@@ -1308,7 +1308,7 @@ impl Syncer {
                         manual = false;
                         due = Instant::now() + self.timing.every;
                     } else {
-                        // Na de opdracht alsnog, want het was nog niet af.
+                        // After the command it still has to happen, because it was not finished.
                         due = Instant::now() + if manual { self.timing.after_manual } else { self.timing.settle };
                     }
                 }
@@ -1325,11 +1325,11 @@ impl Syncer {
     }
 }
 
-/// Lokale tijd zonder extra pakket: UTC-tijd van deze computer, voor het logboek.
+/// The time in UTC for the log, without an extra package.
 pub(crate) fn chrono_like_now() -> String {
     let ms = epoch_ms() as i64;
     let days = ms.div_euclid(86_400_000);
-    // Burgerlijke datum uit dagen sinds 1970 (Howard Hinnant).
+    // Civil date from days since 1970 (Howard Hinnant).
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;

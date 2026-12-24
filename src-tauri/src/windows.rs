@@ -1,8 +1,8 @@
-//! Welke vensters er zijn. Zonder Tauri, zodat dit met `cargo test` te controleren is.
+//! Which windows there are. Without Tauri, so that this can be checked with `cargo test`.
 
-/// De overlay-vensters: label (zoals in `tauri.conf.json`) en kleinste breedte en hoogte in
-/// logische punten. Het configuratievenster (`config`) hoort hier bewust niet bij.
-/// De vensters zelf lezen `src/lib/windows.ts`; `windows.test.ts` vergelijkt de lijsten.
+/// The overlay windows: label (as in `tauri.conf.json`) and smallest width and height in
+/// logical points. The settings window (`config`) is deliberately not among them.
+/// The windows themselves read `src/lib/windows.ts`; `windows.test.ts` compares the lists.
 const WINDOWS: [(&str, f64, f64); 18] = [
     ("racecontrol", 200.0, 28.0),
     ("sectors", 160.0, 60.0),
@@ -24,7 +24,7 @@ const WINDOWS: [(&str, f64, f64); 18] = [
     ("driver4", 260.0, 280.0),
 ];
 
-/// Labels van de overlay-vensters.
+/// Labels of the overlay windows.
 pub const OVERLAYS: [&str; WINDOWS.len()] = {
     let mut labels = [""; WINDOWS.len()];
     let mut i = 0;
@@ -35,23 +35,23 @@ pub const OVERLAYS: [&str; WINDOWS.len()] = {
     labels
 };
 
-/// Label van het configuratievenster.
+/// Label of the settings window.
 pub const CONFIG: &str = "config";
 
 pub fn is_overlay(label: &str) -> bool {
     OVERLAYS.contains(&label)
 }
 
-/// Vensters met een plaatsmodus: bij het openen zijn ze zichtbaar, sleepbaar en
-/// aanpasbaar totdat je ze vastzet (Esc of Klaar). Een klik op een vergrendeld
-/// venster ontgrendelt het weer. Alle overlay-vensters werken zo: één bediening voor allemaal.
+/// Windows with a placement mode: when opened they are visible, draggable and
+/// resizable until you lock them (Esc or Done). A click on a locked
+/// window unlocks it again. All overlay windows work this way: one way of working for all.
 pub const PLACEABLE: [&str; OVERLAYS.len()] = OVERLAYS;
 
 pub fn is_placeable(label: &str) -> bool {
     PLACEABLE.contains(&label)
 }
 
-/// Kleinste grootte van een venster. Een bewaarde maat wordt nooit kleiner hersteld.
+/// Smallest size of a window. A saved size is never restored smaller.
 pub fn min_size(label: &str) -> (f64, f64) {
     WINDOWS.iter().find(|(name, ..)| *name == label).map_or((200.0, 120.0), |(_, width, height)| (*width, *height))
 }

@@ -51,7 +51,7 @@ use sync::{SyncStatus, Syncer};
 use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
-/// Stuurt events van de verbindingslogica naar alle vensters.
+/// Sends events from the connection logic to all windows.
 struct TauriSink(AppHandle);
 
 impl EventSink for TauriSink {
@@ -60,25 +60,25 @@ impl EventSink for TauriSink {
     }
 }
 
-/// Geeft de laatst bekende toestand aan een venster dat net is geopend.
+/// Gives the last known state to a window that has just opened.
 #[tauri::command]
 fn current_state(state: tauri::State<'_, SharedState>) -> Shared {
     state.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-/// Of je "even weg" bent, en zo ja sinds wanneer (voor een venster dat net opent).
+/// Whether you are "stepping away", and if so since when (for a window that just opens).
 #[tauri::command]
 fn away_status(away: tauri::State<'_, away::Away>) -> away::AwayStatus {
     away.status()
 }
 
-/// De knop "Even weg" / "Terug" in de vensters: hetzelfde als de sneltoets.
+/// The button "Step away" / "Back" in the windows: the same as the shortcut.
 #[tauri::command]
 fn toggle_away(app: AppHandle) {
     shortcuts::run(&app, shortcuts::Action::Away);
 }
 
-/// Instellingen voor het automatisch gelijkzetten.
+/// Settings for syncing automatically.
 #[tauri::command]
 fn set_sync_config(syncer: tauri::State<'_, Syncer>, enabled: bool, lead: String) {
     syncer.configure(enabled, &lead);
@@ -116,9 +116,9 @@ async fn jump_back(app: AppHandle, syncer: tauri::State<'_, Syncer>) -> Result<(
     result
 }
 
-/// Toont of verbergt een overlay-venster. Andere labels worden geweigerd, zodat
-/// het configuratievenster niet per ongeluk verdwijnt.
-/// Async, omdat een venster maken niet op de hoofddraad mag wachten.
+/// Shows or hides an overlay window. Other labels are refused, so that
+/// the settings window does not disappear by accident.
+/// Async, because creating a window must not wait on the main thread.
 #[tauri::command]
 async fn set_overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), String> {
     overlay_visible(app, label, visible)
@@ -131,24 +131,24 @@ fn overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), S
     if visible {
         placement::ensure_window(&app, &label)?;
     }
-    // Een venster dat nog nooit is geopend, bestaat niet en is dus al dicht.
+    // A window that has never been opened does not exist, so it is already closed.
     let Some(window) = app.get_webview_window(&label) else {
         return if visible { Err(format!("window not found: {label}")) } else { Ok(()) };
     };
     if visible {
         if windows::is_placeable(&label) {
-            // Een venster dat tussen meldingen onzichtbaar is, opent altijd in de
-            // plaatsmodus: zichtbaar, met bediening, tot je het vastzet.
+            // A window that is invisible between notifications always opens in
+            // placement mode: visible, with controls, until you lock it.
             placement::begin_placing(&app, &label)?;
         } else {
             window.show().map_err(|e| e.to_string())?;
         }
     } else {
-        // Een venster dat dicht gaat, stopt ook met plaatsen (en bewaart zijn plek).
+        // A window that closes also stops being placed (and saves its position).
         placement::end_placing(&app, &label);
         window.hide().map_err(|e| e.to_string())?;
     }
-    // Vensters die alleen werk doen als ze open zijn (de radar) horen het hier.
+    // Windows that only do work when they are open (the radar) hear it here.
     let _ = app.emit(
         "overlay-visibility",
         serde_json::json!({ "label": label, "visible": visible }),
@@ -157,9 +157,9 @@ fn overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), S
     Ok(())
 }
 
-/// Toont een overlay weer op zijn plek, zonder plaatsmodus: voor de sneltoets die
-/// overlays verbergt en terugzet. Bewust anders dan `overlay_visible(true)`, dat een
-/// venster opent om het te plaatsen.
+/// Shows an overlay in its place again, without placement mode: for the shortcut that
+/// hides overlays and puts them back. Deliberately different from `overlay_visible(true)`,
+/// which opens a window to place it.
 pub(crate) fn show_overlay_quietly(app: &AppHandle, label: &str) -> Result<(), String> {
     if !windows::is_overlay(label) {
         return Err(format!("unknown overlay window: {label}"));
@@ -172,18 +172,18 @@ pub(crate) fn show_overlay_quietly(app: &AppHandle, label: &str) -> Result<(), S
     Ok(())
 }
 
-/// Seintje voor de verbinding met MultiViewer, die zonder zichtbare overlay of lampen
-/// rustiger aan doet (zie `client::Demand`).
+/// A signal for the connection to MultiViewer, which takes it easier without a visible
+/// overlay or lights (see `client::Demand`).
 struct OverlayWake(std::sync::Arc<tokio::sync::Notify>);
 
-/// Na het tonen of verbergen van een overlay: de verbinding kijkt meteen opnieuw.
+/// After showing or hiding an overlay: the connection looks again at once.
 pub(crate) fn overlays_changed(app: &AppHandle) {
     if let Some(wake) = app.try_state::<OverlayWake>() {
         wake.0.notify_one();
     }
 }
 
-/// Of er minstens één overlay zichtbaar is.
+/// Whether at least one overlay is visible.
 fn any_overlay_visible(app: &AppHandle) -> bool {
     windows::OVERLAYS.iter().any(|label| {
         app.get_webview_window(label)
@@ -192,7 +192,7 @@ fn any_overlay_visible(app: &AppHandle) -> bool {
     })
 }
 
-/// Welke overlay-vensters nu zichtbaar zijn.
+/// Which overlay windows are visible now.
 #[tauri::command]
 fn overlay_visibility(app: AppHandle) -> HashMap<String, bool> {
     windows::OVERLAYS
@@ -207,19 +207,19 @@ fn overlay_visibility(app: AppHandle) -> HashMap<String, bool> {
         .collect()
 }
 
-/// De open onboards in MultiViewer, en welke het regisseurscherm is.
+/// The open onboards in MultiViewer, and which one is the Director screen.
 #[tauri::command]
 async fn director_screens(director: tauri::State<'_, director::Director>) -> Result<Vec<director::Screen>, String> {
     director.screens().await
 }
 
-/// Maakt deze onboard het regisseurscherm.
+/// Makes this onboard the Director screen.
 #[tauri::command]
 fn director_choose(director: tauri::State<'_, director::Director>, id: String) {
     director.choose(id);
 }
 
-/// Zet de onboard van deze coureur op het regisseurscherm.
+/// Puts this driver's onboard on the Director screen.
 #[tauri::command]
 async fn director_cut(
     director: tauri::State<'_, director::Director>,
@@ -229,26 +229,26 @@ async fn director_cut(
     director.cut(&syncer, &tla).await
 }
 
-/// De duur van de crashmelding uit de instellingen; geldt voor nieuwe meldingen.
+/// The duration of the crash alert from the settings; applies to new alerts.
 #[tauri::command]
 fn set_crash_display_seconds(seconds: u64) {
     crash::set_display_seconds(seconds);
 }
 
-/// Het sectorvenster toont de auto's op de kaart, of niet meer.
+/// The sector window shows the cars on the map, or no longer does.
 #[tauri::command]
 fn set_car_positions(wanted: bool) {
     positions::set_wanted(wanted);
 }
 
-/// Wacht heel even tot de lampen terug zijn (als Companion ze veranderd had).
+/// Waits a very short while until the lights are back (if Companion had changed them).
 fn put_lights_back(app: &AppHandle) {
     let lights = app.state::<lights_task::Lights>().inner().clone();
     tauri::async_runtime::block_on(lights.close());
 }
 
-/// Start de app opnieuw, na het installeren van een update. Eerst bewaren de
-/// vensters die nog niet zijn vastgezet hun plek, net als bij Stop.
+/// Restarts the app, after installing an update. First the windows that have not
+/// been locked yet save their position, just as with Quit.
 #[tauri::command]
 fn restart_app(app: AppHandle) {
     placement::save_all_placing(&app);
@@ -259,13 +259,13 @@ fn restart_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        // Zoekt en installeert updates, alleen op verzoek van het configuratievenster
-        // (capabilities/config.json). Adres en sleutel staan in tauri.conf.json.
+        // Looks for and installs updates, only at the request of the settings window
+        // (capabilities/config.json). Address and key are in tauri.conf.json.
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // Alleen het venster van macOS om een plek of bestand te kiezen, bij exporteren
-        // en importeren; aangeroepen vanuit Rust (backup.rs), niet vanuit de pagina's.
+        // Only the macOS window for choosing a location or file, when exporting
+        // and importing; called from Rust (backup.rs), not from the pages.
         .plugin(tauri_plugin_dialog::init())
-        // Globale sneltoetsen (shortcuts.rs); welke toetsen, zegt het configuratievenster.
+        // Global shortcuts (shortcuts.rs); the settings window says which keys.
         .plugin(shortcuts::plugin())
         .manage(shortcuts::Shortcuts::default())
         .manage(away::Away::default())
@@ -285,8 +285,8 @@ pub fn run() {
             app_menu::handle(app, event.id().as_ref());
         })
         .setup(|app| {
-            // Alleen macOS heeft een menubalk los van de vensters; elders zou het
-            // menu in elke overlay verschijnen.
+            // Only macOS has a menu bar separate from the windows; elsewhere the
+            // menu would appear in every overlay.
             if cfg!(target_os = "macos") {
                 app.set_menu(app_menu::build(app.handle())?)?;
             }
@@ -298,15 +298,15 @@ pub fn run() {
             let sink = TauriSink(app.handle().clone());
             let shared = app.state::<SharedState>().inner().clone();
             let syncer = app.state::<Syncer>().inner().clone();
-            // Logboek van de sprongen: ~/Library/Logs/<app>/jumps.log op macOS.
+            // Log of the jumps: ~/Library/Logs/<app>/jumps.log on macOS.
             if let Ok(dir) = app.path().app_log_dir() {
                 syncer.set_log_path(dir.join("jumps.log"));
-                // Crasht Companion zelf, dan staat in crash.log waar en waarom.
+                // If Companion itself crashes, crash.log says where and why.
                 panic_log::install(dir.join("crash.log"));
-                // Meting van de lopende rondetijd op het afvalbord.
+                // Measurement of the current lap time on the knockout board.
                 lap_log::set_path(dir.join("laptimer.log"));
             }
-            // Weekendgeheugen (long runs, bandensets): opnieuw op te halen, dus in de cache.
+            // Weekend memory (long runs, tyre sets): can be fetched again, so it goes in the cache.
             if let Ok(dir) = app.path().app_cache_dir() {
                 weekend_fetch::set_path(dir.join("weekend.json"));
             }
@@ -317,7 +317,7 @@ pub fn run() {
             let phone = app.state::<phone_task::Phone>().inner().clone();
             let demand = client::Demand {
                 need: Box::new(move || client::Need {
-                    // Een telefoon die meekijkt heeft hetzelfde nodig als een overlay.
+                    // A phone that is watching needs the same as an overlay.
                     overlay: phone.watching() || any_overlay_visible(&visible_app),
                     lights: lights_need.wants_live(),
                     crashes: lights_need.wants_crashes(),
@@ -325,7 +325,7 @@ pub fn run() {
                 wake: app.state::<OverlayWake>().0.clone(),
                 idle_interval: client::IDLE_INTERVAL,
             };
-            // De lampen (Philips Hue) volgen dezelfde gegevens, los van de vensters.
+            // The lights (Philips Hue) follow the same data, separately from the windows.
             let (lights_shared, lights_app) = (shared.clone(), app.handle().clone());
             tauri::async_runtime::spawn(async move {
                 let tell = |status: &lights_task::LightsStatus| {
@@ -345,7 +345,7 @@ pub fn run() {
             });
             Ok(())
         })
-        // Het configuratievenster sluiten sluit de hele app af.
+        // Closing the settings window quits the whole app.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event
                 && window.label() == windows::CONFIG {
@@ -400,12 +400,12 @@ pub fn run() {
             phone_task::phone_unpair
         ])
         .build(tauri::generate_context!())
-        .expect("fout bij het starten van de applicatie")
-        // Ook bij stoppen buiten het menu om (Dock, uitloggen) de plekken bewaren.
+        .expect("error while starting the application")
+        // Also save the positions when quitting outside the menu (Dock, logging out).
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 placement::save_all_placing(app);
-                // En de lampen terug: je kamer mag niet rood blijven.
+                // And put the lights back: your room must not stay red.
                 put_lights_back(app);
             }
         });

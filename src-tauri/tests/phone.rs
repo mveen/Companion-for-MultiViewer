@@ -1,4 +1,4 @@
-//! De server voor de telefoon, van buitenaf bekeken: wie komt erin, en wat krijgt hij?
+//! The server for the phone, seen from outside: who gets in, and what do they get?
 
 use companion_for_multiviewer_lib::phone::{self, Act, Answer, Board, Host};
 use std::sync::{Arc, Mutex};
@@ -20,7 +20,7 @@ impl Host for Shared {
         match path {
             "index.html" => Some((b"<script>go()</script>".to_vec(), "text/html".into())),
             "_app/immutable/a.js" => Some((b"go".to_vec(), "text/javascript".into())),
-            // Als er toch een ander bestand gevraagd wordt, zien we het.
+            // If another file is asked for after all, we see it.
             other => Some((other.as_bytes().to_vec(), "secret".into())),
         }
     }
@@ -68,7 +68,7 @@ impl Phone {
         format!("Authorization: Bearer {}\r\n", self.key)
     }
 
-    /// Kijkt mee; geeft de verbinding terug.
+    /// Watches; gives back the connection.
     async fn watch(&self) -> TcpStream {
         let mut stream = TcpStream::connect(&self.address).await.unwrap();
         let ask = format!("GET /api/events HTTP/1.1\r\nHost: {}\r\n{}\r\n", self.address, self.paired());
@@ -97,7 +97,7 @@ async fn the_page_opens_without_a_key_but_holds_nothing() {
     assert!(page.contains("frame-ancestors 'none'") && page.contains("cache-control: no-store"));
     assert!(phone.ask("GET /", "", "").await.contains("location: /phone"));
     assert!(phone.ask("GET /_app/immutable/a.js", "", "").await.contains("immutable"));
-    // Het symbool op het beginscherm van een iPhone.
+    // The icon on the home screen of an iPhone.
     assert!(phone.ask("GET /app-icon.png", "", "").await.starts_with("HTTP/1.1 200"));
     for path in ["/config", "/licences.json", "/_app/../secret", "/_app/%2e%2e/secret", "//etc/passwd"] {
         let answer = phone.ask(&format!("GET {path}"), "", "").await;
@@ -116,7 +116,7 @@ async fn data_and_actions_need_the_key() {
         assert!(events.starts_with("HTTP/1.1 401") && !events.contains("cars"), "{events}");
         assert!(phone.ask("POST /api/do", headers, pause).await.starts_with("HTTP/1.1 401"));
     }
-    // De sleutel in het adres telt niet: die belandt in geschiedenis en logboeken.
+    // The key in the address does not count: that ends up in history and logs.
     assert!(phone.ask(&format!("POST /api/do?key={}", phone.key), "", pause).await.starts_with("HTTP/1.1 401"));
     assert!(phone.app.acts.lock().unwrap().is_empty());
     assert!(phone.app.phones.lock().unwrap().is_empty());
@@ -129,7 +129,7 @@ async fn a_website_cannot_pretend_to_be_companion() {
         .raw(format!("POST /api/do HTTP/1.1\r\nHost: evil.example:10133\r\nConnection: close\r\nContent-Length: 17\r\n{}\r\n{{\"do\":\"pauseAll\"}}", phone.paired()))
         .await;
     assert!(answer.starts_with("HTTP/1.1 421"), "{answer}");
-    // De vraag vooraf van een browser (CORS) krijgt nooit toestemming.
+    // A browser's question beforehand (CORS) never gets permission.
     let asked = phone.ask("OPTIONS /api/do", "Origin: http://evil.example\r\nAccess-Control-Request-Headers: authorization\r\n", "").await;
     assert!(!asked.to_lowercase().contains("access-control-allow"), "{asked}");
     assert!(phone.app.acts.lock().unwrap().is_empty());

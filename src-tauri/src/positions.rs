@@ -1,9 +1,9 @@
-//! Waar de auto's op de baan zijn, voor de crashdetectie en de circuitweergave van het
-//! sectorvenster.
+//! Where the cars are on track, for the crash detection and the circuit view of the
+//! sector window.
 //!
-//! Een losse vraag aan MultiViewer: een MultiViewer die de posities niet kent mag de andere
-//! gegevens niet tegenhouden. De kaart wil ze bij elke meting, de crashdetectie heeft genoeg
-//! aan twee keer per seconde.
+//! A separate query to MultiViewer: a MultiViewer that does not know the positions must not
+//! hold up the other data. The map wants them with every measurement, the crash detection has
+//! enough with twice a second.
 
 use crate::crash::utc_seconds;
 use crate::multiviewer::MultiViewer;
@@ -13,14 +13,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const QUERY: &str = "{ f1LiveTimingState { Position } }";
-/// Na een fout pas na deze tijd opnieuw vragen.
+/// After an error, only ask again after this time.
 const RETRY: Duration = Duration::from_secs(30);
-/// Zo vaak vragen we de posities als alleen de crashdetectie ze nodig heeft.
+/// How often we ask for the positions if only the crash detection needs them.
 const CRASH_EVERY: Duration = Duration::from_millis(500);
 
 static WANTED: AtomicBool = AtomicBool::new(false);
 
-/// Het sectorvenster toont auto's op de kaart (of niet meer).
+/// The sector window shows cars on the map (or no longer does).
 pub fn set_wanted(wanted: bool) {
     WANTED.store(wanted, Ordering::Relaxed);
 }
@@ -33,16 +33,16 @@ pub struct CarPosition {
     pub y: i32,
 }
 
-/// Alle auto's op één moment.
+/// All cars at one moment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CarPositions {
-    /// Baantijd van de meting (ms sinds 1970).
+    /// Track time of the measurement (ms since 1970).
     pub at: i64,
     pub cars: Vec<CarPosition>,
 }
 
-/// De nieuwste meting in `Position`: `{ Position: [{ Timestamp, Entries: { "1": { X, Y } } }] }`.
+/// The newest measurement in `Position`: `{ Position: [{ Timestamp, Entries: { "1": { X, Y } } }] }`.
 pub fn newest(position: &Value) -> Option<CarPositions> {
     let samples = position.get("Position")?.as_array()?;
     let (at, entries) = samples
@@ -57,7 +57,7 @@ pub fn newest(position: &Value) -> Option<CarPositions> {
         .filter_map(|(number, e)| {
             let axis = |name: &str| e.get(name)?.as_f64().filter(|n| n.abs() < 1.0e6).map(|n| n.round() as i32);
             let (x, y) = (axis("X")?, axis("Y")?);
-            // Zonder signaal staat een auto op 0,0.
+            // Without a signal a car is at 0,0.
             (x != 0 || y != 0).then(|| CarPosition { number: number.clone(), x, y })
         })
         .collect();
@@ -65,12 +65,12 @@ pub fn newest(position: &Value) -> Option<CarPositions> {
     Some(CarPositions { at, cars })
 }
 
-/// Toont het sectorvenster nu auto's op de kaart?
+/// Is the sector window showing cars on the map now?
 pub fn wanted() -> bool {
     WANTED.load(Ordering::Relaxed)
 }
 
-/// Vraagt de posities op.
+/// Requests the positions.
 #[derive(Default)]
 pub struct Positions {
     asked: Option<Instant>,

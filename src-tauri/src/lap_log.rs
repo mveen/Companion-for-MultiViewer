@@ -1,18 +1,18 @@
-//! Meetlogboek van de lopende rondetijd op het afvalbord: `laptimer.log`, naast
-//! `jumps.log`. Per sector en per ronde staat erin wat de lopende klok aangaf op het
-//! moment dat de officiële tijd binnenkwam, zodat we weten hoe groot de afwijking is.
+//! Measurement log of the running lap time on the knockout board: `laptimer.log`, next to
+//! `jumps.log`. For each sector and each lap it says what the running clock showed at the
+//! moment that the official time arrived, so that we know how large the deviation is.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
 static PATH: OnceLock<PathBuf> = OnceLock::new();
 
-/// Waar het logboek komt; zonder pad schrijft `write` niets weg.
+/// Where the log is stored; without a path `write` writes nothing.
 pub fn set_path(path: PathBuf) {
     let _ = PATH.set(path);
 }
 
-/// Voegt de regels toe (boven 1 MB begint het logboek opnieuw).
+/// Adds the lines (above 1 MB the log starts again).
 pub fn write(lines: &[String]) {
     if lines.is_empty() {
         return;
