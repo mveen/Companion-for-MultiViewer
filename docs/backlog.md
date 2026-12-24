@@ -10,7 +10,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | How often | Check | Now | Goal |
 | --- | --- | --- | --- |
 | Every change | Tests, types, rules, layout, screens, the whole app on Linux, and the core on a Mac | Automatic | Keep; the Mac is not always free ([Q1](#quality)) |
-| Every change | Secrets in the code | Not done | Automatic ([S1](#security)) |
+| Every change | Secrets in the code | GitHub refuses a push with a known kind of key | Keep |
 | Daily | Do the outside services still answer in the form we expect: OpenF1, circuit data, radar, forecast, map? | [Automatic](testing.md#the-daily-check), with an issue when it fails twice | Keep |
 | Daily | Is there a new version of MultiViewer? Its old player disappears on 1 February 2027 | Automatic issue, then `mv-check` on the Mac | Keep |
 | Daily | Can the newest version be downloaded, and does `latest.json` fit it? | Automatic, with an issue when it fails twice | Keep |
@@ -28,7 +28,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| S1 | 1 | Nothing stops a key or password from being committed by accident | Switch on secret scanning with push protection; free for public repositories |
 | S4 | 1 | `main` can be changed without checks | A rule for `main`: only through a pull request, with green checks, no force push |
 | S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone.rs`, `hue.rs` and the updater |
 | S7 | 2 | The phone connection is not encrypted | Investigate encryption inside the page, or an app per phone |
@@ -85,7 +84,7 @@ the downloads repository:
    history becomes visible, with names and every pull request.
 4. [x] Tell the makers of MultiViewer.
 5. [x] Make this repository public (24 December 2026).
-6. [ ] Straight after: private vulnerability reporting, secret scanning (S1), code scanning and the rule for `main`
+6. [ ] Straight after: private vulnerability reporting, secret scanning, code scanning and the rule for `main`
    (S4). Set a description, topics and the address of the feature page.
 7. [ ] Switch on GitHub Pages with **GitHub Actions** as the source, and start the workflow **Feature page** once.
 8. [ ] Publish a version. `npm run release` puts it in **both** repositories: installed apps get it from the old one,
