@@ -28,7 +28,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| S4 | 1 | `main` can be changed without checks | A rule for `main`: only through a pull request, with green checks, no force push |
 | S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone.rs`, `hue.rs` and the updater |
 | S7 | 2 | The phone connection is not encrypted | Investigate encryption inside the page, or an app per phone |
 | S10 | 3 | rustls advises against its ring encryption, because that has no post-quantum protection | Try `aws-lc-rs` for the connections to the internet; check the size of the app and the build on the Mac |
@@ -84,10 +83,10 @@ the downloads repository:
    history becomes visible, with names and every pull request.
 4. [x] Tell the makers of MultiViewer.
 5. [x] Make this repository public (24 December 2026).
-6. [ ] Straight after: private vulnerability reporting, secret scanning, code scanning and the rule for `main`
-   (S4). Set a description, topics and the address of the feature page.
-7. [ ] Switch on GitHub Pages with **GitHub Actions** as the source, and start the workflow **Feature page** once.
-8. [ ] Publish a version. `npm run release` puts it in **both** repositories: installed apps get it from the old one,
+6. [x] Straight after: private vulnerability reporting, secret scanning, code scanning and a rule for `main`: only
+   through a pull request, with green checks, no force push.
+7. [x] Switch on GitHub Pages with **GitHub Actions** as the source, and start the workflow **Feature page** once.
+8. [x] Publish a version. `npm run release` puts it in **both** repositories: installed apps get it from the old one,
    and look here from then on.
 9. [ ] A month or so later: let the old README and feature page point here, remove the second update address from
    `src-tauri/tauri.conf.json`, and archive the old repository. **Never delete it**: an app that was
