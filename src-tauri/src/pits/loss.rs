@@ -23,7 +23,7 @@ impl PitLog {
         let leader_stops: Vec<(String, u32)> = self.stops.iter().map(|s| (s.number.clone(), s.lap)).collect();
         for s in self.stops.iter_mut() {
             s.loss = None;
-            if s.stage != Stage::Done || s.neutralised || s.pit_lane_start {
+            if s.stage != Stage::Done || s.neutralised || s.pit_lane_start || s.penalty.is_some() {
                 continue;
             }
             let Some(c) = self.cars.get(&s.number) else { continue };
@@ -95,6 +95,8 @@ mod tests {
                 stage: Stage::Done,
                 loss: Some(*l),
                 pit_lane_start: false,
+                penalty: None,
+                red: false,
             })
             .collect();
         assert_eq!(log.loss(), PitLoss { seconds: Some(22.0), stops: 3 });

@@ -5,6 +5,7 @@
 import type { Field } from "./race";
 import { pitLoss, type Loss, type PitBoard } from "./pits";
 import type { Settings } from "./settings";
+import { penaltiesOf } from "./penalties";
 import { VSC_GAIN_BY_CIRCUIT } from "./vscGain";
 import type { Snapshot } from "./coreTypes";
 
@@ -78,6 +79,8 @@ export type FreeStop = CarRef & {
   compound: string;
   tyreAge: number | null;
   verdict: Verdict;
+  /** Seconds of time penalty he would serve in this stop, counted in the rest. */
+  penalty: number;
   /** Position after the stop, when known. */
   rejoin: number | null;
   /** Cars that would get past him during the stop. */
@@ -93,12 +96,13 @@ const round = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * Every running car, in race order, with what a stop now would cost him.
- * Assumes nobody else stops. A car that stands still on track makes no pit stop and
+ * A time penalty he still has to serve comes on top of `loss`. Assumes nobody else stops. A car that stands still on track makes no pit stop and
  * nobody has to fear it, so it is left out.
  */
 export function freeStops(field: Field | null, board: PitBoard | null, loss: number): FreeStop[] {
   if (!field) return [];
   const gaps = new Map((board?.leaderGaps ?? []).map((g) => [g.number, g.gap]));
+  const penalties = penaltiesOf(board);
   const running = field.cars.filter((c) => !c.out && !c.stopped);
   return running.map((car) => {
     const base = {
@@ -107,6 +111,7 @@ export function freeStops(field: Field | null, board: PitBoard | null, loss: num
       position: car.position,
       compound: car.compound,
       tyreAge: car.tyreAge,
+      penalty: penalties.get(car.number) ?? 0,
       rejoin: null,
       passedBy: [],
       ahead: null,
@@ -115,7 +120,7 @@ export function freeStops(field: Field | null, board: PitBoard | null, loss: num
     if (car.inPit) return { ...base, verdict: "inPit" as const };
     const mine = gaps.get(car.number);
     if (mine === null || mine === undefined) return { ...base, verdict: "unknown" as const };
-    const projected = mine + loss;
+    const projected = mine + loss + base.penalty;
     const others = running
       .filter((o) => o.number !== car.number)
       .map((o) => ({ car: o, gap: gaps.get(o.number) ?? null }))
@@ -152,7 +157,8 @@ export function ladder(field: Field | null, board: PitBoard | null, number: stri
   const gaps = new Map(board.leaderGaps.map((g) => [g.number, g.gap]));
   const mine = gaps.get(number)!;
   const start = mine - LADDER_BEFORE;
-  const span = LADDER_BEFORE + loss + LADDER_AFTER;
+  const cost = loss + stop.penalty;
+  const span = LADDER_BEFORE + cost + LADDER_AFTER;
   const at = (gap: number) => (gap - start) / span;
   const cars = field.cars
     .filter((c) => !c.out && !c.stopped && !(c.inPit && c.number !== number))
@@ -161,5 +167,5 @@ export function ladder(field: Field | null, board: PitBoard | null, number: stri
     .filter((x) => x.gap >= start && x.gap <= start + span)
     .sort((a, b) => a.gap - b.gap)
     .map((x) => ({ ...ref(x.c), me: x.c.number === number, at: at(x.gap) }));
-  return { cars, zone: { from: at(mine), to: at(mine + loss) }, stop };
+  return { cars, zone: { from: at(mine), to: at(mine + cost) }, stop };
 }

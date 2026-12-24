@@ -249,6 +249,9 @@ export type Moment = {
 
 export type MomentTag = "stop" | "flag" | "safetyCar" | "check" | "penalty" | "served" | "overtake" | "other";
 
+/** Seconds of penalty that a car still has to serve. */
+export type OpenPenalty = { number: string, seconds: number, };
+
 export type OpenedBackup = { name: string, text: string, };
 
 /** A window was shown or hidden (event `overlay-visibility`). */
@@ -276,6 +279,8 @@ export type PitBoard = {
   duels: Array<Duel>, loss: PitLoss,
   /** Current gap to the leader for each car, for "if they stop now". */
   leaderGaps: Array<LeaderGap>,
+  /** Time penalties still to be served, one row per car. */
+  penalties: Array<OpenPenalty>,
   /**
    * Track time (ms, player clock) of this measurement, only as long as someone is in the
    * pit lane: for the running stopwatch. Otherwise empty, so that the board is not sent
@@ -315,6 +320,8 @@ export type PitStop = {
    * a real stop; does not count for times, loss or undercut.
    */
   pitLaneStart: boolean,
+  /** Seconds of time penalty served in this stop, on top of a normal one. */
+  penalty: number | null,
 };
 
 /** A car's place at the moment of leaving or returning. */

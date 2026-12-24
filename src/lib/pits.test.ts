@@ -24,6 +24,7 @@ function stop(id: string, pitLane: number | null, extra: Partial<PitStop> = {}):
     stage: "done",
     loss: null,
     pitLaneStart: false,
+    penalty: null,
     gapBefore: null,
     ...extra,
   };
@@ -62,12 +63,18 @@ const board = (gaps: [string, number | null][], loss: number | null = null): Pit
   duels: [],
   loss: { seconds: loss, stops: loss === null ? 0 : 3 },
   leaderGaps: gaps.map(([number, gap]) => ({ number, gap })),
+  penalties: [],
   now: null,
 });
 
 const field = (cars: Car[]): Field => ({ race: true, lap: 30, totalLaps: 58, cars });
 
 describe("stopNotes", () => {
+  it("names a served penalty, and does not call that stop slow or count it for the others", () => {
+    const notes = stopNotes([stop("1", 21), stop("2", 21.2), stop("3", 21.4), stop("4", 26.3, { penalty: 5 }), stop("5", 26.3)], []);
+    expect(notes.get("4")).toEqual({ kind: "penalty", seconds: 5 });
+    expect(notes.get("5")).toEqual({ kind: "slow", seconds: 5 });
+  });
   it("marks the fastest, a slow stop, a stop in progress and one under Safety Car", () => {
     const stops = [stop("1", 21.0), stop("2", 20.4), stop("3", 24.1), stop("4", 21.2), stop("5", null, { stage: "inLane" }), stop("6", 15.0, { neutralised: true })];
     const notes = stopNotes(stops, []);
@@ -179,6 +186,12 @@ describe("currentStop", () => {
 });
 
 describe("rejoinAfterEntry", () => {
+  it("adds the penalty he serves in this stop", () => {
+    const f = field([car("1", { position: 1 }), car("2", { position: 2 }), car("3", { position: 3 })]);
+    const b = board([["1", 0], ["2", 5], ["3", 27]]);
+    expect(rejoinAfterEntry(f, b, stop("1", null, { gapBefore: 0 }), 22)?.position).toBe(2);
+    expect(rejoinAfterEntry(f, b, stop("1", null, { gapBefore: 0, penalty: 10 }), 22)?.position).toBe(3);
+  });
   const cars = [car("1"), car("16", { inPit: true }), car("44"), car("81"), car("63")];
   // In the pit lane his own gap already grew; the stop kept the gap from before.
   const gaps: [string, number | null][] = [["1", 0], ["16", 14], ["44", 7], ["81", 26], ["63", 29.5]];

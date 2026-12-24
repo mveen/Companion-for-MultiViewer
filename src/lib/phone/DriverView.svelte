@@ -3,6 +3,7 @@
   import { penaltyText, trendText } from "../driverText";
   import { i18n } from "../i18n/i18n.svelte";
   import { live } from "../live.svelte";
+  import { placeWithPenalties } from "../penalties";
   import { closingRate, filterMoments, isNeutralised, openPenalties } from "../race";
   import { readableColour } from "../rcm";
   import { settings } from "../settings.svelte";
@@ -28,6 +29,7 @@
   const near = (gap: number | null | undefined) => canPass && typeof gap === "number" && gap <= settings.value.battle.nowGap;
   const wear = $derived(rowFor(live.tyres, session.number));
   const penalties = $derived(openPenalties(live.moments, session.number));
+  const penaltyPlace = $derived(placeWithPenalties(field, live.pits, session.number));
   const status = $derived(!car ? "" : car.out ? i18n.t("driver.out") : car.stopped ? i18n.t("crash.stopped") : car.inPit ? i18n.t("driver.inPit") : "");
   const latest = $derived(filterMoments(live.moments, "all", []).slice(0, LATEST));
   const byName = $derived([...(field?.cars ?? [])].sort((a, b) => (a.tla || a.number).localeCompare(b.tla || b.number)));
@@ -73,6 +75,7 @@
   {#each penalties as penalty, i (i)}
     <p class="badge bad"><b>{penaltyText(penalty)}</b> {i18n.t("driver.notServed")}</p>
   {/each}
+  {#if penaltyPlace !== null}<p class="badge">{i18n.t("penalty.place", { p: penaltyPlace })}</p>{/if}
   {#if field?.race && !car.out}
     {@render gap(i18n.t("driver.ahead"), ahead ? ahead.tla || ahead.number : null, i18n.t("driver.leader"), car.gap, trendText(aheadRate, false), (aheadRate ?? 0) >= 0.05 ? "good" : "")}
     {@render gap(i18n.t("driver.behind"), behind ? behind.tla || behind.number : null, i18n.t("driver.last"), behind?.gap ?? null, trendText(behindRate, true), (behindRate ?? 0) >= 0.05 ? "bad" : "")}

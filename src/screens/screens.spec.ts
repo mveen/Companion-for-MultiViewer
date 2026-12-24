@@ -200,6 +200,32 @@ describe("My driver behind the Safety Car", () => {
   });
 });
 
+describe("a time penalty that is still open", () => {
+  const penalised = { drivers: ["16", "", "", ""], pitDriver: "" };
+
+  it.concurrent("counts in what a stop costs him", async () => {
+    const opened = await open("pits", "en", safetyCar, null, penalised);
+    // 1.0 s + 10.2 s + 5 s: behind Stroll (16.1), not in P11.
+    const row = opened.page.locator("tr.mine");
+    await row.waitFor();
+    expect((await row.innerText()).replace(/\s+/g, " ")).toMatch(/^P2 LEC ?\+5 s .*P15 – −13/);
+    await check(opened);
+  });
+
+  it.concurrent("shows in My driver which place he would have with it", async () => {
+    const opened = await open("driver", "en", safetyCar, null, penalised);
+    await opened.page.getByText("P7 if all open penalties are added").waitFor();
+    await check(opened);
+  });
+
+  it.concurrent("stands next to his name in the battle radar", async () => {
+    const pits = { ...(race.shared.pits as object), penalties: [{ number: "16", seconds: 5 }] };
+    const opened = await open("battles", "en", { ...race, shared: { ...race.shared, pits } });
+    await opened.page.locator(".cars .penalty").first().waitFor();
+    expect(await check(opened)).toContain("+5 s = penalty still to serve");
+  });
+});
+
 it.concurrent("resizes a window while it is being placed, until it is locked", async ({ expect }) => {
   const opened = await open("driver", "en", race, null, {}, { placing_state: ["driver1"] });
   const { page } = opened;

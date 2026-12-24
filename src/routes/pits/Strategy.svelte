@@ -4,6 +4,7 @@
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { PitBoard } from "../../lib/pits";
   import type { StopCost } from "../../lib/safetyCar";
+  import PenaltyTag from "../../lib/PenaltyTag.svelte";
   import PitLossLine from "./PitLossLine.svelte";
   import { seconds, type Field } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
@@ -70,7 +71,7 @@
   const leaderGaps = $derived(new Map((board?.leaderGaps ?? []).map((g) => [g.number, g.gap])));
   const projected = $derived.by(() => {
     const g = selected ? leaderGaps.get(selected.car.number) : null;
-    return typeof g === "number" ? g + loss : null;
+    return typeof g === "number" ? g + loss + (selected?.penalty ?? 0) : null;
   });
   const hasLapped = $derived(rows.some((r) => (leaderGaps.get(r.car.number) ?? null) === null));
   const span = $derived(Math.max(10, projected ?? 0, ...[...leaderGaps.values()].map((g) => g ?? 0)) + 1);
@@ -235,6 +236,7 @@
           {:else}
             <p class="muted">{selected.car.inPit ? i18n.t("pits.inPitNow") : i18n.t("pits.noGap")}</p>
           {/if}
+          {#if selected.penalty}<small class="warn">{i18n.t("penalty.included", { s: selected.penalty })}</small>{/if}
           {#if neutral}<small class="warn">{i18n.t("strategy.neutralLoss", { s: seconds(loss) })}</small>{/if}
         </div>
         {#if showStrip}<div>
@@ -305,7 +307,7 @@
             <td>
               <button class="pick name" aria-pressed={selected?.car.number === r.car.number} style="color: {colour(r.car.colour)}">
                 {wide ? r.car.name || r.car.tla || r.car.number : r.car.tla || r.car.number}
-              </button>
+              </button><PenaltyTag seconds={r.penalty} />
             </td>
             <td>
               <span class="tyre">

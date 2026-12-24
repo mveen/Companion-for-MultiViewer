@@ -2,6 +2,7 @@
   // Where each driver would rejoin if he pitted now: my driver on top, then everyone.
   import { i18n } from "../i18n/i18n.svelte";
   import { live } from "../live.svelte";
+  import PenaltyTag from "../PenaltyTag.svelte";
   import { seconds } from "../race";
   import { readableColour } from "../rcm";
   import { neutralPhase, stopCost } from "../safetyCar";
@@ -33,6 +34,7 @@
       <span class="soft">{i18n.t("strategy.ifNow", { tla: mine.car.tla || mine.car.number })}</span>
       <p><strong>P{mine.rejoin!.position}</strong> <span>{around(mine)}</span></p>
       <span class="soft">{lost(mine.lost ?? 0)}</span>
+      {#if mine.penalty}<span class="soft">{i18n.t("penalty.included", { s: mine.penalty })}</span>{/if}
       {#if mine.air}<span class="air {mine.air}">{i18n.t(`strategy.air.${mine.air}`)}</span>{/if}
     </div>
   {/if}
@@ -41,7 +43,7 @@
     {#each rows as r (r.car.number)}
       <li class={{ me: r.car.number === session.number }}>
         <span>P{r.car.position}</span>
-        <b style="color: {colour(r.car.colour)}">{r.car.tla || r.car.number}</b>
+        <b style="color: {colour(r.car.colour)}">{r.car.tla || r.car.number}<PenaltyTag seconds={r.penalty} /></b>
         {#if r.rejoin}
           <span class="to"><span class="soft">→</span> P{r.rejoin.position}</span>
           {#if r.air}<span class="air {r.air}">{i18n.t(`strategy.air.${r.air}`)}</span>{/if}

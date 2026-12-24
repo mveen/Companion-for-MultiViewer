@@ -57,6 +57,7 @@ function stop(number: string, lap: number, from: string, to: string, extra: Part
     stage: "done",
     loss: null,
     pitLaneStart: false,
+    penalty: null,
     gapBefore: null,
     ...extra,
   };

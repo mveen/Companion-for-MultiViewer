@@ -16,6 +16,7 @@ export type StopNote =
   | { kind: "inLane" }
   | { kind: "pitLaneStart" }
   | { kind: "neutralised" }
+  | { kind: "penalty"; seconds: number }
   | { kind: "fastest" }
   | { kind: "slow"; seconds: number }
   | { kind: "undercut"; worked: boolean; other: string }
@@ -31,7 +32,7 @@ function median(values: number[]): number | null {
 /** What the "result" column of each stop says, by stop id. */
 export function stopNotes(stops: PitStop[], duels: Duel[]): Map<string, StopNote> {
   const notes = new Map<string, StopNote>();
-  const clean = stops.filter((s) => !s.neutralised && !s.pitLaneStart && s.pitLane !== null);
+  const clean = stops.filter((s) => !s.neutralised && !s.pitLaneStart && s.penalty === null && s.pitLane !== null);
   const mid = median(clean.map((s) => s.pitLane!));
   // "Fastest so far": the quickest clean stop, once there are at least two to compare.
   const fastest = clean.length >= 2 ? clean.reduce((a, b) => (b.pitLane! < a.pitLane! ? b : a)) : null;
@@ -40,6 +41,7 @@ export function stopNotes(stops: PitStop[], duels: Duel[]): Map<string, StopNote
     let note: StopNote = { kind: "none" };
     if (s.pitLaneStart) note = { kind: "pitLaneStart" };
     else if (s.stage === "inLane") note = { kind: "inLane" };
+    else if (s.penalty !== null) note = { kind: "penalty", seconds: s.penalty };
     else if (s.neutralised) note = { kind: "neutralised" };
     else if (duel) note = { kind: "undercut", worked: duel.status === "worked", other: duel.defender.tla || duel.defender.number };
     else if (fastest && s.id === fastest.id) note = { kind: "fastest" };
@@ -129,11 +131,11 @@ export function currentStop(board: PitBoard | null, number: string): OwnStop | n
 
 /**
  * Where a car in the pit lane is expected to rejoin: its gap to the leader just
- * before it came in plus the pit loss. Null when that gap is unknown.
+ * before it came in plus the pit loss, and the time penalty it serves. Null when that gap is unknown.
  */
 export function rejoinAfterEntry(field: Field | null, board: PitBoard | null, stop: PitStop, loss: number): Rejoin | null {
   if (!field || !board || stop.gapBefore === null || stop.gapBefore === undefined) return null;
-  return rejoinFrom(field, board, stop.number, stop.gapBefore + loss);
+  return rejoinFrom(field, board, stop.number, stop.gapBefore + loss + (stop.penalty ?? 0));
 }
 
 /** The duel to show first: a running one, else the newest. */

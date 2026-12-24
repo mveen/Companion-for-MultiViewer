@@ -78,6 +78,10 @@ restart**, and only when it is signed with the project's own key.
   car), **Close** (within 2.0 s), **Clear air** or **Free stop**. Click a car, then drag the dashed box or use the arrow
   keys, to see what it would take to come out somewhere else. A narrow window only shows the table.
 
+**+5 s** behind a name is a time penalty he still has to serve. He serves it at his next stop, so it counts in where he
+would rejoin. The battle radar shows it too, and **My driver** says which place he would have with all open penalties
+added. Drive-through and stop-and-go penalties are not counted.
+
 **Where the pit loss comes from**, in this order:
 
 1. Your own value. The broadcast shows it before the race: click **Enter broadcast values**, or open **Pit loss per

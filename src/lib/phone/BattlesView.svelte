@@ -1,12 +1,15 @@
 <script lang="ts">
   import { i18n } from "../i18n/i18n.svelte";
   import { live } from "../live.svelte";
+  import { penaltiesOf } from "../penalties";
+  import PenaltyTag from "../PenaltyTag.svelte";
   import { findBattles, isNeutralised, seconds, type Battle } from "../race";
   import { readableColour } from "../rcm";
   import { settings } from "../settings.svelte";
   import { session } from "./session.svelte";
 
   const neutral = $derived(isNeutralised(live.snapshot?.track));
+  const penalties = $derived(penaltiesOf(live.pits));
   let battles = $state.raw<Battle[]>([]);
   // Pairs that were fighting last time; not reactive on purpose (as in the battles window).
   let running = new Set<string>();
@@ -32,7 +35,7 @@
       <li class={{ now: b.inLaps === 0 }}>
         <span class="pos">P{b.position}</span>
         <span class="cars">
-          {#each b.cars as car, i (car.number)}{#if i > 0}<span class="sep">‹</span>{/if}<b style="color: {car.colour ? readableColour(car.colour) : 'inherit'}">{car.tla || car.number}</b>{/each}
+          {#each b.cars as car, i (car.number)}{#if i > 0}<span class="sep">‹</span>{/if}<b style="color: {car.colour ? readableColour(car.colour) : 'inherit'}">{car.tla || car.number}</b><PenaltyTag seconds={penalties.get(car.number)} />{/each}
         </span>
         <span class="gap">{seconds(b.gap)}</span>
         <span class="when">{when(b)}</span>
