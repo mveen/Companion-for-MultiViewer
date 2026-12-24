@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { hello, Messages, RANDOM, Session } from "../src/lib/phone/seal.ts";
 
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const config = JSON.parse(readFileSync(path("src-tauri/tauri.conf.json"), "utf8"));
@@ -144,23 +145,23 @@ function colours({ x, y, w, h }) {
   return seen.size;
 }
 
-/** Listens like a phone, and remembers the newest value of everything it hears. */
-async function listen(address, headers, heard) {
-  const response = await fetch(`${address}/api/events`, { headers });
+const post = (path, body) => fetch(`http://127.0.0.1:${PHONE_PORT}${path}`, { method: "POST", body });
+
+/** Listens like a phone, with the encryption of the real page, and remembers the newest value of everything it hears. */
+async function listen(key, heard) {
+  const random = randomBytes(RANDOM);
+  const greeting = await post("/api/hello", hello(key, random));
+  if (greeting.status !== 200) throw new Error(`the phone got ${greeting.status}`);
+  const session = new Session(key, random, new Uint8Array(await greeting.arrayBuffer()));
+  const response = await post("/api/events", session.open());
   if (response.status !== 200) throw new Error(`the phone got ${response.status}`);
   void (async () => {
-    let rest = "";
-    const decoder = new TextDecoder();
-    for await (const part of response.body) {
-      const lines = (rest + decoder.decode(part, { stream: true })).split("\n");
-      rest = lines.pop();
-      for (const line of lines.filter(Boolean)) {
-        const { event, payload } = JSON.parse(line);
-        heard[event] = { payload, at: Date.now() };
-      }
-    }
-  })().catch(() => {}); // The app stopped: `alive` tells.
-  return true;
+    const messages = new Messages();
+    for await (const part of response.body)
+      for (const sealed of messages.push(part))
+        for (const { event, payload } of session.news(sealed)) heard[event] = { payload, at: Date.now() };
+  })().catch(() => {}); // The app stopped: `alive` tells. A message that does not open: nothing new is heard.
+  return session;
 }
 
 function run(command, args) {
@@ -216,10 +217,9 @@ async function check() {
   };
   const app = keep(start(binary, [], { env, cwd: dir }), "app");
 
-  const address = `http://127.0.0.1:${PHONE_PORT}`;
-  const headers = { Authorization: `Bearer ${key}` };
   const heard = {};
-  await until("the app starts and answers a paired phone", app, () => listen(address, headers, heard));
+  let phone;
+  await until("the app starts and answers a paired phone", app, async () => (phone = await listen(key, heard)));
   await until("it is connected and has the race of the fake MultiViewer", app, () => {
     const norris = heard.field?.payload?.cars?.some((car) => car.tla === "NOR");
     return heard.connection?.payload?.kind === "connected" && norris;
@@ -235,8 +235,10 @@ async function check() {
   }
   await until("the Director window works with the race", app, () => heard["director-state"]?.payload?.canNext === true);
   await until("a jump back on the phone reaches MultiViewer", app, async () => {
-    const answer = await fetch(`${address}/api/do`, { method: "POST", headers, body: JSON.stringify({ do: "back" }) });
-    const { ok, error } = await answer.json();
+    const { number, body } = phone.press({ do: "back" });
+    const answer = await post("/api/do", body);
+    if (answer.status !== 200) throw new Error(`the phone got ${answer.status}`);
+    const { ok, error } = phone.answer(number, new Uint8Array(await answer.arrayBuffer()));
     if (!ok) throw new Error(error);
     return / seek /.test(logs.mock);
   });

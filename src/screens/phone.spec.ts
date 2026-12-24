@@ -11,37 +11,60 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { race, safetyCar, sync, waiting } from "./data";
 import { SUPPORTED_LOCALES } from "../lib/i18n/core";
+import { hello, seal, sessionKeys, unseal, type Use } from "../lib/phone/seal";
 
 const build = new URL("../../build/", import.meta.url);
 const KEY = "0123456789abcdef".repeat(4);
 const PORTRAIT = { width: 360, height: 740 };
 const LANDSCAPE = { width: 740, height: 360 };
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
+/** A name that is not this computer: over http the browser then offers no encryption, as on a real phone. */
+const HOST = "mac.test";
 const TYPES: Record<string, string> = { js: "text/javascript", css: "text/css", png: "image/png", woff2: "font/woff2" };
 
 type Asked = { do: string; [key: string]: unknown };
-type Mac = { origin: string; acts: Asked[]; send: (event: string, payload: unknown) => void; answer: object; key: string; close: () => void };
+type Mac = { origin: string; acts: Asked[]; send: (event: string, payload: unknown) => void; answer: object; key: string; close: () => void; lock: () => void };
+type Line = { keys: Record<Use, Uint8Array>; number: number; write: (bytes: Uint8Array) => void; end: () => void };
 
 /** Companion on the Mac, as far as the phone can see. */
 async function mac(events: Record<string, unknown>): Promise<Mac> {
-  const open = new Set<{ write: (text: string) => void; end: () => void }>();
-  const line = (event: string, payload: unknown) => `${JSON.stringify({ event, payload })}\n`;
+  const lines = new Set<Line>();
+  const known = new Map<string, Record<Use, Uint8Array>>();
+  const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const news = (line: Line, list: object[]) => {
+    const sealed = seal(line.keys.events, line.number++, JSON.stringify({ clock: 0, news: list }));
+    const length = new Uint8Array(4);
+    new DataView(length.buffer).setUint32(0, sealed.length);
+    line.write(length);
+    line.write(sealed);
+  };
+  const api = (path: string, body: Uint8Array, response: any) => {
+    if (path === "/api/hello") {
+      const phone = body.slice(0, 32);
+      if (hex(hello(state.key, phone)) !== hex(body)) return response.writeHead(401).end();
+      const ours = crypto.getRandomValues(new Uint8Array(32));
+      known.set(hex(ours), sessionKeys(state.key, phone, ours));
+      return response.writeHead(200).end(ours);
+    }
+    const keys = known.get(hex(body.slice(0, 32)));
+    if (!keys) return response.writeHead(403).end();
+    response.writeHead(200);
+    if (path === "/api/events") {
+      unseal(keys.open, 0, body.slice(32));
+      const line: Line = { keys, number: 0, write: (bytes) => response.write(bytes), end: () => response.end() };
+      lines.add(line);
+      return news(line, Object.entries(events).map(([event, payload]) => ({ event, payload })));
+    }
+    const number = body[39];
+    state.acts.push((JSON.parse(unseal(keys.act, number, body.slice(40))) as { act: Asked }).act);
+    response.end(seal(keys.answer, number, JSON.stringify(state.answer)));
+  };
   const server = createServer((request: any, response: any) => {
     const path = new URL(request.url, "http://x").pathname;
     if (path.startsWith("/api/")) {
-      if (request.headers.authorization !== `Bearer ${state.key}`) return response.writeHead(401).end();
-      if (path === "/api/events") {
-        response.writeHead(200, { "Content-Type": "application/x-ndjson" });
-        response.write(Object.entries(events).map(([e, p]) => line(e, p)).join(""));
-        open.add(response);
-        return;
-      }
-      let body = "";
-      request.on("data", (part: unknown) => (body += String(part)));
-      request.on("end", () => {
-        state.acts.push(JSON.parse(body));
-        response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(state.answer));
-      });
+      const parts: Uint8Array[] = [];
+      request.on("data", (part: Uint8Array) => parts.push(part));
+      request.on("end", () => api(path, new Uint8Array(parts.flatMap((part) => [...part])), response));
       return;
     }
     const file = new URL(path === "/phone" ? "index.html" : path.slice(1), build);
@@ -51,13 +74,18 @@ async function mac(events: Record<string, unknown>): Promise<Mac> {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const state: Mac = {
-    origin: `http://127.0.0.1:${server.address().port}`,
+    origin: `http://${HOST}:${server.address().port}`,
     acts: [],
     answer: { ok: true, detail: null },
     key: KEY,
-    send: (event, payload) => open.forEach((r) => r.write(line(event, payload))),
+    send: (event, payload) => lines.forEach((line) => news(line, [{ event, payload }])),
+    lock: () => {
+      state.key = "a".repeat(64);
+      lines.forEach((line) => line.end());
+      lines.clear();
+    },
     close: () => {
-      open.forEach((r) => r.end());
+      lines.forEach((line) => line.end());
       server.closeAllConnections();
       server.close();
     },
@@ -80,7 +108,7 @@ let browser: Browser;
 beforeAll(async () => {
   if (!existsSync(new URL("index.html", build))) throw new Error("Run `npm run build` first.");
   const executablePath: string | undefined = process.env.CHROME_PATH;
-  browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+  browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: "chrome" }), args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`] });
 });
 afterAll(() => browser?.close());
 
@@ -237,7 +265,42 @@ describe("the page on the phone", () => {
     });
   });
 
-  it("comes back by itself when the connection drops, and forgets a key that no longer works", async () => {
+  it("needs no encryption of the browser, which a page over http does not get", async () => {
+    await withPhone(replay(race.shared), PORTRAIT, async (page, mac) => {
+      await text(page, "Hamilton");
+      expect(await page.evaluate(() => [isSecureContext, typeof crypto.subtle])).toEqual([false, "undefined"]);
+      expect(new URL(mac.origin).hostname).toBe(HOST);
+    });
+  });
+
+  it("never sends the key", async () => {
+    await withPhone(replay(race.shared), PORTRAIT, async (page) => {
+      const sent: string[] = [];
+      page.on("request", (r) => sent.push(r.url(), JSON.stringify(r.headers()), r.postDataBuffer()?.toString("hex") ?? "", r.postData() ?? ""));
+      await page.reload();
+      await text(page, "Hamilton");
+      await button(page, "Pause all screens").click();
+      await expect.poll(() => sent.some((s) => s.endsWith("/api/do"))).toBe(true);
+      expect(sent.filter((s) => s.includes(KEY) || s.includes("pauseAll"))).toEqual([]);
+    }, undefined, IPHONE);
+  });
+
+  it("sends a button pressed while the connection comes back, and quick ones in order", async () => {
+    await withPhone(replay(race.shared), PORTRAIT, async (page, mac) => {
+      await text(page, "Hamilton");
+      const { key } = mac;
+      mac.lock();
+      mac.key = key;
+      await text(page, "Connecting");
+      await page.evaluate(() => {
+        const [back, , forward] = document.querySelectorAll<HTMLButtonElement>(".buttons button");
+        for (const b of [back, back, forward, back]) b.click();
+      });
+      await expect.poll(() => mac.acts.map((a) => a.do), { timeout: 6000 }).toEqual(["back", "back", "forward", "back"]);
+    });
+  });
+
+  it("comes back by itself when the connection drops, and says so when its key no longer works", async () => {
     await withPhone(replay(race.shared), PORTRAIT, async (page, mac) => {
       await text(page, "Hamilton");
       mac.key = "a".repeat(64);
@@ -248,9 +311,18 @@ describe("the page on the phone", () => {
     });
     await withPhone(replay(race.shared), PORTRAIT, async (page, mac) => {
       await text(page, "Hamilton");
-      mac.key = "a".repeat(64);
-      await page.reload();
+      const { key } = mac;
+      mac.lock();
       await text(page, "Pair this phone");
+      // Anyone on the network can give that answer, so the phone keeps its key and tries again later.
+      mac.key = key;
+      await page.reload();
+      await text(page, "Hamilton");
+      // Scanning the new code works in the open page as well.
+      mac.lock();
+      await text(page, "Pair this phone");
+      await page.evaluate((k) => (location.hash = k), mac.key);
+      await text(page, "Hamilton");
     });
   });
 
@@ -274,11 +346,14 @@ describe("the page on the phone", () => {
       await page.goto(`${mac.origin}/phone`);
       await text(page, "Hamilton");
       expect(await hash(page)).toBe(`#${KEY}`);
-      // Unpaired: the old key goes away everywhere.
+      // Unpaired: with the new code the new key takes the place of the old one.
       mac.key = "a".repeat(64);
       await page.reload();
       await text(page, "Pair this phone");
-      expect(await hash(page)).toBe("");
+      await page.goto("about:blank");
+      await page.goto(`${mac.origin}/phone#${mac.key}`);
+      await text(page, "Hamilton");
+      expect(await hash(page)).toBe(`#${mac.key}`);
     }, undefined, IPHONE);
   });
 
@@ -298,8 +373,6 @@ describe("the page on the phone", () => {
     await withPhone(replay(race.shared), PORTRAIT, async (page) => {
       // The film is not part of the page: catch it when it starts.
       await page.addInitScript(() => {
-        // Only here, on 127.0.0.1, does the browser offer a real wake lock.
-        delete (Navigator.prototype as any).wakeLock;
         const play = HTMLMediaElement.prototype.play;
         HTMLMediaElement.prototype.play = function () {
           (window as any).film = this;
