@@ -38,8 +38,8 @@ at the start of every task.
   everything.
 - `unsafe` only for calls to macOS that have no other way, as small as possible, with the reason.
 - Write settings through `storage.rs`, and keys with `write_private`.
-- Mac-only code is behind `#[cfg(target_os = "macos")]`. It is only compiled on a Mac, so mention it in
-  the pull request.
+- Mac-only code is behind `#[cfg(target_os = "macos")]`. Linux checks it with `npm run mac-check`
+  **(test)**, but cannot run it, so mention it in the pull request.
 - Network requests have a time limit and never hold up the polling loop.
 
 ## TypeScript and Svelte

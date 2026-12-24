@@ -9,7 +9,8 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | How often | Check | Now | Goal |
 | --- | --- | --- | --- |
-| Every change | Tests, types, rules, layout, screens, the whole app on Linux, and the core on a Mac | Automatic | Keep; the Mac is not always free ([Q1](#quality)) |
+| Every change | Tests, types, rules, layout, screens, the whole app on Linux, and the Mac-only code | Automatic | Keep |
+| Daily | The tests of the core on a real Mac, if it changed | Automatic, at night | Keep; the Mac is not always free ([Q1](#quality)) |
 | Every change | Secrets in the code | GitHub refuses a push with a known kind of key | Keep |
 | Daily | Do the outside services still answer in the form we expect: OpenF1, circuit data, radar, forecast, map? | [Automatic](testing.md#the-daily-check), with an issue when it fails twice | Keep |
 | Daily | Is there a new version of MultiViewer? Its old player disappears on 1 February 2027 | Automatic issue, then `mv-check` on the Mac | Keep |
@@ -38,7 +39,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| Q1 | 2 | The Mac check sometimes waits long, or fails, because GitHub has no Mac free | See how often it happens; run it again by hand then |
+| Q1 | 3 | GitHub sometimes has no Mac free at night, so the tests on a Mac can lag behind | See how often it happens; `npm run verify` on a Mac does the same |
 | Q7 | 2 | How often crash alerts are missed or false is unknown | Collect recordings of crashes and quiet laps, and count |
 | Q8 | 3 | Large files: `crash.rs`, `model.rs`, `sync.rs`, `pits.rs` | Split when they need work anyway |
 | Q9 | 3 | Rust and TypeScript describe the same data separately | Investigate generating the types |

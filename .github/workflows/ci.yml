@@ -8,9 +8,9 @@
 #   - app:  builds the app and starts it against the fake MultiViewer (with its own cache)
 #
 # Runs on Linux. While a repository is private, that counts 1x towards GitHub's free
-# minutes (macOS 10x); for a public repository standard machines are free. The
-# Mac-only code (#[cfg(target_os = "macos")]) is therefore not compiled here; `npm run dmg` on
-# the Mac still checks it.
+# minutes (macOS 10x); for a public repository standard machines are free, but there is often no Mac
+# free for hours. So the Mac-only code (#[cfg(target_os = "macos")]) is checked here on Linux as
+# well, and mac.yml runs the tests on a real Mac at night.
 name: CI
 
 on:
@@ -102,6 +102,8 @@ jobs:
       # of libraries, so the tests would miss a feature that is lacking.
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      # The same for the code that only exists on a Mac.
+      - run: node tools/mac-check.mjs
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   app:
