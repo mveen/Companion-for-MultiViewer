@@ -57,7 +57,8 @@
 <p>{i18n.t("report.leftOut")}</p>
 {#if report}
   <h3 id="report-preview">{i18n.t("report.preview")}</h3>
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex: with the keyboard you scroll it only when it has the focus -->
+  <!-- With the keyboard you scroll it only when it has the focus. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <pre tabindex="0" role="region" aria-labelledby="report-preview" bind:this={preview}>{report}</pre>
 {/if}
 <div class="actions">
