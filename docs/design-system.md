@@ -91,6 +91,8 @@ Rules:
 ## Space, lines and depth
 
 - Space comes in steps of 2 px, mostly 8, 10, 12 and 16; in overlays in `em`, so it grows along.
+- Text in the settings window uses the full width of its card; a list of long sentences gets two columns when there is
+  room (`columns`, as in About).
 - Separate rows with `--hairline`, not with boxes in boxes.
 - No shadows. A coloured stripe of 3 px on the left marks a row that needs attention.
 

@@ -75,7 +75,6 @@
   p,
   h3 {
     margin: 0;
-    max-width: 80ch;
     color: var(--c-soft);
   }
   h3 {
@@ -137,7 +136,6 @@
     color: var(--c-muted);
   }
   .form {
-    max-width: none;
     overflow-wrap: anywhere;
     -webkit-user-select: text;
     user-select: text;
