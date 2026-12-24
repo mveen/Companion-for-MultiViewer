@@ -1,0 +1,36 @@
+name: Report a problem
+description: Something does not work or shows something wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. For a security problem, use [private reporting](https://github.com/mveen/Companion-for-MultiViewer/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build number of Companion
+      description: At the bottom of the settings window.
+    validations:
+      required: true
+  - type: input
+    id: multiviewer
+    attributes:
+      label: Version of MultiViewer
+  - type: input
+    id: moment
+    attributes:
+      label: Which session and moment?
+      placeholder: Race at Spa 2026, lap 12, replay
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: "Logs are in ~/Library/Logs/com.mveen.companion-for-multiviewer. Have a look at them before you attach them."

@@ -1,7 +1,7 @@
 {
   "name": "companion-for-multiviewer",
   "version": "0.1.0",
-  "description": "",
+  "description": "Live overlay windows next to MultiViewer for F1",
   "type": "module",
   "scripts": {
     "dev": "vite dev",
@@ -18,6 +18,7 @@
     "test:screens": "vitest run --config vitest.screens.config.ts",
     "screens:data": "node tools/screen-data.mjs",
     "contract": "cargo test --manifest-path src-tauri/Cargo.toml --test contract -- --nocapture",
+    "palette": "node tools/palette.mjs",
     "mv-check": "node tools/mv-check.mjs",
     "verify": "npm test && npm run check && npm run build && npm run test:screens && cargo check --manifest-path src-tauri/Cargo.toml && cargo test --manifest-path src-tauri/Cargo.toml && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings"
   },

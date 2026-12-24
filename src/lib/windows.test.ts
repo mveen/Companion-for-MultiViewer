@@ -1,5 +1,5 @@
 // A new window has to be registered in the core, the app settings, its page, the texts
-// and the README too. These tests compare each of them with the list in windows.ts.
+// the README and the user guide too. These tests compare each of them with the list in windows.ts.
 // @ts-expect-error type error without @types/node package
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -62,12 +62,14 @@ describe("the same windows everywhere", () => {
     expect(sorted(JSON.parse(read("src-tauri/capabilities/default.json")).windows)).toEqual(sorted(WINDOW_LABELS));
   });
 
-  it.each(WINDOW_NAMES)("%s has a page, an icon, a name and a line in the README", (name) => {
+  it.each(WINDOW_NAMES)("%s has a page, an icon, a name and a line in the README and the user guide", (name) => {
     const page = `src/routes/${name}/+page.svelte`;
     expect(existsSync(new URL(page, root))).toBe(true);
     expect(read(page)).toContain(`minSize("${name}")`);
     expect(TILE_ICONS[name]).toMatch(/^M/);
     expect(en[`config.window.${name}.hint`]).toBeTruthy();
-    expect(read("README.md").toLowerCase()).toContain(`**${en[`config.window.${name}`].toLowerCase()}`);
+    for (const file of ["README.md", "docs/user-guide.md"]) {
+      expect(read(file).toLowerCase(), file).toContain(`**${en[`config.window.${name}`].toLowerCase()}`);
+    }
   });
 });

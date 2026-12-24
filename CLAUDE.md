@@ -2,8 +2,15 @@
 
 A macOS app (Tauri 2) with overlay windows next to MultiViewer for F1. The Rust core
 (`src-tauri/src`) polls MultiViewer's local GraphQL API and sends events to the windows;
-each window is a Svelte page in `src/routes`. The README explains use, development and
-publishing; this file holds the agreements that are easy to miss.
+each window is a Svelte page in `src/routes`. This file holds the agreements that are easy to
+miss. The rest is in the documentation:
+
+- `README.md`: what the project is, for visitors. `docs/user-guide.md`: every window and setting.
+- `docs/architecture.md`, `docs/decisions.md`: how it is built and why.
+- `docs/coding-standards.md`, `docs/testing.md`, `docs/design-system.md`: read these before changing code
+  or anything visible.
+- `PRIVACY.md`, `SECURITY.md`, `docs/data-sources.md`: connections, stored data, protection, licences.
+- `docs/releasing.md`, `docs/how-it-was-built.md`, `docs/backlog.md` (what is not good enough yet).
 
 ## Checks before a pull request
 
@@ -24,8 +31,9 @@ publishing; this file holds the agreements that are easy to miss.
 - Build commands for the owner always start with
   `git switch main && git pull --ff-only && npm install`.
 - Prefer open source and European services. New connections or stored data also go in
-  the About texts (`src/lib/about.ts`).
-- When changing the README or other texts, also correct what is outdated around it.
+  the About texts (`src/lib/about.ts`) and `PRIVACY.md`.
+- Change the documentation in the same pull request, and correct what is outdated around it. Something
+  solved or found wanting also changes `docs/backlog.md`. After changing a colour: `npm run palette`.
 - All windows work the same way: opened in placement mode, locked with Done or Esc.
 
 ## Where things are
@@ -51,7 +59,7 @@ run `npm test`; it names every place that is still missing:
 - `src-tauri/src/windows.rs`, `src-tauri/tauri.conf.json` and
   `src-tauri/capabilities/default.json`
 - its page in `src/routes` (with `minSize`), its icon in `src/lib/configIcons.ts`, all
-  locale files, and the README
+  locale files, the README and `docs/user-guide.md`
 
 The screen tests also need an entry in `src/screens/screens.spec.ts`. Settings for that
 window only go in `src/lib/config/WindowOptions.svelte`. A new Rust command also goes in
