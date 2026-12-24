@@ -807,6 +807,18 @@ export const en = {
   "about.summary.local": "Everything Companion stores stays on your Mac. Nothing is uploaded or synced.",
   "about.summary.location": "Your own location is never used or sent. The rain radar only sends the position of the circuit.",
 
+  "report.title": "Report a problem",
+  "report.intro": "Something not working? Companion can put together what helps to find the cause: the versions of Companion and macOS, which windows are open, the settings you changed, and the last part of the logs.",
+  "report.leftOut": "Never in it: keys, addresses, your name, folders on your Mac, the names of your setups or anything else you typed. The form is public, so read the report before you share it.",
+  "report.make": "Make the report",
+  "report.again": "Make it again",
+  "report.preview": "The report (in English, for whoever helps you)",
+  "report.copy": "Copy the report",
+  "report.copied": "Copied. Paste it into the form.",
+  "report.copyFailed": "Copying did not work, but the report is selected: press Cmd+C.",
+  "report.nothingSent": "Companion sends nothing. The report only goes where you paste it.",
+  "report.form": "The form",
+
   "about.conn.title": "Connections",
   "about.conn.intro": "This is the complete list. The app's windows cannot reach any other address: the security policy further down blocks it.",
   "about.conn.ip": "As with any website, a server you connect to over the internet sees your IP address. Companion adds no name, account, device ID, cookies or tracking.",

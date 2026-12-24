@@ -13,7 +13,8 @@ const ARCHIVE_RETRY: Duration = Duration::from_secs(10 * 60);
 /// Missing laps from the OpenF1 archive (only in replays), in the background.
 #[derive(Default)]
 struct State {
-    /// Session for which the archive has already been read.
+    /// The session shown, if the archive has already been read for it. The lap memory holds
+    /// one session, so after another one it has to be read again.
     done: Option<String>,
     in_flight: bool,
     last_attempt: Option<(String, Instant)>,
@@ -30,7 +31,10 @@ pub struct LapArchive {
 impl LapArchive {
     /// Address of OpenF1: `COMPANION_OPENF1_URL` or the default address.
     pub fn from_env() -> Self {
-        let base = std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| openf1::DEFAULT_URL.to_string());
+        LapArchive::new(std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| openf1::DEFAULT_URL.to_string()))
+    }
+
+    pub fn new(base: String) -> Self {
         LapArchive { http: http_client(openf1::TIMEOUT), base, state: Arc::default() }
     }
 
@@ -46,6 +50,9 @@ impl LapArchive {
         let mut a = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((for_session, records)) = a.ready.take() {
             memory.merge_archive(&for_session, records);
+        }
+        if a.done.as_deref().is_some_and(|done| done != session) {
+            a.done = None;
         }
         if !active || a.in_flight || a.done.as_deref() == Some(session.as_str()) || !memory.has_gaps() {
             return;
@@ -71,6 +78,8 @@ impl LapArchive {
             match result {
                 Ok(records) if !records.is_empty() => {
                     a.done = Some(session.clone());
+                    // Only a failed or empty request has to wait before the next one.
+                    a.last_attempt = None;
                     a.ready = Some((session, records));
                 }
                 Ok(_) => eprintln!("[companion] OpenF1 has no laps for this session yet"),

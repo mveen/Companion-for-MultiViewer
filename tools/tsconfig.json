@@ -1,0 +1,16 @@
+{
+  // Only for `npm run lint`: it lets the rules see which calls in these scripts return a promise.
+  // The scripts themselves are plain JavaScript, run by Node; their types are not checked.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "strict": true,
+    "noEmit": true,
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["*.mjs"]
+}

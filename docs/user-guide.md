@@ -348,7 +348,8 @@ behind it.
 **About Companion** (in the app menu, or the button at the bottom of the settings
 window) lists every connection the app makes, everything it stores on your Mac, its
 security measures and all open-source packages in it with their licences. That package
-list is made anew on every build (`tools/licences.mjs`), so it always matches the app.
+list is made anew on every build (`tools/licences.mjs`), so it always matches the app. It is
+also where you [report a problem](#something-does-not-work).
 
 **Cmd+W** closes the active window (closing the settings window quits the
 app) and **Cmd+Q** quits.
@@ -487,6 +488,15 @@ differs in a few ways:
   already uses the key.
 - **The phone page does not open.** See [the list under Phone](#phone-as-a-remote-and-third-screen).
 
-Still stuck? [Report it](../CONTRIBUTING.md#report-a-problem). The logs in
-`~/Library/Logs/com.mveen.companion-for-multiviewer/` help; nothing is sent unless you do it
-yourself.
+Still stuck? [Report it](../CONTRIBUTING.md#report-a-problem). Companion can put together what
+helps to find the cause:
+
+1. Open **About Companion**, at the bottom of the settings window, and go to **Report a problem**.
+2. Choose **Make the report**. You see exactly what will be copied; it is in English.
+3. Choose **Copy the report** and paste it into the form. The address of the form is below the button.
+
+In the report are the versions of Companion and macOS, your language, which windows are open, how the
+connection with MultiViewer, the lights and the phone are doing, the settings you changed, and the last
+part of the logs. Never in it are keys, addresses, your name, folders on your Mac, the names of your
+setups or anything else you typed: in the logs you see a … in their place. Nothing is sent; the
+report only goes where you paste it.

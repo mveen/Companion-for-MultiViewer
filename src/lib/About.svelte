@@ -27,6 +27,7 @@
   import { buildInfo, builtAtLabel, versionLabel } from "./buildInfo";
   import { i18n } from "./i18n/i18n.svelte";
   import type { MessageKey } from "./i18n/core";
+  import ProblemReport from "./ProblemReport.svelte";
 
   let { onback }: { onback: () => void } = $props();
 
@@ -38,6 +39,8 @@
   /** Packages whose licence text is open, by "source:name@version". */
   let open = $state<Record<string, boolean>>({});
   let scroller = $state<HTMLElement>();
+  /** The bar takes more lines in a narrow window; a section you jump to must stop below it. */
+  let barHeight = $state(0);
 
   onMount(() => {
     scroller?.focus();
@@ -65,6 +68,7 @@
 
   const SECTIONS = [
     { id: "about-summary", title: "about.summary.title" },
+    { id: "about-report", title: "report.title" },
     { id: "about-connections", title: "about.conn.title" },
     { id: "about-storage", title: "about.store.title" },
     { id: "about-security", title: "about.security.title" },
@@ -142,8 +146,8 @@
   {/if}
 {/snippet}
 
-<div class="about" bind:this={scroller} tabindex="-1" role="group" aria-labelledby="about-title">
-  <div class="bar">
+<div class="about" bind:this={scroller} tabindex="-1" role="group" aria-labelledby="about-title" style:--bar="{barHeight}px">
+  <div class="bar" bind:offsetHeight={barHeight}>
     <button class="back" onclick={onback}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
       {i18n.t("about.back")}
@@ -180,6 +184,11 @@
         </li>
       {/each}
     </ul>
+  </section>
+
+  <section class="card" id="about-report" aria-labelledby="about-report-title">
+    <h2 id="about-report-title">{i18n.t("report.title")}</h2>
+    <ProblemReport />
   </section>
 
   <section class="card" id="about-connections" aria-labelledby="about-conn-title">
@@ -364,7 +373,7 @@
     background: var(--c-card);
     border: 1px solid var(--c-line);
     border-radius: 2px;
-    scroll-margin-top: 56px;
+    scroll-margin-top: calc(var(--bar) + 8px);
   }
   .intro {
     flex-direction: row;

@@ -296,6 +296,25 @@ async fn it_does_nothing_when_off_paused_or_without_screens() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn when_multiviewer_goes_away_the_status_says_so_and_no_screens_are_left() {
+    let (_mock, syncer) =
+        setup(vec![player("1", "INTERNATIONAL", true, false), player("2", "F1 LIVE", true, false)]).await;
+    syncer.sync_now().await.unwrap();
+    let status = syncer.status();
+    assert!(status.live && status.titles == ["F1 LIVE", "INTERNATIONAL"] && status.followers == 1);
+
+    // Nothing answers at this address.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/api/graphql", listener.local_addr().unwrap());
+    drop(listener);
+    let syncer = Syncer::new(url, fast());
+    assert!(syncer.sync_now().await.is_err());
+    let status = syncer.status();
+    assert_eq!(status.state, SyncState::Offline);
+    assert!(!status.live && status.titles.is_empty() && status.followers == 0);
+}
+
 /// One screen: there is no player to sync, but the live timing (and with it
 /// Companion) does have to follow the video.
 #[tokio::test(flavor = "multi_thread")]

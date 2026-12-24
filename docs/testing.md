@@ -12,10 +12,12 @@ macOS and of the real MultiViewer, is tried by hand on a Mac.
 | --- | --- | --- | --- |
 | Rules, web side | Calculations and display rules in `src/lib` | [Vitest](https://vitest.dev/) | `npm test` |
 | Agreements | Windows, permissions, languages, privacy page and documentation match the code | Vitest | `npm test` |
+| Mistakes | Code that is probably wrong in `src` and `tools`: a forgotten promise, something unused | [ESLint](https://eslint.org/) | `npm run lint` |
 | Types | TypeScript and Svelte | svelte-check | `npm run check` |
 | Rules, core | Calculations in `src-tauri/src`, tested in the file itself | cargo test | `cargo test --manifest-path src-tauri/Cargo.toml` |
 | Whole core | The real loop against a fake server for MultiViewer, the phone and the Hue Bridge | cargo test | in `src-tauri/tests` |
 | Contract | Recorded real sessions still hold everything Companion needs | cargo test | `npm run contract` |
+| The real app | It starts on Linux with a fake MultiViewer, shows the race and keeps running | [`app-check.mjs`](../tools/app-check.mjs) | `npm run app-check` (Linux only) |
 | Screens | Every window of the built app in a real browser, in five languages | Playwright with Chrome | `npm run build && npm run test:screens` |
 | Rust quality | The layout, and suspicious code with no warnings allowed | rustfmt, clippy | part of `npm run verify` |
 | Mac-only code | clippy and the Rust tests on a Mac of GitHub | [`mac.yml`](../.github/workflows/mac.yml) | when `src-tauri` changes |
@@ -23,14 +25,31 @@ macOS and of the real MultiViewer, is tried by hand on a Mac.
 | Newest Rust | Everything in `ci.yml` on `main`, also when nothing changed | [`weekly.yml`](../.github/workflows/weekly.yml) | every Monday |
 | The outside world | Services, the published version, new versions of MultiViewer | [`health.yml`](../.github/workflows/health.yml) | every day |
 
-**`npm run verify` runs everything except the last four.** GitHub Actions
+**`npm run verify` runs everything except the real app and the last four.** GitHub Actions
 ([`ci.yml`](../.github/workflows/ci.yml)) does the same for every pull request and every change on
-`main`, in about three minutes. It runs on Linux, so it does not compile the Mac-only code. That happens in
-`mac.yml` and with `npm run dmg` on a Mac. Macs of GitHub are free only for public repositories: as long as
-this one is private, `mac.yml` runs only when started by hand (**Actions → Mac → Run workflow**).
+`main`, and starts the real app too. It runs on Linux, so it does not compile the Mac-only code. That happens in
+`mac.yml` and with `npm run dmg` on a Mac. GitHub does not always have a Mac free; then start that check again
+later (**Actions → Mac**).
 
 The screen tests use the installed Google Chrome, or the browser `CHROME_PATH` points to, and have no
 internet access.
+
+## Starting the real app
+
+`npm run app-check` builds the app, starts it on a screen in memory with empty settings of its own and
+`tools/mock-multiviewer.mjs`, and looks from the outside. It fails when:
+
+- the app stops, panics or writes a `crash.log`, or no longer follows the race after ten seconds;
+- the race does not reach the web server for the phone, or a jump back on the phone does not reach
+  MultiViewer;
+- the settings window, **Battles** or **Director** does not appear, or stays empty. A saved setup opens
+  those two, so that is tested as well;
+- the page of the **Director** does not work with the race. Only this page tells the phone something back.
+
+It needs Linux, the packages `xvfb` and `x11-utils`, and port 10133, so quit Companion first. It uses no
+internet. With `-- --app <file>` it takes an app that was already built with
+`--features tauri/custom-protocol`. It says nothing about macOS: no menus, desktops, shortcuts or quitting,
+and not whether a picture is right.
 
 ## The daily check
 
@@ -109,5 +128,30 @@ Before a release, with a replay open:
 ## What is not covered
 
 There is no automatic test of the real Mac app or a live broadcast, no comparison of pictures and no
-measured coverage. Accessibility is only checked in part: text sizes, reduced motion, flashing and the
+minimum for coverage. Accessibility is only checked in part: text sizes, reduced motion, flashing and the
 keyboard in the settings window, but not contrast, colour blindness or a screen reader. See the [backlog](backlog.md).
+
+**Measured on 24 December 2026:** the Rust tests run 85% of the lines of the core; Vitest runs 75% of the
+TypeScript in `src/lib`. There is no minimum: a percentage says which code never runs, not whether a test
+is any good. Knowingly left out:
+
+- **The thin files between the rules and real windows**: `lib`, `placement`, `profile_windows`, `phone_task`,
+  and the menus and shortcuts. Their rules are tested in `geometry`, `profiles` and `phone`; starting the
+  real app runs part of the rest.
+- **Finding a Hue Bridge in the network**, and what happens when it gets another address.
+- **The stores of the pages** (`*.svelte.ts`) and dragging windows (`resize.ts`): the screen tests use
+  them, but that is not counted.
+- `lap_log`: only a log.
+
+To measure again; look at rules, errors, stored files and security, not at the total:
+
+```
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked
+cargo llvm-cov --manifest-path src-tauri/Cargo.toml --html      # src-tauri/target/llvm-cov/html
+
+git worktree add --detach ../coverage && cd ../coverage         # so that nothing is added to package.json
+npm ci && npx svelte-kit sync
+npm install --no-save @vitest/coverage-v8@$(node -p "require('vitest/package.json').version")
+npx vitest run --coverage --coverage.include='src/lib/**/*.ts'
+```

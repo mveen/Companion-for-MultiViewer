@@ -187,3 +187,37 @@ async fn unpairing_closes_open_connections_at_once() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(TcpStream::connect(&phone.address).await.is_err());
 }
+
+#[tokio::test]
+async fn too_many_connections_do_not_wear_the_app_out() {
+    let phone = start().await;
+    phone.board.note("field", "1");
+    let mut watching = Vec::new();
+    for _ in 0..32 {
+        let mut stream = phone.watch().await;
+        read_until(&mut stream, "\"payload\":1").await;
+        watching.push(stream);
+    }
+    assert_eq!(phone.ask("GET /phone", "", "").await, "", "one too many gets nothing");
+    // Who is already in, stays; and a place that comes free can be used again.
+    phone.board.note("field", "2");
+    read_until(&mut watching[31], "\"payload\":2").await;
+    phone.board.note("field", "3");
+    watching.truncate(31);
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while !phone.ask("GET /phone", "", "").await.starts_with("HTTP/1.1 200") {
+        assert!(std::time::Instant::now() < end, "no place came free");
+        phone.board.note("field", "4");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test]
+async fn only_reading_the_page_and_sending_an_action_is_possible() {
+    let phone = start().await;
+    for line in ["POST /phone", "DELETE /phone", "PUT /_app/immutable/a.js", "PUT /api/do", "POST /api/events"] {
+        let answer = phone.ask(line, &phone.paired(), r#"{"do":"pauseAll"}"#).await;
+        assert!(answer.starts_with("HTTP/1.1 405"), "{line}: {answer}");
+    }
+    assert!(phone.app.acts.lock().unwrap().is_empty());
+}

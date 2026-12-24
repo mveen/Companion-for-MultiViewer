@@ -30,7 +30,13 @@ body:
       label: Which session and moment?
       placeholder: Race at Spa 2026, lap 12, replay
   - type: textarea
+    id: report
+    attributes:
+      label: Report from the app
+      description: "In the settings window: About Companion (at the bottom), Report a problem, Make the report, Copy the report. Then paste it here. It leaves out keys, addresses and names; have a look at it, because everyone can read this page."
+      render: text
+  - type: textarea
     id: more
     attributes:
       label: Anything else
-      description: "Logs are in ~/Library/Logs/com.mveen.companion-for-multiviewer. Have a look at them before you attach them."
+      description: "If Companion does not open at all: crash.log in ~/Library/Logs/com.mveen.companion-for-multiviewer says why. Remove what is private before you paste it."

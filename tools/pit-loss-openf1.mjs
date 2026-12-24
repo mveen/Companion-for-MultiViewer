@@ -125,6 +125,6 @@ for (const key of keys) {
 const share = (k) => (ratios[k].length ? Math.round(median(ratios[k]) * 100) : null);
 const file = new URL("./data/vsc-pit-loss.json", import.meta.url);
 fs.mkdirSync(new URL("./data/", import.meta.url), { recursive: true });
-fs.writeFileSync(file, JSON.stringify({ source: "OpenF1 (openf1.org)", years: [...new Set(results.map((r) => r.year))].sort(), shares: { vsc: share("vsc"), sc: share("sc"), vscStops: ratios.vsc.length, scStops: ratios.sc.length }, circuits: out }, null, 2) + "\n");
+fs.writeFileSync(file, JSON.stringify({ source: "OpenF1 (openf1.org)", years: [...new Set(results.map((r) => r.year))].sort((a, b) => a - b), shares: { vsc: share("vsc"), sc: share("sc"), vscStops: ratios.vsc.length, scStops: ratios.sc.length }, circuits: out }, null, 2) + "\n");
 console.log(`VSC: ${ratios.vsc.length} stops, median ${share("vsc")} % of the normal loss; SC: ${ratios.sc.length} stops, median ${share("sc")} %`);
 for (const [key, c] of Object.entries(out)) console.log(`${String(key).padStart(4)} ${c.name.padEnd(20)} normal ${c.normal} s, VSC ${c.vsc} s, gain ${c.gain} s (${c.stops} stops)`);

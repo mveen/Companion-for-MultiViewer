@@ -28,6 +28,7 @@ pub mod pit_topics;
 pub mod pits;
 pub mod placement;
 pub mod positions;
+pub mod problem_report;
 pub mod profile_windows;
 pub mod profiles;
 pub mod publish;
@@ -390,7 +391,8 @@ pub fn run() {
             lights_task::lights_preview,
             phone_task::phone_status,
             phone_task::phone_enable,
-            phone_task::phone_unpair
+            phone_task::phone_unpair,
+            problem_report::problem_report_data
         ])
         .build(tauri::generate_context!())
         .expect("error while starting the application")

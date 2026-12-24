@@ -10,7 +10,8 @@ issue will probably be closed, however good it is. The licence lets you do what 
 
 Open an [issue](https://github.com/mveen/Companion-for-MultiViewer/issues/new/choose) and tell us:
 
-- the build number, at the bottom of the settings window, and your MultiViewer version;
+- your MultiViewer version, and the report from the app: **About Companion**, **Report a problem**, at the
+  bottom of the settings window. Or only the build number, which is there too;
 - the session and roughly the lap or time, and whether it was live or a replay;
 - what you saw and what you expected. A screenshot helps.
 

@@ -806,6 +806,18 @@ export const nl: Record<MessageKey, string> = {
   "about.summary.local": "Alles wat Companion bewaart, blijft op je Mac. Niets wordt geüpload of gesynchroniseerd.",
   "about.summary.location": "Je eigen locatie wordt nooit gebruikt of verstuurd. De regenradar stuurt alleen de positie van de baan.",
 
+  "report.title": "Een probleem melden",
+  "report.intro": "Werkt er iets niet? Companion kan verzamelen wat helpt om de oorzaak te vinden: de versies van Companion en macOS, welke vensters open zijn, de instellingen die je hebt veranderd en het laatste deel van de logboeken.",
+  "report.leftOut": "Staat er nooit in: sleutels, adressen, je naam, mappen op je Mac, de namen van je setups of iets anders wat je zelf hebt getypt. Het formulier is openbaar, dus lees het verslag door voordat je het deelt.",
+  "report.make": "Verslag maken",
+  "report.again": "Opnieuw maken",
+  "report.preview": "Het verslag (in het Engels, voor wie je helpt)",
+  "report.copy": "Verslag kopiëren",
+  "report.copied": "Gekopieerd. Plak het in het formulier.",
+  "report.copyFailed": "Kopiëren lukte niet, maar het verslag is geselecteerd: druk op Cmd+C.",
+  "report.nothingSent": "Companion verstuurt niets. Het verslag komt alleen waar jij het plakt.",
+  "report.form": "Het formulier",
+
   "about.conn.title": "Verbindingen",
   "about.conn.intro": "Dit is de volledige lijst. De vensters van de app kunnen geen ander adres bereiken: het beveiligingsbeleid verderop blokkeert dat.",
   "about.conn.ip": "Zoals bij elke website ziet een server waarmee je via internet verbindt je IP-adres. Companion voegt geen naam, account, apparaat-ID, cookies of tracking toe.",
