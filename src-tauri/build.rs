@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "director_choose",
     "director_cut",
     "set_overlay_visible",
+    "bring_window_here",
     "overlay_visibility",
     "window_bounds",
     "set_window_bounds",

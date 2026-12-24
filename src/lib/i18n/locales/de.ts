@@ -64,6 +64,7 @@ export const de: Record<MessageKey, string> = {
   "menu.bar.window": "Fenster",
   "menu.bar.minimise": "Im Dock ablegen",
   "menu.bar.closeWindow": "Fenster schließen",
+  "menu.bar.bringBack": "Verlorene Fenster zurückholen",
 
   "window.racecontrol": "Meldung der Rennleitung",
   "window.crash": "Crash-Erkennung",
@@ -185,6 +186,8 @@ export const de: Record<MessageKey, string> = {
   "config.setup.autoUnmarked": "Jetzt: {session}. Kein Setup ist dafür markiert: Wähle unter „Sichern als …“ die Option „Von selbst bei: {session}“",
   "config.setup.autoOtherScreens": "Jetzt: {session}. Die Setups dafür wurden mit anderen Bildschirmen gesichert: Sichere eines mit den jetzt angeschlossenen",
   "config.moveThis": "Dieses Fenster verschieben",
+  "config.bringHere": "Hierher holen",
+  "config.bringHere.hint": "Setzt das Fenster auf diesen Bildschirm und Schreibtisch",
   "config.moveHidden": "Zeige das Fenster zuerst, um es zu verschieben.",
   "config.arrangeEmpty": "Zeige zuerst ein Fenster, dann kannst du es anordnen.",
   "config.textMode.follow": "Wächst mit",

@@ -138,6 +138,19 @@ async fn set_overlay_visible(app: AppHandle, label: String, visible: bool) -> Re
     overlay_visible(app, label, visible)
 }
 
+/// Puts an overlay window on the screen and desktop you are looking at, wherever it was.
+/// Async, because creating a window must not wait on the main thread.
+#[tauri::command]
+async fn bring_window_here(app: AppHandle, label: String) -> Result<(), String> {
+    if !windows::is_overlay(&label) {
+        return Err(format!("unknown overlay window: {label}"));
+    }
+    placement::bring_here(&app, &label, &[])?;
+    let _ = app.emit("overlay-visibility", OverlayVisibility { label, visible: true });
+    overlays_changed(&app);
+    Ok(())
+}
+
 fn overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), String> {
     if !windows::is_overlay(&label) {
         return Err(format!("unknown overlay window: {label}"));
@@ -379,6 +392,7 @@ pub fn run() {
             director_choose,
             director_cut,
             set_overlay_visible,
+            bring_window_here,
             overlay_visibility,
             placement::window_bounds,
             placement::set_window_bounds,

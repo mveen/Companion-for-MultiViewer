@@ -20,6 +20,7 @@
     "allow-sync-status",
     "allow-sync-now",
     "allow-set-overlay-visible",
+    "allow-bring-window-here",
     "allow-overlay-visibility",
     "allow-set-placing",
     "allow-grow-window",

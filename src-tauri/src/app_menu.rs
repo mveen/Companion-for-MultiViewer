@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter, Manager};
 const ABOUT: &str = "app-menu:about";
 const UPDATES: &str = "app-menu:check-updates";
 const CLOSE: &str = "app-menu:close";
+const BRING_BACK: &str = "app-menu:bring-back";
 const QUIT: &str = "app-menu:quit";
 const ACTUAL_SIZE: &str = "app-menu:actual-size";
 const ZOOM_IN: &str = "app-menu:zoom-in";
@@ -67,6 +68,7 @@ const ENGLISH: &[(&str, &str)] = &[
     ("window", "Window"),
     ("minimise", "Minimise"),
     ("closeWindow", "Close Window"),
+    ("bringBack", "Bring Back Lost Windows"),
 ];
 
 /// The menu texts in the chosen language, as the settings window gave them.
@@ -184,7 +186,12 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         app,
         text("window"),
         true,
-        &[&PredefinedMenuItem::minimize(app, Some(&text("minimise")))?, &close],
+        &[
+            &PredefinedMenuItem::minimize(app, Some(&text("minimise")))?,
+            &close,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, BRING_BACK, text("bringBack"), true, None::<&str>)?,
+        ],
     )?;
     Menu::with_items(app, &[&application, &file, &edit, &view, &playback, &window])
 }
@@ -224,12 +231,7 @@ fn close_focused(app: &AppHandle) {
 /// Brings the settings window to the front and lets it handle the `event`:
 /// showing the About view, or looking for an update.
 fn show_config_with(app: &AppHandle, event: &str) {
-    let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
-    let _ = window.unminimize();
-    if let Err(e) = window.show() {
-        eprintln!("[companion] could not show the configuration window: {e}");
-    }
-    let _ = window.set_focus();
+    placement::show_config_in_view(app);
     if let Err(e) = app.emit_to(windows::CONFIG, event, ()) {
         eprintln!("[companion] could not send {event} to the configuration window: {e}");
     }
@@ -245,6 +247,7 @@ pub fn handle(app: &AppHandle, id: &str) {
         IMPORT => show_config_with(app, "import-settings"),
         SHORTCUTS => show_config_with(app, "show-shortcuts"),
         CLOSE => close_focused(app),
+        BRING_BACK => placement::bring_back_lost(app),
         ACTUAL_SIZE => zoom::change(app, zoom::Change::Reset),
         ZOOM_IN => zoom::change(app, zoom::Change::In),
         ZOOM_OUT => zoom::change(app, zoom::Change::Out),
@@ -284,7 +287,20 @@ mod tests {
 
     #[test]
     fn menu_ids_do_not_clash_with_the_window_menu() {
-        for id in [ABOUT, UPDATES, CLOSE, QUIT, ACTUAL_SIZE, ZOOM_IN, ZOOM_OUT, EXPORT, IMPORT, SHORTCUTS, PLAYBACK] {
+        for id in [
+            ABOUT,
+            UPDATES,
+            CLOSE,
+            BRING_BACK,
+            QUIT,
+            ACTUAL_SIZE,
+            ZOOM_IN,
+            ZOOM_OUT,
+            EXPORT,
+            IMPORT,
+            SHORTCUTS,
+            PLAYBACK,
+        ] {
             assert!(id.starts_with("app-menu:"));
         }
     }

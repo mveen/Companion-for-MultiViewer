@@ -1,7 +1,7 @@
 <script lang="ts">
   // The page of one window: what it is, whether it is open, and its settings.
   import { fitsFilter, type WindowFilter } from "../configView";
-  import { MOVE_ICON, TILE_ICONS } from "../configIcons";
+  import { BRING_ICON, MOVE_ICON, TILE_ICONS } from "../configIcons";
   import { i18n } from "../i18n/i18n.svelte";
   import { settings } from "../settings.svelte";
   import { usefulIn, type WindowName } from "../windows";
@@ -66,6 +66,7 @@
           <div class="inline">
             <DriverSelect value={number} labelledby={`s-${label}`} none={i18n.t("config.noDriver")} onchange={(n) => setDriver(slot, n)} />
             {#if core.visible[label]}
+              <button class="ghost icon" aria-label={`${i18n.t("config.bringHere")}: ${i18n.t("config.window.driver")} ${slot + 1}`} title={`${i18n.t("config.bringHere")}: ${i18n.t("config.bringHere.hint")}`} onclick={() => core.bringHere(label)}><Icon d={BRING_ICON} size={18} /></button>
               <button class={["ghost icon", { active: core.placing.includes(label) }]} aria-label={`${i18n.t("config.move")}: ${i18n.t("config.window.driver")} ${slot + 1}`} title={i18n.t("config.move")} onclick={() => core.place(label)}><Icon d={MOVE_ICON} size={18} /></button>
             {/if}
             <Switch
@@ -82,7 +83,10 @@
       <div class="row">
         {#if core.visible[name]}
           <span class="muted">{i18n.t("config.arrangeHint")}</span>
-          <button class={["ghost", { active: core.placing.includes(name) }]} onclick={() => core.place(name)}>{i18n.t("config.moveThis")}</button>
+          <div class="inline fetch">
+            <button class="ghost" title={i18n.t("config.bringHere.hint")} onclick={() => core.bringHere(name)}>{i18n.t("config.bringHere")}</button>
+            <button class={["ghost", { active: core.placing.includes(name) }]} onclick={() => core.place(name)}>{i18n.t("config.moveThis")}</button>
+          </div>
         {:else}
           <span class="muted">{i18n.t("config.moveHidden")}</span>
         {/if}
@@ -131,6 +135,13 @@
   .row > .slot {
     flex: none;
     white-space: nowrap;
+  }
+  /* Longer texts than the English ones put the buttons below each other, never outside the window. */
+  .fetch {
+    flex: 0 0 auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
   @media (max-width: 480px) {
     .head {

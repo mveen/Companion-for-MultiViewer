@@ -110,6 +110,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       director_cut: { ok: true },
       set_window_bounds: null,
       grow_window: null,
+      bring_window_here: null,
       look_for_update: { update: null, testFailed: false },
       set_placing: null,
       ...answers,
@@ -540,6 +541,18 @@ describe("the configuration window", () => {
     await page.getByLabel("Show sectors as").selectOption("circuit");
     await page.getByLabel("Drivers on the circuit").selectOption("all");
     expect(await saved()).toMatchObject({ sectorsView: "circuit", sectorsDrivers: "all" });
+    await check(opened);
+  });
+
+  it.concurrent("brings a window to this screen, also a driver window", async ({ expect }) => {
+    const opened = await open("config", "en", onCircuit, null, {}, { ...answers, overlay_visibility: { sectors: true, driver1: true } });
+    const { page } = opened;
+    await page.locator("#tile-sectors .pick").click();
+    await page.getByRole("button", { name: "Bring here" }).click();
+    await page.locator("#tile-driver .pick").click();
+    await page.getByRole("button", { name: "Bring here: My driver 1" }).click();
+    const calls = await page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "bring_window_here"));
+    expect(calls.map((c) => c.args)).toEqual([{ label: "sectors" }, { label: "driver1" }]);
     await check(opened);
   });
 

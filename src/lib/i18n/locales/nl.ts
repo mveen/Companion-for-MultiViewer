@@ -63,6 +63,7 @@ export const nl: Record<MessageKey, string> = {
   "menu.bar.window": "Venster",
   "menu.bar.minimise": "Minimaliseer",
   "menu.bar.closeWindow": "Sluit venster",
+  "menu.bar.bringBack": "Haal kwijtgeraakte vensters terug",
 
   "window.racecontrol": "Race control-bericht",
   "window.crash": "Crashdetectie",
@@ -184,6 +185,8 @@ export const nl: Record<MessageKey, string> = {
   "config.setup.autoUnmarked": "Nu: {session}. Geen setup gemarkeerd: kies bij Bewaren als… “Vanzelf bij {session}”",
   "config.setup.autoOtherScreens": "Nu: {session}. De setups hiervoor zijn met andere schermen bewaard: bewaar er een met de schermen van nu",
   "config.moveThis": "Dit venster verplaatsen",
+  "config.bringHere": "Hierheen halen",
+  "config.bringHere.hint": "Zet het venster op dit scherm en bureaublad",
   "config.moveHidden": "Toon het venster eerst om het te verplaatsen.",
   "config.arrangeEmpty": "Toon eerst een venster, dan kun je het indelen.",
   "config.textMode.follow": "Groeit mee",

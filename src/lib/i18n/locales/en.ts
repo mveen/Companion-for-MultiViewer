@@ -64,6 +64,7 @@ export const en = {
   "menu.bar.window": "Window",
   "menu.bar.minimise": "Minimise",
   "menu.bar.closeWindow": "Close Window",
+  "menu.bar.bringBack": "Bring Back Lost Windows",
 
   "window.racecontrol": "Race control message",
   "window.crash": "Crash detection",
@@ -185,6 +186,8 @@ export const en = {
   "config.setup.autoUnmarked": "Now: {session}. No setup is marked for it: choose “Automatically for {session}” under Save as…",
   "config.setup.autoOtherScreens": "Now: {session}. The setups for it were saved with other screens: save one with the screens connected now",
   "config.moveThis": "Move this window",
+  "config.bringHere": "Bring here",
+  "config.bringHere.hint": "Puts the window on this screen and desktop",
   "config.moveHidden": "Show the window first to move it.",
   "config.arrangeEmpty": "Show a window first, then you can arrange it.",
   "config.textMode.follow": "Grows with window",

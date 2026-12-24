@@ -114,6 +114,8 @@ Rules:
   **Done**. So even a window that is normally invisible can be found.
 - **Moving**: drag anywhere. **Locking**: Done, Esc or Enter. **Unlocking**: click the window; in a window
   with buttons, its title bar.
+- **Never out of reach**: a window that is not on any screen comes to the active one when you show or move it,
+  and **Bring here** in the settings window fetches it from anywhere, also from another desktop.
 - Place and size are remembered per window, and per named setup.
 - **On top** by default. Right-click for Reload and Always on top.
 - A window has a smallest size, in `src/lib/windows.ts`, at which it is still readable. When it gets
