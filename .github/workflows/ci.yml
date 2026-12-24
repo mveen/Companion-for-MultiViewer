@@ -1,8 +1,8 @@
 # Runs the same checks as `npm run verify` on every pull request and every push to main:
-# web tests, svelte-check, build, screen tests, Rust tests and clippy.
+# web tests, ESLint, svelte-check, build, screen tests, Rust tests and clippy.
 #
 # Two jobs that run side by side, so the total time is that of the slowest:
-#   - web:  vitest, svelte-check, the build and the screen tests (no Rust needed)
+#   - web:  vitest, ESLint, svelte-check, the build and the screen tests (no Rust needed)
 #   - rust: clippy and cargo test (with a cache of the compiled dependencies)
 #
 # Runs on Linux. While a repository is private, that counts 1x towards GitHub's free
@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   web:
-    name: Web (vitest, svelte-check, build, screens)
+    name: Web (vitest, ESLint, svelte-check, build, screens)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -38,6 +38,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run lint
       - run: npm run check
       - run: npm run build
       # Opens every window of the build in the Chrome that GitHub already has installed.

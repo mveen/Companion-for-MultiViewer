@@ -196,7 +196,7 @@ class Live {
       this.sessionType ??= current.sessionType ?? null;
       this.sync ??= sync;
       if (this.away.state === "off") this.away = normalizeAway(away);
-    })();
+    })().catch((e) => console.error("could not follow the live data", e));
 
     return () => {
       alive = false;

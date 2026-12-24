@@ -45,7 +45,6 @@ export const i18n = {
       /* storage unavailable: the choice just lasts until the app closes */
     }
   },
-  t(key: MessageKey, params?: Params): string {
-    return translate(current, key, params);
-  },
+  // An arrow function, so `i18n.t` can be passed on by itself.
+  t: (key: MessageKey, params?: Params): string => translate(current, key, params),
 };

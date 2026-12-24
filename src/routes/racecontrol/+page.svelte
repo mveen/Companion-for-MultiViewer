@@ -122,14 +122,14 @@
     <span class="stripe"></span>
     <div class="text" bind:this={text}>
       {#if place.placing}
-        {#each lines as line}
+        {#each lines as line, i (i)}
           <div class="line">{line}</div>
         {/each}
       {:else if current}
-        {#each lines as line, i}
+        {#each lines as line, i (i)}
           <div class="line">
             {#if i === 0 && lap}<span class="lap">{lap}</span>{/if}
-            {#each segments(line, current.drivers, current.kind === "penaltyServed") as part}
+            {#each segments(line, current.drivers, current.kind === "penaltyServed") as part, n (n)}
               <span
                 class:driver={!!part.colour}
                 class:red={part.tone === "red"}

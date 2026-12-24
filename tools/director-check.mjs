@@ -50,7 +50,6 @@ async function schema() {
   console.log(`Player types: ${kind?.enumValues?.map((v) => v.name).join(", ") ?? "unknown"}`);
   const other = sc.mutationType.fields.map((f) => f.name).filter((n) => !/^player/i.test(n));
   console.log(`Other commands: ${other.join(", ") || "none"}\n`);
-  return sc.mutationType.fields;
 }
 
 // Switches as Companion does (director.rs): load the new onboard hidden behind the old one,
@@ -148,7 +147,7 @@ async function swap(old, tla, lead) {
 
 async function main() {
   console.log(`MultiViewer at ${URL_}\n`);
-  const fields = await schema();
+  await schema();
   const list = await players();
   console.log("Open players:");
   if (!list.length) console.log("  (none)");

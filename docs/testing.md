@@ -12,6 +12,7 @@ macOS and of the real MultiViewer, is tried by hand on a Mac.
 | --- | --- | --- | --- |
 | Rules, web side | Calculations and display rules in `src/lib` | [Vitest](https://vitest.dev/) | `npm test` |
 | Agreements | Windows, permissions, languages, privacy page and documentation match the code | Vitest | `npm test` |
+| Mistakes | Code that is probably wrong in `src` and `tools`: a forgotten promise, something unused | [ESLint](https://eslint.org/) | `npm run lint` |
 | Types | TypeScript and Svelte | svelte-check | `npm run check` |
 | Rules, core | Calculations in `src-tauri/src`, tested in the file itself | cargo test | `cargo test --manifest-path src-tauri/Cargo.toml` |
 | Whole core | The real loop against a fake server for MultiViewer, the phone and the Hue Bridge | cargo test | in `src-tauri/tests` |
