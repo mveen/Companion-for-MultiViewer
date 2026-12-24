@@ -38,6 +38,8 @@ const SETUP = {
   windows: { battles: { x: 10, y: 20, w: 500, h: 300 }, director: { x: 1700, y: 20, w: 440, h: 520 } },
   screens: [SCREEN],
 };
+/** A window on a screen that is not connected now. */
+const ELSEWHERE = { radar: { x: 4000, y: 100, w: 400, h: 400 } };
 /** For each step. It normally takes a few seconds; a busy computer may need more. */
 const WAIT_MS = 60_000;
 /** After everything works, the app must keep running this long. */
@@ -187,6 +189,8 @@ async function check() {
   for (const folder of [settings, join(dir, "run")]) mkdirSync(folder, { recursive: true, mode: 0o700 });
   writeFileSync(join(settings, "phone.json"), JSON.stringify({ enabled: true, key }));
   writeFileSync(join(settings, "window-setups.json"), JSON.stringify([SETUP]));
+  const positions = join(settings, "window-positions.json");
+  writeFileSync(positions, JSON.stringify(ELSEWHERE));
 
   const display = await startScreen();
   const port = await freePort();
@@ -233,6 +237,10 @@ async function check() {
       return true;
     });
   }
+  await until("opening the setup keeps the place of a window on a screen that is not connected", app, () => {
+    const saved = JSON.parse(readFileSync(positions, "utf8"));
+    return saved.battles?.x === SETUP.windows.battles.x && saved.radar?.x === ELSEWHERE.radar.x;
+  });
   await until("the Director window works with the race", app, () => heard["director-state"]?.payload?.canNext === true);
   await until("a jump back on the phone reaches MultiViewer", app, async () => {
     const { number, body } = phone.press({ do: "back" });

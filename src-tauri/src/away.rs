@@ -135,17 +135,37 @@ pub fn last_track() -> Option<i64> {
 }
 
 #[derive(Default)]
-pub struct Away(Mutex<AwayStatus>);
+pub struct Away(Mutex<Marked>);
+
+#[derive(Default)]
+struct Marked {
+    status: AwayStatus,
+    /// The session MultiViewer shows (`SessionType::id`).
+    session: Option<String>,
+}
 
 impl Away {
     pub fn status(&self) -> AwayStatus {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).status.clone()
     }
 
     pub fn toggle(&self, track: i64, wall: i64, seen: Seen<'_>) -> AwayStatus {
-        let mut status = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        *status = status.toggled(track, wall, seen);
-        status.clone()
+        let mut marked = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        marked.status = marked.status.toggled(track, wall, seen);
+        marked.status.clone()
+    }
+
+    /// Which session is on now. Another one than before starts over: gives the new status if
+    /// that changed something.
+    pub fn follow(&self, session: Option<&str>) -> Option<AwayStatus> {
+        let session = session?;
+        let mut marked = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let before = marked.session.replace(session.to_string());
+        if before.is_none_or(|b| b == session) || marked.status.state == AwayState::Off {
+            return None;
+        }
+        marked.status = AwayStatus::default();
+        Some(marked.status.clone())
     }
 }
 
@@ -237,5 +257,18 @@ mod tests {
         assert_eq!(v["sinceLap"], 3);
         assert_eq!(v["markedAt"], 2);
         assert_eq!(v["before"][0]["position"], 1);
+    }
+
+    #[test]
+    fn another_session_starts_over() {
+        let away = Away::default();
+        // Marked before the first session was on: that one is the one you walk away from.
+        away.toggle(1_000, 0, Seen::default());
+        assert_eq!(away.follow(Some("quali")), None);
+        assert_eq!(away.follow(Some("quali")), None);
+        assert_eq!(away.status().state, AwayState::Away);
+        assert_eq!(away.follow(Some("race")), Some(AwayStatus::default()));
+        assert_eq!(away.status().state, AwayState::Off);
+        assert_eq!(away.follow(Some("quali")), None, "nothing to change");
     }
 }

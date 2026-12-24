@@ -37,6 +37,9 @@ const FIELD_EVERY: Duration = Duration::from_millis(440);
 pub enum Reset {
     /// Measurements are missing: only the crash detection starts again.
     Gap,
+    /// Nobody needed the speeds of the cars for a while, and now someone does. As with a jump:
+    /// a car that already stands still is no news.
+    Unwatched,
     /// MultiViewer no longer shows a session.
     NoSession,
     /// Companion jumped to another moment in the video.
@@ -93,8 +96,11 @@ impl Session {
 
     /// The only place where the memory starts again.
     pub fn reset(&mut self, why: Reset) {
-        self.detector.reset();
-        if why == Reset::Gap {
+        match why {
+            Reset::Gap | Reset::NoSession => self.detector.reset(),
+            Reset::Unwatched | Reset::Jump => self.detector.reset_unseen(),
+        }
+        if matches!(why, Reset::Gap | Reset::Unwatched) {
             return;
         }
         // After this, the race control message window does not show old messages again.
@@ -127,6 +133,7 @@ impl Session {
         out.set("tyres", |s| &mut s.tyres, None);
         out.set("weekend", |s| &mut s.weekend, None);
         out.set("quali", |s| &mut s.quali, None);
+        out.set("pits", |s| &mut s.pits, None);
     }
 
     /// Processes one measurement and updates the windows. `active`: an overlay is visible;

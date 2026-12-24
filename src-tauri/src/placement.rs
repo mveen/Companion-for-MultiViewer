@@ -263,17 +263,18 @@ pub fn show_config_in_view(app: &AppHandle) {
 }
 
 /// At start: puts the windows back where the user placed them earlier.
-/// A saved position that is no longer on a screen is forgotten.
+/// A saved position on a screen that is not connected now stays saved, for when it is back.
 pub fn restore(app: &AppHandle) {
     let text = config_file(app).and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
-    let monitors = monitor_rects(app);
     let mut saved = geometry::parse_saved(&text);
-    saved.retain(|label, rect| windows::is_overlay(label) && geometry::visible_enough(rect, &monitors));
+    saved.retain(|label, _| windows::is_overlay(label));
     for (label, rect) in &mut saved {
         let (min_w, min_h) = windows::min_size(label);
         let Some(usable) = geometry::clamp_rect(*rect, min_w, min_h) else { continue };
         *rect = usable;
-        if let Some(window) = app.get_webview_window(label)
+        // Such a window gets a place in view as soon as it opens (`ensure_window`).
+        if !is_lost(app, rect)
+            && let Some(window) = app.get_webview_window(label)
             && let Err(e) = apply(&window, usable)
         {
             eprintln!("[companion] could not restore window {label}: {e}");

@@ -62,7 +62,11 @@ struct TauriSink(AppHandle);
 
 impl EventSink for TauriSink {
     fn emit(&self, event: &str, payload: Value) {
+        let away = (event == "sessionType").then(|| self.0.state::<away::Away>().follow(payload["id"].as_str()));
         let _ = self.0.emit(event, payload);
+        if let Some(status) = away.flatten() {
+            let _ = self.0.emit("away", &status);
+        }
     }
 }
 
@@ -146,6 +150,7 @@ async fn bring_window_here(app: AppHandle, label: String) -> Result<(), String> 
         return Err(format!("unknown overlay window: {label}"));
     }
     placement::bring_here(&app, &label, &[])?;
+    shortcuts::forget_hidden(&app, &label);
     let _ = app.emit("overlay-visibility", OverlayVisibility { label, visible: true });
     overlays_changed(&app);
     Ok(())
@@ -175,6 +180,7 @@ fn overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), S
         placement::end_placing(&app, &label);
         window.hide().map_err(|e| e.to_string())?;
     }
+    shortcuts::forget_hidden(&app, &label);
     // Windows that only do work when they are open (the radar) hear it here.
     let _ = app.emit("overlay-visibility", OverlayVisibility { label, visible });
     overlays_changed(&app);

@@ -22,7 +22,6 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
@@ -234,8 +233,17 @@ struct Server<H> {
     host: Arc<H>,
     board: Board,
     sessions: Mutex<Sessions>,
-    phones: AtomicUsize,
+    /// How many are watching. Held while telling the host, so that the counts arrive in order.
+    phones: Mutex<usize>,
     stop: watch::Receiver<bool>,
+}
+
+impl<H: Host> Server<H> {
+    fn count(&self, change: impl FnOnce(usize) -> usize) {
+        let mut phones = self.phones.lock().unwrap_or_else(|e| e.into_inner());
+        *phones = change(*phones);
+        self.host.phones(*phones);
+    }
 }
 
 /// Counts a watching phone until the connection is gone; then its session ends too.
@@ -243,8 +251,7 @@ struct Watching<H: Host>(Arc<Server<H>>, Id);
 
 impl<H: Host> Watching<H> {
     fn new(server: Arc<Server<H>>, id: Id) -> Self {
-        let count = server.phones.fetch_add(1, Ordering::SeqCst) + 1;
-        server.host.phones(count);
+        server.count(|n| n + 1);
         Watching(server, id)
     }
 }
@@ -252,8 +259,7 @@ impl<H: Host> Watching<H> {
 impl<H: Host> Drop for Watching<H> {
     fn drop(&mut self) {
         self.0.sessions().close(&self.1);
-        let count = self.0.phones.fetch_sub(1, Ordering::SeqCst) - 1;
-        self.0.host.phones(count);
+        self.0.count(|n| n - 1);
     }
 }
 
@@ -481,7 +487,7 @@ pub async fn serve<H: Host>(
         return eprintln!("[companion] phone: no valid key");
     };
     let sessions = Mutex::new(sessions);
-    let server = Arc::new(Server { host, board, sessions, phones: AtomicUsize::new(0), stop: stop.clone() });
+    let server = Arc::new(Server { host, board, sessions, phones: Mutex::new(0), stop: stop.clone() });
     let room = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
         let (stream, peer) = tokio::select! {
