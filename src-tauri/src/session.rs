@@ -262,7 +262,7 @@ impl Session {
                 },
             })
             .collect();
-        let now = weekend::Now { key, name, start_ms, memory: &self.lap_memory, cars };
+        let now = weekend::Now { meeting, key, name, start_ms, memory: &self.lap_memory, cars };
         let known = self.weekend.lock().unwrap_or_else(|e| e.into_inner());
         Some(weekend::board(&known.store, Some(&now), tyres::FUEL_S_PER_LAP, now_ms))
     }

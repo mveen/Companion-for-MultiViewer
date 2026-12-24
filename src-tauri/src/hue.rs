@@ -191,6 +191,9 @@ impl Link {
     fn new(address: &str, key: String, expected: Option<String>) -> Result<Link, HueError> {
         let address = local_address(address)?;
         let seen = Arc::new(Mutex::new(None));
+        // rustls calls ring outdated because it has no post-quantum encryption. A Bridge has none
+        // either, and what we send stays in your own network.
+        #[allow(deprecated)]
         let provider = provider::default_provider();
         let verifier = Pinned { expected, seen: seen.clone(), provider: provider.clone() };
         let tls = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
