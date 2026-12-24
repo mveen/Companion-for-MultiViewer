@@ -50,6 +50,9 @@ Updates installed this way do not need the **Open Anyway** step again.
 - **Sector overview**: session time left, track status, and flags and slippery
   surface per marshal sector: as blocks, or drawn on the shape of the circuit with,
   if you like, your drivers or all cars on it (choose this in the window's settings).
+  Your drivers and the cars at a flag have their name; the others show their racing number.
+  Where cars are too close together for that, some are a dot in their team colour: a larger
+  window shows more numbers.
   A window that is too small for the circuit shows the blocks; the settings then say so,
   with a button to make it larger.
   The circuit has north at the top; you can turn it, and every circuit remembers how.
@@ -391,7 +394,8 @@ The settings window also has:
   are connected now.
 - **Export settings** and **Import settings** (at the bottom): all settings, window
   positions and setups in one file, as a backup or to move to another Mac. Importing
-  asks for confirmation first. Logs are not included.
+  asks for confirmation first. If something goes wrong, your old settings stay. Logs are
+  not included.
 - **Shortcuts** (at the bottom): change, switch off or reset each keyboard shortcut,
   and how many seconds before the restart a skip lands.
 - A notice when MultiViewer sends data that Companion does not recognise, for

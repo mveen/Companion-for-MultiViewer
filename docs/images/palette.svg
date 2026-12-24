@@ -16,8 +16,8 @@
 <text x="16" y="188" class="n">--text-soft</text><text x="16" y="203" class="h">#c9d3e8</text>
 <rect x="208" y="132" width="168" height="40" rx="2" fill="#e5090a" stroke="#808080" stroke-opacity=".5"/>
 <text x="208" y="188" class="n">--f1-red</text><text x="208" y="203" class="h">#e5090a</text>
-<rect x="400" y="132" width="168" height="40" rx="2" fill="#ff3b3b" stroke="#808080" stroke-opacity=".5"/>
-<text x="400" y="188" class="n">--red-text</text><text x="400" y="203" class="h">#ff3b3b</text>
+<rect x="400" y="132" width="168" height="40" rx="2" fill="#ff5050" stroke="#808080" stroke-opacity=".5"/>
+<text x="400" y="188" class="n">--red-text</text><text x="400" y="203" class="h">#ff5050</text>
 <rect x="592" y="132" width="168" height="40" rx="2" fill="#1e3a70" stroke="#808080" stroke-opacity=".5"/>
 <text x="592" y="188" class="n">--message-blue</text><text x="592" y="203" class="h">#1e3a70</text>
 <rect x="784" y="132" width="168" height="40" rx="2" fill="#f0d62a" stroke="#808080" stroke-opacity=".5"/>

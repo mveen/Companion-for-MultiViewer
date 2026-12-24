@@ -1,8 +1,8 @@
 //! Fills in laps that Companion did not see itself, from the OpenF1 archive.
 
-use crate::common::{epoch_ms, http_client};
+use crate::common::epoch_ms;
 use crate::laps::{LapMemory, LapRecord};
-use crate::openf1;
+use crate::openf1::{self, OpenF1};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -23,24 +23,18 @@ struct State {
 }
 
 pub struct LapArchive {
-    http: reqwest::Client,
-    base: String,
+    openf1: OpenF1,
     state: Arc<Mutex<State>>,
 }
 
 impl LapArchive {
-    /// Address of OpenF1: `COMPANION_OPENF1_URL` or the default address.
-    pub fn from_env() -> Self {
-        LapArchive::new(std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| openf1::DEFAULT_URL.to_string()))
+    pub fn new(openf1: OpenF1) -> Self {
+        LapArchive { openf1, state: Arc::default() }
     }
 
-    pub fn new(base: String) -> Self {
-        LapArchive { http: http_client(openf1::TIMEOUT), base, state: Arc::default() }
-    }
-
-    /// Connection and address, for anyone who needs more from OpenF1.
-    pub fn source(&self) -> (&reqwest::Client, &str) {
-        (&self.http, &self.base)
+    /// For anyone who needs more from OpenF1.
+    pub fn source(&self) -> &OpenF1 {
+        &self.openf1
     }
 
     /// Asks the archive if laps are missing, it is a replay and the session has not been read
@@ -70,9 +64,9 @@ impl LapArchive {
         a.in_flight = true;
         a.last_attempt = Some((session.clone(), Instant::now()));
         drop(a);
-        let (archive, http, base) = (self.state.clone(), self.http.clone(), self.base.clone());
+        let (archive, openf1) = (self.state.clone(), self.openf1.clone());
         tokio::spawn(async move {
-            let result = openf1::fetch(&http, &base, &wanted).await;
+            let result = openf1::fetch(&openf1, &wanted).await;
             let mut a = archive.lock().unwrap_or_else(|e| e.into_inner());
             a.in_flight = false;
             match result {

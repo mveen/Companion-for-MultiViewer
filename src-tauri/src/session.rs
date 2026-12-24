@@ -11,7 +11,7 @@ use crate::model::{
     session_remaining,
 };
 use crate::multiviewer::MultiViewer;
-use crate::openf1;
+use crate::openf1::{self, OpenF1};
 use crate::passes::PassTracker;
 use crate::pit_topics::PitTopics;
 use crate::pits::PitLog;
@@ -74,7 +74,7 @@ impl Session {
             jumps_seen: hint.as_ref().map_or(0, TrackHint::jumps),
             hint,
             circuits,
-            archive: LapArchive::from_env(),
+            archive: LapArchive::new(OpenF1::shared()),
             weekend: SharedWeekend::default(),
             lap_memory: LapMemory::default(),
             moments: MomentLog::default(),
@@ -244,9 +244,8 @@ impl Session {
     /// current session from the lap memory.
     fn weekend_board(&self, state: &Value, field: &Field, active: bool) -> Option<WeekendBoard> {
         let (meeting, key, name, start_ms) = session_keys(state)?;
-        let (http, base) = self.archive.source();
         let now_ms = epoch_ms() as i64;
-        weekend_fetch::tick(&self.weekend, http, base, meeting, key, now_ms, active);
+        weekend_fetch::tick(&self.weekend, self.archive.source(), meeting, key, now_ms, active);
         let cars = field
             .cars
             .iter()

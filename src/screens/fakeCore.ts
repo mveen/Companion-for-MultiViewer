@@ -4,7 +4,7 @@
 export type FakeCore = {
   /** Label of the window, as in tauri.conf.json. */
   label: string;
-  /** What each command answers. Any other command counts as a mistake. */
+  /** What each command answers; `{ fails: "reason" }` makes it fail. Any other command counts as a mistake. */
   answers: Record<string, unknown>;
   /** Put in localStorage before the page starts. */
   storage: Record<string, string>;
@@ -51,7 +51,11 @@ export function installFakeCore({ label, answers, storage }: FakeCore) {
         throw new Error(`unknown command: ${command}`);
       }
       calls.push({ command, args });
-      return answers[command];
+      const answer = answers[command];
+      const reason = (answer as { fails?: string } | null)?.fails;
+      // Not really an Error: Rust gives plain text, and the pages count on that.
+      if (reason !== undefined) throw reason as unknown as Error;
+      return answer;
     },
   };
   Object.assign(window, {

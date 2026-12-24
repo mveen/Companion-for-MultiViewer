@@ -126,8 +126,8 @@ pub fn red_flag_end(status: &[Status], now: i64) -> Option<i64> {
 }
 
 /// Fetches all race control messages of this session from OpenF1.
-pub async fn fetch(http: &reqwest::Client, base: &str, session: &crate::openf1::SessionRef) -> Result<Archive, String> {
-    let rows = crate::openf1::race_control(http, base, session).await?;
+pub async fn fetch(openf1: &crate::openf1::OpenF1, session: &crate::openf1::SessionRef) -> Result<Archive, String> {
+    let rows = crate::openf1::race_control(openf1, session).await?;
     let messages = parse_messages(&rows);
     if messages.is_empty() {
         return Err("emptyArchive".to_string());

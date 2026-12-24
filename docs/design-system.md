@@ -45,7 +45,7 @@ What they mean in the overlay windows:
 | --- | --- | --- |
 | Surfaces | `--panel`, `--panel-raised`, `--hairline` | Window, title bar and raised parts, thin lines |
 | Text | `--text`, `--text-soft`, `--text-muted` | Main text, supporting text, labels and units |
-| Accent | `--f1-red` | The stripe that marks a title. **Not for text** on a panel (3.5:1): red words use `--red-text` (4.8:1) |
+| Accent | `--f1-red` | The stripe that marks a title. **Not for text** on a panel (3.5:1): red words use `--red-text` (5.2:1) |
 | Flags | `--flag-yellow`, `--flag-red`, `--flag-green`, `--flag-blue` | Only for flags and track status |
 | Better or worse | `--good`, `--bad`; as a label with `-bg` and `-soft`; `--doubt-bg`, `--doubt-soft` | Time, places and tyres gained or lost, and doubt in between |
 | Pits | `--pit-orange` | A car in the pit lane or on its out lap |
@@ -68,7 +68,10 @@ Rules:
 - A colour used in more than one place gets a name in the theme (a test checks this). A colour with its own meaning gets its own
   name, even when the value is the same: `--flag-red` and `--f1-red`.
 - Text has a contrast of at least 4.5:1; large text and signs at least 3:1 (WCAG 2.2 AA). On a panel,
-  `--text` has 16.9:1, `--text-soft` 11.2:1 and `--text-muted` 6.1:1.
+  `--text` has 16.9:1, `--text-soft` 11.2:1 and `--text-muted` 6.1:1. A race control message lies over the
+  picture on `--message-bg`: words and team colours keep 4.5:1 there, even over white (a test checks this).
+- What no longer counts, such as a driver who is knocked out, is all in `--text-muted`. Never fade text with
+  `opacity`: that takes the contrast away.
 
 ## Type
 
