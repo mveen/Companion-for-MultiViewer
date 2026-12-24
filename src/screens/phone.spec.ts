@@ -234,6 +234,17 @@ describe("the page on the phone", () => {
     });
   });
 
+  it("a tap on a name lights him up", async () => {
+    await withPhone(replay(race.shared), PORTRAIT, async (page, mac) => {
+      await page.getByRole("navigation").getByRole("button").nth(2).click();
+      const name = page.locator("li [data-driver='16']").last();
+      await name.tap();
+      await expect.poll(() => mac.acts).toEqual([{ do: "click", number: "16" }]);
+      mac.send("clicked", "16");
+      await expect.poll(() => page.locator("li[data-clicked-row] [data-clicked]").count()).toBe(1);
+    });
+  });
+
   it("steps away and comes back to what you missed", async () => {
     await withPhone(replay(race.shared), PORTRAIT, async (page, mac) => {
       await text(page, "Hamilton");

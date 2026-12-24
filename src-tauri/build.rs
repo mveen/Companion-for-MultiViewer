@@ -11,6 +11,7 @@ const COMMANDS: &[&str] = &[
     "set_menu_texts",
     "set_crash_display_seconds",
     "set_car_positions",
+    "click_driver",
     "set_sync_config",
     "sync_status",
     "sync_now",

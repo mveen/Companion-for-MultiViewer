@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "clicks",
+  "description": "Windows with names of drivers: click one to light him up everywhere",
+  "windows": [
+    "moments",
+    "battles",
+    "quali",
+    "potential",
+    "pits",
+    "tyres",
+    "longruns",
+    "crossover",
+    "director",
+    "driver1",
+    "driver2",
+    "driver3",
+    "driver4"
+  ],
+  "permissions": [
+    "allow-click-driver"
+  ]
+}

@@ -2,7 +2,7 @@
 // (src-tauri/src/ts_types.rs): change those, not this file.
 
 /** Everything a phone may have done. */
-export type Act = { "do": "pauseAll" } | { "do": "back" } | { "do": "forward" } | { "do": "skipRedFlag" } | { "do": "return" } | { "do": "away" } | { "do": "jump", at: number, before: number, } | { "do": "directorHold", on: boolean, } | { "do": "directorNext" };
+export type Act = { "do": "pauseAll" } | { "do": "back" } | { "do": "forward" } | { "do": "skipRedFlag" } | { "do": "return" } | { "do": "away" } | { "do": "jump", at: number, before: number, } | { "do": "directorHold", on: boolean, } | { "do": "directorNext" } | { "do": "click", number: string, };
 
 export type AwayState = "off" | "away" | "back";
 
@@ -493,6 +493,8 @@ export type Shared = {
   sessionType: SessionType | null,
   /** Parts that MultiViewer does not deliver as expected (any more); see `contract`. */
   dataIssues: Array<DataIssue>,
+  /** Racing number of the driver you clicked (`clicked`), until the next session. */
+  clicked: string | null,
 };
 
 /** What a shortcut does. The names are the keys in the settings. */

@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
+  import { clickedSlot } from "../../lib/clicked";
+  import { clickDriver, driverName } from "../../lib/driverName";
   import { penaltyText, trendText } from "../../lib/driverText";
+  import { listenAll } from "../../lib/events";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
@@ -20,13 +24,16 @@
   import { againstPace, practicePace, wearText } from "../../lib/weekend";
   import { waitingKey } from "../../lib/windowData";
   import { buildDriverMenu, pickedDriver, setDriverMenu } from "../../lib/windowMenu";
-  import { minSize } from "../../lib/windows";
+  import { DRIVER_LABELS, minSize } from "../../lib/windows";
 
   const MIN = minSize("driver");
   const label = getCurrentWindow().label;
   const slot = Math.max(0, Number(label.replace("driver", "")) - 1);
 
-  const number = $derived(settings.value.drivers[slot] ?? "");
+  // The driver you clicked in any window takes the place of your own for a while.
+  let open = $state<readonly boolean[]>([]);
+  const guest = $derived(clickedSlot(live.clicked, settings.value.drivers, open) === slot);
+  const number = $derived(guest ? live.clicked! : (settings.value.drivers[slot] ?? ""));
   const connected = $derived(live.connection?.kind === "connected");
   const field = $derived(connected ? live.field : null);
   const index = $derived(field?.cars.findIndex((c) => c.number === number) ?? -1);
@@ -51,14 +58,22 @@
     void listen("driver-picked", (e) => {
       const picked = pickedDriver(e.payload, label);
       if (picked === null) return;
+      if (guest) clickDriver(number);
       settings.update({ drivers: settings.value.drivers.map((n, i) => (i === slot ? picked : n)) });
     }).then((fn) => {
       if (alive) stop = fn;
       else fn();
     });
+    const look = () =>
+      invoke<Record<string, boolean>>("overlay_visibility")
+        .then((v) => (open = DRIVER_LABELS.map((l) => v[l] === true)))
+        .catch(() => {});
+    const stopLooking = listenAll({ "overlay-visibility": () => void look() });
+    void look();
     return () => {
       alive = false;
       stop?.();
+      stopLooking();
       setDriverMenu(null);
     };
   });
@@ -126,14 +141,20 @@
   const messages = $derived(connected ? messagesFor(live.moments, number, 4) : []);
 </script>
 
-<Panel {label} name={i18n.t("window.driver")} {badge} min={MIN} right={lapText} scale={[27, 38]}>
+<Panel
+  {label}
+  name={i18n.t(guest ? "driver.clicked" : "window.driver")}
+  guest={guest ? { hint: i18n.t("driver.back"), back: () => clickDriver(number) } : null}
+  {badge}
+  min={MIN} right={lapText} scale={[27, 38]}
+>
   {#if waiting || !car || !field}
     <p class="empty">{waiting}</p>
   {:else}
     <section class="who" style="--team: {car.colour ? readableColour(car.colour) : 'var(--text)'}">
       <strong class="pos">P{car.position}</strong>
       <div class="name">
-        <h2>{car.name || car.tla}</h2>
+        <h2 {...driverName(car.number)}>{car.name || car.tla}</h2>
         <p>{car.team} · {car.number}</p>
       </div>
       <div class="tyre">
@@ -217,7 +238,7 @@
       <section class="gap">
         <span class="side">{i18n.t("driver.ahead")}</span>
         {#if ahead}
-          <span class="other">{ahead.tla}</span>
+          <span class="other"><span {...driverName(ahead.number)}>{ahead.tla}</span></span>
           <strong>{car.gap === null ? "–" : `${car.gap.toFixed(1)} s`}</strong>
           <small class={{ good: (aheadRate ?? 0) >= 0.05 }}>{trendText(aheadRate, false)}</small>
           {#if hunting}<small class="range">{i18n.t("driver.range")}</small>{/if}
@@ -228,7 +249,7 @@
       <section class="gap">
         <span class="side">{i18n.t("driver.behind")}</span>
         {#if behind}
-          <span class="other">{behind.tla}</span>
+          <span class="other"><span {...driverName(behind.number)}>{behind.tla}</span></span>
           <strong>{behind.gap === null ? "–" : `${behind.gap.toFixed(1)} s`}</strong>
           <small class={{ bad: (behindRate ?? 0) >= 0.05 }}>{trendText(behindRate, true)}</small>
           {#if threatened}<small class="range">{i18n.t("driver.range")}</small>{/if}

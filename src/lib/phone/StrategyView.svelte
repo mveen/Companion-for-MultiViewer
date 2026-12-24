@@ -1,10 +1,10 @@
 <script lang="ts">
   // Where each driver would rejoin if he pitted now: my driver on top, then everyone.
+  import { driverName, driverRow } from "../driverName";
   import { i18n } from "../i18n/i18n.svelte";
   import { live } from "../live.svelte";
   import PenaltyTag from "../PenaltyTag.svelte";
   import { seconds } from "../race";
-  import { readableColour } from "../rcm";
   import { neutralPhase, stopCost } from "../safetyCar";
   import { settings } from "../settings.svelte";
   import { strategyRows, type StrategyRow } from "../strategy";
@@ -14,7 +14,6 @@
   const loss = $derived(stopCost(live.pits, settings.value, live.circuit, phase).now);
   const rows = $derived(session.field?.race ? strategyRows(session.field, live.pits, loss) : []);
   const mine = $derived(rows.find((r) => r.car.number === session.number && r.rejoin) ?? null);
-  const colour = (c: string) => (c ? readableColour(c) : "inherit");
 
   function around(r: StrategyRow) {
     const { ahead, behind } = r.rejoin!;
@@ -41,9 +40,9 @@
   {#if phase}<p class="muted">{i18n.t("strategy.neutralLoss", { s: seconds(loss) })}</p>{/if}
   <ul>
     {#each rows as r (r.car.number)}
-      <li class={{ me: r.car.number === session.number }}>
+      <li class={{ me: r.car.number === session.number }} {...driverRow(r.car.number, r.car.colour)}>
         <span>P{r.car.position}</span>
-        <b style="color: {colour(r.car.colour)}">{r.car.tla || r.car.number}<PenaltyTag seconds={r.penalty} /></b>
+        <b><span {...driverName(r.car.number, r.car.colour)}>{r.car.tla || r.car.number}</span><PenaltyTag seconds={r.penalty} /></b>
         {#if r.rejoin}
           <span class="to"><span class="soft">→</span> P{r.rejoin.position}</span>
           {#if r.air}<span class="air {r.air}">{i18n.t(`strategy.air.${r.air}`)}</span>{/if}

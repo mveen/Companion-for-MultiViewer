@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { driverName, driverRow } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { lossText, rateText, sparkPath, type TyreRow } from "../../lib/tyres";
@@ -39,8 +39,6 @@
         return i18n.t("tyres.cliffRate", { s: rateText(r.trendRate ?? 0) });
     }
   }
-
-  const colour = (c: string) => (c ? readableColour(c) : "inherit");
 </script>
 
 <Panel label="tyres" name={i18n.t("window.tyres")} min={MIN} right={lapText} scale={[46, 20]} interactive>
@@ -63,9 +61,9 @@
         <tbody>
           {#each rows as r (r.number)}
             {const spark = $derived(sparkPath(r.points, SPARK.width, SPARK.height))}
-            <tr class={{ cliff: r.trend === "cliff" }}>
+            <tr class={{ cliff: r.trend === "cliff" }} {...driverRow(r.number, r.colour)}>
               <td class="muted">{r.position}</td>
-              <td><b class="name" style="color: {colour(r.colour)}" title={r.name}>{r.tla || r.number}</b></td>
+              <td><b class="name" {...driverName(r.number, r.colour, r.name)}>{r.tla || r.number}</b></td>
               <td>
                 <span class="tyre">
                   {#if r.compound}<Tyre compound={r.compound} />{/if}

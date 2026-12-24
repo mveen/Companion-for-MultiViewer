@@ -2,6 +2,7 @@ pub mod app_menu;
 pub mod away;
 pub mod backup;
 pub mod circuits;
+pub mod clicked;
 pub mod client;
 pub mod common;
 pub mod contract;
@@ -389,6 +390,7 @@ pub fn run() {
             app_menu::set_menu_texts,
             set_crash_display_seconds,
             set_car_positions,
+            clicked::click_driver,
             set_sync_config,
             sync_status,
             sync_now,

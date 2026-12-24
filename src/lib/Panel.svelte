@@ -18,6 +18,7 @@
     min,
     right = "",
     badge = null,
+    guest = null,
     scale = [26, 30],
     interactive = false,
     children,
@@ -28,6 +29,8 @@
     right?: string;
     /** A short status label next to the window name, e.g. "Pit". `outline`: the quieter look. */
     badge?: { text: string; outline?: boolean } | null;
+    /** The window shows something else for a while: `name` becomes a button that ends that. */
+    guest?: { hint: string; back: () => void } | null;
     /** Window width and height measured in text sizes. */
     scale?: [number, number];
     interactive?: boolean;
@@ -69,7 +72,8 @@
   <div class={["body", { interactive, placing: place.placing, fixed: !follows }]} style="font-size: {fontSize}" data-tauri-drag-region>
     <header data-tauri-drag-region>
       <div class="title">
-        <h1>{name}</h1>
+        {#if guest}<h1><button data-no-unlock title={guest.hint} aria-label={`${name} · ${guest.hint}`} onclick={guest.back}><span aria-hidden="true">✕</span> {name}</button></h1>
+        {:else}<h1>{name}</h1>{/if}
         {#if live.stalled}<b class="badge outline">{i18n.t("panel.stalled")}</b>{/if}
         {#if badge}<b class={["badge", { outline: badge.outline }]}>{badge.text}</b>{/if}
       </div>
@@ -106,6 +110,10 @@
   .body.placing > * {
     pointer-events: none;
   }
+  /* Names you can click and buttons also work in a window that is otherwise only for looking. */
+  .body:not(.placing) :global([data-no-unlock]) {
+    pointer-events: auto;
+  }
   header {
     flex: none;
     display: flex;
@@ -126,6 +134,25 @@
     font-size: 1em;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The cross comes first, so that it is there when the name is cut short. */
+  header h1 button {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 0.45em;
+    border: 0;
+    border-radius: var(--corner);
+    background: var(--text);
+    color: var(--ink);
+    font: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+  }
+  header h1 button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
   /* The name may be cut short, the status label never. */
   header .title {

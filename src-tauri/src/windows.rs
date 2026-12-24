@@ -35,6 +35,9 @@ pub const OVERLAYS: [&str; WINDOWS.len()] = {
     labels
 };
 
+/// The "My driver" windows.
+pub const DRIVERS: [&str; 4] = ["driver1", "driver2", "driver3", "driver4"];
+
 /// Label of the settings window.
 pub const CONFIG: &str = "config";
 

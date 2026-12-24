@@ -1,15 +1,17 @@
 <script lang="ts">
   // One moment on the phone: tap it to see it on all screens.
+  import { clickedOf, driverRow } from "../driverName";
   import { formatClock } from "../i18n/format";
   import { i18n } from "../i18n/i18n.svelte";
-  import { rowSegments, type MissedRow } from "../missed";
+  import { rowDrivers, rowSegments, type MissedRow } from "../missed";
   import { readableColour } from "../rcm";
   import { session } from "./session.svelte";
 
   let { row }: { row: MissedRow } = $props();
+  const lit = $derived(clickedOf(rowDrivers(row)));
 </script>
 
-<li>
+<li {...driverRow(lit?.number, lit?.colour)}>
   <button disabled={!session.canJump} onclick={() => session.jump(row.at)}>
     <span class="time">{row.lap !== null ? i18n.t("raceControl.lap", { lap: row.lap }) : formatClock(row.at, i18n.locale)}</span>
     <span class="what">

@@ -100,6 +100,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       set_menu_texts: null,
       set_crash_display_seconds: null,
       set_car_positions: null,
+      click_driver: null,
       set_sync_config: null,
       set_lights_config: null,
       phone_status: { enabled: false, error: null, phones: 0, addresses: [] },
@@ -377,6 +378,63 @@ describe("the phone in the windows on the Mac", () => {
     await page.evaluate(() => (window as unknown as FakeWindow).__emit("director-remote", { hold: true }));
     await page.getByRole("button", { name: "Release" }).waitFor();
     await expect.poll(told).toMatchObject({ held: true });
+    await check(opened);
+  });
+});
+
+describe("clicking a driver", () => {
+  const emit = (page: Page, number: string | null) => page.evaluate((n) => (window as unknown as FakeWindow).__emit("clicked", n), number);
+  const clicks = (page: Page) => page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "click_driver").map((c) => c.args));
+
+  it.concurrent.each(["battles", "tyres"])("a name tells the core, and does not unlock the window (%s)", async (name) => {
+    const opened = await open(name, "en", race);
+    const { page } = opened;
+    const lec = page.getByText("LEC", { exact: true });
+    await lec.click();
+    expect(await clicks(page)).toEqual([{ number: "16" }]);
+    await lec.press("Enter");
+    expect(await clicks(page)).toHaveLength(2);
+    expect(await page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "set_placing"))).toEqual([]);
+    await check(opened);
+  });
+
+  it.concurrent("lights up his row, and only his name in a row about others", async ({ expect }) => {
+    const opened = await open("tyres", "en", race);
+    const { page } = opened;
+    await page.getByText("LEC", { exact: true }).waitFor();
+    await emit(page, "16");
+    await expect.poll(() => page.locator("tr[data-clicked-row]").allInnerTexts()).toEqual([expect.stringContaining("LEC")]);
+    await emit(page, null);
+    await expect.poll(() => page.locator("[data-clicked-row], [data-clicked]").count()).toBe(0);
+    await check(opened);
+    const battles = await open("battles", "en", race);
+    await battles.page.getByText("LEC", { exact: true }).waitFor();
+    await emit(battles.page, "16");
+    await expect.poll(() => battles.page.locator("[data-clicked]").allInnerTexts()).toEqual(["LEC"]);
+    expect(await battles.page.locator("[data-clicked-row]").count()).toBe(0);
+    await check(battles);
+  });
+
+  it.concurrent("My driver shows him until you go back", async () => {
+    const opened = await open("driver", "en", race);
+    const { page } = opened;
+    await page.getByText("Lewis Hamilton").waitFor();
+    await emit(page, "16");
+    await page.getByText("Charles Leclerc").waitFor();
+    await page.getByRole("button", { name: "Back to my driver" }).click();
+    expect(await clicks(page)).toEqual([{ number: "16" }]);
+    await emit(page, null);
+    await page.getByText("Lewis Hamilton").waitFor();
+    await check(opened);
+  });
+
+  it.concurrent("Strategy: a click on the name also chooses him there, once", async () => {
+    const opened = await open("pits", "en", race);
+    const { page } = opened;
+    await page.getByRole("button", { name: "Strategy" }).click();
+    await page.locator("button[data-driver='16']").click();
+    expect(await clicks(page)).toEqual([{ number: "16" }]);
+    await page.getByRole("heading", { name: /LEC/ }).waitFor();
     await check(opened);
   });
 });

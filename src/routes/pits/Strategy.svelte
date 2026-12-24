@@ -1,6 +1,7 @@
 <script lang="ts">
   // Strategy tab of the pit stop board: the gap strip (drag the dashed box
   // between two cars) above a table with every car's rejoin place.
+  import { driverName, driverRow } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { PitBoard } from "../../lib/pits";
   import type { StopCost } from "../../lib/safetyCar";
@@ -216,7 +217,7 @@
             </div>
             <div>
               {#if selected.rejoin.ahead}
-                <b style="color: {colour(selected.rejoin.ahead.colour)}">{selected.rejoin.ahead.tla}</b>
+                <b {...driverName(selected.rejoin.ahead.number, selected.rejoin.ahead.colour)}>{selected.rejoin.ahead.tla}</b>
                 {i18n.t("pits.carAhead", { s: seconds(selected.rejoin.ahead.margin) })}
               {:else}
                 <span class="muted">{i18n.t("pits.nobodyAhead")}</span>
@@ -227,7 +228,7 @@
             </div>
             <div>
               {#if selected.rejoin.behind}
-                <b style="color: {colour(selected.rejoin.behind.colour)}">{selected.rejoin.behind.tla}</b>
+                <b {...driverName(selected.rejoin.behind.number, selected.rejoin.behind.colour)}>{selected.rejoin.behind.tla}</b>
                 {i18n.t("pits.carBehind", { s: seconds(selected.rejoin.behind.margin) })}
               {:else}
                 <span class="muted">{i18n.t("pits.nobodyBehind")}</span>
@@ -302,10 +303,10 @@
       </thead>
       <tbody>
         {#each rows as r (r.car.number)}
-          <tr class={{ sel: selected?.car.number === r.car.number }} onclick={() => choose(r.car.number)}>
+          <tr class={{ sel: selected?.car.number === r.car.number }} {...driverRow(r.car.number, r.car.colour)} onclick={(e) => choose((e.target as Element).closest<HTMLElement>("[data-driver]")?.dataset.driver ?? r.car.number)}>
             <td class="num muted">{r.car.position}</td>
             <td>
-              <button class="pick name" aria-pressed={selected?.car.number === r.car.number} style="color: {colour(r.car.colour)}">
+              <button class="pick name" {...driverName(r.car.number, r.car.colour)} aria-pressed={selected?.car.number === r.car.number}>
                 {wide ? r.car.name || r.car.tla || r.car.number : r.car.tla || r.car.number}
               </button><PenaltyTag seconds={r.penalty} />
             </td>
@@ -329,13 +330,13 @@
                 {#if r.rejoin}
                   {#if r.rejoin.ahead}
                     <span class="muted">{i18n.t("strategy.behindCar")}</span>
-                    <b style="color: {colour(r.rejoin.ahead.colour)}">{r.rejoin.ahead.tla}</b>
+                    <b {...driverName(r.rejoin.ahead.number, r.rejoin.ahead.colour)}>{r.rejoin.ahead.tla}</b>
                     {seconds(r.rejoin.ahead.margin)} s
                   {/if}
                   {#if r.rejoin.ahead && r.rejoin.behind}<span class="muted"> · </span>{/if}
                   {#if r.rejoin.behind}
                     <span class="muted">{i18n.t("strategy.aheadOfCar")}</span>
-                    <b style="color: {colour(r.rejoin.behind.colour)}">{r.rejoin.behind.tla}</b>
+                    <b {...driverName(r.rejoin.behind.number, r.rejoin.behind.colour)}>{r.rejoin.behind.tla}</b>
                     {seconds(r.rejoin.behind.margin)} s
                   {/if}
                 {:else if !r.car.inPit}
