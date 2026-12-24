@@ -4,7 +4,8 @@
 // updater.svelte.ts does the real work with Tauri's updater.
 //
 // How it works: the app downloads one small file (latest.json) from the address in
-// src-tauri/tauri.conf.json. Only when that names a higher version does the bar offer
+// src-tauri/tauri.conf.json, and with test versions on also the one of the newest test
+// version (src-tauri/src/updates.rs). Only when that names a higher version does the bar offer
 // it. Nothing is downloaded or installed until you press Install; the download must
 // carry a signature made with the project's private key, or it is refused.
 
@@ -15,9 +16,9 @@ export type UpdatePhase =
   | { kind: "idle" }
   /** Asking whether there is a newer version. `manual`: asked from the menu or the button. */
   | { kind: "checking"; manual: boolean }
-  /** Asked by hand and there is nothing newer. */
-  | { kind: "upToDate" }
-  | { kind: "available"; version: string; notes: string }
+  /** Asked by hand and there is nothing newer. `testFailed`: no test version could be found. */
+  | { kind: "upToDate"; testFailed: boolean }
+  | { kind: "available"; version: string; notes: string; test: boolean }
   /** `total` is null when the server does not say how large the download is. */
   | { kind: "downloading"; version: string; received: number; total: number | null }
   /** Installed; the app restarts. */
@@ -74,6 +75,14 @@ export function failureHint(step: "check" | "install", message: string): Message
     return "update.error.network";
   }
   return step === "check" ? "update.error.check" : "update.error.install";
+}
+
+/**
+ * Whether what was found may still be shown: not a test version when those were switched off in
+ * the meantime.
+ */
+export function stillWanted(found: { test: boolean }, testVersions: boolean): boolean {
+  return !found.test || testVersions;
 }
 
 /** Whether the bar has something to show. A silent check at startup only shows a found update. */
