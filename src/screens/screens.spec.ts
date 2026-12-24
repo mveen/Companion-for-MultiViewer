@@ -612,8 +612,8 @@ describe("the configuration window", () => {
       const before = await page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "problem_report_data").length);
       expect(before, "reads the logs only when asked").toBe(0);
       // The heading must not end up under the bar, which takes several lines here.
-      await page.locator(".about nav button").nth(1).click();
-      const under = () => page.evaluate(() => document.querySelector("#about-report h2")!.getBoundingClientRect().top - document.querySelector(".about .bar")!.getBoundingClientRect().bottom);
+      await page.locator(".subpage nav button").nth(1).click();
+      const under = () => page.evaluate(() => document.querySelector("#about-report h2")!.getBoundingClientRect().top - document.querySelector(".subpage .bar")!.getBoundingClientRect().bottom);
       await expect.poll(async () => Math.abs((await under()) - 25) < 12, { message: `${locale} heading` }).toBe(true);
       await part.getByRole("button").click();
       const shown = (await part.locator("pre").textContent())!;

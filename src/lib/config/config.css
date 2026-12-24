@@ -1,7 +1,7 @@
 /*
   Shared look of the configuration window. The rules start with .cfg, so they do not
-  touch the other views in this window (About, Shortcuts, Pit loss, Director), which style
-  themselves. The overlay windows keep their F1 TV look (theme.css).
+  touch the other views in this window (About, Shortcuts, Pit loss, Director): those share the few
+  rules under .subpage, at the end, and style the rest themselves. The overlay windows keep their F1 TV look (theme.css).
 */
 /* Colours of this window only; the overlay windows keep their F1 TV look (theme.css). */
 :root {
@@ -350,4 +350,40 @@ body {
 /* A place that is always there, so a screen reader reads out what appears in it. */
 .announce {
   display: contents;
+}
+
+/* The pages with a back button (Subpage.svelte). `:where` keeps these weak, so that a page can differ. */
+:where(.subpage) .card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  background: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: 2px;
+  scroll-margin-top: calc(var(--bar) + 8px);
+}
+:where(.subpage) h2 {
+  margin: 0;
+  font-size: 14px;
+}
+:where(.subpage) p {
+  margin: 0;
+  max-width: 90ch;
+  color: var(--c-soft);
+}
+:where(.subpage) .hint {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+:where(.subpage) button {
+  font: inherit;
+  cursor: pointer;
+}
+:where(.subpage) button:disabled {
+  cursor: default;
+}
+:where(.subpage) button:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
 }

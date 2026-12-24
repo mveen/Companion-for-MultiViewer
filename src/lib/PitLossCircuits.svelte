@@ -3,7 +3,7 @@
   // what a stop costs normally and under the VSC, where each value comes from, and
   // a box to type in your own value (kept in settings.pitLossOwn, as in the
   // Pit stops window). The numbers come from pitLossTable.ts.
-  import { onMount } from "svelte";
+  import Subpage from "./config/Subpage.svelte";
   import { i18n } from "./i18n/i18n.svelte";
   import type { MessageKey } from "./i18n/core";
   import { settings } from "./settings.svelte";
@@ -16,7 +16,6 @@
   type Filter = "all" | "own" | "check";
   let filter = $state<Filter>("all");
   let error = $state("");
-  let scroller = $state<HTMLElement>();
 
   const rows = $derived(pitLossRows(settings.value));
   const other = $derived(unknownCircuit(settings.value));
@@ -68,7 +67,6 @@
     if (e.key === "Escape" && !(e.target instanceof HTMLInputElement)) onback();
   }
 
-  onMount(() => scroller?.focus({ preventScroll: true }));
 </script>
 
 <svelte:window {onkeydown} />
@@ -77,14 +75,7 @@
   <span class="badge {src === 'share' ? 'default' : src}">{i18n.t(badgeKey(src))}</span>
 {/snippet}
 
-<div class="pitloss" bind:this={scroller} tabindex="-1" role="group" aria-labelledby="pitloss-title">
-  <div class="bar">
-    <button class="back" onclick={onback}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-      {i18n.t("about.back")}
-    </button>
-  </div>
-
+<Subpage titleId="pitloss-title" {onback}>
   <section class="card" aria-labelledby="pitloss-title">
     <h2 id="pitloss-title">{i18n.t("pitTable.title")}</h2>
     <p>{i18n.t("pitTable.intro")}</p>
@@ -160,61 +151,9 @@
       </tbody>
     </table>
   </section>
-</div>
+</Subpage>
 
 <style>
-  .pitloss {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    outline: none;
-  }
-  .bar {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    padding: 8px 0;
-    background: var(--c-bg);
-    border-bottom: 1px solid var(--c-line);
-  }
-  button {
-    font: inherit;
-    cursor: pointer;
-  }
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 30px;
-    padding: 0 12px;
-    background: var(--c-accent);
-    color: var(--c-on-accent);
-    border: 1px solid var(--c-accent-line);
-    border-radius: 2px;
-    font-weight: 600;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 16px 18px;
-    background: var(--c-card);
-    border: 1px solid var(--c-line);
-    border-radius: 2px;
-  }
-  h2,
-  p {
-    margin: 0;
-  }
-  h2 {
-    font-size: 14px;
-  }
-  p {
-    max-width: 90ch;
-    color: var(--c-soft);
-  }
   .error {
     color: var(--c-error);
   }

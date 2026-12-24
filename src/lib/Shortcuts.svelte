@@ -2,6 +2,7 @@
   // The Shortcuts view in the configuration window: which keys do what, change
   // them by pressing the new keys, and see straight away whether each one works.
   // The app registers them (src-tauri/src/shortcuts.rs); the page sends the keys.
+  import Subpage from "./config/Subpage.svelte";
   import { onMount } from "svelte";
   import { settings } from "./settings.svelte";
   import Stepper from "./config/Stepper.svelte";
@@ -35,14 +36,12 @@
     onrecording: (on: boolean) => void;
   } = $props();
 
-  let scroller = $state<HTMLElement>();
   /** The action whose keys are being recorded. */
   let recording = $state<ShortcutAction | null>(null);
   /** Why the keys just pressed were not taken. */
   let problem = $state("");
 
   onMount(() => {
-    scroller?.focus();
     return () => {
       if (recording) onrecording(false);
     };
@@ -107,14 +106,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="shortcuts" bind:this={scroller} tabindex="-1" role="group" aria-labelledby="shortcuts-title">
-  <div class="bar">
-    <button class="back" onclick={onback}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-      {i18n.t("about.back")}
-    </button>
-  </div>
-
+<Subpage titleId="shortcuts-title" {onback}>
   <section class="card" aria-labelledby="shortcuts-title">
     <h2 id="shortcuts-title">{i18n.t("shortcuts.title")}</h2>
     <p>{i18n.t("shortcuts.intro")}</p>
@@ -172,76 +164,13 @@
       <Stepper id="sc-leadin" value={settings.value.skipLeadIn} min={LEAD_IN_MIN} max={LEAD_IN_MAX} step={5} set={setLeadIn} />
     </div>
   </section>
-</div>
+</Subpage>
 
 <style>
-  .shortcuts {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    outline: none;
-  }
-  .bar {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    padding: 8px 0;
-    background: var(--c-bg);
-    border-bottom: 1px solid var(--c-line);
-  }
-  button {
-    font: inherit;
-    cursor: pointer;
-  }
-  button:disabled {
-    cursor: default;
-  }
-  button:focus-visible {
-    outline: 2px solid var(--c-focus);
-    outline-offset: 2px;
-  }
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 30px;
-    padding: 0 12px;
-    background: var(--c-accent);
-    color: var(--c-on-accent);
-    border: 1px solid var(--c-accent-line);
-    border-radius: 2px;
-    font-weight: 600;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 16px 18px;
-    background: var(--c-card);
-    border: 1px solid var(--c-line);
-    border-radius: 2px;
-  }
   .list {
     gap: 0;
     padding-top: 6px;
     padding-bottom: 12px;
-  }
-  h2,
-  p {
-    margin: 0;
-  }
-  h2 {
-    font-size: 14px;
-  }
-  p {
-    max-width: 80ch;
-    color: var(--c-soft);
-  }
-  .hint {
-    font-size: 12px;
-    color: var(--c-muted);
   }
   .attention {
     color: var(--c-warn-text);

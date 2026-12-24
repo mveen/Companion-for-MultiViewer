@@ -3,6 +3,7 @@
   // which connections it makes, how it is protected and what it is built from.
   // The facts come from about.ts (checked against the code by about.test.ts) and
   // from licences.json, which every build makes anew (tools/licences.mjs).
+  import Subpage from "./config/Subpage.svelte";
   import { onMount } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import {
@@ -38,12 +39,8 @@
   let chosenLicence = $state("");
   /** Packages whose licence text is open, by "source:name@version". */
   let open = $state<Record<string, boolean>>({});
-  let scroller = $state<HTMLElement>();
-  /** The bar takes more lines in a narrow window; a section you jump to must stop below it. */
-  let barHeight = $state(0);
 
   onMount(() => {
-    scroller?.focus();
     let cancelled = false;
     fetch("/licences.json")
       .then((r) => (r.ok ? r.json() : null))
@@ -146,19 +143,14 @@
   {/if}
 {/snippet}
 
-<div class="about" bind:this={scroller} tabindex="-1" role="group" aria-labelledby="about-title" style:--bar="{barHeight}px">
-  <div class="bar" bind:offsetHeight={barHeight}>
-    <button class="back" onclick={onback}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-      {i18n.t("about.back")}
-    </button>
+<Subpage titleId="about-title" {onback}>
+  {#snippet nav()}
     <nav aria-label={i18n.t("about.nav")}>
       {#each SECTIONS as s (s.id)}
         <button class="link" onclick={() => jump(s.id)}>{i18n.t(s.title)}</button>
       {/each}
     </nav>
-  </div>
-
+  {/snippet}
   <section class="card intro" aria-labelledby="about-title">
     <img class="logo" src="/app-icon.png" alt="" width="56" height="56" />
     <div class="grow">
@@ -307,47 +299,13 @@
       {@render packages(i18n.t("about.libs.rust"), rustShown, list.rust.length)}
     {/if}
   </section>
-</div>
+</Subpage>
 
 <style>
-  .about {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    outline: none;
-  }
-  .bar {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 16px;
-    padding: 8px 0;
-    background: var(--c-bg);
-    border-bottom: 1px solid var(--c-line);
-  }
   nav {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
-  }
-  button {
-    font: inherit;
-    cursor: pointer;
-  }
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 30px;
-    padding: 0 12px;
-    background: var(--c-accent);
-    color: var(--c-on-accent);
-    border: 1px solid var(--c-accent-line);
-    border-radius: 2px;
-    font-weight: 600;
   }
   .link {
     padding: 2px 0;
@@ -360,20 +318,9 @@
   :global(:root[data-theme="light"]) .link {
     color: var(--c-accent);
   }
-  button:focus-visible,
   .search:focus-visible {
     outline: 2px solid var(--c-focus);
     outline-offset: 2px;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 16px 18px;
-    background: var(--c-card);
-    border: 1px solid var(--c-line);
-    border-radius: 2px;
-    scroll-margin-top: calc(var(--bar) + 8px);
   }
   .intro {
     flex-direction: row;
@@ -390,28 +337,15 @@
     flex: none;
     border-radius: 12px;
   }
-  h2,
   h3,
-  p,
   pre,
   ul,
   dl {
     margin: 0;
   }
-  h2 {
-    font-size: 14px;
-  }
   h3 {
     font-size: 12px;
     margin-top: 4px;
-  }
-  p {
-    max-width: 80ch;
-    color: var(--c-soft);
-  }
-  .hint {
-    font-size: 12px;
-    color: var(--c-muted);
   }
   .notice {
     padding: 8px 10px;
