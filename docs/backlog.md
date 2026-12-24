@@ -71,6 +71,7 @@ Newest first. Older ones are in the [merged pull requests](https://github.com/mv
 
 | # | What | When |
 | --- | --- | --- |
+| | A window outside the screens comes back: by itself, with **Bring here** or from the menu | 24 December 2026, #162 |
 | Q8, Q9 | The largest Rust files split, TypeScript types made from Rust | 24 December 2026, #158 |
 | Q10 | The newest Svelte, without old notation | 24 December 2026, #157 |
 | S7 | Connection with the phone encrypted; what remains is under Security | 24 December 2026, #156 |
