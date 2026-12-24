@@ -1,9 +1,11 @@
 # Runs the same checks as `npm run verify` on every pull request and every push to main:
-# web tests, svelte-check, build, screen tests, Rust tests and clippy.
+# web tests, svelte-check, build, screen tests, Rust tests and clippy. And one thing more: it
+# starts the real app.
 #
-# Two jobs that run side by side, so the total time is that of the slowest:
+# Three jobs that run side by side, so the total time is that of the slowest:
 #   - web:  vitest, svelte-check, the build and the screen tests (no Rust needed)
 #   - rust: clippy and cargo test (with a cache of the compiled dependencies)
+#   - app:  builds the app and starts it against the fake MultiViewer (with its own cache)
 #
 # Runs on Linux. While a repository is private, that counts 1x towards GitHub's free
 # minutes (macOS 10x); for a public repository standard machines are free. The
@@ -100,3 +102,47 @@ jobs:
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  app:
+    name: App (starts, shows data, keeps running)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # As in the rust job.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      # At most three attempts, see the rust job.
+      - name: Linux libraries for Tauri, and a screen in memory
+        timeout-minutes: 7
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          for try in 1 2 3; do
+            if sudo timeout 120 apt-get $APT update -q \
+              && sudo timeout 120 apt-get $APT install -y -q --no-install-recommends \
+                   libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev \
+                   xvfb x11-utils; then
+              exit 0
+            fi
+            echo "::warning::apt attempt $try failed or too slow, trying again"
+            sleep 5
+          done
+          exit 1
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      # Not the cache of the rust job: the app is compiled with another feature of Tauri.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      - run: npm run app-check
