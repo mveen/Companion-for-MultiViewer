@@ -37,7 +37,7 @@ mdns-sd = { version = "0.23", default-features = false }
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = { version = "0.1", features = ["channel"] }
-if-addrs = "0.15"
+if-addrs = "0.16"
 qrcodegen = "1.8"
 # Updates: looks for a newer version at start (can be turned off in the app),
 # checks the signature and only installs when the user presses Install.
