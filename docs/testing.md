@@ -2,8 +2,8 @@
 
 ## The idea
 
-Bugs during a live race cannot be repeated, so the behaviour is tested without one: with recorded
-sessions, a fake MultiViewer and a fake phone or Hue Bridge. What cannot be faked, the behaviour of
+Bugs during a live race cannot be repeated, so the behaviour is tested without one: with made-up
+recordings, a fake MultiViewer and a fake phone or Hue Bridge. What cannot be faked, the behaviour of
 macOS and of the real MultiViewer, is tried by hand on a Mac.
 
 ## What runs where
@@ -16,7 +16,7 @@ macOS and of the real MultiViewer, is tried by hand on a Mac.
 | Types | TypeScript and Svelte | svelte-check | `npm run check` |
 | Rules, core | Calculations in `src-tauri/src`, tested in the file itself | cargo test | `cargo test --manifest-path src-tauri/Cargo.toml` |
 | Whole core | The real loop against a fake server for MultiViewer, the phone and the Hue Bridge | cargo test | in `src-tauri/tests` |
-| Contract | Recorded real sessions still hold everything Companion needs | cargo test | `npm run contract` |
+| Contract | Companion still finds everything it needs in recordings in the form of MultiViewer | cargo test | `npm run contract` |
 | The real app | It starts on Linux with a fake MultiViewer, shows the race and keeps running | [`app-check.mjs`](../tools/app-check.mjs) | `npm run app-check` (Linux only) |
 | Screens | Every window of the built app in a real browser, in five languages | Playwright with Chrome | `npm run build && npm run test:screens` |
 | Rust quality | The layout, and suspicious code with no warnings allowed | rustfmt, clippy | part of `npm run verify` |
@@ -113,8 +113,24 @@ node tools/record-session.mjs              # stop with Ctrl+C; saved in Download
 EVERY=5 node tools/record-session.mjs      # one measurement per 5 seconds: small, for a test
 ```
 
-A recording for a test goes in `src-tauri/tests/fixtures`. Keep it short: see
+Keep recordings of real sessions to yourself: they never go into the repository. See
 [Data sources](data-sources.md#recordings-in-the-tests).
+
+### The made-up recordings, and what they miss
+
+The recordings in `src-tauri/tests/fixtures` come from a script with a fixed seed, so it makes the same files each
+time. Need another situation in a test? Put it in the script:
+
+```
+node tools/made-up-recordings.mjs                              # make the three recordings again
+node tools/compare-recordings.mjs <real> <made-up>             # is a field missing, or of another type?
+```
+
+They notice when a change in Companion breaks reading the data. **They cannot notice that MultiViewer or
+Formula 1 changed the data**, nor an odd case that nobody has seen yet. Only a real recording can, so make one
+**after every update of MultiViewer and at the first race weekend of a season**: a few minutes each of practice,
+qualifying and the race, with `EVERY=5`. Then run the contract test on the folder with `COMPANION_RECORDINGS`, and
+compare each with the made-up one of the same kind. If the form differs, change the script to match.
 
 ## By hand, on a Mac
 

@@ -61,7 +61,7 @@
     void emit("raceControl", {
       utc: "",
       lap: 6,
-      message: "FIA STEWARDS: CAR 43 (COL) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:41:36",
+      message: "FIA STEWARDS: CAR 43 (COL) TIME 1:31.500 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:30:00",
       kind: "lapTimeDeleted",
       drivers: [{ number: "43", tla: "COL", colour: "#2293D1" }],
     });

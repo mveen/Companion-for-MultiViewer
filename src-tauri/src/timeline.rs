@@ -40,7 +40,7 @@ pub struct Archive {
     pub messages: Vec<(i64, String)>,
 }
 
-/// "2026-08-23T13:05:28.123Z", "2026-11-08T17:03:21.863000+00:00" or without a zone → ms (UTC).
+/// "2026-08-23T13:05:28.123Z", "2026-11-08T17:03:20.500000+00:00" or without a zone → ms (UTC).
 fn utc_ms(v: Option<&Value>) -> Option<i64> {
     let text = v?.as_str()?.trim();
     let text = text.strip_suffix("+00:00").unwrap_or(text);
@@ -150,11 +150,11 @@ mod tests {
     fn reads_openf1_rows_and_multiviewer_messages() {
         let openf1 = json!([
             { "date": "2026-11-08T17:03:22+00:00", "category": "Other", "message": "RACE START" },
-            { "date": "2026-11-08T17:03:21.863000+00:00", "category": "SessionStatus", "message": "SESSION STARTED" }
+            { "date": "2026-11-08T17:03:20.500000+00:00", "category": "SessionStatus", "message": "SESSION STARTED" }
         ]);
         let m = parse_messages(&openf1);
         assert_eq!(m[0].1, "SESSION STARTED");
-        assert_eq!(m[1].0 - m[0].0, 137);
+        assert_eq!(m[1].0 - m[0].0, 1_500);
         let mv = json!({ "Messages": { "0": { "Utc": "2026-08-23T13:03:29", "Message": "RACE START" } } });
         assert_eq!(parse_messages(&mv).len(), 1);
         assert!(parse_messages(&Value::Null).is_empty());
@@ -162,13 +162,13 @@ mod tests {
 
     #[test]
     fn the_race_starts_when_the_session_starts_not_at_the_reconnaissance_laps() {
-        // Like São Paulo 2026: pit lane open 43 min before the start, lights out at 17:03:21.863.
-        let lights = T0 + 3 * 60_000 + 21_863;
+        // The pit lane opens long before the start, and the lights go out a few minutes late.
+        let lights = T0 + 3 * 60_000 + 20_500;
         let m = msgs(&[
             (T0 - 43 * 60_000, "GREEN LIGHT - PIT EXIT OPEN"),
             (T0 - 50 * 60_000, "OVERTAKE DISABLED"),
             (lights, "SESSION STARTED"),
-            (lights + 137, "RACE START"),
+            (lights + 1_500, "RACE START"),
         ]);
         let status = status_from(&m);
         let started = first_started(&status, Some(T0));
