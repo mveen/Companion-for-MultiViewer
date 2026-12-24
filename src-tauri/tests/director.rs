@@ -248,7 +248,10 @@ async fn a_cut_loads_the_new_onboard_hidden_lines_it_up_with_sync_and_then_shows
     let cut = director.cut(&syncer, "LEC").await.unwrap();
     assert_eq!(cut.tla, "LEC");
     assert_eq!(cut.seeked, 0.0, "the sync did it");
-    assert_eq!(log(&mock), ["create LEC", "muted 10 true", "sync 1", "muted 10 true", "volume 10 40", "top 10 true", "delete 2"]);
+    assert_eq!(
+        log(&mock),
+        ["create LEC", "muted 10 true", "sync 1", "muted 10 true", "volume 10 40", "top 10 true", "delete 2"]
+    );
     {
         let m = mock.lock().unwrap();
         let ids: Vec<(&str, &str)> = m.players.iter().map(|p| (p.id.as_str(), p.tla.as_str())).collect();
@@ -328,8 +331,7 @@ async fn an_onboard_that_was_not_on_top_is_raised_while_loading_and_put_back() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_chosen_screen_is_switched_and_other_onboards_stay() {
-    let (mock, director, syncer) =
-        setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER"), onboard("3", "HAM")]).await;
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER"), onboard("3", "HAM")]).await;
     director.choose("3".into());
     director.cut(&syncer, "PIA").await.unwrap();
     let tlas: Vec<String> = mock.lock().unwrap().players.iter().map(|p| p.tla.clone()).collect();
@@ -404,7 +406,9 @@ async fn a_screen_the_user_opens_during_a_cut_is_left_alone() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn two_onboards_never_stay_open_when_the_old_one_does_not_close() {
-    let ids = |mock: &Arc<Mutex<Mock>>| -> Vec<String> { mock.lock().unwrap().players.iter().map(|p| p.id.clone()).collect() };
+    let ids = |mock: &Arc<Mutex<Mock>>| -> Vec<String> {
+        mock.lock().unwrap().players.iter().map(|p| p.id.clone()).collect()
+    };
     // Failed once: the second attempt works.
     let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
     mock.lock().unwrap().refuse_deletes = 1;

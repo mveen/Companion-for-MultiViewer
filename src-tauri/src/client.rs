@@ -7,7 +7,7 @@
 use crate::circuits::{self, Circuits};
 use crate::contract::{self, Issue};
 use crate::crash::CrashConfig;
-use crate::model::{backoff, parse_snapshot, ConnectionState};
+use crate::model::{ConnectionState, backoff, parse_snapshot};
 use crate::multiviewer::MultiViewer;
 use crate::publish::Publisher;
 use crate::session::{Reset, Session};
@@ -83,7 +83,16 @@ impl Demand {
 /// `hint` gives the track time according to the leading player (see `sync::TrackHint`).
 /// `demand` says whether an overlay is visible (see `Demand`).
 pub async fn run<S: EventSink>(sink: S, shared: SharedState, hint: TrackHint, demand: Demand) {
-    poll(sink, shared, url(), POLL_INTERVAL, CrashConfig::default(), circuits::base_url(), Extras { hint: Some(hint), demand: Some(demand) }).await
+    poll(
+        sink,
+        shared,
+        url(),
+        POLL_INTERVAL,
+        CrashConfig::default(),
+        circuits::base_url(),
+        Extras { hint: Some(hint), demand: Some(demand) },
+    )
+    .await
 }
 
 /// Like `run_with_config`, but asks less if `demand` sees no visible overlay (for tests).
@@ -95,7 +104,16 @@ pub async fn run_with_demand<S: EventSink>(
     crash_config: CrashConfig,
     demand: Demand,
 ) {
-    poll(sink, shared, url, poll_interval, crash_config, circuits::base_url(), Extras { hint: None, demand: Some(demand) }).await
+    poll(
+        sink,
+        shared,
+        url,
+        poll_interval,
+        crash_config,
+        circuits::base_url(),
+        Extras { hint: None, demand: Some(demand) },
+    )
+    .await
 }
 
 /// Address of MultiViewer: `COMPANION_MV_URL` or the default address.
@@ -103,12 +121,7 @@ pub fn url() -> String {
     std::env::var("COMPANION_MV_URL").unwrap_or_else(|_| DEFAULT_URL.to_string())
 }
 
-pub async fn run_with_url<S: EventSink>(
-    sink: S,
-    shared: SharedState,
-    url: String,
-    poll_interval: Duration,
-) {
+pub async fn run_with_url<S: EventSink>(sink: S, shared: SharedState, url: String, poll_interval: Duration) {
     run_with_config(sink, shared, url, poll_interval, CrashConfig::default()).await
 }
 

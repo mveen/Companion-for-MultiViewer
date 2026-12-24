@@ -47,8 +47,8 @@ pub mod zoom;
 
 use client::{EventSink, Shared, SharedState};
 use serde_json::Value;
-use sync::{SyncStatus, Syncer};
 use std::collections::HashMap;
+use sync::{SyncStatus, Syncer};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 /// Sends events from the connection logic to all windows.
@@ -149,10 +149,7 @@ fn overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), S
         window.hide().map_err(|e| e.to_string())?;
     }
     // Windows that only do work when they are open (the radar) hear it here.
-    let _ = app.emit(
-        "overlay-visibility",
-        serde_json::json!({ "label": label, "visible": visible }),
-    );
+    let _ = app.emit("overlay-visibility", serde_json::json!({ "label": label, "visible": visible }));
     overlays_changed(&app);
     Ok(())
 }
@@ -185,11 +182,9 @@ pub(crate) fn overlays_changed(app: &AppHandle) {
 
 /// Whether at least one overlay is visible.
 fn any_overlay_visible(app: &AppHandle) -> bool {
-    windows::OVERLAYS.iter().any(|label| {
-        app.get_webview_window(label)
-            .and_then(|w| w.is_visible().ok())
-            .unwrap_or(false)
-    })
+    windows::OVERLAYS
+        .iter()
+        .any(|label| app.get_webview_window(label).and_then(|w| w.is_visible().ok()).unwrap_or(false))
 }
 
 /// Which overlay windows are visible now.
@@ -198,10 +193,7 @@ fn overlay_visibility(app: AppHandle) -> HashMap<String, bool> {
     windows::OVERLAYS
         .iter()
         .map(|label| {
-            let visible = app
-                .get_webview_window(label)
-                .and_then(|w| w.is_visible().ok())
-                .unwrap_or(false);
+            let visible = app.get_webview_window(label).and_then(|w| w.is_visible().ok()).unwrap_or(false);
             ((*label).to_string(), visible)
         })
         .collect()
@@ -348,10 +340,11 @@ pub fn run() {
         // Closing the settings window quits the whole app.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event
-                && window.label() == windows::CONFIG {
-                    placement::save_all_placing(window.app_handle());
-                    window.app_handle().exit(0);
-                }
+                && window.label() == windows::CONFIG
+            {
+                placement::save_all_placing(window.app_handle());
+                window.app_handle().exit(0);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             current_state,

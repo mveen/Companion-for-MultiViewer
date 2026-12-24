@@ -126,7 +126,9 @@ fn fetchable(s: &Session, current: u64, current_start: Option<i64>, now_ms: i64)
         return false;
     }
     match s.end_ms {
-        Some(end) => now_ms >= end + READY_AFTER_END_MS && (s.state == State::Waiting || now_ms < end + GIVE_UP_AFTER_END_MS),
+        Some(end) => {
+            now_ms >= end + READY_AFTER_END_MS && (s.state == State::Waiting || now_ms < end + GIVE_UP_AFTER_END_MS)
+        }
         None => false,
     }
 }
@@ -180,7 +182,15 @@ async fn fill(http: &reqwest::Client, base: &str, s: &mut Session, fuel: f64) ->
 
 /// Every measurement: loads the file the first time and, if needed, starts fetching in the
 /// background.
-pub fn tick(w: &SharedWeekend, http: &reqwest::Client, base: &str, meeting: u64, current: u64, now_ms: i64, active: bool) {
+pub fn tick(
+    w: &SharedWeekend,
+    http: &reqwest::Client,
+    base: &str,
+    meeting: u64,
+    current: u64,
+    now_ms: i64,
+    active: bool,
+) {
     let mut inner = w.lock().unwrap_or_else(|e| e.into_inner());
     if !inner.loaded {
         inner.store = load();
@@ -210,7 +220,14 @@ pub fn tick(w: &SharedWeekend, http: &reqwest::Client, base: &str, meeting: u64,
     });
 }
 
-async fn run(w: &SharedWeekend, http: &reqwest::Client, base: &str, meeting: u64, current: u64, now_ms: i64) -> Result<(), String> {
+async fn run(
+    w: &SharedWeekend,
+    http: &reqwest::Client,
+    base: &str,
+    meeting: u64,
+    current: u64,
+    now_ms: i64,
+) -> Result<(), String> {
     let list = parse_sessions(&get(http, &format!("{base}/sessions?meeting_key={meeting}")).await?);
     if list.is_empty() {
         return Ok(());
@@ -268,7 +285,15 @@ mod tests {
 
         let d = parse_drivers(&json!([{ "driver_number": 44, "name_acronym": "HAM", "first_name": "Lewis",
             "last_name": "Hamilton", "team_name": "Ferrari", "team_colour": "E8002D" }]));
-        assert_eq!(d["44"], Driver { tla: "HAM".into(), name: "Lewis Hamilton".into(), team: "Ferrari".into(), colour: "E8002D".into() });
+        assert_eq!(
+            d["44"],
+            Driver {
+                tla: "HAM".into(),
+                name: "Lewis Hamilton".into(),
+                team: "Ferrari".into(),
+                colour: "E8002D".into()
+            }
+        );
     }
 
     #[test]
@@ -327,20 +352,36 @@ mod tests {
         let mut total = 0;
         for s in &inner.store.sessions {
             let laps: usize = s.runs.values().flatten().map(|r| r.laps.len()).sum();
-            println!("{:<18} {:?} drivers {:>2} runs {:>2} ({laps} laps)", s.name, s.state, s.drivers.len(),
-                s.runs.values().map(Vec::len).sum::<usize>());
+            println!(
+                "{:<18} {:?} drivers {:>2} runs {:>2} ({laps} laps)",
+                s.name,
+                s.state,
+                s.drivers.len(),
+                s.runs.values().map(Vec::len).sum::<usize>()
+            );
             if s.kind == Kind::Practice {
                 total += s.runs.len();
-                let mut best: Vec<(f64, String, &weekend::LongRun)> = s.runs.iter().flat_map(|(n, runs)| runs.iter().map(move |r| (r.average, n.clone(), r))).collect();
+                let mut best: Vec<(f64, String, &weekend::LongRun)> =
+                    s.runs.iter().flat_map(|(n, runs)| runs.iter().map(move |r| (r.average, n.clone(), r))).collect();
                 best.sort_by(|a, b| a.0.total_cmp(&b.0));
                 for (avg, n, r) in best.iter().take(5) {
                     let tla = s.drivers.get(n).map(|d| d.tla.as_str()).unwrap_or("?");
-                    println!("    {tla:<4} {:<7} {:>2}/{:<2} laps  avg {avg:.3}  wear {:?}", r.compound, r.count, r.laps.len(), r.wear.map(|w| (w * 1000.0).round() / 1000.0));
+                    println!(
+                        "    {tla:<4} {:<7} {:>2}/{:<2} laps  avg {avg:.3}  wear {:?}",
+                        r.compound,
+                        r.count,
+                        r.laps.len(),
+                        r.wear.map(|w| (w * 1000.0).round() / 1000.0)
+                    );
                 }
             }
         }
         let board = weekend::board(&inner.store, None, crate::tyres::FUEL_S_PER_LAP, now);
-        println!("board: {} drivers, sessions {:?}", board.drivers.len(), board.sessions.iter().map(|s| (&s.name, s.runs)).collect::<Vec<_>>());
+        println!(
+            "board: {} drivers, sessions {:?}",
+            board.drivers.len(),
+            board.sessions.iter().map(|s| (&s.name, s.runs)).collect::<Vec<_>>()
+        );
         assert!(total > 0, "no long runs found");
     }
 }

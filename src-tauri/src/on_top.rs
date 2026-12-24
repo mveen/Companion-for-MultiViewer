@@ -124,9 +124,7 @@ pub fn menu_id(action: Action, label: &str) -> String {
 pub fn parse_menu_id(id: &str) -> Option<(Action, &str)> {
     let (prefix, rest) = id.split_once(':')?;
     let (name, label) = rest.split_once(':')?;
-    let action = [Action::Reload, Action::ToggleOnTop]
-        .into_iter()
-        .find(|a| a.name() == name)?;
+    let action = [Action::Reload, Action::ToggleOnTop].into_iter().find(|a| a.name() == name)?;
     let allowed = match action {
         Action::Reload => is_known(label),
         Action::ToggleOnTop => is_choosable(label),
@@ -175,10 +173,7 @@ mod tests {
         let mut choices = Choices::new();
         assert!(effective(&choices, "config"));
         // The menu can now turn it on and off.
-        assert_eq!(
-            parse_menu_id(&menu_id(Action::ToggleOnTop, "config")),
-            Some((Action::ToggleOnTop, "config"))
-        );
+        assert_eq!(parse_menu_id(&menu_id(Action::ToggleOnTop, "config")), Some((Action::ToggleOnTop, "config")));
         choices.insert("config".to_string(), false);
         assert!(!effective(&choices, "config"));
         assert!(!all(&choices)["config"]);
@@ -248,8 +243,14 @@ mod tests {
                 assert_eq!(parse_menu_id(&menu_id(action, label)), Some((action, label)));
             }
         }
-        for id in ["", "quit", "window-menu:reload", "window-menu:close:crash",
-                   "window-menu:reload:other", "other:reload:crash"] {
+        for id in [
+            "",
+            "quit",
+            "window-menu:reload",
+            "window-menu:close:crash",
+            "window-menu:reload:other",
+            "other:reload:crash",
+        ] {
             assert_eq!(parse_menu_id(id), None, "{id}");
         }
     }

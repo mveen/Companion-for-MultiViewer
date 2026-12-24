@@ -28,9 +28,9 @@
 //!   just come out, `STILL_CAUTION_MS` is already enough. The position alone is not enough:
 //!   it can stall by itself while the car is driving.
 
-use serde::Serialize;
-use crate::model::{messages, RaceControlMessage};
+use crate::model::{RaceControlMessage, messages};
 use crate::positions::CarPositions;
+use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -249,18 +249,11 @@ fn code_of(value: Option<&Value>) -> String {
 }
 
 fn text(value: Option<&Value>) -> String {
-    value
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string()
+    value.and_then(Value::as_str).unwrap_or("").trim().to_string()
 }
 
 fn flag(timing: Option<&Value>, key: &str) -> bool {
-    timing
-        .and_then(|t| t.get(key))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    timing.and_then(|t| t.get(key)).and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// Team colour as `#RRGGBB`; a neutral grey for rubbish input.
@@ -305,12 +298,7 @@ fn drivers(state: &Value) -> Vec<Driver> {
             } else {
                 number.clone()
             };
-            Some(Driver {
-                number,
-                name,
-                tla,
-                color: color_of(&text(info.get("TeamColour"))),
-            })
+            Some(Driver { number, name, tla, color: color_of(&text(info.get("TeamColour"))) })
         })
         .collect();
     result.sort_by(|a, b| match (a.number.parse::<u32>(), b.number.parse::<u32>()) {
@@ -323,14 +311,11 @@ fn drivers(state: &Value) -> Vec<Driver> {
 /// The newest entry from `CarData.Entries` (highest `Utc`; without a time: the last one).
 fn latest_cars(state: &Value) -> Option<(&Map<String, Value>, Option<String>)> {
     let entries = state.get("CarData")?.get("Entries")?.as_array()?;
-    let best = entries
-        .iter()
-        .filter(|e| e.get("Cars").map(Value::is_object).unwrap_or(false))
-        .max_by(|a, b| {
-            let ua = a.get("Utc").and_then(Value::as_str).unwrap_or("");
-            let ub = b.get("Utc").and_then(Value::as_str).unwrap_or("");
-            ua.cmp(ub)
-        })?;
+    let best = entries.iter().filter(|e| e.get("Cars").map(Value::is_object).unwrap_or(false)).max_by(|a, b| {
+        let ua = a.get("Utc").and_then(Value::as_str).unwrap_or("");
+        let ub = b.get("Utc").and_then(Value::as_str).unwrap_or("");
+        ua.cmp(ub)
+    })?;
     let cars = best.get("Cars")?.as_object()?;
     let utc = best.get("Utc").and_then(Value::as_str).map(str::to_string);
     Some((cars, utc))
@@ -352,11 +337,7 @@ fn channel(cars: &Map<String, Value>, number: &str, index: usize) -> Option<f64>
 pub fn speed_limit(session_type: &str, track_code: &str) -> f64 {
     let kind = session_type.trim().to_lowercase();
     // Unknown session type: be careful (low threshold, fewer alerts).
-    if kind != "race" || matches!(track_code, "4" | "6" | "7") {
-        SPEED_LIMIT_SLOW
-    } else {
-        SPEED_LIMIT_RACE
-    }
+    if kind != "race" || matches!(track_code, "4" | "6" | "7") { SPEED_LIMIT_SLOW } else { SPEED_LIMIT_RACE }
 }
 
 /// Is the field driving round (at least 6 cars outside the pit lane, half of them above
@@ -484,8 +465,8 @@ impl CrashDetector {
             .filter(|m| is_yellow_message(m))
             .find_map(|m| utc_millis(&m.utc).filter(|at| *at <= now));
         // Only a change counts: we do not know how long the first status has applied.
-        let changed = self.track_code.as_deref().is_some_and(|code| code != track_code)
-            && matches!(track_code, "2" | "4" | "6");
+        let changed =
+            self.track_code.as_deref().is_some_and(|code| code != track_code) && matches!(track_code, "2" | "4" | "6");
         self.track_code = Some(track_code.to_string());
         self.caution_at = self.caution_at.max(flagged).max(changed.then_some(now));
     }
@@ -578,20 +559,13 @@ impl CrashDetector {
     /// message, the grid may still have to fill up.
     fn scan_messages(&mut self, state: &Value, now_ms: u64, is_race: bool, now_secs: Option<f64>) {
         let all = messages(state);
-        let keys: Vec<String> = all
-            .iter()
-            .map(|m| format!("{}|{}", m.utc, m.message))
-            .collect();
+        let keys: Vec<String> = all.iter().map(|m| format!("{}|{}", m.utc, m.message)).collect();
         if !self.messages_baselined {
             self.messages_baselined = true;
             self.seen_messages = keys.iter().cloned().collect();
             if is_race {
                 // Only a restart message that has not yet been followed by a start counts.
-                let recent = all
-                    .iter()
-                    .rev()
-                    .take_while(|m| !is_race_start_message(m))
-                    .find(|m| is_restart_message(m));
+                let recent = all.iter().rev().take_while(|m| !is_race_start_message(m)).find(|m| is_restart_message(m));
                 if let (Some(message), Some(now)) = (recent, now_secs) {
                     let age = utc_seconds(&message.utc).map(|t| now - t);
                     if matches!(age, Some(a) if a <= HISTORY_WINDOW_SECS) {
@@ -641,10 +615,11 @@ impl CrashDetector {
 
         // Rewinding or fast-forwarding: start everything again.
         if let (Some(previous), Some(now)) = (self.last_secs, now_secs)
-            && (now - previous).abs() > SEEK_JUMP_SECS {
-                self.reset();
-                self.assume_moving = false;
-            }
+            && (now - previous).abs() > SEEK_JUMP_SECS
+        {
+            self.reset();
+            self.assume_moving = false;
+        }
         if now_secs.is_some() {
             self.last_secs = now_secs;
         }
@@ -654,8 +629,7 @@ impl CrashDetector {
             // The grace period is for the race start, when the cars are still standing or
             // accelerating. After rewinding (or starting up) in the middle of a moving field it
             // is not needed and only costs time: a crash is then reported too late.
-            let field_running = self.resumed
-                && latest.as_ref().is_some_and(|(cars, _)| field_is_moving(state, cars));
+            let field_running = self.resumed && latest.as_ref().is_some_and(|(cars, _)| field_is_moving(state, cars));
             if !field_running {
                 self.grace_until_ms = now_ms.saturating_add(self.config.start_grace_ms);
             }
@@ -736,12 +710,7 @@ impl CrashDetector {
             self.grid_seen = true;
         }
         // Lights out: the grid was full and now empties as the field drives off.
-        if self.guard_active(now_ms)
-            && self.grid_seen
-            && total >= 6
-            && share(stopped) <= 0.15
-            && share(moving) >= 0.5
-        {
+        if self.guard_active(now_ms) && self.grid_seen && total >= 6 && share(stopped) <= 0.15 && share(moving) >= 0.5 {
             self.grid_seen = false;
             if self.extra_laps > 0 {
                 // This is driving off for an extra formation lap, not the start.
@@ -773,10 +742,10 @@ impl CrashDetector {
             let timing = lines.and_then(|l| l.get(&driver.number));
             let in_pit = flag(timing, "InPit");
             let pit_out = flag(timing, "PitOut");
-            let track = self.tracks.entry(driver.number.clone()).or_insert_with(|| DriverTrack {
-                seen_moving: assume_moving,
-                ..DriverTrack::default()
-            });
+            let track = self
+                .tracks
+                .entry(driver.number.clone())
+                .or_insert_with(|| DriverTrack { seen_moving: assume_moving, ..DriverTrack::default() });
 
             let Some(speed) = channel(cars, &driver.number, 2) else {
                 track.weird = 0;
@@ -795,8 +764,8 @@ impl CrashDetector {
             }
 
             let motion = motions.get(&driver.number).copied().unwrap_or(Motion::Unknown);
-            let stuck = !feed_hangs
-                && (motion == Motion::Stuck || (motion == Motion::Confirmed && confirmed <= MAX_CONFIRMED));
+            let stuck =
+                !feed_hangs && (motion == Motion::Stuck || (motion == Motion::Confirmed && confirmed <= MAX_CONFIRMED));
             let weird = stuck || rpm == Some(0.0) || speed <= limit;
             if weird {
                 track.ok = 0;
@@ -861,9 +830,7 @@ fn utc_millis(text: &str) -> Option<i64> {
 /// A message that announces a restart with one or more formation laps.
 fn is_restart_message(message: &RaceControlMessage) -> bool {
     let text = message.message.to_uppercase();
-    ["FORMATION LAP", "STANDING START", "RACE WILL RESUME", "RESTART"]
-        .iter()
-        .any(|marker| text.contains(marker))
+    ["FORMATION LAP", "STANDING START", "RACE WILL RESUME", "RESTART"].iter().any(|marker| text.contains(marker))
 }
 
 /// A yellow flag in a sector ("YELLOW IN TRACK SECTOR 21", "DOUBLE YELLOW ...").
@@ -932,15 +899,7 @@ mod tests {
     }
 
     fn car(num: &'static str, speed: f64) -> Car {
-        Car {
-            num,
-            rpm: 10_500.0,
-            speed,
-            in_pit: false,
-            pit_out: false,
-            retired: false,
-            stopped: false,
-        }
+        Car { num, rpm: 10_500.0, speed, in_pit: false, pit_out: false, retired: false, stopped: false }
     }
 
     fn driver_list(cars: &[Car]) -> Value {
@@ -976,10 +935,7 @@ mod tests {
         let mut channels = serde_json::Map::new();
         let mut lines = serde_json::Map::new();
         for c in cars {
-            channels.insert(
-                c.num.to_string(),
-                json!({ "Channels": { "0": c.rpm, "2": c.speed, "3": 5 } }),
-            );
+            channels.insert(c.num.to_string(), json!({ "Channels": { "0": c.rpm, "2": c.speed, "3": 5 } }));
             lines.insert(
                 c.num.to_string(),
                 json!({ "InPit": c.in_pit, "PitOut": c.pit_out,
@@ -1017,15 +973,7 @@ mod tests {
 
     impl Rig {
         fn new(status: &'static str, kind: &'static str, track: &'static str) -> Self {
-            Rig {
-                det: CrashDetector::default(),
-                now: 0,
-                n: 0,
-                status,
-                kind,
-                track,
-                messages: Vec::new(),
-            }
+            Rig { det: CrashDetector::default(), now: 0, n: 0, status, kind, track, messages: Vec::new() }
         }
         /// A running race whose start grace period is already over.
         fn race() -> Self {
@@ -1038,14 +986,7 @@ mod tests {
         fn tick(&mut self, cars: &[Car]) -> Vec<CrashAlert> {
             self.now += STEP_MS;
             self.n += 1;
-            let s = state_with_messages(
-                self.status,
-                self.kind,
-                self.track,
-                &iso(self.n),
-                cars,
-                &self.messages,
-            );
+            let s = state_with_messages(self.status, self.kind, self.track, &iso(self.n), cars, &self.messages);
             self.det.update(&s, self.now)
         }
         fn ticks(&mut self, count: u32, cars: &[Car]) -> Vec<CrashAlert> {
@@ -1169,8 +1110,7 @@ mod tests {
         for _ in 0..30 {
             rig.n += 4 * 8;
             rig.now += STEP_MS;
-            let s = state_with_messages(rig.status, rig.kind, rig.track, &iso(rig.n),
-                                        &stopped_one(), &rig.messages);
+            let s = state_with_messages(rig.status, rig.kind, rig.track, &iso(rig.n), &stopped_one(), &rig.messages);
             alerts = rig.det.update(&s, rig.now);
             if alerts.is_empty() {
                 break;
@@ -1413,10 +1353,7 @@ mod tests {
         let mut rig = Rig::race();
         rig.ticks(4, &[car("1", 0.0), car("44", 250.0), car("63", 250.0)]);
         rig.ticks(2, &[car("1", 0.0), car("44", 250.0), car("63", 250.0)]);
-        let alerts = rig.ticks(
-            4,
-            &[car("1", 0.0), car("44", 0.0), car("63", 250.0)],
-        );
+        let alerts = rig.ticks(4, &[car("1", 0.0), car("44", 0.0), car("63", 250.0)]);
         let numbers: Vec<&str> = alerts.iter().map(|a| a.number.as_str()).collect();
         assert_eq!(numbers, vec!["1", "44"]);
         assert_eq!(alerts[0].id, 1);
@@ -1557,7 +1494,10 @@ mod tests {
     // ---------- restart after a red flag ----------
 
     fn nums() -> Vec<&'static str> {
-        vec!["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"]
+        vec![
+            "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19",
+            "20",
+        ]
     }
 
     /// A field of 20 cars; `speeds` determines the speed for each number.
@@ -1751,11 +1691,17 @@ mod tests {
     #[test]
     fn restart_messages_are_recognised() {
         let m = |t: &str| RaceControlMessage {
-            utc: String::new(), lap: None, category: String::new(), sub_category: None, message: t.to_string(),
-            flag: None, scope: None, sector: None,
+            utc: String::new(),
+            lap: None,
+            category: String::new(),
+            sub_category: None,
+            message: t.to_string(),
+            flag: None,
+            scope: None,
+            sector: None,
         };
-        for text in ["STANDING START", "EXTRA FORMATION LAP", "RACE WILL RESUME AT 15:33",
-                     "standing start", "RESTART"] {
+        for text in ["STANDING START", "EXTRA FORMATION LAP", "RACE WILL RESUME AT 15:33", "standing start", "RESTART"]
+        {
             assert!(is_restart_message(&m(text)), "{text}");
         }
         for text in ["YELLOW IN TRACK SECTOR 13", "SAFETY CAR LIGHTS ON", "TRACK CLEAR", ""] {
@@ -1855,7 +1801,11 @@ mod tests {
         });
         assert_eq!(reported[0], 5);
         // Also if only the track status changes.
-        let (_, reported) = hanging_crash_with(|rig, s| if s == 4 { rig.track = "2" });
+        let (_, reported) = hanging_crash_with(|rig, s| {
+            if s == 4 {
+                rig.track = "2"
+            }
+        });
         assert_eq!(reported[0], 4);
         // If the flag came earlier, a short standstill is enough.
         let (_, reported) = hanging_crash_with(|rig, s| {
@@ -1913,10 +1863,14 @@ mod tests {
             let cars: Vec<Car> = ["1", "2", "3", "4", "5", "6", "7", "8"]
                 .iter()
                 .enumerate()
-                .map(|(i, n)| if lost && i < 3 { Car { rpm: 11_000.0, ..car(n, 310.0) } } else { driving(n, s + i as u32) })
+                .map(
+                    |(i, n)| {
+                        if lost && i < 3 { Car { rpm: 11_000.0, ..car(n, 310.0) } } else { driving(n, s + i as u32) }
+                    },
+                )
                 .collect();
-            let places: Vec<_> = cars.iter().enumerate()
-                .map(|(i, c)| (c.num, if i < 3 { x } else { s as i32 * 600 }, 0)).collect();
+            let places: Vec<_> =
+                cars.iter().enumerate().map(|(i, c)| (c.num, if i < 3 { x } else { s as i32 * 600 }, 0)).collect();
             assert!(second(&mut rig, &cars, &places).is_empty(), "{s}");
         }
     }

@@ -26,25 +26,15 @@ pub fn next(current: f64, change: Change) -> f64 {
     const EPS: f64 = 1e-6;
     match change {
         Change::Reset => ACTUAL,
-        Change::In => STEPS
-            .iter()
-            .copied()
-            .find(|s| *s > current + EPS)
-            .unwrap_or(STEPS[STEPS.len() - 1]),
-        Change::Out => STEPS
-            .iter()
-            .rev()
-            .copied()
-            .find(|s| *s < current - EPS)
-            .unwrap_or(STEPS[0]),
+        Change::In => STEPS.iter().copied().find(|s| *s > current + EPS).unwrap_or(STEPS[STEPS.len() - 1]),
+        Change::Out => STEPS.iter().rev().copied().find(|s| *s < current - EPS).unwrap_or(STEPS[0]),
     }
 }
 
 /// Reads the saved zoom. A broken or odd file simply gives 100%.
 pub fn parse(text: &str) -> f64 {
-    let value = serde_json::from_str::<serde_json::Value>(text)
-        .ok()
-        .and_then(|v| v.get("config").and_then(|z| z.as_f64()));
+    let value =
+        serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| v.get("config").and_then(|z| z.as_f64()));
     match value {
         Some(z) if z.is_finite() && (STEPS[0]..=STEPS[STEPS.len() - 1]).contains(&z) => z,
         _ => ACTUAL,
@@ -60,10 +50,7 @@ fn file(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn saved(app: &AppHandle) -> f64 {
-    file(app)
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .map(|text| parse(&text))
-        .unwrap_or(ACTUAL)
+    file(app).and_then(|path| std::fs::read_to_string(path).ok()).map(|text| parse(&text)).unwrap_or(ACTUAL)
 }
 
 fn set(app: &AppHandle, zoom: f64) {

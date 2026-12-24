@@ -1,21 +1,21 @@
 //! Integration test: the real connection logic against a fake
 //! MultiViewer server (ordinary TCP server, no Tauri needed).
 
-use companion_for_multiviewer_lib::positions;
 use companion_for_multiviewer_lib::client::{
-    run_with_circuits, run_with_config, run_with_demand, run_with_url, Demand, EventSink, Need, SharedState,
+    Demand, EventSink, Need, SharedState, run_with_circuits, run_with_config, run_with_demand, run_with_url,
 };
 use companion_for_multiviewer_lib::contract::Issue;
-use std::sync::atomic::{AtomicBool, Ordering};
-use tokio::sync::Notify;
 use companion_for_multiviewer_lib::crash::CrashConfig;
-use companion_for_multiviewer_lib::multiviewer::MultiViewer;
 use companion_for_multiviewer_lib::model::{ConnectionState, SectorFlag, TrackState};
-use serde_json::{json, Value};
+use companion_for_multiviewer_lib::multiviewer::MultiViewer;
+use companion_for_multiviewer_lib::positions;
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 
 /// What the fake server answers.
 #[derive(Clone)]
@@ -81,17 +81,24 @@ async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
                 seen.lock().unwrap().push((Instant::now(), String::from_utf8_lossy(&buf).to_string()));
                 let asked_clock = String::from_utf8_lossy(&buf).contains("liveTimingClock");
                 let asked_stats = String::from_utf8_lossy(&buf).contains("TimingStats");
-                if matches!(mode, Mode::SlowPits(_)) && String::from_utf8_lossy(&buf).contains("PitLaneTimeCollection") {
+                if matches!(mode, Mode::SlowPits(_)) && String::from_utf8_lossy(&buf).contains("PitLaneTimeCollection")
+                {
                     tokio::time::sleep(Duration::from_secs(2)).await;
                 }
                 let (status, body) = match mode {
-                    Mode::NoClock(_) if asked_clock => (200, json!({"errors": [{"message": "no clock"}], "data": null}).to_string()),
-                    Mode::NoClock(v) => (200, v.to_string()),
-                    Mode::OldClock(_) if String::from_utf8_lossy(&buf).contains("f1LiveTimingClock") => {
-                        (400, json!({"errors": [{"message": "Cannot query field \"f1LiveTimingClock\" on type \"Query\"."}]}).to_string())
+                    Mode::NoClock(_) if asked_clock => {
+                        (200, json!({"errors": [{"message": "no clock"}], "data": null}).to_string())
                     }
+                    Mode::NoClock(v) => (200, v.to_string()),
+                    Mode::OldClock(_) if String::from_utf8_lossy(&buf).contains("f1LiveTimingClock") => (
+                        400,
+                        json!({"errors": [{"message": "Cannot query field \"f1LiveTimingClock\" on type \"Query\"."}]})
+                            .to_string(),
+                    ),
                     Mode::OldClock(v) => (200, v.to_string()),
-                    Mode::NoStats(_) if asked_stats => (200, json!({"errors": [{"message": "unknown field"}], "data": null}).to_string()),
+                    Mode::NoStats(_) if asked_stats => {
+                        (200, json!({"errors": [{"message": "unknown field"}], "data": null}).to_string())
+                    }
                     Mode::NoStats(v) => (200, v.to_string()),
                     Mode::Body(v) | Mode::SlowPits(v) => (200, v.to_string()),
                     Mode::Status(code) => (code, String::from("{}")),
@@ -126,13 +133,7 @@ impl Recorder {
         self.0.lock().unwrap().iter().filter(|(e, _)| e == event).count()
     }
     fn last(&self, event: &str) -> Option<Value> {
-        self.0
-            .lock()
-            .unwrap()
-            .iter()
-            .rev()
-            .find(|(e, _)| e == event)
-            .map(|(_, v)| v.clone())
+        self.0.lock().unwrap().iter().rev().find(|(e, _)| e == event).map(|(_, v)| v.clone())
     }
 }
 
@@ -166,12 +167,7 @@ async fn follows_multiviewer_through_all_situations() {
 
     let recorder = Recorder::default();
     let shared = SharedState::default();
-    let task = tokio::spawn(run_with_url(
-        recorder.clone(),
-        shared.clone(),
-        url,
-        Duration::from_millis(40),
-    ));
+    let task = tokio::spawn(run_with_url(recorder.clone(), shared.clone(), url, Duration::from_millis(40)));
 
     // 1. Receiving data.
     wait_until("connected with data", || {
@@ -226,10 +222,7 @@ async fn follows_multiviewer_through_all_situations() {
     // 7. MultiViewer not reachable.
     *mode.lock().unwrap() = Mode::Close;
     wait_until("connection lost", || {
-        matches!(
-            shared.lock().unwrap().connection,
-            Some(ConnectionState::Disconnected { .. })
-        )
+        matches!(shared.lock().unwrap().connection, Some(ConnectionState::Disconnected { .. }))
     })
     .await;
 
@@ -252,12 +245,7 @@ async fn reports_http_errors_and_graphql_errors() {
     let mode: SharedMode = Arc::new(Mutex::new(Mode::Status(500)));
     let url = start_server(mode.clone()).await;
     let shared = SharedState::default();
-    let task = tokio::spawn(run_with_url(
-        Recorder::default(),
-        shared.clone(),
-        url,
-        Duration::from_millis(40),
-    ));
+    let task = tokio::spawn(run_with_url(Recorder::default(), shared.clone(), url, Duration::from_millis(40)));
 
     wait_until("HTTP 500 reported", || {
         matches!(
@@ -310,31 +298,16 @@ async fn sector_overview_follows_flags_and_replay_seeking() {
     let double7 = sector_message("DOUBLE YELLOW IN TRACK SECTOR 7", "DOUBLE YELLOW", "Sector", Some(7));
     let clear14 = sector_message("CLEAR IN TRACK SECTOR 14", "CLEAR", "Sector", Some(14));
 
-    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_with_sector_flags(vec![
-        yellow14.clone(),
-        double7.clone(),
-    ]))));
+    let mode: SharedMode =
+        Arc::new(Mutex::new(Mode::Body(state_with_sector_flags(vec![yellow14.clone(), double7.clone()]))));
     let url = start_server(mode.clone()).await;
     let recorder = Recorder::default();
     let shared = SharedState::default();
-    let task = tokio::spawn(run_with_url(
-        recorder.clone(),
-        shared.clone(),
-        url,
-        Duration::from_millis(40),
-    ));
+    let task = tokio::spawn(run_with_url(recorder.clone(), shared.clone(), url, Duration::from_millis(40)));
 
     // 1. Two sectors with a flag.
-    wait_until("two flagged sectors", || {
-        shared
-            .lock()
-            .unwrap()
-            .sectors
-            .as_ref()
-            .map(|o| o.flagged.len())
-            == Some(2)
-    })
-    .await;
+    wait_until("two flagged sectors", || shared.lock().unwrap().sectors.as_ref().map(|o| o.flagged.len()) == Some(2))
+        .await;
     {
         let s = shared.lock().unwrap();
         let o = s.sectors.as_ref().unwrap();
@@ -348,21 +321,8 @@ async fn sector_overview_follows_flags_and_replay_seeking() {
     assert_eq!(recorder.count("sectors"), 1);
 
     // 3. Sector 14 becomes clear again.
-    *mode.lock().unwrap() = Mode::Body(state_with_sector_flags(vec![
-        yellow14.clone(),
-        double7.clone(),
-        clear14,
-    ]));
-    wait_until("sector 14 clear", || {
-        shared
-            .lock()
-            .unwrap()
-            .sectors
-            .as_ref()
-            .map(|o| o.flagged.len())
-            == Some(1)
-    })
-    .await;
+    *mode.lock().unwrap() = Mode::Body(state_with_sector_flags(vec![yellow14.clone(), double7.clone(), clear14]));
+    wait_until("sector 14 clear", || shared.lock().unwrap().sectors.as_ref().map(|o| o.flagged.len()) == Some(1)).await;
     assert_eq!(recorder.count("sectors"), 2);
 
     // 4. Scrubbing back: only the first message still exists.
@@ -436,11 +396,7 @@ async fn start_counting_server(body: Value) -> (String, Arc<Mutex<Vec<String>>>)
 #[tokio::test(flavor = "multi_thread")]
 async fn sector_total_comes_from_the_circuit_data_and_is_fetched_once() {
     let yellow3 = sector_message("YELLOW IN TRACK SECTOR 3", "YELLOW", "Sector", Some(3));
-    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(
-        55,
-        "2025-08-29T12:30:00",
-        vec![yellow3],
-    ))));
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(55, "2025-08-29T12:30:00", vec![yellow3]))));
     let url = start_server(mode).await;
     let (circuit_url, requests) = start_counting_server(circuit_body(19)).await;
 
@@ -472,11 +428,7 @@ async fn sector_total_comes_from_the_circuit_data_and_is_fetched_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn session_circuit_is_shared_once_and_survives_losing_multiviewer() {
-    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(
-        10,
-        "2026-03-08T04:00:00",
-        vec![],
-    ))));
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(10, "2026-03-08T04:00:00", vec![]))));
     let url = start_server(mode.clone()).await;
     let recorder = Recorder::default();
     let shared = SharedState::default();
@@ -531,11 +483,7 @@ async fn the_session_type_is_sent_once_per_session() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn unreachable_circuit_data_does_not_disturb_the_rest() {
-    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(
-        55,
-        "2025-08-29T12:30:00",
-        vec![],
-    ))));
+    let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(state_on_circuit(55, "2025-08-29T12:30:00", vec![]))));
     let url = start_server(mode).await;
     // Nothing listens on this address: the circuit data is not reachable.
     let dead = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -572,7 +520,8 @@ async fn the_shape_of_the_circuit_and_the_cars_on_it_reach_the_window_that_asks(
     let url = start_server(mode.clone()).await;
     let line: Vec<u32> = (0..60).collect();
     let sectors: Vec<Value> = (1..=3).map(|n| json!({ "number": n, "trackPosition": { "x": n, "y": n } })).collect();
-    let (circuit_url, _) = start_counting_server(json!({ "x": line, "y": line, "rotation": 0, "marshalSectors": sectors })).await;
+    let (circuit_url, _) =
+        start_counting_server(json!({ "x": line, "y": line, "rotation": 0, "marshalSectors": sectors })).await;
 
     let shared = SharedState::default();
     let recorder = Recorder::default();
@@ -624,11 +573,7 @@ async fn drive(mode: &SharedMode, counter: &mut u32, speed: f64, times: u32) {
 }
 
 fn crash_config(display_ms: u64) -> CrashConfig {
-    CrashConfig {
-        display_ms,
-        start_grace_ms: 0,
-        ..CrashConfig::default()
-    }
+    CrashConfig { display_ms, start_grace_ms: 0, ..CrashConfig::default() }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -814,10 +759,8 @@ async fn a_short_hiccup_keeps_the_alert_but_a_long_outage_clears_it() {
     // If the errors persist, the connection is gone and so is the alert.
     *mode.lock().unwrap() = Mode::Status(500);
     let began = Instant::now();
-    wait_until("lost", || {
-        matches!(shared.lock().unwrap().connection, Some(ConnectionState::Disconnected { .. }))
-    })
-    .await;
+    wait_until("lost", || matches!(shared.lock().unwrap().connection, Some(ConnectionState::Disconnected { .. })))
+        .await;
     assert!(began.elapsed() >= Duration::from_millis(2_900), "lost too soon");
     assert!(shared.lock().unwrap().crashes.is_empty());
 
@@ -852,7 +795,11 @@ async fn qualifying_is_shared_and_works_without_timing_stats() {
 /// A `Demand` that does what `open` says, with a signal that the test gives itself.
 fn demand(open: &Arc<AtomicBool>, wake: &Arc<Notify>, idle: Duration) -> Demand {
     let open = open.clone();
-    Demand { need: Box::new(move || Need::overlay(open.load(Ordering::SeqCst))), wake: wake.clone(), idle_interval: idle }
+    Demand {
+        need: Box::new(move || Need::overlay(open.load(Ordering::SeqCst))),
+        wake: wake.clone(),
+        idle_interval: idle,
+    }
 }
 
 fn asks_car_data(log: &RequestLog) -> Vec<bool> {
@@ -877,10 +824,7 @@ async fn without_a_visible_overlay_it_asks_less_and_without_car_data() {
     ));
 
     // Connection status, kind of session and drivers simply arrive.
-    wait_until("connected", || {
-        matches!(shared.lock().unwrap().connection, Some(ConnectionState::Connected))
-    })
-    .await;
+    wait_until("connected", || matches!(shared.lock().unwrap().connection, Some(ConnectionState::Connected))).await;
     wait_until("kind of session", || recorder.count("sessionType") == 1).await;
     assert!(shared.lock().unwrap().field.is_some(), "driver list for the settings");
 

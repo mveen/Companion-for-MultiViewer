@@ -82,10 +82,9 @@ pub fn check(state: &Value) -> Vec<Issue> {
     if !timing_ok {
         issues.push(Issue::Timing);
     }
-    let cars_ok = state
-        .pointer("/CarData/Entries")
-        .and_then(Value::as_array)
-        .is_some_and(|e| e.iter().any(|e| e.get("Cars").is_some_and(Value::is_object) && e.get("Utc").is_some_and(Value::is_string)));
+    let cars_ok = state.pointer("/CarData/Entries").and_then(Value::as_array).is_some_and(|e| {
+        e.iter().any(|e| e.get("Cars").is_some_and(Value::is_object) && e.get("Utc").is_some_and(Value::is_string))
+    });
     if !cars_ok {
         issues.push(Issue::CarData);
     }
@@ -112,11 +111,7 @@ impl Watch {
         for issue in current {
             self.since.entry(*issue).or_insert(now);
         }
-        self.since
-            .iter()
-            .filter(|(_, at)| now.duration_since(**at) >= GRACE)
-            .map(|(issue, _)| *issue)
-            .collect()
+        self.since.iter().filter(|(_, at)| now.duration_since(**at) >= GRACE).map(|(issue, _)| *issue).collect()
     }
 
     pub fn reset(&mut self) {

@@ -15,13 +15,8 @@ use tauri_plugin_dialog::DialogExt;
 /// The settings files in the Application Support folder that go into a backup.
 /// The logs are not included: those are not a setting. Neither are `hue-bridge.json` and
 /// `phone.json`: they hold keys.
-pub const FILES: [&str; 5] = [
-    "window-positions.json",
-    "window-setups.json",
-    "always-on-top.json",
-    "zoom.json",
-    "config-window.json",
-];
+pub const FILES: [&str; 5] =
+    ["window-positions.json", "window-setups.json", "always-on-top.json", "zoom.json", "config-window.json"];
 
 /// Anything larger is not a Companion backup (a real one is a few kB).
 pub const MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -72,7 +67,12 @@ pub fn read_settings_files(app: AppHandle) -> Result<BTreeMap<String, String>, S
 /// Asks where the backup should go and writes it there. Gives back the file
 /// name, or nothing if the user cancelled.
 #[tauri::command]
-pub async fn save_backup(app: AppHandle, text: String, suggested: String, filter: String) -> Result<Option<String>, String> {
+pub async fn save_backup(
+    app: AppHandle,
+    text: String,
+    suggested: String,
+    filter: String,
+) -> Result<Option<String>, String> {
     let mut dialog = app.dialog().file().add_filter(filter, &["json"]).set_file_name(suggested);
     if let Some(window) = app.get_webview_window(windows::CONFIG) {
         dialog = dialog.set_parent(&window);
@@ -146,9 +146,10 @@ pub async fn apply_backup(app: AppHandle, files: BTreeMap<String, String>) -> Re
     placement::show_config(&app);
     for label in windows::OVERLAYS {
         if let Some(window) = app.get_webview_window(label)
-            && let Err(e) = window.reload() {
-                eprintln!("[companion] could not reload {label}: {e}");
-            }
+            && let Err(e) = window.reload()
+        {
+            eprintln!("[companion] could not reload {label}: {e}");
+        }
     }
     Ok(())
 }

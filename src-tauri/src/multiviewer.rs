@@ -3,7 +3,7 @@
 use crate::common::http_client;
 use crate::contract::{self, Issue};
 use crate::graphql::{self, CLOCK, OLD_CLOCK};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 /// If only a more basic query works, we try the full one again after this time: perhaps
@@ -46,13 +46,8 @@ pub struct Link {
 impl Link {
     /// Asks one query.
     pub async fn ask(&self, query: &str) -> Result<Value, String> {
-        let response = self
-            .http
-            .post(&self.url)
-            .json(&json!({ "query": query }))
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
+        let response =
+            self.http.post(&self.url).json(&json!({ "query": query })).send().await.map_err(|e| e.to_string())?;
         graphql::read(response).await
     }
 }
@@ -70,7 +65,12 @@ pub struct MultiViewer {
 
 impl MultiViewer {
     pub fn new(url: String) -> Self {
-        MultiViewer { link: Link { http: http_client(REQUEST_TIMEOUT), url }, working: 0, full_try: Instant::now(), recheck: RECHECK }
+        MultiViewer {
+            link: Link { http: http_client(REQUEST_TIMEOUT), url },
+            working: 0,
+            full_try: Instant::now(),
+            recheck: RECHECK,
+        }
     }
 
     /// With a shorter waiting time (for tests).

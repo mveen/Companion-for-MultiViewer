@@ -100,10 +100,8 @@ pub fn set_menu_texts(app: AppHandle, texts: HashMap<String, String>) {
 
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let name = app.package_info().name.clone();
-    let chosen = app
-        .try_state::<MenuTexts>()
-        .map(|s| s.0.lock().unwrap_or_else(|e| e.into_inner()).clone())
-        .unwrap_or_default();
+    let chosen =
+        app.try_state::<MenuTexts>().map(|s| s.0.lock().unwrap_or_else(|e| e.into_inner()).clone()).unwrap_or_default();
     let text = |key: &str| text_of(&chosen, key, &name);
     let quit = MenuItem::with_id(app, QUIT, text("quit"), true, Some("CmdOrCtrl+Q"))?;
     let close = MenuItem::with_id(app, CLOSE, text("closeWindow"), true, Some("CmdOrCtrl+W"))?;
@@ -209,11 +207,7 @@ pub fn refresh(app: &AppHandle) {
 /// Closes the window that has the keyboard. An overlay closes as with
 /// the Close button; closing the settings window quits the app, as always.
 fn close_focused(app: &AppHandle) {
-    let Some(window) = app
-        .webview_windows()
-        .into_values()
-        .find(|w| w.is_focused().unwrap_or(false))
-    else {
+    let Some(window) = app.webview_windows().into_values().find(|w| w.is_focused().unwrap_or(false)) else {
         return;
     };
     let label = window.label().to_string();
@@ -272,7 +266,8 @@ mod tests {
 
     #[test]
     fn a_text_comes_in_the_chosen_language_and_names_the_app() {
-        let dutch = HashMap::from([("about".to_string(), "Over {app}".to_string()), ("quit".to_string(), " ".to_string())]);
+        let dutch =
+            HashMap::from([("about".to_string(), "Over {app}".to_string()), ("quit".to_string(), " ".to_string())]);
         assert_eq!(text_of(&dutch, "about", "Companion"), "Over Companion");
         // If a text is missing or empty, English is shown.
         assert_eq!(text_of(&dutch, "quit", "Companion"), "Quit Companion");

@@ -6,13 +6,13 @@
 //! we remember its fingerprint when pairing, and after that only talk to a
 //! Bridge that has exactly that certificate.
 
-use crate::lights::{colour_xy, Base, Order, What};
+use crate::lights::{Base, Order, What, colour_xy};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{ring as provider, verify_tls12_signature, verify_tls13_signature, CryptoProvider};
+use rustls::crypto::{CryptoProvider, ring as provider, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, DigitallySignedStruct, SignatureScheme};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -89,7 +89,11 @@ pub fn local_address(text: &str) -> Result<String, HueError> {
         .parse::<Ipv4Addr>()
         .or_else(|_| text.parse::<SocketAddrV4>().map(|a| *a.ip()))
         .map_err(|_| HueError::Address)?;
-    if ip.is_private() || ip.is_link_local() || ip.is_loopback() { Ok(text.to_string()) } else { Err(HueError::Address) }
+    if ip.is_private() || ip.is_link_local() || ip.is_loopback() {
+        Ok(text.to_string())
+    } else {
+        Err(HueError::Address)
+    }
 }
 
 /// Looks for Bridges in your own network (mDNS, `_hue._tcp`).
@@ -143,11 +147,21 @@ impl ServerCertVerifier for Pinned {
     }
 
     // We do check that the Bridge really has the key of this certificate.
-    fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
         verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
     }
 
-    fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
         verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
     }
 
@@ -298,7 +312,12 @@ fn read_rooms(rooms: &[Value], zones: &[Value], scenes: &[Value], smart: &[Value
             .filter_map(|room| {
                 let services = room.get("services")?.as_array()?;
                 let group = services.iter().find(|s| text(s, "/rtype") == "grouped_light")?;
-                Some(Room { id: text(group, "/rid"), name: text(room, "/metadata/name"), zone, scenes: scenes_of(&text(room, "/id")) })
+                Some(Room {
+                    id: text(group, "/rid"),
+                    name: text(room, "/metadata/name"),
+                    zone,
+                    scenes: scenes_of(&text(room, "/id")),
+                })
             })
             .collect();
         out.sort_by_key(|r| r.name.to_lowercase());
@@ -326,7 +345,14 @@ pub async fn pair(address: &str, wait: Duration) -> Result<Bridge, HueError> {
         let answer = link.send(reqwest::Method::POST, "/api", Some(json!({ "devicetype": DEVICE_TYPE }))).await?;
         let key = text(&answer, "/0/success/username");
         if !key.is_empty() {
-            return Ok(Bridge { id, name: text(&about, "/name"), model: text(&about, "/modelid"), address: link.address, key, fingerprint });
+            return Ok(Bridge {
+                id,
+                name: text(&about, "/name"),
+                model: text(&about, "/modelid"),
+                address: link.address,
+                key,
+                fingerprint,
+            });
         }
         match answer.pointer("/0/error/type").and_then(Value::as_u64) {
             Some(101) if Instant::now() < end => tokio::time::sleep(Duration::from_secs(1)).await,
@@ -368,7 +394,10 @@ mod tests {
         assert_eq!(path, "/clip/v2/resource/scene/s-1");
         assert_eq!(body, json!({ "recall": { "action": "active", "duration": 1500 } }));
         let (path, body) = request_for(&order(What::Base, Base::Scene { id: "s-2".into(), smart: true })).unwrap();
-        assert_eq!((path.as_str(), body), ("/clip/v2/resource/smart_scene/s-2", json!({ "recall": { "action": "activate" } })));
+        assert_eq!(
+            (path.as_str(), body),
+            ("/clip/v2/resource/smart_scene/s-2", json!({ "recall": { "action": "activate" } }))
+        );
         assert_eq!(request_for(&order(What::Base, Base::Off)).unwrap().1["on"]["on"], false);
 
         // An odd name never ends up in the address.
@@ -378,12 +407,14 @@ mod tests {
 
     #[test]
     fn rooms_come_with_their_own_scenes() {
-        let room = |id: &str, name: &str, group: &str| {
-            json!({ "id": id, "metadata": { "name": name }, "services": [{ "rid": "x", "rtype": "motion" }, { "rid": group, "rtype": "grouped_light" }] })
-        };
+        let room = |id: &str, name: &str, group: &str| json!({ "id": id, "metadata": { "name": name }, "services": [{ "rid": "x", "rtype": "motion" }, { "rid": group, "rtype": "grouped_light" }] });
         let scene = |id: &str, name: &str, room: &str| json!({ "id": id, "metadata": { "name": name }, "group": { "rid": room, "rtype": "room" } });
         let rooms = read_rooms(
-            &[room("r2", "Study", "g2"), room("r1", "Living room", "g1"), json!({ "id": "r3", "metadata": { "name": "Empty" }, "services": [] })],
+            &[
+                room("r2", "Study", "g2"),
+                room("r1", "Living room", "g1"),
+                json!({ "id": "r3", "metadata": { "name": "Empty" }, "services": [] }),
+            ],
             &[room("z1", "Beamer", "g3")],
             &[scene("s1", "Relax", "r1"), scene("s2", "Bright", "r1"), scene("s3", "Read", "r2")],
             &[scene("s4", "Natural light", "r1")],

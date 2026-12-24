@@ -278,7 +278,9 @@ impl Lights {
                 Some((sent, _)) if *sent == order => None,
                 // Another room chosen while the previous one still has a flag colour:
                 // put that one back first.
-                Some((sent, old_back)) if sent.group != order.group => Some(Job::Light(old_back.clone(), old_back.clone())),
+                Some((sent, old_back)) if sent.group != order.group => {
+                    Some(Job::Light(old_back.clone(), old_back.clone()))
+                }
                 _ => Some(Job::Light(order, back)),
             };
             if let Some(job) = job {
@@ -350,7 +352,11 @@ pub async fn lights_find() -> Vec<Found> {
 }
 
 #[tauri::command]
-pub async fn lights_pair(app: AppHandle, lights: tauri::State<'_, Lights>, address: String) -> Result<LightsStatus, HueError> {
+pub async fn lights_pair(
+    app: AppHandle,
+    lights: tauri::State<'_, Lights>,
+    address: String,
+) -> Result<LightsStatus, HueError> {
     lights.pair(&address, PAIR_FOR).await?;
     lights.wake.notify_one();
     crate::overlays_changed(&app);

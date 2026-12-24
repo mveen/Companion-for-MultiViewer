@@ -2,8 +2,8 @@
 //! core against `tools/mock-multiviewer.mjs` and saves what the windows would get.
 //! Not an ordinary test; `npm run screens:data` starts it.
 
-use companion_for_multiviewer_lib::client::{run_with_url, EventSink, SharedState};
-use serde_json::{json, Value};
+use companion_for_multiviewer_lib::client::{EventSink, SharedState, run_with_url};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

@@ -64,8 +64,15 @@ pub struct Rule {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Base {
     /// A scene from the Hue app. `smart`: a smart scene, which follows the time of day.
-    Scene { id: String, #[serde(default)] smart: bool },
-    Colour { colour: String, brightness: u8 },
+    Scene {
+        id: String,
+        #[serde(default)]
+        smart: bool,
+    },
+    Colour {
+        colour: String,
+        brightness: u8,
+    },
     Off,
 }
 
@@ -132,7 +139,8 @@ pub struct Seen {
 
 impl Seen {
     pub fn read(shared: &Shared) -> Seen {
-        let Some(snapshot) = shared.snapshot.as_ref().filter(|_| shared.connection == Some(ConnectionState::Connected)) else {
+        let Some(snapshot) = shared.snapshot.as_ref().filter(|_| shared.connection == Some(ConnectionState::Connected))
+        else {
             return Seen::default();
         };
         Seen {
@@ -385,7 +393,10 @@ mod tests {
         assert_eq!(see(&mut d, &c, Seen { closed: true, ..finished }, 13_000), Some(What::Base));
         // Companion starts after the finish: no flag.
         let mut late = LightDirector::default();
-        assert_eq!(see(&mut late, &c, Seen { finished: true, track: Some(TrackState::AllClear), ..Seen::default() }, 0), None);
+        assert_eq!(
+            see(&mut late, &c, Seen { finished: true, track: Some(TrackState::AllClear), ..Seen::default() }, 0),
+            None
+        );
     }
 
     #[test]
@@ -423,7 +434,9 @@ mod tests {
     #[test]
     fn colours_become_the_right_point() {
         // The corner points of sRGB and the white point D65.
-        for (colour, x, y) in [("#ff0000", 0.64, 0.33), ("#00ff00", 0.30, 0.60), ("#0000ff", 0.15, 0.06), ("#ffffff", 0.3127, 0.329)] {
+        for (colour, x, y) in
+            [("#ff0000", 0.64, 0.33), ("#00ff00", 0.30, 0.60), ("#0000ff", 0.15, 0.06), ("#ffffff", 0.3127, 0.329)]
+        {
             let got = colour_xy(colour).unwrap();
             assert!((got.0 - x).abs() < 0.001 && (got.1 - y).abs() < 0.001, "{colour}: {got:?}");
         }
@@ -442,7 +455,10 @@ mod tests {
         .unwrap();
         assert_eq!(c.base, Some(Base::Scene { id: "s".into(), smart: true }));
         assert!(c.rules.contains_key(&VirtualSafetyCarEnding));
-        assert_eq!(serde_json::to_value([What::Base, What::Situation(SafetyCar)]).unwrap(), serde_json::json!(["base", "safetyCar"]));
+        assert_eq!(
+            serde_json::to_value([What::Base, What::Situation(SafetyCar)]).unwrap(),
+            serde_json::json!(["base", "safetyCar"])
+        );
         let none: LightsConfig = serde_json::from_str("{\"base\":null}").unwrap();
         assert!(!none.complete());
         assert_eq!(serde_json::from_str::<Base>("{\"kind\":\"off\"}").unwrap(), Base::Off);

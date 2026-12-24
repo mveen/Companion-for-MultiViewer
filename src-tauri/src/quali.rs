@@ -220,7 +220,8 @@ impl QualiTracker {
             return None;
         }
         let info = state.get("SessionInfo");
-        let session = format!("{}|{}", text(info.and_then(|i| i.get("StartDate"))), text(info.and_then(|i| i.get("Name"))));
+        let session =
+            format!("{}|{}", text(info.and_then(|i| i.get("StartDate"))), text(info.and_then(|i| i.get("Name"))));
         if session != self.session {
             self.log.push(format!("--- {} {}", crate::sync::chrono_like_now(), text(info.and_then(|i| i.get("Name")))));
             self.cars.clear();
@@ -243,8 +244,9 @@ impl QualiTracker {
             let in_pit = flag(line.get("InPit"));
             let pit_out = flag(line.get("PitOut"));
             let stopped = flag(line.get("Retired")) || flag(line.get("Stopped"));
-            let raw: [String; 3] =
-                std::array::from_fn(|i| text(item(line.get("Sectors"), i).and_then(|s| s.get("Value"))).trim().to_string());
+            let raw: [String; 3] = std::array::from_fn(|i| {
+                text(item(line.get("Sectors"), i).and_then(|s| s.get("Value"))).trim().to_string()
+            });
             let last_lap_raw = text(line.pointer("/LastLapTime/Value")).trim().to_string();
             let tla_now = text(d.and_then(|d| d.get("Tla"))).trim().to_string();
             let log = &mut self.log;
@@ -256,7 +258,13 @@ impl QualiTracker {
                 // Just connected or scrubbed back: what is there now may belong to an old
                 // lap.
                 let best = if first { [None; 3] } else { p.best };
-                *p = Progress { laps, raw: raw.clone(), best, last_lap_raw: last_lap_raw.clone(), ..Progress::default() };
+                *p = Progress {
+                    laps,
+                    raw: raw.clone(),
+                    best,
+                    last_lap_raw: last_lap_raw.clone(),
+                    ..Progress::default()
+                };
             }
             if laps > p.laps {
                 let jumped = laps > p.laps + 1;
@@ -322,9 +330,8 @@ impl QualiTracker {
                 Phase::Unknown
             };
             let stat = stats.and_then(|s| s.get(num)).and_then(|s| s.get("BestSectors"));
-            let best_sectors: [Option<f64>; 3] = std::array::from_fn(|i| {
-                min(p.best[i], item(stat, i).and_then(|s| lap_seconds(text(s.get("Value")))))
-            });
+            let best_sectors: [Option<f64>; 3] =
+                std::array::from_fn(|i| min(p.best[i], item(stat, i).and_then(|s| lap_seconds(text(s.get("Value"))))));
             let best = match part {
                 Some(part) => item(line.get("BestLapTimes"), part as usize - 1)
                     .and_then(|b| lap_seconds(text(b.get("Value"))))
@@ -462,11 +469,17 @@ mod tests {
         let mut out = line(17, 9, ["1:29.000", "", ""], ["", "", ""]);
         out["KnockedOut"] = json!(true);
         let q = t
-            .update_at(None, &state(2, json!({
-                "44": line(2, 8, ["1:28.500", "1:27.702", ""], ["", "", ""]),
-                "23": line(1, 8, ["1:28.400", "", ""], ["", "", ""]),
-                "10": out,
-            })))
+            .update_at(
+                None,
+                &state(
+                    2,
+                    json!({
+                        "44": line(2, 8, ["1:28.500", "1:27.702", ""], ["", "", ""]),
+                        "23": line(1, 8, ["1:28.400", "", ""], ["", "", ""]),
+                        "10": out,
+                    }),
+                ),
+            )
             .unwrap();
         assert_eq!((q.part, q.through), (Some(2), Some(10)));
         assert_eq!(q.cars.iter().map(|c| c.number.as_str()).collect::<Vec<_>>(), ["23", "44"]);

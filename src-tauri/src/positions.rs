@@ -120,7 +120,13 @@ mod tests {
 
     #[test]
     fn rubbish_gives_nothing() {
-        for value in [json!(null), json!({}), json!({ "Position": [] }), json!({ "Position": [{ "Entries": {} }] }), json!({ "Position": "x" })] {
+        for value in [
+            json!(null),
+            json!({}),
+            json!({ "Position": [] }),
+            json!({ "Position": [{ "Entries": {} }] }),
+            json!({ "Position": "x" }),
+        ] {
             assert_eq!(newest(&value), None, "{value}");
         }
     }

@@ -20,7 +20,7 @@ use crate::geometry::Rect;
 use crate::graphql;
 use crate::sync::Syncer;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -206,7 +206,13 @@ impl Director {
 
     /// With shorter waiting times, and independent of what is open on this computer (for tests).
     pub fn with_limits(url: String, appear_max: Duration, play_max: Duration) -> Self {
-        Director { appear_max, play_max, after_sync: Duration::from_millis(200), windows: Vec::new, ..Director::new(url) }
+        Director {
+            appear_max,
+            play_max,
+            after_sync: Duration::from_millis(200),
+            windows: Vec::new,
+            ..Director::new(url)
+        }
     }
 
     /// With a simulated list of windows (for tests).
@@ -245,7 +251,12 @@ impl Director {
         Ok(players
             .iter()
             .filter(|p| p.onboard)
-            .map(|p| Screen { id: p.id.clone(), tla: p.tla.clone(), director: Some(&p.id) == screen.as_ref(), on_screen: is_on_screen(p, &windows) })
+            .map(|p| Screen {
+                id: p.id.clone(),
+                tla: p.tla.clone(),
+                director: Some(&p.id) == screen.as_ref(),
+                on_screen: is_on_screen(p, &windows),
+            })
             .collect())
     }
 
@@ -273,11 +284,8 @@ impl Director {
         if !is_on_screen(&old, &(self.windows)()) {
             return Err("otherDesktop".to_string());
         }
-        let content = old
-            .content_id
-            .clone()
-            .or_else(|| before.iter().find_map(|p| p.content_id.clone()))
-            .ok_or("noContent")?;
+        let content =
+            old.content_id.clone().or_else(|| before.iter().find_map(|p| p.content_id.clone())).ok_or("noContent")?;
         let lead = pick_lead(&before, &syncer.status().lead).cloned();
 
         // The normal synchronisation would sync all screens again in 8 s: we do that ourselves.
@@ -328,7 +336,10 @@ impl Director {
         let _ = self.set_muted(&fresh.id, old.muted).await;
         if let Some(volume) = old.volume {
             let _ = self
-                .post("mutation($id: ID!, $v: Float!) { playerSetVolume(id: $id, volume: $v) }", json!({ "id": fresh.id, "v": volume }))
+                .post(
+                    "mutation($id: ID!, $v: Float!) { playerSetVolume(id: $id, volume: $v) }",
+                    json!({ "id": fresh.id, "v": volume }),
+                )
                 .await;
         }
         // Only now on screen: on top of the old one, then the old one goes.
@@ -346,12 +357,19 @@ impl Director {
     }
 
     async fn set_on_top(&self, id: &str, on: bool) -> Result<Value, String> {
-        self.post("mutation($id: ID!, $on: Boolean) { playerSetAlwaysOnTop(id: $id, alwaysOnTop: $on) }", json!({ "id": id, "on": on }))
-            .await
+        self.post(
+            "mutation($id: ID!, $on: Boolean) { playerSetAlwaysOnTop(id: $id, alwaysOnTop: $on) }",
+            json!({ "id": id, "on": on }),
+        )
+        .await
     }
 
     async fn set_muted(&self, id: &str, muted: bool) -> Result<Value, String> {
-        self.post("mutation($id: ID!, $m: Boolean) { playerSetMuted(id: $id, muted: $m) }", json!({ "id": id, "m": muted })).await
+        self.post(
+            "mutation($id: ID!, $m: Boolean) { playerSetMuted(id: $id, muted: $m) }",
+            json!({ "id": id, "m": muted }),
+        )
+        .await
     }
 
     /// Failed: close the half-opened player again, the old one stays as it was.
@@ -431,7 +449,11 @@ impl Director {
     /// Other new screens belong to the user: we leave those alone. If it is not running yet after
     /// a third of the waiting time, we return it with `false`: perhaps MultiViewer does not load
     /// a covered window. On an error: the id (if it was already there) and the reason.
-    async fn wait_until_playing(&self, known: &[String], tla: &str) -> Result<(MvPlayer, bool), (Option<String>, String)> {
+    async fn wait_until_playing(
+        &self,
+        known: &[String],
+        tla: &str,
+    ) -> Result<(MvPlayer, bool), (Option<String>, String)> {
         let start = Instant::now();
         let fresh = loop {
             tokio::time::sleep(POLL).await;
@@ -460,7 +482,8 @@ impl Director {
             tokio::time::sleep(POLL).await;
             let players = self.players().await.unwrap_or_default();
             let Some(p) = players.iter().find(|p| p.id == id) else { continue };
-            let all_paused = players.iter().any(|o| o.id != id && o.paused) && players.iter().filter(|o| o.id != id).all(|o| o.paused);
+            let all_paused = players.iter().any(|o| o.id != id && o.paused)
+                && players.iter().filter(|o| o.id != id).all(|o| o.paused);
             let moving = matches!((p.time, last), (Some(t), Some(before)) if t > before + 0.02);
             let still_ok = p.time.is_some() && (p.live || all_paused);
             steady = if moving || still_ok { steady + 1 } else { 0 };

@@ -91,9 +91,26 @@ pub fn parse(text: &str) -> Option<Shortcut> {
     let strong = Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER;
     let function_key = matches!(
         shortcut.key,
-        Code::F1 | Code::F2 | Code::F3 | Code::F4 | Code::F5 | Code::F6 | Code::F7 | Code::F8 | Code::F9
-            | Code::F10 | Code::F11 | Code::F12 | Code::F13 | Code::F14 | Code::F15 | Code::F16 | Code::F17
-            | Code::F18 | Code::F19 | Code::F20
+        Code::F1
+            | Code::F2
+            | Code::F3
+            | Code::F4
+            | Code::F5
+            | Code::F6
+            | Code::F7
+            | Code::F8
+            | Code::F9
+            | Code::F10
+            | Code::F11
+            | Code::F12
+            | Code::F13
+            | Code::F14
+            | Code::F15
+            | Code::F16
+            | Code::F17
+            | Code::F18
+            | Code::F19
+            | Code::F20
     );
     (shortcut.mods.intersects(strong) || function_key).then_some(shortcut)
 }
@@ -165,7 +182,11 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 /// Registers the shortcuts from the settings. `lead_in`: seconds before the end of
 /// the red flag or the start of the session. Returns for each action whether it worked.
 #[tauri::command]
-pub fn set_shortcuts(app: AppHandle, shortcuts: HashMap<String, String>, lead_in: u32) -> BTreeMap<String, Registration> {
+pub fn set_shortcuts(
+    app: AppHandle,
+    shortcuts: HashMap<String, String>,
+    lead_in: u32,
+) -> BTreeMap<String, Registration> {
     let state = app.state::<Shortcuts>();
     state.lead_in.store(lead_in.min(600), std::sync::atomic::Ordering::SeqCst);
     let manager = app.global_shortcut();
@@ -281,9 +302,7 @@ fn toggle_overlays(app: &AppHandle) -> Result<&'static str, String> {
 /// Marks "stepping away", or closes that period. The time is the track time shown:
 /// preferably that of the leading player, otherwise the last one seen, otherwise the clock.
 fn toggle_away(app: &AppHandle) -> &'static str {
-    let wall = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64);
+    let wall = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
     let track = app.state::<Syncer>().track_hint().now().or_else(crate::away::last_track).unwrap_or(wall);
     let shared = app.state::<crate::client::SharedState>().lock().unwrap_or_else(|e| e.into_inner()).clone();
     let seen = crate::away::Seen {
@@ -338,7 +357,8 @@ mod tests {
 
     #[test]
     fn empty_is_off_and_garbage_is_invalid() {
-        let (keep, result) = plan(&wanted(&[("pauseAll", ""), ("back", "Control+Alt+Nonsense"), ("forward", "Shift+KeyA")]));
+        let (keep, result) =
+            plan(&wanted(&[("pauseAll", ""), ("back", "Control+Alt+Nonsense"), ("forward", "Shift+KeyA")]));
         assert!(keep.is_empty());
         assert_eq!(result["pauseAll"], Registration::Off);
         assert_eq!(result["back"], Registration::Invalid);

@@ -176,10 +176,14 @@ mod tests {
         assert_eq!(session_start(&m, started, Some(T0)), Some(lights));
         // Without "SESSION STARTED" (messages so far in MultiViewer): the first start message
         // after the scheduled time.
-        let only = msgs(&[(T0 - 43 * 60_000, "GREEN LIGHT - PIT EXIT OPEN"), (T0 + 192_000, "GREEN LIGHT - PIT EXIT OPEN")]);
+        let only =
+            msgs(&[(T0 - 43 * 60_000, "GREEN LIGHT - PIT EXIT OPEN"), (T0 + 192_000, "GREEN LIGHT - PIT EXIT OPEN")]);
         assert_eq!(session_start(&only, None, Some(T0)), Some(T0 + 192_000));
         // "STANDING START" is an announcement, not a start.
-        assert_eq!(session_start(&msgs(&[(T0 - 60_000, "STANDING START")]), Some(T0 + 1_000), Some(T0)), Some(T0 + 1_000));
+        assert_eq!(
+            session_start(&msgs(&[(T0 - 60_000, "STANDING START")]), Some(T0 + 1_000), Some(T0)),
+            Some(T0 + 1_000)
+        );
         assert_eq!(session_start(&[], None, Some(T0)), None);
     }
 

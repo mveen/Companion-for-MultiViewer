@@ -139,9 +139,27 @@ mod tests {
         let value = to_json(&shared);
         let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["circuit", "connection", "crashes", "dataIssues", "field", "moments",
-                          "pits", "positions", "quali", "remaining", "sectors", "sessionType", "snapshot",
-                          "trackShape", "tyres", "weekend"]);
+        assert_eq!(
+            keys,
+            [
+                "circuit",
+                "connection",
+                "crashes",
+                "dataIssues",
+                "field",
+                "moments",
+                "pits",
+                "positions",
+                "quali",
+                "remaining",
+                "sectors",
+                "sessionType",
+                "snapshot",
+                "trackShape",
+                "tyres",
+                "weekend"
+            ]
+        );
         assert_eq!(value["sessionType"]["kind"], "race");
         let page = include_str!("../../src/lib/live.svelte.ts");
         for key in keys {

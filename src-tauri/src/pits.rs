@@ -325,12 +325,8 @@ impl PitLog {
         let mut leader_gaps = Vec::new();
         // Has anyone completed a lap yet? During lap 1 `NumberOfLaps` is missing for
         // everyone.
-        let field_laps = lines
-            .into_iter()
-            .flatten()
-            .filter_map(|(_, l)| number(l.get("NumberOfLaps")))
-            .max()
-            .unwrap_or(0);
+        let field_laps =
+            lines.into_iter().flatten().filter_map(|(_, l)| number(l.get("NumberOfLaps"))).max().unwrap_or(0);
 
         for (num, line) in lines.into_iter().flatten() {
             let Some(position) = number(line.get("Position")) else { continue };
@@ -528,12 +524,8 @@ impl PitLog {
     }
 
     fn rewind_to_time(&mut self, now: i64) {
-        let removed: Vec<(String, u32)> = self
-            .stops
-            .iter()
-            .filter(|s| s.at.is_some_and(|at| at > now))
-            .map(|s| (s.number.clone(), s.lap))
-            .collect();
+        let removed: Vec<(String, u32)> =
+            self.stops.iter().filter(|s| s.at.is_some_and(|at| at > now)).map(|s| (s.number.clone(), s.lap)).collect();
         if removed.is_empty() {
             return;
         }
@@ -569,11 +561,9 @@ impl PitLog {
             if *g0 == 0.0 || *g1 == 0.0 {
                 continue;
             }
-            let leader_pitted = leader_stops.iter().any(|(n, l)| {
-                *n != s.number
-                    && (before..=after).contains(l)
-                    && self_gap_zero(&self.cars, n, *l)
-            });
+            let leader_pitted = leader_stops
+                .iter()
+                .any(|(n, l)| *n != s.number && (before..=after).contains(l) && self_gap_zero(&self.cars, n, *l));
             if leader_pitted {
                 continue;
             }
@@ -619,8 +609,7 @@ impl PitLog {
             // An answer to an undercut is not itself a new undercut.
             let (number, lap) = (s.number.clone(), s.lap);
             let answers = self.duels.iter().any(|d| {
-                d.defender.number == number
-                    && d.attacker.lap.is_some_and(|a| a < lap && a + DUEL_RESPONSE_LAPS >= lap)
+                d.defender.number == number && d.attacker.lap.is_some_and(|a| a < lap && a + DUEL_RESPONSE_LAPS >= lap)
             });
             if answers {
                 continue;
@@ -629,7 +618,9 @@ impl PitLog {
                 continue;
             }
             let before = s.lap - 1;
-            let Some(attacker_gap) = self.cars.get(&s.number).and_then(|c| c.gaps.get(&before)).copied() else { continue };
+            let Some(attacker_gap) = self.cars.get(&s.number).and_then(|c| c.gaps.get(&before)).copied() else {
+                continue;
+            };
             // Who was directly ahead of them at that finish line?
             let defender = self
                 .cars
@@ -715,15 +706,14 @@ impl PitLog {
 
 /// Was this car in the lead (gap 0) around that lap?
 fn self_gap_zero(cars: &BTreeMap<String, CarPit>, number: &str, lap: u32) -> bool {
-    cars.get(number).is_some_and(|c| {
-        [lap.saturating_sub(1), lap].iter().any(|l| c.gaps.get(l).is_some_and(|g| *g == 0.0))
-    })
+    cars.get(number)
+        .is_some_and(|c| [lap.saturating_sub(1), lap].iter().any(|l| c.gaps.get(l).is_some_and(|g| *g == 0.0)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     /// One car in a race: (number, position, laps, gap to leader, in pit, stints).
     struct Car<'a> {
@@ -736,7 +726,14 @@ mod tests {
     }
 
     fn car<'a>(num: &'a str, pos: u32, laps: u32, gap: &'a str) -> Car<'a> {
-        Car { num, pos, laps, gap, in_pit: false, stints: json!([{ "Compound": "MEDIUM", "New": "true", "TotalLaps": laps }]) }
+        Car {
+            num,
+            pos,
+            laps,
+            gap,
+            in_pit: false,
+            stints: json!([{ "Compound": "MEDIUM", "New": "true", "TotalLaps": laps }]),
+        }
     }
 
     fn state(cars: &[Car]) -> Value {
@@ -749,7 +746,10 @@ mod tests {
                 json!({ "Position": c.pos.to_string(), "NumberOfLaps": c.laps, "GapToLeader": c.gap, "InPit": c.in_pit }),
             );
             apps.insert(c.num.into(), json!({ "Stints": c.stints }));
-            list.insert(c.num.into(), json!({ "Tla": format!("T{}", c.num), "LastName": format!("Driver{}", c.num), "TeamColour": "FF8000" }));
+            list.insert(
+                c.num.into(),
+                json!({ "Tla": format!("T{}", c.num), "LastName": format!("Driver{}", c.num), "TeamColour": "FF8000" }),
+            );
         }
         json!({
             "SessionInfo": { "Type": "Race", "Name": "Race", "StartDate": "2026-03-08T04:00:00" },
@@ -837,7 +837,8 @@ mod tests {
         c4.in_pit = true;
         tick(&mut log, &[car("1", 1, 10, ""), c4], &mut now);
         let mut s = state(&[car("1", 1, 11, ""), car("4", 5, 11, "+23.0")]);
-        s["PitLaneTimeCollection"] = json!({ "PitTimes": { "4": { "RacingNumber": "4", "Duration": "22.432", "Lap": "11" } } });
+        s["PitLaneTimeCollection"] =
+            json!({ "PitTimes": { "4": { "RacingNumber": "4", "Duration": "22.432", "Lap": "11" } } });
         s["PitStopSeries"] = json!({ "PitTimes": { "4": [ { "Timestamp": "x", "PitStop": { "RacingNumber": "4", "PitStopTime": "2.41", "PitLaneTime": "22.43", "Lap": "11" } } ] } });
         let board = log.update(&s, Some(now + 22_000), false);
         assert_eq!(board.stops[0].pit_lane, Some(22.4));
@@ -919,7 +920,8 @@ mod tests {
         assert_eq!((s.lap, s.pit_lane), (1, None));
         // An official time does not turn it into a stop either.
         let mut st = lap_one(&[car("1", 1, 0, "LAP 1"), car("14", 21, 0, "+12.0")]);
-        st["PitLaneTimeCollection"] = json!({ "PitTimes": { "14": { "RacingNumber": "14", "Duration": "41.3", "Lap": "1" } } });
+        st["PitLaneTimeCollection"] =
+            json!({ "PitTimes": { "14": { "RacingNumber": "14", "Duration": "41.3", "Lap": "1" } } });
         let board = log.update(&st, Some(now + 250), false);
         assert_eq!(board.stops[0].pit_lane, None);
         assert!(!board.stops[0].official);
