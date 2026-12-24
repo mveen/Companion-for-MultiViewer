@@ -224,6 +224,8 @@ export type MapCar = {
   marked: boolean;
   /** Where the name goes, measured from the car; null = no room or no name. */
   label: Label | null;
+  /** Shows its racing number instead of a dot: no name, and room for it. */
+  numbered: boolean;
 };
 
 /** A car that has not moved for this long (ms) is standing still. */
@@ -236,12 +238,22 @@ const CLEARED_MS = 30_000;
 const AROUND: Point[] = [[0, -1], [0, 1], [1, 0], [-1, 0], [0.8, -0.8], [0.8, 0.8], [-0.8, -0.8], [-0.8, 0.8]];
 const PLACES = [1, 1.8].flatMap((far) => AROUND.map(([x, y]) => ({ x: x * far, y: y * far, cost: (far - 1) * 25 })));
 
-type Seen = { x: number; y: number; movedAt: number; nearFlagAt: number; cleared: boolean; direction: number };
+/** The plate with the racing number of a car without a name: half its size, for text of `text` px. */
+export function plateSize(number: string, text: number): { w: number; h: number } {
+  return { w: text * (number.length > 1 ? 0.86 : 0.66), h: text * 0.66 };
+}
+/** Size of those numbers: --size-small in theme.css. */
+export const numberText = (text: number) => Math.min(text, Math.max(11, text * 0.85));
+/** A number that is already there may come this close (px) before it goes, so that it does not flicker. */
+const KEEP = 2;
+
+type Seen = { x: number; y: number; movedAt: number; nearFlagAt: number; cleared: boolean; direction: number; numbered: boolean };
 
 /**
  * Which cars the map shows, and where their names go. Remembers what the data does not
  * say: whether a car stands still, whether a retired car has been cleared away (its
- * position keeps coming), and which side its name was on, so that names do not jump.
+ * position keeps coming), which side its name was on and whether it had its number, so
+ * that names do not jump and numbers do not flicker.
  */
 export class CarsOnMap {
   #seen = new Map<string, Seen>();
@@ -262,7 +274,7 @@ export class CarsOnMap {
       if (!car) continue; // The safety car, or a car MultiViewer does not list (yet).
       const at = layout.place([x, y]);
       const sector = sectorAt(layout.starts, layout.line.length, nearest(layout.line, at));
-      const seen = this.#seen.get(number) ?? { x, y, movedAt: positions.at, nearFlagAt: positions.at, cleared: false, direction: 0 };
+      const seen = this.#seen.get(number) ?? { x, y, movedAt: positions.at, nearFlagAt: positions.at, cleared: false, direction: 0, numbered: false };
       this.#seen.set(number, seen);
       if (Math.hypot(x - seen.x, y - seen.y) > WAVER) Object.assign(seen, { x, y, movedAt: positions.at });
       const standing = car.out || positions.at - seen.movedAt >= STANDING_MS;
@@ -285,6 +297,7 @@ export class CarsOnMap {
         inPit: car.inPit,
         marked: own || near,
         label: null,
+        numbered: false,
         rank: own ? 0 : standing ? 1 : 1 + car.position,
         seen,
       });
@@ -313,9 +326,22 @@ export class CarsOnMap {
       car.label = { x: best.x, y: best.y };
       taken.push({ x: car.x + best.x, y: car.y + best.y, ...half });
     }
-    // The marked cars on top.
+    // The other cars show their racing number if it hides no other car, name or flag number. The
+    // numbers that are there go first, then by position. In the pits cars stand too close together.
+    const plates: Box[] = [];
+    const wanting = found.filter((c) => !c.label && !c.inPit).sort((a, b) => Number(b.seen.numbered) - Number(a.seen.numbered) || a.rank - b.rank);
+    for (const car of wanting) {
+      const { w, h } = plateSize(car.number, numberText(text));
+      const slack = car.seen.numbered ? -KEEP : 0;
+      const box = { x: car.x, y: car.y, w: w + slack, h: h + slack };
+      const hides = found.some((o) => o !== car && overlap(box, { x: o.x, y: o.y, w: track * (o.marked ? 0.95 : 0), h: track * (o.marked ? 0.95 : 0) }));
+      car.numbered = !hides && ![...taken, ...plates].some((other) => overlap(box, other));
+      if (car.numbered) plates.push({ x: car.x, y: car.y, w, h });
+    }
+    for (const car of found) car.seen.numbered = car.numbered;
+    // The marked cars on top, and dots above the numbers next to them.
     return found
-      .sort((a, b) => Number(a.marked) - Number(b.marked) || a.number.localeCompare(b.number))
+      .sort((a, b) => Number(a.marked) - Number(b.marked) || Number(b.numbered) - Number(a.numbered) || a.number.localeCompare(b.number))
       .map(({ rank: _rank, seen: _seen, ...car }) => car);
   }
 }
@@ -326,11 +352,18 @@ export function glideMs(before: number | null, now: number): number {
   return passed > 0 && passed <= 3000 ? Math.min(1500, Math.max(200, passed)) : 0;
 }
 
-/** Dark or white text on a team colour. */
+/** How light --ink is, plus 0.05: the way WCAG counts contrast. */
+const INK_LIGHT = 0.0621;
+
+/** Dark or white text on a team colour: whichever stands out more (contrast as in WCAG). */
 export function inkOn(colour: string): "dark" | "light" {
   const hex = /^#?([0-9a-f]{6})$/i.exec(colour)?.[1];
   if (!hex) return "light";
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  return 0.3 * r + 0.59 * g + 0.11 * b > 0.45 ? "dark" : "light";
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  return light / INK_LIGHT > 1.05 / light ? "dark" : "light";
 }
 

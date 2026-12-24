@@ -83,7 +83,7 @@
             <tr class:out={row.out}>
               <td class="pos">{row.rank ?? "–"}</td>
               <td class="driver">
-                <b style="color: {row.car.colour ? readableColour(row.car.colour) : 'inherit'}">{row.car.name}</b>
+                <b style="color: {row.car.colour && !row.out ? readableColour(row.car.colour) : 'inherit'}">{row.car.name}</b>
               </td>
               <td class="ideal" class:muted={row.ideal === null}>{row.ideal === null ? "–" : lapTime(row.ideal)}</td>
               <td class="best" class:muted={row.best === null}>{row.best === null ? i18n.t("quali.noTime") : lapTime(row.best)}</td>
@@ -208,9 +208,15 @@
   .chip.none {
     color: var(--text-muted);
   }
-  /* Knocked out in an earlier part: still listed, but clearly no longer in it (as MultiViewer does). */
-  tr.out td {
-    opacity: 0.6;
+  /* Knocked out in an earlier part: still listed, but all in grey. Not see-through: then it is hard to read. */
+  tr.out td,
+  tr.out .chip,
+  tr.out .state {
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+  tr.out .chip {
+    background: none;
   }
   tr.divider td {
     padding: 0.5em 0.9em 0.2em;

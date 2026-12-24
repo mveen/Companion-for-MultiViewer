@@ -4,6 +4,7 @@
 // @ts-expect-error type error without @types/node package
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readableColour } from "./rcm";
 
 const root = new URL("../", import.meta.url);
 const FILES: [name: string, text: string][] = (readdirSync(root, { recursive: true }) as string[])
@@ -51,6 +52,36 @@ describe("colours", () => {
     // Set by a component on its own elements (style="--team: …" and style:--x).
     const used = FILES.flatMap(([name, text]) => [...text.matchAll(/var\((--[\w-]+)/g)].map((m) => `${name}: ${m[1]}`));
     expect(used.filter((u) => !known.has(u.split(": ")[1]))).toEqual([]);
+  });
+});
+
+describe("contrast (WCAG 2.2 AA: 4.5:1)", () => {
+  const theme = FILES.find(([name]) => name.endsWith("theme.css"))![1];
+  type Rgb = number[];
+  const hex = (colour: string): Rgb => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
+  const named = (name: string) => hex(new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(theme)![1]);
+  const light = (colour: Rgb) => {
+    const [r, g, b] = colour.map((c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  };
+  const contrast = (a: Rgb, b: Rgb) => Math.max(light(a), light(b)) / Math.min(light(a), light(b));
+  /** Colours of the teams, 2024 to 2026: MultiViewer sends them, `readableColour` lightens the dark ones. */
+  const teams = ["FF8000", "E8002D", "F91536", "3671C6", "4781D7", "27F4D2", "229971", "358C75", "2293D1", "00A1E8", "64C4FF", "1868DB", "6692FF", "6C98FF", "52E252", "F50537", "B6BABD", "9C9FA2", "909090"];
+  const words = ["text", "text-soft", "text-muted", "red-text", "flag-yellow", "flag-green"];
+
+  it("holds for a race control message, whatever picture is behind it", () => {
+    const [r, g, b, share] = /--message-bg: rgba\((.+)\);/.exec(theme)![1].split(",").map(Number);
+    for (const picture of [255, 0]) {
+      const behind = [r, g, b].map((c) => c * share + picture * (1 - share));
+      const low = [...words.map((n) => [n, named(n)] as const), ...teams.map((t) => [t, hex(readableColour(t))] as const)].filter(([, c]) => contrast(c, behind) < 4.5);
+      expect(low.map(([name]) => name), `picture ${picture}`).toEqual([]);
+    }
+  });
+
+  it("holds for grey text on a panel, and no row of Potential makes it see-through", () => {
+    expect(contrast(named("text-muted"), named("panel"))).toBeGreaterThan(4.5);
+    expect(contrast(named("text-muted"), named("panel-raised"))).toBeGreaterThan(4.5);
+    expect(css(FILES.find(([name]) => name.endsWith("potential/+page.svelte"))![1])).not.toContain("opacity");
   });
 });
 

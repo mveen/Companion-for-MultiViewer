@@ -84,10 +84,10 @@ export function holdMs(index: number, frames: readonly Frame[]): number {
   return STEP_MS;
 }
 
-/** Axis label for a time step: "-10 min", "now", "+25 min", "+1:00". */
-export function formatOffset(minutes: number): string {
+/** Axis label for a time step: "-10 min", "now", "+25 min", "+1:00". `now`: that word in the language of the app. */
+export function formatOffset(minutes: number, now: string): string {
   const m = Math.round(minutes);
-  if (m === 0) return "now";
+  if (m === 0) return now;
   if (m < 0) return `\u2212${-m} min`;
   if (m < 60) return `+${m} min`;
   return `+${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;

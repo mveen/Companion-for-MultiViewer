@@ -1,11 +1,10 @@
 //! The laps and the long runs from OpenF1, against a fake OpenF1: what is asked, how often,
 //! and what stays when something goes wrong.
 
-use companion_for_multiviewer_lib::common::http_client;
 use companion_for_multiviewer_lib::lap_archive::LapArchive;
 use companion_for_multiviewer_lib::laps::LapMemory;
 use companion_for_multiviewer_lib::model::TrackState;
-use companion_for_multiviewer_lib::openf1::{self, SessionRef};
+use companion_for_multiviewer_lib::openf1::{self, OpenF1, SessionRef};
 use companion_for_multiviewer_lib::weekend::State;
 use companion_for_multiviewer_lib::weekend_fetch::{self, SharedWeekend};
 use serde_json::{Value, json};
@@ -88,6 +87,13 @@ impl FakeOpenF1 {
     }
 }
 
+/// The weekend is kept in one file for the whole app, so these tests take turns.
+static WEEKEND_FILE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn weekend_folder() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("companion-weekend-{}", std::process::id()))
+}
+
 async fn wait_until(what: &str, check: impl Fn() -> bool) {
     let end = Instant::now() + Duration::from_secs(10);
     while !check() {
@@ -125,7 +131,7 @@ fn timed(memory: &LapMemory) -> Vec<u32> {
 async fn the_laps_you_jumped_over_come_from_the_archive_once() {
     let openf1 = FakeOpenF1::start().await;
     openf1.has_laps(1, 9);
-    let archive = LapArchive::new(openf1.url.clone());
+    let archive = LapArchive::new(OpenF1::new(&openf1.url));
     let mut memory = LapMemory::default();
     let now = jumped(&mut memory, 1, 2025);
     assert_eq!(timed(&memory), [6]);
@@ -152,10 +158,47 @@ async fn the_laps_you_jumped_over_come_from_the_archive_once() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_laps_the_weekend_and_a_jump_wait_for_each_other() {
+    let _file = WEEKEND_FILE.lock().await;
+    let openf1 = FakeOpenF1::start().await;
+    openf1.has_laps(3, 9);
+    openf1.has_laps(1, 9);
+    openf1.answer(
+        "sessions?meeting_key=9",
+        200,
+        json!([{ "session_key": 1, "session_name": "Practice 1",
+            "date_start": "2025-07-03T10:00:00+00:00", "date_end": "2025-07-03T11:00:00+00:00" }]),
+    );
+    let spacing = Duration::from_millis(100);
+    let connection = OpenF1::new(&openf1.url).with_spacing(spacing);
+    let archive = LapArchive::new(connection.clone());
+    let mut memory = LapMemory::default();
+    let now = jumped(&mut memory, 3, 2025);
+    let now_ms = weekend_fetch::utc_ms("2025-07-05T10:30:00Z").unwrap();
+
+    let weekend = SharedWeekend::default();
+    // Neither of these two waits itself: they are called in the polling loop.
+    let start = Instant::now();
+    archive.fill(&now, &mut memory, true);
+    weekend_fetch::tick(&weekend, archive.source(), 9, 3, now_ms, true);
+    assert!(start.elapsed() < spacing, "the polling loop was held up");
+    let session = SessionRef { key: Some(3), year: None, circuit_key: None, name: String::new() };
+    let _ = openf1::race_control(&connection.with_timeout(Duration::from_secs(5)), &session).await;
+
+    // Laps 3, weekend 1 + 4, jump 1.
+    wait_until("nine questions", || openf1.asked().len() == 9).await;
+    let asked = openf1.inner.lock().unwrap().asked.clone();
+    let took = asked.last().unwrap().0 - start;
+    assert!(took >= spacing * 8, "nine questions in {took:?}");
+    wait_until("the weekend to be saved", || Arc::strong_count(&weekend) == 1).await;
+    let _ = std::fs::remove_dir_all(weekend_folder());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn after_watching_another_session_the_laps_are_fetched_again() {
     let openf1 = FakeOpenF1::start().await;
     openf1.has_laps(1, 9);
-    let archive = LapArchive::new(openf1.url.clone());
+    let archive = LapArchive::new(OpenF1::new(&openf1.url));
     let mut memory = LapMemory::default();
     for visit in 1..=2 {
         let now = jumped(&mut memory, 1, 2025);
@@ -178,7 +221,7 @@ async fn after_watching_another_session_the_laps_are_fetched_again() {
 async fn a_failing_archive_is_left_alone_for_a_while() {
     let openf1 = FakeOpenF1::start().await;
     openf1.answer("laps?session_key=1", 500, json!({}));
-    let archive = LapArchive::new(openf1.url.clone());
+    let archive = LapArchive::new(OpenF1::new(&openf1.url));
     let mut memory = LapMemory::default();
     let now = jumped(&mut memory, 1, 2025);
     archive.fill(&now, &mut memory, true);
@@ -201,21 +244,22 @@ async fn a_session_with_another_number_is_found_by_year_circuit_and_name() {
         200,
         json!([{ "session_key": 700 }]),
     );
-    let http = http_client(Duration::from_secs(5));
+    let connection = OpenF1::new(&openf1.url);
     let session =
         SessionRef { key: Some(1), year: Some(2025), circuit_key: Some(55), name: "Sprint Qualifying".into() };
     let (laps, messages) =
-        tokio::join!(openf1::fetch(&http, &openf1.url, &session), openf1::race_control(&http, &openf1.url, &session));
+        tokio::join!(openf1::fetch(&connection, &session), openf1::race_control(&connection, &session));
     assert_eq!(laps.unwrap().len(), 3);
     assert_eq!(messages.unwrap()[0]["message"], "VSC DEPLOYED");
 
     // Unknown everywhere: nothing, but no error either.
     let unknown = SessionRef { name: "Race".into(), ..session };
-    assert_eq!(openf1::fetch(&http, &openf1.url, &unknown).await, Ok(Vec::new()));
+    assert_eq!(openf1::fetch(&connection, &unknown).await, Ok(Vec::new()));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn earlier_practice_sessions_survive_an_error_and_a_restart() {
+    let _file = WEEKEND_FILE.lock().await;
     let openf1 = FakeOpenF1::start().await;
     let practice = |key: u64, day: u32| {
         json!({ "session_key": key, "session_name": format!("Practice {key}"),
@@ -230,16 +274,16 @@ async fn earlier_practice_sessions_survive_an_error_and_a_restart() {
     );
     openf1.answer("stints?session_key=2", 500, json!({}));
 
-    let dir = std::env::temp_dir().join(format!("companion-weekend-{}", std::process::id()));
+    let dir = weekend_folder();
     let _ = std::fs::remove_dir_all(&dir);
     let file = dir.join("weekend.json");
     // Something damaged from before must not get in the way.
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(&file, "{ half a fi").unwrap();
     weekend_fetch::set_path(file.clone());
-    let http = http_client(Duration::from_secs(5));
+    let connection = OpenF1::new(&openf1.url);
     let now_ms = weekend_fetch::utc_ms("2025-07-05T10:30:00Z").unwrap();
-    let watch = |weekend: &SharedWeekend| weekend_fetch::tick(weekend, &http, &openf1.url, 9, 3, now_ms, true);
+    let watch = |weekend: &SharedWeekend| weekend_fetch::tick(weekend, &connection, 9, 3, now_ms, true);
 
     // Session 3 is on now; 1 succeeds and 2 gives an error.
     let weekend = SharedWeekend::default();
@@ -248,7 +292,7 @@ async fn earlier_practice_sessions_survive_an_error_and_a_restart() {
 
     let again = SharedWeekend::default();
     let before = openf1.asked().len();
-    weekend_fetch::tick(&again, &http, &openf1.url, 9, 3, now_ms, false);
+    weekend_fetch::tick(&again, &connection, 9, 3, now_ms, false);
     let store = again.lock().unwrap().store.clone();
     let states: Vec<_> = store.sessions.iter().map(|s| (s.key, s.state)).collect();
     assert_eq!(states, [(1, State::Archive), (2, State::Waiting), (3, State::Waiting)]);

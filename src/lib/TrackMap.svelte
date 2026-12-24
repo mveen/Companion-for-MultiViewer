@@ -2,7 +2,7 @@
   // The circuit with the flags on it, and the cars if the user wants them (trackMap.ts).
   import type { Field } from "./race";
   import type { MapDrivers, SectorRow } from "./sectors";
-  import { CarsOnMap, glideMs, inkOn, layoutTrack, type CarPositions, type TrackShape } from "./trackMap";
+  import { CarsOnMap, glideMs, inkOn, layoutTrack, numberText, plateSize, type CarPositions, type TrackShape } from "./trackMap";
 
   let {
     shape,
@@ -87,7 +87,13 @@
       {#if car.label}
         <line class="leader" x2={car.label.x} y2={car.label.y} />
       {/if}
-      <circle class:marked={car.marked} r={layout.track * (car.marked ? 0.95 : 0.6)} style:fill={car.colour || null} />
+      {#if car.numbered}
+        {@const plate = plateSize(car.number, numberText(text))}
+        <rect class="plate-car" class:marked={car.marked} x={-plate.w} y={-plate.h} width={plate.w * 2} height={plate.h * 2} rx={plate.h * 0.6} style:fill={car.colour || null} />
+        <text class="number {inkOn(car.colour)}">{car.number}</text>
+      {:else}
+        <circle class:marked={car.marked} r={layout.track * (car.marked ? 0.95 : 0.6)} style:fill={car.colour || null} />
+      {/if}
       {#if car.label}
         <g class="name" style={move(car.label.x, car.label.y)}>
           <rect x={-text * 1.5} y={-text * 0.75} width={text * 3} height={text * 1.5} rx="2" style:fill={car.colour || null} />
@@ -168,14 +174,16 @@
     transition: transform var(--glide) linear;
   }
   .car circle,
+  .plate-car,
   .name rect {
     fill: var(--text-muted);
   }
-  .car circle {
+  .car circle,
+  .plate-car {
     stroke: var(--ink);
     stroke-width: 1.5;
   }
-  .car circle.marked {
+  .car .marked {
     stroke: var(--text);
     stroke-width: 2;
   }
@@ -186,13 +194,17 @@
     stroke: var(--text);
     stroke-width: 1.5;
   }
+  .number {
+    letter-spacing: -0.06em;
+  }
+  .number,
   .name text {
     font-size: var(--size-small);
   }
-  .name .dark {
+  .car .dark {
     fill: var(--ink);
   }
-  .name .light {
+  .car .light {
     fill: var(--text);
   }
 </style>
