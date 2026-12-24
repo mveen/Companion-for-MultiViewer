@@ -101,3 +101,18 @@ host. Version numbers with `-beta`: the build number already says which is newer
 by itself: settings may have changed form. Attestation by GitHub, which does prove what a download was built from:
 then GitHub has to build it, against [decision 7](#7-publishing-by-hand-december-2026).
 **Consequence.** A user has to trust the maintainer that a download was built from the published code.
+
+## 13. Encryption by ring, not aws-lc-rs (December 2026)
+
+**Situation.** rustls, which encrypts the connections, advises against its `ring` part: that cannot agree on a key
+that a future quantum computer cannot break. The alternative is `aws-lc-rs`. It was tried on Linux, in the whole app.
+**Measured.** The app grew from 14.1 to 16.3 MB. Building its C code took 3.4 minutes against 20 seconds for `ring`, on
+a busy computer with four cores. The connection with the Hue Bridge and its 12 tests worked, and so did `npm run
+mac-check`. According to its build script an Apple silicon Mac needs nothing extra besides the compiler that is
+already used; that was not tried on a Mac.
+**Decision.** Keep `ring`. What goes over the internet is public timing data, weather and downloads that are signed
+separately: nothing that is worth recording now to read in many years.
+**What else counted.** Tauri’s updater switches `ring` on by itself. Without it, that part of the updater has to be
+switched off and set up by hand, and a connection that is made before that stops the app.
+**Consequence.** The `#[allow(deprecated)]` in `hue.rs` stays. Look again when Tauri’s updater offers the choice, or
+when `ring` is no longer maintained.

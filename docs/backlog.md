@@ -31,7 +31,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | --- | --- | --- | --- |
 | S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone.rs`, `hue.rs` and the updater |
 | S7 | 2 | The phone connection is not encrypted | Investigate encryption inside the page, or an app per phone |
-| S10 | 3 | rustls advises against its ring encryption, because that has no post-quantum protection | Try `aws-lc-rs` for the connections to the internet; check the size of the app and the build on the Mac |
 | S8 | 3 | Users can check that a download [comes from the maintainer](../SECURITY.md#check-a-download), but not that it was built from this code: two builds are never the same | See which differences are left when the time of the build and folder names are fixed |
 | S9 | 3 | Not notarised by Apple | Needs a paid account; reconsider if many people use the app |
 
