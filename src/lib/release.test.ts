@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assetName, checksByHand, collectFiles, isPublished, pointTestChannel, remaining, tagOf, testChannelVersion, testFeedUrl, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, OLD_REPO, PLATFORM, prTitle, releaseBody, targets } from "../../tools/release.mjs";
+import { assetName, checksByHand, collectFiles, isPublished, remaining, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, OLD_REPO, PLATFORM, prTitle, releaseBody, targets } from "../../tools/release.mjs";
 import { CHECKSUMS } from "../../tools/checksums.mjs";
 import tauriConf from "../../src-tauri/tauri.conf.json";
 
@@ -100,27 +100,6 @@ describe("publishing a version", () => {
     expect(readFileSync(new URL("../../SECURITY.md", import.meta.url), "utf8")).toContain("\n## Check a download\n");
     expect(body).not.toMatch(/\n{3}/);
   });
-
-  it("says on the page of a test version that most people want another one", () => {
-    const body = releaseBody("0.1.180", "- Faster", { test: true });
-    expect(body).toContain("test version");
-    expect(body).toContain("releases/latest");
-    expect(body).toContain("Companion-for-MultiViewer_0.1.180_aarch64.dmg");
-    // That name is only for the newest normal version.
-    expect(body).not.toContain("Companion-for-MultiViewer.dmg");
-  });
-
-  it("puts test versions exactly where an app that wants them looks", () => {
-    const rust = readFileSync(new URL("../../src-tauri/src/updates.rs", import.meta.url), "utf8");
-    expect(rust).toContain(`"${testFeedUrl()}"`);
-  });
-
-  it("gives a test version a tag that “What's new” of the next normal version skips", () => {
-    expect(tagOf("0.1.180")).toBe("v0.1.180");
-    expect(tagOf("0.1.180", true)).toBe("test-v0.1.180");
-    const source = readFileSync(new URL("../../tools/release.mjs", import.meta.url), "utf8");
-    expect(source).toContain('"--match", "v*"');
-  });
 });
 
 describe("uploading to GitHub", () => {
@@ -217,74 +196,11 @@ describe("uploading to GitHub", () => {
     expect(calls).toHaveLength(4);
   });
 
-  describe("a test version", () => {
-    const tag = "test-v0.1.180";
-
-    it("is a pre-release that never becomes the newest, only in this repository", () => {
-      const calls = fakeGh({ releases: [] });
-      expect(targets({ test: true })).toEqual(["Companion-for-MultiViewer"]);
-      calls.length = 0;
-      publishRelease({ version: "0.1.180", tag, notes: "", commit: "abc", test: true, ...files() });
-      const [, create, edit] = calls;
-      expect(create.slice(0, 3)).toEqual(["release", "create", tag]);
-      expect(create).toContain("--draft");
-      expect(create).toContain("--prerelease");
-      expect(create.some((a) => a.endsWith("/Companion-for-MultiViewer.dmg"))).toBe(false);
-      expect(edit).toEqual(["release", "edit", tag, "--repo", "mveen/Companion-for-MultiViewer", "--draft=false", "--prerelease", "--latest=false"]);
-    });
-
-    /** `channel`: what the fixed address says now; null when it does not exist. */
-    function fakeChannel(releases: { id: number; tag_name: string; draft: boolean }[], channel: string | null, draft = false) {
-      const calls: Call[] = [];
-      setGh((args: string[]) => {
-        calls.push(args);
-        if (args[0] === "api") return args[1].includes("/releases") ? JSON.stringify(releases) : JSON.stringify({ private: false, archived: false });
-        if (args[1] === "download" && args[2] === "test-channel") return channel === null ? null : JSON.stringify({ version: channel });
-        if (args[1] === "view") return channel && `${draft}\n`;
-        return "";
-      });
-      return calls;
-    }
-
-    it("is found through one fixed address, made the first time", () => {
-      const calls = fakeChannel([], null);
-      pointTestChannel(tag);
-      expect(calls.map((c) => c.slice(0, 3).join(" "))).toEqual([
-        `release download ${tag}`,
-        "release view test-channel",
-        "release create test-channel",
-        "release upload test-channel",
-        "release edit test-channel",
-      ]);
-      expect(calls[2]).toContain("--prerelease");
-      expect(calls[3]).toContain("--clobber");
-      expect(calls[4]).toEqual(["release", "edit", "test-channel", "--repo", "mveen/Companion-for-MultiViewer", "--draft=false", "--prerelease", "--latest=false"]);
-    });
-
-    it("keeps the fixed address after the first time", () => {
-      const calls = fakeChannel([], "0.1.170");
-      pointTestChannel(tag);
-      expect(calls.some((c) => c[1] === "create")).toBe(false);
-      expect(testChannelVersion()).toBe("0.1.170");
-    });
-
-    it("after a run that stopped halfway, does only what is missing", () => {
-      const published = { id: 1, tag_name: tag, draft: false };
-      fakeChannel([{ ...published, draft: true }], "0.1.170");
-      expect(remaining("0.1.180", { test: true })).toEqual({ repos: ["Companion-for-MultiViewer"], channel: true });
-      fakeChannel([published], "0.1.170");
-      expect(remaining("0.1.180", { test: true })).toEqual({ repos: [], channel: true });
-      fakeChannel([published], "0.1.180", true);
-      expect(remaining("0.1.180", { test: true })).toEqual({ repos: [], channel: true });
-      fakeChannel([published], "0.1.180");
-      expect(() => remaining("0.1.180", { test: true })).toThrow(/already published/);
-    });
-
-    it("can still become a normal version, but not the other way round", () => {
-      fakeChannel([{ id: 1, tag_name: tag, draft: false }], "0.1.180");
-      expect(remaining("0.1.180")).toEqual({ repos: ["Companion-for-MultiViewer", OLD_REPO], channel: false });
-      fakeChannel([{ id: 1, tag_name: "v0.1.180", draft: false }], null);
-      expect(() => remaining("0.1.180", { test: true })).toThrow(/normal version/);
-    });
+  it("after a run that stopped halfway, does only what is missing", () => {
+    const published = { id: 1, tag_name: "v0.1.180", draft: false };
+    fakeGh({ releases: [{ ...published, draft: true }] });
+    expect(remaining("0.1.180")).toEqual(["Companion-for-MultiViewer", OLD_REPO]);
+    fakeGh({ releases: [published] });
+    expect(() => remaining("0.1.180")).toThrow(/already published/);
   });
 });

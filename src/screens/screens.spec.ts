@@ -109,7 +109,6 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       set_window_bounds: null,
       grow_window: null,
       bring_window_here: null,
-      look_for_update: { update: null, testFailed: false },
       set_placing: null,
       ...answers,
     },
@@ -402,23 +401,6 @@ describe("the configuration window", () => {
     await page.getByText("“Beamer” was shown automatically").waitFor();
     const all = await page.evaluate(() => (window as unknown as FakeWindow).__calls);
     expect(all.filter((c) => c.command === "open_setup")).toEqual([{ command: "open_setup", args: { name: "Beamer" } }]);
-    await check(opened);
-  });
-
-  it.concurrent.each(SUPPORTED_LOCALES)("offers test versions only when you ask for them, in %s", async (locale) => {
-    const update = { rid: 1, currentVersion: "0.1.402", version: "0.1.410", body: "- Faster (#1)", rawJson: {}, test: true };
-    const opened = await open("config", locale, race, null, { checkUpdates: false }, { ...answers, look_for_update: { update, testFailed: false } });
-    const { page } = opened;
-    const testVersions = page.locator("[aria-labelledby=test-versions]");
-    await testVersions.waitFor();
-    expect(await testVersions.getAttribute("aria-checked")).toBe("false");
-    expect(await sent(page, () => testVersions.click())).toContainEqual(["look_for_update", { testVersions: true }]);
-    const bar = page.locator(".update.new");
-    expect(await bar.innerText()).toContain("410");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    // Off again: the test version is no longer on offer, and nothing is asked.
-    expect((await sent(page, () => testVersions.click())).map(([c]) => c)).not.toContain("look_for_update");
-    expect(await bar.count()).toBe(0);
     await check(opened);
   });
 

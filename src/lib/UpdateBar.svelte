@@ -24,10 +24,9 @@
         <p>{i18n.t("update.checking")}</p>
       {:else if phase.kind === "upToDate"}
         <p><b>{i18n.t("update.upToDate")}</b> {i18n.t("update.youHave", { version: current })}</p>
-        {#if phase.testFailed}<p>{i18n.t("update.noTestVersion")}</p>{/if}
       {:else if phase.kind === "available"}
         <p>
-          <b>{i18n.t(phase.test ? "update.testAvailable" : "update.available")}</b>
+          <b>{i18n.t("update.available")}</b>
           {i18n.t("update.availableDetail", { version: versionName(phase.version), current })}
         </p>
         {#if phase.notes}

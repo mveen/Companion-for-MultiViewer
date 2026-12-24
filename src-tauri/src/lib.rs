@@ -45,7 +45,6 @@ pub mod timing;
 #[cfg(test)]
 mod ts_types;
 pub mod tyres;
-pub mod updates;
 pub mod weekend;
 pub mod weekend_fetch;
 pub mod window_menu;
@@ -286,8 +285,8 @@ fn restart_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        // Looks for (updates.rs) and installs updates, only at the request of the settings
-        // window (capabilities/config.json). Address and key are in tauri.conf.json.
+        // Looks for and installs updates, only at the request of the settings window
+        // (capabilities/config.json). Address and key are in tauri.conf.json.
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Only the macOS window for choosing a location or file, when exporting
         // and importing; called from Rust (backup.rs), not from the pages.
@@ -385,7 +384,6 @@ pub fn run() {
             current_state,
             away_status,
             toggle_away,
-            updates::look_for_update,
             restart_app,
             shortcuts::set_shortcuts,
             app_menu::set_menu_texts,

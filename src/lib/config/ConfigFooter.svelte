@@ -25,13 +25,9 @@
     {#if buildSource}<span>{buildSource}</span>{/if}
   </p>
   <div class="footer-actions">
-    <span class="with-switch" title={i18n.t("update.atStartupHint")}>
+    <span class="updates-at-start" title={i18n.t("update.atStartupHint")}>
       <Switch on={settings.value.checkUpdates} labelledby="updates-at-start" onclick={() => settings.update({ checkUpdates: !settings.value.checkUpdates })} />
       <span id="updates-at-start">{i18n.t("update.atStartup")}</span>
-    </span>
-    <span class="with-switch" title={i18n.t("update.testVersionsHint")}>
-      <Switch on={settings.value.testVersions} labelledby="test-versions" onclick={() => updater.setTestVersions(!settings.value.testVersions)} />
-      <span id="test-versions">{i18n.t("update.testVersions")}</span>
     </span>
     <button class="link" onclick={() => void updater.look(true)}><Icon d={FOOTER_ICONS.updates} size={17} />{i18n.t("update.checkNow")}</button>
     <button class="link" disabled={core.busy} title={i18n.t("backup.exportHint")} onclick={() => backup.export()}><Icon d={FOOTER_ICONS.exportSettings} size={17} />{i18n.t("backup.export")}</button>
@@ -77,7 +73,7 @@
   .footer-actions .link :global(svg) {
     flex: none;
   }
-  .with-switch {
+  .updates-at-start {
     display: inline-flex;
     align-items: center;
     gap: 8px;

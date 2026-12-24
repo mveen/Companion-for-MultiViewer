@@ -10,14 +10,10 @@
 //  4. does the same in mveen/companion-for-multiviewer-releases, where the downloads used to
 //     be and older installed apps still look. That stops by itself once it is archived.
 //
-// `npm run release -- --test` publishes a test version: a pre-release test-v0.1.<build>, which
-// GitHub never counts as the newest, so the normal address stays on the normal version. Only apps
-// with "Also get test versions" on find it, through one fixed address (TEST_CHANNEL below).
-//
 // `npm run release -- --dry-run` does steps 1 and 2 and puts all files of the release in
 // one folder, without uploading anything. `--checked` skips the question whether the checks by hand
 // in docs/testing.md were done. `--notes "text"` sets the release notes;
-// without them they list the pull requests merged since the previous normal version.
+// without them they list the pull requests merged since the previous version.
 //
 // Secrets never live in the repository. On the Mac they are in:
 //  - ~/.tauri/companion-for-multiviewer.key: the private update-signing key;
@@ -42,11 +38,6 @@ export const OWNER = "mveen";
 export const REPO = "Companion-for-MultiViewer";
 /** Where the downloads were until December 2026. Apps installed before then only look there. */
 export const OLD_REPO = "companion-for-multiviewer-releases";
-/**
- * A pre-release that is always there and only holds the latest.json of the newest test version:
- * GitHub has no address of its own for the newest pre-release. Never delete it.
- */
-export const TEST_CHANNEL = "test-channel";
 export const PLATFORM = "darwin-aarch64";
 export const KEY_PATH = join(homedir(), ".tauri", "companion-for-multiviewer.key");
 export const KEYCHAIN_KEY_PASSWORD = "companion-updater-key";
@@ -74,19 +65,6 @@ export function feedUrl(forge = FORGE, owner = OWNER, repo = REPO) {
 /** Where a file of a release can be downloaded. */
 export function downloadUrl(tag, name, forge = FORGE, owner = OWNER, repo = REPO) {
   return `${forge}/${owner}/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
-}
-
-/** Where an app that wants test versions looks as well (src-tauri/src/updates.rs). */
-export function testFeedUrl() {
-  return downloadUrl(TEST_CHANNEL, "latest.json");
-}
-
-/**
- * The tag of a version. A test version has another one, so the same build can still become a normal
- * version, and `lastVersionTag` skips it.
- */
-export function tagOf(version, test = false) {
-  return `${test ? "test-" : ""}v${version}`;
 }
 
 /** Link that always downloads the newest .dmg. */
@@ -134,21 +112,17 @@ export function notesFromMerges(log, titleOf = (_n) => null) {
 const CHECK_GUIDE = `${FORGE}/${OWNER}/${REPO}/blob/main/SECURITY.md#check-a-download`;
 
 /** The text on the release page: what is new, and how to install for the first time. */
-export function releaseBody(version, notes, { test = false } = {}) {
+export function releaseBody(version, notes) {
   const build = version.split(".").pop();
   const dmg = assetName(version, "dmg");
   return [
-    test
-      ? `Build ${build}, a **test version**. It may have faults that a normal version does not have. Most people want [the newest normal version](${FORGE}/${OWNER}/${REPO}/releases/latest).`
-      : `Build ${build}.`,
+    `Build ${build}.`,
     "",
     notes ? `## What's new\n\n${notes}` : "",
     "",
     "## Install",
     "",
-    test
-      ? `If Companion is already installed, switch on **Also get test versions** at the bottom of its settings window. Or download **${dmg}** (Mac with Apple Silicon), open it and drag`
-      : `Download **${FIXED_DMG}** (Mac with Apple Silicon; the same file as ${dmg}), open it and drag`,
+    `Download **${FIXED_DMG}** (Mac with Apple Silicon; the same file as ${dmg}), open it and drag`,
     "**Companion for MultiViewer** to **Applications**.",
     "",
     "The app is not signed with a paid Apple developer account. The first time you open it,",
@@ -292,19 +266,15 @@ function newest(dir, suffix) {
 
 /**
  * The repositories that get this version: this one, and the old one until it is archived.
- * A test version only goes here: apps that can look for one know this address.
  * Stops when this one is private: nobody could download from it.
  */
-export function targets({ test = false } = {}) {
+export function targets() {
   const state = (repo) => JSON.parse(gh(["api", `repos/${OWNER}/${repo}`]));
   if (state(REPO).private) stop(`${SLUG} is still private, so nobody could download this version. Make it public first.`);
-  return test || state(OLD_REPO).archived ? [REPO] : [REPO, OLD_REPO];
+  return state(OLD_REPO).archived ? [REPO] : [REPO, OLD_REPO];
 }
 
-/**
- * The tag of the previous normal version, or "" for the first. Test versions do not count, so
- * "What's new" always covers everything since the last normal version.
- */
+/** The tag of the previous version, or "" for the first. */
 function lastVersionTag() {
   return git("describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^") || "";
 }
@@ -324,11 +294,10 @@ export function isPublished(tag, repo = REPO) {
  * The checksums are made here, of exactly what is uploaded: latest.json differs per repository.
  * `signer` signs the list; tests swap in a fake one.
  */
-export function collectFiles(dir, { version, test = false, dmg, archive, feedFile, sbomFile, signer = sign }) {
+export function collectFiles(dir, { version, dmg, archive, feedFile, sbomFile, signer = sign }) {
   const files = [
     [dmg, assetName(version, "dmg")],
-    // The fixed name is for the link to the newest normal version.
-    ...(test ? [] : [[dmg, FIXED_DMG]]),
+    [dmg, FIXED_DMG],
     [archive, assetName(version, "update")],
     [feedFile, "latest.json"],
     [sbomFile, SBOM],
@@ -347,7 +316,7 @@ export function collectFiles(dir, { version, test = false, dmg, archive, feedFil
  * `commit`: what the tag points at; only for the repository that has the source code.
  */
 /** @param {Record<string, any>} release */
-export function publishRelease({ repo = REPO, commit = "", version, tag, notes, test = false, ...sources }) {
+export function publishRelease({ repo = REPO, commit = "", version, tag, notes, ...sources }) {
   const slug = `${OWNER}/${repo}`;
   // A draft left behind by an earlier run that failed halfway is replaced.
   for (const r of releases(repo)) {
@@ -356,63 +325,24 @@ export function publishRelease({ repo = REPO, commit = "", version, tag, notes, 
   // gh names each file after the file itself, so the files go to a folder under their final names.
   const dir = mkdtempSync(join(tmpdir(), "companion-release-"));
   try {
-    const files = collectFiles(dir, /** @type {any} */ ({ version, test, ...sources }));
+    const files = collectFiles(dir, /** @type {any} */ ({ version, ...sources }));
     const notesFile = join(dir, "notes.md");
-    writeFileSync(notesFile, releaseBody(version, notes, { test }));
+    writeFileSync(notesFile, releaseBody(version, notes));
     console.log(`\nUploading the release to ${slug}`);
-    gh(["release", "create", tag, ...files, "--repo", slug, "--title", `Companion for MultiViewer ${version}${test ? " (test version)" : ""}`,
-      "--notes-file", notesFile, "--draft", ...(test ? ["--prerelease"] : []), ...(commit ? ["--target", commit] : [])]);
-    gh(["release", "edit", tag, "--repo", slug, "--draft=false", ...(test ? ["--prerelease", "--latest=false"] : ["--latest"])]);
+    gh(["release", "create", tag, ...files, "--repo", slug, "--title", `Companion for MultiViewer ${version}`,
+      "--notes-file", notesFile, "--draft", ...(commit ? ["--target", commit] : [])]);
+    gh(["release", "edit", tag, "--repo", slug, "--draft=false", "--latest"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-/** The version that apps with test versions on are offered now, or "" when there is none. */
-export function testChannelVersion() {
-  // Left as a draft by a run that stopped halfway, no app can read it yet.
-  const draft = gh(["release", "view", TEST_CHANNEL, "--repo", SLUG, "--json", "isDraft", "--jq", ".isDraft"], { allowFail: true });
-  if (draft?.trim() !== "false") return "";
-  const text = gh(["release", "download", TEST_CHANNEL, "--repo", SLUG, "--pattern", "latest.json", "--output", "-"], { allowFail: true });
-  try {
-    return String(JSON.parse(text)?.version ?? "");
-  } catch {
-    return "";
-  }
-}
-
-/**
- * Lets the fixed address point at a published test version, with the latest.json of that version.
- * Everything here can be done again, so a run that stopped halfway is repaired by the next.
- */
-export function pointTestChannel(tag) {
-  const dir = mkdtempSync(join(tmpdir(), "companion-channel-"));
-  try {
-    gh(["release", "download", tag, "--repo", SLUG, "--pattern", "latest.json", "--dir", dir]);
-    // Also finds a draft, left behind when making it stopped halfway.
-    if (gh(["release", "view", TEST_CHANNEL, "--repo", SLUG], { allowFail: true }) === null) {
-      gh(["release", "create", TEST_CHANNEL, "--repo", SLUG, "--title", "Test versions: the address the app reads", "--draft", "--prerelease",
-        "--notes", "Not a version to download. Apps with **Also get test versions** on read here which test version is the newest. Do not delete this."]);
-    }
-    gh(["release", "upload", TEST_CHANNEL, join(dir, "latest.json"), "--clobber", "--repo", SLUG]);
-    gh(["release", "edit", TEST_CHANNEL, "--repo", SLUG, "--draft=false", "--prerelease", "--latest=false"]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/**
- * What a run with this version still has to do: `repos` that miss it, and whether the test
- * channel has to be pointed at it. Stops when everything is done already.
- */
-export function remaining(version, { test = false } = {}) {
-  if (test && isPublished(tagOf(version))) stop(`Version ${version} is already published as a normal version. Testers get that one too.`);
-  const tag = tagOf(version, test);
+/** The repositories that still miss this version. Stops when none does. */
+export function remaining(version) {
   // After an upload that failed halfway, only the repository that misses this version gets it.
-  const repos = targets({ test }).filter((repo) => !isPublished(tag, repo));
-  const channel = test && (repos.length > 0 || testChannelVersion() !== version);
-  if (repos.length === 0 && !channel) stop(`Version ${version} is already published.`);
-  return { repos, channel };
+  const repos = targets().filter((repo) => !isPublished(`v${version}`, repo));
+  if (repos.length === 0) stop(`Version ${version} is already published.`);
+  return repos;
 }
 
 /** Shows the checks by hand and stops unless they were done. */
@@ -429,24 +359,15 @@ async function askForChecks() {
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
-  const test = args.includes("--test");
   const notesAt = args.indexOf("--notes");
   checkRepository();
   const { key, password } = signingKey();
   if (!dryRun) checkGitHub();
 
   const version = appVersion(baseVersion(), buildNumber());
-  const tag = tagOf(version, test);
-  const { repos, channel } = dryRun ? { repos: [REPO], channel: false } : remaining(version, { test });
-  const done = `\n✔ Published ${version}${test ? " as a test version" : ""}: ${FORGE}/${OWNER}/${REPO}/releases/tag/${tag}\n`;
-  // The upload was complete, only the address for testers was not: no need to build again.
-  if (repos.length === 0) {
-    pointTestChannel(tag);
-    console.log(done);
-    return;
-  }
-  // A test version is there to be tried by others.
-  if (!dryRun && !test && !args.includes("--checked")) await askForChecks();
+  const tag = `v${version}`;
+  const repos = dryRun ? [REPO] : remaining(version);
+  if (!dryRun && !args.includes("--checked")) await askForChecks();
 
   process.env.TAURI_SIGNING_PRIVATE_KEY = key;
   process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = password;
@@ -476,7 +397,7 @@ async function main() {
     writeFileSync(feedFile, `${JSON.stringify(feed, null, 2)}\n`);
   };
   console.log(`\nBuilt ${basename(dmg)}`);
-  const sources = { version, test, dmg, archive, feedFile, sbomFile };
+  const sources = { version, dmg, archive, feedFile, sbomFile };
   if (dryRun) {
     writeFeed(REPO);
     const dir = join(BUNDLE, "upload");
@@ -491,10 +412,9 @@ async function main() {
     writeFeed(repo);
     publishRelease({ repo, commit: repo === REPO ? commit : "", tag, notes, ...sources });
   }
-  if (channel) pointTestChannel(tag);
-  // Where "What's new" of the next normal version starts.
-  if (!test) git("tag", "-f", tag);
-  console.log(done);
+  // Where "What's new" of the next version starts.
+  git("tag", "-f", tag);
+  console.log(`\n✔ Published ${version}: ${FORGE}/${OWNER}/${REPO}/releases/tag/${tag}\n`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

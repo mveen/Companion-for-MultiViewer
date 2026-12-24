@@ -42,7 +42,6 @@ fn every_type(types: &mut Types) {
     types.visit::<crate::problem_report::ReportData>();
     types.visit::<crate::profiles::Summary>();
     types.visit::<crate::shortcuts::Registration>();
-    types.visit::<crate::updates::Answer>();
     // What the windows and the phone send.
     types.visit::<crate::lights::LightsConfig>();
     types.visit::<crate::phone::Act>();

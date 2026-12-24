@@ -155,14 +155,6 @@ export type FlaggedSector = { sector: number, flag: SectorFlag, };
 /** A Bridge we found. */
 export type FoundBridge = { id: string, address: string, };
 
-/** What the page needs to show the update and to have it installed. */
-export type FoundUpdate = {
-  /** How the page names this update when it asks Tauri's updater to install it. */
-  rid: number, currentVersion: string, version: string, body: string | null, rawJson: Record<string, unknown>,
-  /** It is a test version, and there is no normal version that is as new. */
-  test: boolean,
-};
-
 /** What went wrong. The texts are under `lights.error.*` in the translations. */
 export type HueError = "unreachable" | "certificate" | "linkButton" | "refused" | "gone" | "address" | "notHue" | "notPaired" | "other";
 
@@ -583,12 +575,6 @@ export type TyreRow = {
 export type TyreRule = "done" | "needed" | "wet";
 
 export type TyreTrend = "collecting" | "steady" | "rising" | "cliff";
-
-export type UpdateAnswer = {
-  update: FoundUpdate | null,
-  /** Test versions were asked for, but that address gave nothing usable. */
-  testFailed: boolean,
-};
 
 /**
  * One lap in the small chart: this many seconds slower than the fastest clean lap of the
