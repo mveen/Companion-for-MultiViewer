@@ -121,12 +121,8 @@ pub fn circuit_ref(state: &Value) -> Option<CircuitRef> {
 /// Number of marshal sectors in the circuit data: the highest sector number. `None` for an
 /// unusable answer (no list, no valid numbers).
 pub fn marshal_sector_count(circuit: &Value) -> Option<u32> {
-    let highest = circuit
-        .get("marshalSectors")?
-        .as_array()?
-        .iter()
-        .filter_map(|item| as_u32(item.get("number")))
-        .max()?;
+    let highest =
+        circuit.get("marshalSectors")?.as_array()?.iter().filter_map(|item| as_u32(item.get("number"))).max()?;
     (1..=200).contains(&highest).then_some(highest)
 }
 
@@ -163,24 +159,11 @@ pub fn parse_snapshot(state: &Value) -> Option<Snapshot> {
         .and_then(code_of)
         .map(|code| TrackState::from_code(&code))
         .unwrap_or(TrackState::Unknown);
-    let track_message = track
-        .and_then(|t| t.get("Message"))
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    let session_status = session
-        .and_then(|s| s.get("Status"))
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+    let track_message = track.and_then(|t| t.get("Message")).and_then(Value::as_str).unwrap_or("").to_string();
+    let session_status = session.and_then(|s| s.get("Status")).and_then(Value::as_str).unwrap_or("").to_string();
 
     let safety_car_ending = track_state == TrackState::SafetyCar && safety_car_in_this_lap(state);
-    Some(Snapshot {
-        track: track_state,
-        track_message,
-        session: session_status,
-        safety_car_ending,
-    })
+    Some(Snapshot { track: track_state, track_message, session: session_status, safety_car_ending })
 }
 
 /// Is the latest message about the (real) Safety Car "SAFETY CAR IN THIS LAP"? Messages about
@@ -195,9 +178,7 @@ pub fn safety_car_in_this_lap(state: &Value) -> bool {
 }
 
 fn as_u32(value: Option<&Value>) -> Option<u32> {
-    value
-        .and_then(Value::as_u64)
-        .and_then(|n| u32::try_from(n).ok())
+    value.and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())
 }
 
 fn as_text(value: Option<&Value>) -> Option<String> {
@@ -225,24 +206,16 @@ pub fn parse_message_item(item: &Value) -> Option<RaceControlMessage> {
 /// All usable messages from Race Control, oldest first. `Messages` is a list, but the raw F1
 /// feed uses an object with digits as keys; both are read.
 pub fn messages(state: &Value) -> Vec<RaceControlMessage> {
-    let Some(messages) = state
-        .get("RaceControlMessages")
-        .and_then(|m| m.get("Messages"))
-    else {
+    let Some(messages) = state.get("RaceControlMessages").and_then(|m| m.get("Messages")) else {
         return Vec::new();
     };
     match messages {
         Value::Array(items) => items.iter().filter_map(parse_message_item).collect(),
         Value::Object(map) => {
-            let mut numbered: Vec<(u64, &Value)> = map
-                .iter()
-                .filter_map(|(key, value)| key.parse::<u64>().ok().map(|index| (index, value)))
-                .collect();
+            let mut numbered: Vec<(u64, &Value)> =
+                map.iter().filter_map(|(key, value)| key.parse::<u64>().ok().map(|index| (index, value))).collect();
             numbered.sort_by_key(|(index, _)| *index);
-            numbered
-                .into_iter()
-                .filter_map(|(_, value)| parse_message_item(value))
-                .collect()
+            numbered.into_iter().filter_map(|(_, value)| parse_message_item(value)).collect()
         }
         _ => Vec::new(),
     }
@@ -272,10 +245,8 @@ pub fn sector_overview(state: &Value) -> SectorOverview {
         // A slippery track has no scope and often no sector field: the number is then in the
         // text. A later flag or "clear" for that sector replaces it.
         if message.sub_category.as_deref() == Some("TrackSurfaceSlippery") {
-            if let Some(sector) = message
-                .sector
-                .or_else(|| sector_in_text(&message.message))
-                .filter(|n| (1..=200).contains(n))
+            if let Some(sector) =
+                message.sector.or_else(|| sector_in_text(&message.message)).filter(|n| (1..=200).contains(n))
             {
                 highest = highest.max(sector);
                 flags.insert(sector, SectorFlag::Slippery);
@@ -301,10 +272,7 @@ pub fn sector_overview(state: &Value) -> SectorOverview {
 
     SectorOverview {
         highest,
-        flagged: flags
-            .into_iter()
-            .map(|(sector, flag)| FlaggedSector { sector, flag })
-            .collect(),
+        flagged: flags.into_iter().map(|(sector, flag)| FlaggedSector { sector, flag }).collect(),
         total: None,
     }
 }
@@ -314,11 +282,7 @@ pub fn sector_overview(state: &Value) -> SectorOverview {
 fn sector_in_text(text: &str) -> Option<u32> {
     let upper = text.to_uppercase();
     let (_, after) = upper.split_once("SECTOR")?;
-    let digits: String = after
-        .trim_start()
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .collect();
+    let digits: String = after.trim_start().chars().take_while(char::is_ascii_digit).collect();
     digits.parse().ok()
 }
 
@@ -427,11 +391,7 @@ pub enum MessageKind {
 /// formation lap. Deliberately not shown: "RACE START" and the chequered flag.
 pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
     use MessageKind::*;
-    let effective = message
-        .sub_category
-        .as_deref()
-        .filter(|s| !s.is_empty())
-        .unwrap_or(&message.category);
+    let effective = message.sub_category.as_deref().filter(|s| !s.is_empty()).unwrap_or(&message.category);
     let flag = message.flag.as_deref().unwrap_or("").to_uppercase();
     let text = message.message.to_uppercase();
 
@@ -450,10 +410,12 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
     }
     // Start messages are recognised by the text, regardless of category and flag. Messages
     // from the stewards about a driver keep their own kind.
-    if !effective.starts_with("Incident") && !effective.ends_with("Penalty")
-        && let Some(kind) = start_kind(&text) {
-            return Some(kind);
-        }
+    if !effective.starts_with("Incident")
+        && !effective.ends_with("Penalty")
+        && let Some(kind) = start_kind(&text)
+    {
+        return Some(kind);
+    }
 
     let kind = match effective {
         "Flag" => match flag.as_str() {
@@ -561,8 +523,7 @@ pub struct DriverTag {
 
 fn valid_colour(raw: &str) -> Option<String> {
     let hex = raw.trim().trim_start_matches('#');
-    (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()))
-        .then(|| format!("#{}", hex.to_uppercase()))
+    (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| format!("#{}", hex.to_uppercase()))
 }
 
 /// Looks for "43 (COL)" in the text and gives the team colour from `DriverList` (key: racing
@@ -575,10 +536,8 @@ pub fn drivers_in(text: &str, driver_list: Option<&Value>) -> Vec<DriverTag> {
     let mut found: Vec<DriverTag> = Vec::new();
     for pair in tokens.windows(2) {
         let number = pair[0];
-        let Some(tla) = pair[1]
-            .trim_end_matches([',', '.', ';', ':'])
-            .strip_prefix('(')
-            .and_then(|t| t.strip_suffix(')'))
+        let Some(tla) =
+            pair[1].trim_end_matches([',', '.', ';', ':']).strip_prefix('(').and_then(|t| t.strip_suffix(')'))
         else {
             continue;
         };
@@ -589,24 +548,18 @@ pub fn drivers_in(text: &str, driver_list: Option<&Value>) -> Vec<DriverTag> {
         {
             continue;
         }
-        let colour = list
-            .get(number)
-            .and_then(|d| d.get("TeamColour"))
-            .and_then(Value::as_str)
-            .and_then(valid_colour)
-            .or_else(|| {
-                list.values()
-                    .find(|d| d.get("Tla").and_then(Value::as_str) == Some(tla))
-                    .and_then(|d| d.get("TeamColour"))
-                    .and_then(Value::as_str)
-                    .and_then(valid_colour)
-            });
+        let colour =
+            list.get(number).and_then(|d| d.get("TeamColour")).and_then(Value::as_str).and_then(valid_colour).or_else(
+                || {
+                    list.values()
+                        .find(|d| d.get("Tla").and_then(Value::as_str) == Some(tla))
+                        .and_then(|d| d.get("TeamColour"))
+                        .and_then(Value::as_str)
+                        .and_then(valid_colour)
+                },
+            );
         if let Some(colour) = colour {
-            found.push(DriverTag {
-                number: number.to_string(),
-                tla: tla.to_string(),
-                colour,
-            });
+            found.push(DriverTag { number: number.to_string(), tla: tla.to_string(), colour });
         }
     }
     found
@@ -670,11 +623,7 @@ impl MessageTracker {
         let keys: std::collections::HashSet<String> = current.iter().map(key).collect();
         let new: Vec<DisplayMessage> = match &self.seen {
             None => Vec::new(),
-            Some(seen) => current
-                .iter()
-                .filter(|m| !seen.contains(&key(m)))
-                .cloned()
-                .collect(),
+            Some(seen) => current.iter().filter(|m| !seen.contains(&key(m))).cloned().collect(),
         };
         self.seen = Some(keys);
         let skip = new.len().saturating_sub(MAX_NEW_AT_ONCE);
@@ -746,10 +695,7 @@ mod tests {
     fn no_data_gives_none() {
         assert_eq!(parse_snapshot(&json!({})), None);
         assert_eq!(parse_snapshot(&Value::Null), None);
-        assert_eq!(
-            parse_snapshot(&json!({ "TrackStatus": null, "SessionStatus": null })),
-            None
-        );
+        assert_eq!(parse_snapshot(&json!({ "TrackStatus": null, "SessionStatus": null })), None);
     }
 
     #[test]
@@ -778,9 +724,12 @@ mod tests {
             .unwrap()
             .safety_car_ending
         };
-        let deployed = json!({ "Utc": "2026-08-30T15:20:00", "Category": "SafetyCar", "Message": "SAFETY CAR DEPLOYED" });
-        let in_lap = json!({ "Utc": "2026-08-30T15:24:00", "Category": "SafetyCar", "Message": "SAFETY CAR IN THIS LAP" });
-        let overtake = json!({ "Utc": "2026-08-30T15:23:00", "Category": "Other", "Message": "LAPPED CARS MAY NOW OVERTAKE" });
+        let deployed =
+            json!({ "Utc": "2026-08-30T15:20:00", "Category": "SafetyCar", "Message": "SAFETY CAR DEPLOYED" });
+        let in_lap =
+            json!({ "Utc": "2026-08-30T15:24:00", "Category": "SafetyCar", "Message": "SAFETY CAR IN THIS LAP" });
+        let overtake =
+            json!({ "Utc": "2026-08-30T15:23:00", "Category": "Other", "Message": "LAPPED CARS MAY NOW OVERTAKE" });
         assert!(!with("4", json!([deployed])));
         assert!(with("4", json!([deployed, overtake, in_lap])));
         // Real F1 data sometimes delivers messages as a numbered object.
@@ -790,7 +739,8 @@ mod tests {
         assert!(!with("4", json!([deployed, in_lap, again])));
         // Only under the Safety Car itself; a VSC message does not count.
         assert!(!with("1", json!([deployed, in_lap])));
-        let vsc = json!({ "Utc": "2026-08-30T15:30:00", "Category": "SafetyCar", "Message": "VIRTUAL SAFETY CAR ENDING" });
+        let vsc =
+            json!({ "Utc": "2026-08-30T15:30:00", "Category": "SafetyCar", "Message": "VIRTUAL SAFETY CAR ENDING" });
         assert!(with("4", json!([deployed, in_lap, vsc])));
     }
 
@@ -806,10 +756,7 @@ mod tests {
             serde_json::to_value(&snap).unwrap(),
             json!({ "track": "virtualSafetyCar", "trackMessage": "VSCDeployed", "session": "Started", "safetyCarEnding": false })
         );
-        assert_eq!(
-            serde_json::to_value(ConnectionState::Connected).unwrap(),
-            json!({ "kind": "connected" })
-        );
+        assert_eq!(serde_json::to_value(ConnectionState::Connected).unwrap(), json!({ "kind": "connected" }));
         assert_eq!(
             serde_json::to_value(ConnectionState::Disconnected { reason: "x".into() }).unwrap(),
             json!({ "kind": "disconnected", "reason": "x" })
@@ -880,14 +827,8 @@ mod tests {
         assert_eq!(latest_message(&json!({})), None);
         assert_eq!(latest_message(&Value::Null), None);
         assert_eq!(latest_message(&json!({ "RaceControlMessages": null })), None);
-        assert_eq!(
-            latest_message(&json!({ "RaceControlMessages": { "Messages": [] } })),
-            None
-        );
-        assert_eq!(
-            latest_message(&json!({ "RaceControlMessages": { "Messages": 5 } })),
-            None
-        );
+        assert_eq!(latest_message(&json!({ "RaceControlMessages": { "Messages": [] } })), None);
+        assert_eq!(latest_message(&json!({ "RaceControlMessages": { "Messages": 5 } })), None);
     }
 
     #[test]
@@ -926,10 +867,7 @@ mod tests {
         assert_eq!(circuit_ref(&json!({})), None);
         assert_eq!(circuit_ref(&Value::Null), None);
         assert_eq!(circuit_ref(&json!({ "SessionInfo": { "StartDate": "2025-08-29" } })), None);
-        assert_eq!(
-            circuit_ref(&json!({ "SessionInfo": { "Meeting": { "Circuit": { "Key": 55 } } } })),
-            None
-        );
+        assert_eq!(circuit_ref(&json!({ "SessionInfo": { "Meeting": { "Circuit": { "Key": 55 } } } })), None);
         let bad_year = json!({ "SessionInfo": { "StartDate": "abcd-01-01",
             "Meeting": { "Circuit": { "Key": 55 } } } });
         assert_eq!(circuit_ref(&bad_year), None);
@@ -983,10 +921,7 @@ mod tests {
             flag_msg("YELLOW", "Sector", Some(14)),
             flag_msg("DOUBLE YELLOW", "Sector", Some(7)),
         ]));
-        assert_eq!(
-            flagged(&o),
-            vec![(7, SectorFlag::DoubleYellow), (14, SectorFlag::Yellow)]
-        );
+        assert_eq!(flagged(&o), vec![(7, SectorFlag::DoubleYellow), (14, SectorFlag::Yellow)]);
         assert_eq!(o.highest, 14);
     }
 
@@ -1057,10 +992,7 @@ mod tests {
     #[test]
     fn overview_matches_the_real_messages_sample() {
         let o = sector_overview(&real_messages());
-        assert_eq!(
-            flagged(&o),
-            vec![(7, SectorFlag::DoubleYellow), (14, SectorFlag::Yellow)]
-        );
+        assert_eq!(flagged(&o), vec![(7, SectorFlag::DoubleYellow), (14, SectorFlag::Yellow)]);
         assert_eq!(o.highest, 14);
     }
 
@@ -1124,7 +1056,9 @@ mod tests {
             ("ADDITIONAL FORMATION LAP", ExtraFormationLap),
         ];
         for (text, kind) in cases {
-            for (category, sub) in [("Other", None), ("Flag", None), ("SafetyCar", None), ("Other", Some("SomethingNew"))] {
+            for (category, sub) in
+                [("Other", None), ("Flag", None), ("SafetyCar", None), ("Other", Some("SomethingNew"))]
+            {
                 assert_eq!(classify(&msg(category, sub, None, text)), Some(kind), "{text} {category} {sub:?}");
             }
         }
@@ -1133,9 +1067,19 @@ mod tests {
     #[test]
     fn steward_messages_about_a_start_keep_their_own_kind() {
         use MessageKind::*;
-        let noted = msg("Other", Some("IncidentNoted"), None, "INCIDENT INVOLVING CAR 5 (BOR) NOTED - STANDING START INFRINGEMENT");
+        let noted = msg(
+            "Other",
+            Some("IncidentNoted"),
+            None,
+            "INCIDENT INVOLVING CAR 5 (BOR) NOTED - STANDING START INFRINGEMENT",
+        );
         assert_eq!(classify(&noted), Some(IncidentNoted));
-        let penalty = msg("Other", Some("TimePenalty"), None, "5 SECOND TIME PENALTY FOR CAR 5 (BOR) - ROLLING START INFRINGEMENT");
+        let penalty = msg(
+            "Other",
+            Some("TimePenalty"),
+            None,
+            "5 SECOND TIME PENALTY FOR CAR 5 (BOR) - ROLLING START INFRINGEMENT",
+        );
         assert_eq!(classify(&penalty), Some(TimePenalty));
         let plain = msg("Other", None, None, "CAR 5 (BOR) STANDING START PROCEDURE INFRINGEMENT");
         assert_eq!(classify(&plain), Some(Other));
@@ -1154,8 +1098,14 @@ mod tests {
             "FIA STEWARDS: PENALTY SERVED - 5 SECOND TIME PENALTY FOR CAR 23 (ALB) (14:50:05)",
             "FIA STEWARDS: PENALTY SERVED - DRIVE THROUGH PENALTY FOR CAR 23 (ALB)",
         ] {
-            for sub in [None, Some("PenaltyServed"), Some("TimePenalty"), Some("DriveThroughPenalty"), Some("SomethingNew")] {
-                assert_eq!(classify(&msg("Other", sub, None, text)), Some(MessageKind::PenaltyServed), "{text} {sub:?}");
+            for sub in
+                [None, Some("PenaltyServed"), Some("TimePenalty"), Some("DriveThroughPenalty"), Some("SomethingNew")]
+            {
+                assert_eq!(
+                    classify(&msg("Other", sub, None, text)),
+                    Some(MessageKind::PenaltyServed),
+                    "{text} {sub:?}"
+                );
             }
         }
     }
@@ -1218,10 +1168,7 @@ mod tests {
         assert_eq!(classify(&msg("PitEntry", None, None, "x")), Some(Other));
         assert_eq!(classify(&msg("Drs", None, Some("ENABLED"), "DRS ENABLED")), Some(DrsEnabled));
         assert_eq!(classify(&msg("Drs", None, Some("DISABLED"), "DRS DISABLED")), Some(DrsDisabled));
-        assert_eq!(
-            classify(&msg("SafetyCar", None, None, "SAFETY CAR THROUGH THE PIT LANE")),
-            Some(SafetyCarPitLane)
-        );
+        assert_eq!(classify(&msg("SafetyCar", None, None, "SAFETY CAR THROUGH THE PIT LANE")), Some(SafetyCarPitLane));
         assert_eq!(
             classify(&msg("SafetyCar", None, None, "SAFETY CAR WILL USE START/FINISH STRAIGHT")),
             Some(SafetyCarStartFinish)
@@ -1258,10 +1205,7 @@ mod tests {
     fn finds_drivers_with_team_colour() {
         let list = driver_list();
         let tags = drivers_in("TURN 14 INCIDENT INVOLVING CAR 43 (COL) UNDER INVESTIGATION", Some(&list));
-        assert_eq!(
-            tags,
-            vec![DriverTag { number: "43".into(), tla: "COL".into(), colour: "#2293D1".into() }]
-        );
+        assert_eq!(tags, vec![DriverTag { number: "43".into(), tla: "COL".into(), colour: "#2293D1".into() }]);
         let tags = drivers_in("CARS 5 (BOR), 43 (COL).", Some(&list));
         assert_eq!(tags.len(), 2);
         assert_eq!(tags[0].colour, "#52E252");
@@ -1431,7 +1375,8 @@ mod tests {
     #[test]
     fn later_messages_replace_or_clear_a_slippery_sector() {
         let wet = || slippery(None, "TRACK SURFACE SLIPPERY IN TRACK SECTOR 7");
-        let sector = |flag: &str| json!({"Category": "Flag", "Flag": flag, "Scope": "Sector", "Sector": 7, "Message": "x"});
+        let sector =
+            |flag: &str| json!({"Category": "Flag", "Flag": flag, "Scope": "Sector", "Sector": 7, "Message": "x"});
         let track = json!({"Category": "Flag", "Flag": "CLEAR", "Scope": "Track", "Message": "TRACK CLEAR"});
         assert_eq!(overview_of(vec![wet(), sector("YELLOW")]).flagged[0].flag, SectorFlag::Yellow);
         assert!(overview_of(vec![wet(), sector("CLEAR")]).flagged.is_empty());
@@ -1444,14 +1389,29 @@ mod tests {
         use MessageKind::*;
         let kind = |v: Value| classify(&parse_message_item(&v).unwrap());
         for (item, expected) in [
-            (json!({"Category": "Other", "SubCategory": "OvertakeMode", "Flag": "ENABLED", "Message": "OVERTAKE ENABLED"}), OvertakeEnabled),
-            (json!({"Category": "Other", "SubCategory": "OvertakeMode", "Flag": "DISABLED", "Message": "OVERTAKE DISABLED"}), OvertakeDisabled),
-            (json!({"Category": "Flag", "SubCategory": "PitExit", "Flag": "OPEN", "Scope": "Track", "Message": "GREEN LIGHT - PIT EXIT OPEN"}), PitExitOpen),
-            (json!({"Category": "Other", "SubCategory": "PitExit", "Flag": "CLOSED", "Message": "PIT EXIT CLOSED"}), PitExitClosed),
+            (
+                json!({"Category": "Other", "SubCategory": "OvertakeMode", "Flag": "ENABLED", "Message": "OVERTAKE ENABLED"}),
+                OvertakeEnabled,
+            ),
+            (
+                json!({"Category": "Other", "SubCategory": "OvertakeMode", "Flag": "DISABLED", "Message": "OVERTAKE DISABLED"}),
+                OvertakeDisabled,
+            ),
+            (
+                json!({"Category": "Flag", "SubCategory": "PitExit", "Flag": "OPEN", "Scope": "Track", "Message": "GREEN LIGHT - PIT EXIT OPEN"}),
+                PitExitOpen,
+            ),
+            (
+                json!({"Category": "Other", "SubCategory": "PitExit", "Flag": "CLOSED", "Message": "PIT EXIT CLOSED"}),
+                PitExitClosed,
+            ),
             (json!({"Category": "Other", "Message": "PIT EXIT OPEN"}), PitExitOpen),
             (json!({"Category": "Other", "Message": "PIT ENTRY CLOSED"}), PitEntryClosed),
             (json!({"Category": "Other", "Message": "MARSHALS ON TRACK AT TURN 15"}), MarshalsOnTrack),
-            (json!({"Category": "Other", "SubCategory": "SomethingNew", "Message": "MARSHALS ON TRACK AT TURN 15"}), MarshalsOnTrack),
+            (
+                json!({"Category": "Other", "SubCategory": "SomethingNew", "Message": "MARSHALS ON TRACK AT TURN 15"}),
+                MarshalsOnTrack,
+            ),
             (json!({"Category": "Flag", "Flag": "", "Message": "MARSHALS ON TRACK AT TURN 15"}), MarshalsOnTrack),
         ] {
             assert_eq!(kind(item.clone()), Some(expected), "{item}");

@@ -99,9 +99,10 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                     data.extend_from_slice(&buffer[..n]);
                     let text = String::from_utf8_lossy(&data);
                     if let Some((_, body)) = text.split_once("\r\n\r\n")
-                        && let Ok(value) = serde_json::from_str(body) {
-                            break value;
-                        }
+                        && let Ok(value) = serde_json::from_str(body)
+                    {
+                        break value;
+                    }
                 };
                 let query = body["query"].as_str().unwrap_or("").to_string();
                 let answer = {
@@ -259,7 +260,8 @@ async fn run_for(syncer: &Syncer, ms: u64) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn it_keeps_syncing_to_the_f1_live_screen() {
-    let (mock, syncer) = setup(vec![player("1", "INTERNATIONAL", false, false), player("2", "F1 Live", false, false)]).await;
+    let (mock, syncer) =
+        setup(vec![player("1", "INTERNATIONAL", false, false), player("2", "F1 Live", false, false)]).await;
     run_for(&syncer, 600).await;
     let done = syncs(&mock);
     assert!((2..=5).contains(&done.len()), "{done:?}");
@@ -370,7 +372,10 @@ async fn jumping_seeks_the_lead_and_then_syncs_and_you_can_go_back() {
     assert!(!syncer.status().can_return);
     let done = mock.lock().unwrap().mutations.clone();
     // First one sync to learn the offset.
-    assert_eq!(done.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["sync", "seek", "sync", "seek", "sync", "seek", "sync"]);
+    assert_eq!(
+        done.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(),
+        ["sync", "seek", "sync", "seek", "sync", "seek", "sync"]
+    );
     assert_eq!(done[1].1["id"], json!("2"));
     let by = |i: usize| done[i].1["relative"].as_f64().unwrap();
     assert!((by(1) + 115.0).abs() < 0.5, "{}", by(1));
@@ -532,7 +537,16 @@ async fn every_jump_is_written_to_the_log_and_restarts_the_windows() {
     syncer.back().await.unwrap();
     assert_eq!(hint.jumps(), 2);
     let log = std::fs::read_to_string(&path).unwrap();
-    for part in ["jump to \"SAFETY CAR DEPLOYED\" (lap 48", "leader \"F1 LIVE\"", "seek -2000.0 s", "video loaded", "sync 1: sent", "timing follows", "result: video", "back to where I was"] {
+    for part in [
+        "jump to \"SAFETY CAR DEPLOYED\" (lap 48",
+        "leader \"F1 LIVE\"",
+        "seek -2000.0 s",
+        "video loaded",
+        "sync 1: sent",
+        "timing follows",
+        "result: video",
+        "back to where I was",
+    ] {
         assert!(log.contains(part), "{part} is missing in:\n{log}");
     }
     let _ = std::fs::remove_dir_all(dir);
@@ -778,7 +792,8 @@ fn info() -> Value {
 
 /// `race_control` as OpenF1 gives it.
 fn control(entries: &[(i64, &str)]) -> String {
-    let list: Vec<Value> = entries.iter().map(|(t, m)| json!({ "date": format!("{}+00:00", utc(*t)), "message": m })).collect();
+    let list: Vec<Value> =
+        entries.iter().map(|(t, m)| json!({ "date": format!("{}+00:00", utc(*t)), "message": m })).collect();
     json!(list).to_string()
 }
 
@@ -788,7 +803,11 @@ async fn with_openf1_the_start_is_found_without_looking_ahead() {
     let lights = track_of(STREAM_LEAD) + 180_000;
     let (url, asked) = archive_server(vec![(
         "race_control?session_key=11412",
-        control(&[(lights - 2_400_000, "GREEN LIGHT - PIT EXIT OPEN"), (lights, "SESSION STARTED"), (lights + 12_000, "GREEN LIGHT - PIT EXIT OPEN")]),
+        control(&[
+            (lights - 2_400_000, "GREEN LIGHT - PIT EXIT OPEN"),
+            (lights, "SESSION STARTED"),
+            (lights + 12_000, "GREEN LIGHT - PIT EXIT OPEN"),
+        ]),
     )])
     .await;
     let (mock, syncer) = replay(200.0, |m| {
@@ -810,7 +829,12 @@ async fn with_openf1_a_red_flag_is_skipped_in_one_jump() {
     let (from, to) = (track_of(3_000.0), track_of(4_900.0));
     let (url, _) = archive_server(vec![(
         "race_control?session_key=11412",
-        control(&[(from - 600_000, "SESSION STARTED"), (from, "SESSION ABORTED"), (from + 500, "RED FLAG"), (to, "SESSION STARTED")]),
+        control(&[
+            (from - 600_000, "SESSION STARTED"),
+            (from, "SESSION ABORTED"),
+            (from + 500, "RED FLAG"),
+            (to, "SESSION STARTED"),
+        ]),
     )])
     .await;
     let (mock, syncer) = replay(3_100.0, |m| {
@@ -841,7 +865,10 @@ async fn without_openf1_the_start_comes_from_the_schedule_or_the_messages() {
     let open = track_of(STREAM_LEAD) + 192_000;
     let (mock, syncer) = replay(5_000.0, |m| {
         m.session_info = Some(info());
-        m.messages = vec![(track_of(STREAM_LEAD) - 2_400_000, "GREEN LIGHT - PIT EXIT OPEN".into()), (open, "GREEN LIGHT - PIT EXIT OPEN".into())];
+        m.messages = vec![
+            (track_of(STREAM_LEAD) - 2_400_000, "GREEN LIGHT - PIT EXIT OPEN".into()),
+            (open, "GREEN LIGHT - PIT EXIT OPEN".into()),
+        ];
     })
     .await;
     syncer.set_archive_url("http://127.0.0.1:9/v1");
@@ -856,7 +883,8 @@ async fn a_command_does_not_wait_for_the_sync_in_the_background() {
     let (mock, _) = replay(3_000.0, |_| {}).await;
     let url = server(mock.clone()).await;
     let slow = Duration::from_secs(20);
-    let timing = Timing { every: Duration::from_secs(60), settle: Duration::from_millis(30), after_sync: slow, ..fast() };
+    let timing =
+        Timing { every: Duration::from_secs(60), settle: Duration::from_millis(30), after_sync: slow, ..fast() };
     let syncer = Syncer::new(url, timing);
     let s = syncer.clone();
     let task = tokio::spawn(async move { s.run(|_| {}).await });

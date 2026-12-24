@@ -154,7 +154,8 @@ pub fn records(laps: &Value, stint_rows: &Value, control: &Value) -> Vec<(String
         let list = stints.get(&driver);
         let stint = list.and_then(|v| v.iter().find(|s| s.start <= lap && s.end.is_none_or(|e| lap <= e)));
         // Last lap of a stint that is followed by another one: the in lap.
-        let pit_in = stint.is_some_and(|s| s.end == Some(lap) && list.is_some_and(|v| v.iter().any(|o| o.number > s.number)));
+        let pit_in =
+            stint.is_some_and(|s| s.end == Some(lap) && list.is_some_and(|v| v.iter().any(|o| o.number > s.number)));
         let sector = |k: &str| l.get(k).and_then(Value::as_f64).filter(|v| *v > 0.0);
         out.push((
             driver,
@@ -211,7 +212,8 @@ pub async fn race_control(http: &reqwest::Client, base: &str, session: &SessionR
     {
         tokio::time::sleep(SPACING).await;
         let name: String = session.name.chars().map(|c| if c == ' ' { '+' } else { c }).collect();
-        let found = get(http, &format!("{base}/sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
+        let found =
+            get(http, &format!("{base}/sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
         let other = found.as_array().and_then(|a| a.first()).and_then(|s| s.get("session_key")).and_then(Value::as_u64);
         if let Some(k) = other.filter(|k| Some(*k) != session.key) {
             tokio::time::sleep(SPACING).await;
@@ -222,7 +224,11 @@ pub async fn race_control(http: &reqwest::Client, base: &str, session: &SessionR
 }
 
 /// Fetches the laps of a session. `Ok(vec![])`: nothing in the archive (yet).
-pub async fn fetch(http: &reqwest::Client, base: &str, session: &SessionRef) -> Result<Vec<(String, LapRecord)>, String> {
+pub async fn fetch(
+    http: &reqwest::Client,
+    base: &str,
+    session: &SessionRef,
+) -> Result<Vec<(String, LapRecord)>, String> {
     let base = base.trim_end_matches('/');
     let mut key = session.key;
     let mut laps = Value::Array(Vec::new());
@@ -236,7 +242,8 @@ pub async fn fetch(http: &reqwest::Client, base: &str, session: &SessionRef) -> 
     {
         tokio::time::sleep(SPACING).await;
         let name: String = session.name.chars().map(|c| if c == ' ' { '+' } else { c }).collect();
-        let found = get(http, &format!("{base}/sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
+        let found =
+            get(http, &format!("{base}/sessions?year={year}&circuit_key={circuit}&session_name={name}")).await?;
         let other = found.as_array().and_then(|a| a.first()).and_then(|s| s.get("session_key")).and_then(Value::as_u64);
         if other.is_some() && other != key {
             key = other;

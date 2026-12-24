@@ -59,12 +59,7 @@ pub fn clamp_rect(rect: Rect, min_w: f64, min_h: f64) -> Option<Rect> {
         y += h;
         h = -h;
     }
-    Some(Rect {
-        x,
-        y,
-        w: w.max(min_w).min(MAX_SIDE),
-        h: h.max(min_h).min(MAX_SIDE),
-    })
+    Some(Rect { x, y, w: w.max(min_w).min(MAX_SIDE), h: h.max(min_h).min(MAX_SIDE) })
 }
 
 /// Converts real pixels to logical points with the scale of the screen (or
@@ -76,21 +71,13 @@ pub fn to_logical(rect: Rect, scale: f64) -> Rect {
 
 /// The screen the point is on (for example the mouse pointer).
 pub fn monitor_at(x: f64, y: f64, monitors: &[Rect]) -> Option<Rect> {
-    monitors
-        .iter()
-        .find(|m| x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h)
-        .copied()
+    monitors.iter().find(|m| x >= m.x && x < m.x + m.w && y >= m.y && y < m.y + m.h).copied()
 }
 
 /// A window of `w` x `h` in the middle of the screen. If it does not fit, the
 /// top left corner (with the title bar) stays on the screen.
 pub fn centered_on(monitor: Rect, w: f64, h: f64) -> Rect {
-    Rect::new(
-        monitor.x + ((monitor.w - w) / 2.0).max(0.0),
-        monitor.y + ((monitor.h - h) / 2.0).max(0.0),
-        w,
-        h,
-    )
+    Rect::new(monitor.x + ((monitor.w - w) / 2.0).max(0.0), monitor.y + ((monitor.h - h) / 2.0).max(0.0), w, h)
 }
 
 /// A window with inner size `w` x `h` and a title bar `title` points high,
@@ -109,12 +96,7 @@ pub fn fit_window(area: Rect, w: f64, h: f64, title: f64, min_w: f64, min_h: f64
 pub fn placed_on(monitor: Rect, offset: Rect) -> Rect {
     let w = offset.w.min(monitor.w);
     let h = offset.h.min(monitor.h);
-    Rect::new(
-        monitor.x + offset.x.min(monitor.w - w).max(0.0),
-        monitor.y + offset.y.min(monitor.h - h).max(0.0),
-        w,
-        h,
-    )
+    Rect::new(monitor.x + offset.x.min(monitor.w - w).max(0.0), monitor.y + offset.y.min(monitor.h - h).max(0.0), w, h)
 }
 
 /// The window made at least `w` x `h` in size, moved if necessary so that it stays on

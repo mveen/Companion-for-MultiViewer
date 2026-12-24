@@ -3,9 +3,9 @@
 //! The rules are in `on_top.rs`.
 
 use crate::on_top::{self, Action, Choices};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
-use serde::{Deserialize, Serialize};
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
@@ -18,10 +18,7 @@ fn lock(state: &OnTop) -> MutexGuard<'_, Choices> {
 }
 
 fn config_file(app: &AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_config_dir()
-        .ok()
-        .map(|dir| dir.join("always-on-top.json"))
+    app.path().app_config_dir().ok().map(|dir| dir.join("always-on-top.json"))
 }
 
 fn write_file(app: &AppHandle, choices: &Choices) {
@@ -212,8 +209,7 @@ fn parse_driver_menu_id(id: &str) -> Option<(&str, &str)> {
     let (label, number) = rest.split_once(':')?;
     let slot = label.strip_prefix("driver")?;
     let valid_label = !slot.is_empty() && slot.len() <= 2 && slot.bytes().all(|b| b.is_ascii_digit());
-    let valid_number =
-        !number.is_empty() && number.len() <= 3 && number.bytes().all(|b| b.is_ascii_digit());
+    let valid_number = !number.is_empty() && number.len() <= 3 && number.bytes().all(|b| b.is_ascii_digit());
     (valid_label && valid_number).then_some((label, number))
 }
 
@@ -223,11 +219,7 @@ struct DriverPicked {
     number: String,
 }
 
-fn driver_submenu(
-    app: &AppHandle,
-    label: &str,
-    drivers: &DriverMenu,
-) -> tauri::Result<Submenu<tauri::Wry>> {
+fn driver_submenu(app: &AppHandle, label: &str, drivers: &DriverMenu) -> tauri::Result<Submenu<tauri::Wry>> {
     let submenu = Submenu::with_id(app, format!("{DRIVER_PREFIX}-sub:{label}"), &drivers.title, true)?;
     for (i, group) in drivers.groups.iter().enumerate() {
         if i > 0 {
@@ -261,13 +253,7 @@ pub async fn show_window_menu(
     let label = window.label();
     let checked = on_top::effective(&lock(&app.state::<OnTop>()), label);
     let build = || -> tauri::Result<Menu<tauri::Wry>> {
-        let reload = MenuItem::with_id(
-            app,
-            on_top::menu_id(Action::Reload, label),
-            &reload_text,
-            true,
-            None::<&str>,
-        )?;
+        let reload = MenuItem::with_id(app, on_top::menu_id(Action::Reload, label), &reload_text, true, None::<&str>)?;
         let top = CheckMenuItem::with_id(
             app,
             on_top::menu_id(Action::ToggleOnTop, label),
@@ -310,9 +296,10 @@ pub fn handle(app: &AppHandle, id: &str) {
     match action {
         Action::Reload => {
             if let Some(window) = app.get_webview_window(label)
-                && let Err(e) = window.reload() {
-                    eprintln!("[companion] could not reload {label}: {e}");
-                }
+                && let Err(e) = window.reload()
+            {
+                eprintln!("[companion] could not reload {label}: {e}");
+            }
         }
         Action::ToggleOnTop => {
             let state = app.state::<OnTop>();
@@ -342,9 +329,17 @@ mod tests {
     #[test]
     fn foreign_or_broken_driver_menu_ids_are_ignored() {
         for id in [
-            "", "driver-menu", "driver-menu:driver1", "driver-menu:driver1:", "driver-menu:crash:44",
-            "driver-menu:driver:44", "driver-menu:driver1:4x", "driver-menu:driver1:1234",
-            "driver-menu-sub:driver1", "window-menu:reload:driver1", "driver-menu:driverx:4",
+            "",
+            "driver-menu",
+            "driver-menu:driver1",
+            "driver-menu:driver1:",
+            "driver-menu:crash:44",
+            "driver-menu:driver:44",
+            "driver-menu:driver1:4x",
+            "driver-menu:driver1:1234",
+            "driver-menu-sub:driver1",
+            "window-menu:reload:driver1",
+            "driver-menu:driverx:4",
         ] {
             assert_eq!(parse_driver_menu_id(id), None, "{id}");
         }

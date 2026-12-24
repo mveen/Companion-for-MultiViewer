@@ -101,7 +101,12 @@ fn run_of(session: &str, laps: &[&LapRecord], fuel: f64) -> Option<LongRun> {
         .zip(span_flags)
         .filter_map(|(r, c)| {
             let t = r.time?;
-            Some(RunLap { lap: r.lap, time: t, corrected: round3(t + fuel * f64::from(r.lap - first_lap)), counted: *c })
+            Some(RunLap {
+                lap: r.lap,
+                time: t,
+                corrected: round3(t + fuel * f64::from(r.lap - first_lap)),
+                counted: *c,
+            })
         })
         .collect();
     let points: Vec<(f64, f64)> =
@@ -348,9 +353,8 @@ pub const READY_AFTER_END_MS: i64 = 45 * 60 * 1000;
 /// Builds the board: earlier sessions from the archive, the current session live.
 pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> WeekendBoard {
     let current = now.map(|n| n.key);
-    let current_start = now.and_then(|n| {
-        n.start_ms.or_else(|| store.sessions.iter().find(|s| s.key == n.key).and_then(|s| s.start_ms))
-    });
+    let current_start = now
+        .and_then(|n| n.start_ms.or_else(|| store.sessions.iter().find(|s| s.key == n.key).and_then(|s| s.start_ms)));
     // Only sessions that started before the one shown (no spoilers in a replay).
     let earlier: Vec<&Session> = store
         .sessions
@@ -449,14 +453,7 @@ pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> Weeken
         .into_values()
         .filter(|d| !d.runs.is_empty() || running_now.iter().any(|r| r.number == d.number))
         .collect();
-    WeekendBoard {
-        current,
-        current_kind,
-        fuel_per_lap: fuel,
-        sessions: summaries,
-        drivers,
-        running: running_now,
-    }
+    WeekendBoard { current, current_kind, fuel_per_lap: fuel, sessions: summaries, drivers, running: running_now }
 }
 
 #[cfg(test)]
@@ -589,7 +586,14 @@ mod tests {
         let laps = practice();
         let refs: Vec<&LapRecord> = laps.iter().collect();
         let mut store = Store::default();
-        store.set_sessions(1, vec![session(10, "Practice 1", 0), session(11, "Practice 2", 10_000_000), session(12, "Practice 3", 20_000_000)]);
+        store.set_sessions(
+            1,
+            vec![
+                session(10, "Practice 1", 0),
+                session(11, "Practice 2", 10_000_000),
+                session(12, "Practice 3", 20_000_000),
+            ],
+        );
         for key in [10, 12] {
             let s = store.session_mut(key).unwrap();
             s.state = State::Archive;

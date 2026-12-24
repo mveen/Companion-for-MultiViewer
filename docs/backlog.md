@@ -41,7 +41,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
 | Q1 | 1 | A mistake in the Mac-only code shows only when building on the Mac | The check is ready (`mac.yml`) and starts working by itself once the repository is public. Start it by hand once before that |
-| Q3 | 2 | No automatic layout of the code: `cargo fmt` would change most Rust files | Agree on settings, apply once in a separate pull request, then check |
 | Q4 | 2 | No rules check for TypeScript and Svelte besides the types | Try ESLint with the Svelte rules; keep only rules that find real mistakes |
 | Q5 | 2 | Nobody knows which code is never tested | Measure coverage once, and look only at the gaps in the core |
 | Q6 | 2 | The real app is never tested automatically, only its two halves | Start the app on Linux against the fake MultiViewer; this was done by hand before |

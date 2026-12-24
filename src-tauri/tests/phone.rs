@@ -61,7 +61,10 @@ impl Phone {
 
     async fn ask(&self, line: &str, headers: &str, body: &str) -> String {
         let (address, length) = (&self.address, body.len());
-        self.raw(format!("{line} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\nContent-Length: {length}\r\n{headers}\r\n{body}")).await
+        self.raw(format!(
+            "{line} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\nContent-Length: {length}\r\n{headers}\r\n{body}"
+        ))
+        .await
     }
 
     fn paired(&self) -> String {
@@ -130,7 +133,9 @@ async fn a_website_cannot_pretend_to_be_companion() {
         .await;
     assert!(answer.starts_with("HTTP/1.1 421"), "{answer}");
     // A browser's question beforehand (CORS) never gets permission.
-    let asked = phone.ask("OPTIONS /api/do", "Origin: http://evil.example\r\nAccess-Control-Request-Headers: authorization\r\n", "").await;
+    let asked = phone
+        .ask("OPTIONS /api/do", "Origin: http://evil.example\r\nAccess-Control-Request-Headers: authorization\r\n", "")
+        .await;
     assert!(!asked.to_lowercase().contains("access-control-allow"), "{asked}");
     assert!(phone.app.acts.lock().unwrap().is_empty());
 }

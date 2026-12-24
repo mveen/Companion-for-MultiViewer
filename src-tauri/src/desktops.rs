@@ -27,7 +27,9 @@ pub fn on_screen(windows: &[SystemWindow], rect: &Rect) -> Option<bool> {
     let near = |a: f64, b: f64| (a - b).abs() <= TOLERANCE;
     let mut here = windows
         .iter()
-        .filter(|w| near(w.rect.x, rect.x) && near(w.rect.y, rect.y) && near(w.rect.w, rect.w) && near(w.rect.h, rect.h))
+        .filter(|w| {
+            near(w.rect.x, rect.x) && near(w.rect.y, rect.y) && near(w.rect.w, rect.w) && near(w.rect.h, rect.h)
+        })
         .peekable();
     here.peek()?;
     Some(here.any(|w| w.on_screen))
@@ -57,9 +59,8 @@ pub fn multiviewer_windows() -> Vec<SystemWindow> {
             }
             let bounds = get(unsafe { cg::kCGWindowBounds })?.downcast::<CFDictionary>()?;
             let rect = CGRect::from_dict_representation(&bounds)?;
-            let on_screen = get(unsafe { cg::kCGWindowIsOnscreen })
-                .and_then(|v| v.downcast::<CFBoolean>())
-                .is_some_and(bool::from);
+            let on_screen =
+                get(unsafe { cg::kCGWindowIsOnscreen }).and_then(|v| v.downcast::<CFBoolean>()).is_some_and(bool::from);
             Some(SystemWindow {
                 rect: Rect::new(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height),
                 on_screen,

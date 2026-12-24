@@ -229,7 +229,12 @@ pub struct JumpLabel {
 /// Track time (ms since 1970) as `HH:MM:SS UTC`.
 pub(crate) fn utc_clock(ms: i64) -> String {
     let s = ms.div_euclid(1000);
-    format!("{:02}:{:02}:{:02} UTC", s.div_euclid(3600).rem_euclid(24), s.div_euclid(60).rem_euclid(60), s.rem_euclid(60))
+    format!(
+        "{:02}:{:02}:{:02} UTC",
+        s.div_euclid(3600).rem_euclid(24),
+        s.div_euclid(60).rem_euclid(60),
+        s.rem_euclid(60)
+    )
 }
 
 /// Video time (s) as `H:MM:SS.s`.
@@ -890,11 +895,16 @@ impl Syncer {
         let Some(now) = players.iter().find(|p| p.id == lead.id) else { return };
         let mapped = self.mapped(now).and_then(|m| Some((m.offset + now.time? * 1000.0) as i64));
         let data = self.post(json!({ "query": "{ f1LiveTimingState { LapCount } }" })).await.ok();
-        let lap = data.as_ref().and_then(|d| d.pointer("/data/f1LiveTimingState/LapCount/CurrentLap")).and_then(Value::as_u64);
+        let lap = data
+            .as_ref()
+            .and_then(|d| d.pointer("/data/f1LiveTimingState/LapCount/CurrentLap"))
+            .and_then(Value::as_u64);
         // Since the jump the picture has kept playing (except while loading).
         let played = if now.paused { 0.0 } else { seek_at.elapsed().as_secs_f64() };
         let off = match (mapped, target_ms) {
-            (Some(m), Some(t)) => format!(" = {:+.1} s from target, {played:.1} s after the jump", (m - t) as f64 / 1000.0),
+            (Some(m), Some(t)) => {
+                format!(" = {:+.1} s from target, {played:.1} s after the jump", (m - t) as f64 / 1000.0)
+            }
             _ => String::new(),
         };
         self.note(format!(
@@ -939,7 +949,8 @@ impl Syncer {
     /// more per screen: one broken screen does not hold up the others.
     async fn set_paused(&self, players: &[Player], paused: bool) -> Result<(), String> {
         let ids: String = (0..players.len()).map(|i| format!(", $id{i}: ID!")).collect();
-        let fields: String = (0..players.len()).map(|i| format!(" p{i}: playerSetPaused(id: $id{i}, paused: $paused)")).collect();
+        let fields: String =
+            (0..players.len()).map(|i| format!(" p{i}: playerSetPaused(id: $id{i}, paused: $paused)")).collect();
         let mut variables = json!({ "paused": paused });
         for (i, p) in players.iter().enumerate() {
             variables[format!("id{i}")] = json!(p.id);
@@ -1082,13 +1093,16 @@ impl Syncer {
             None => Err("noSession".to_string()),
         };
         match &archive {
-            Ok(a) => self.note(format!("  OpenF1: {} messages, {} session status lines", a.messages.len(), a.status.len())),
+            Ok(a) => {
+                self.note(format!("  OpenF1: {} messages, {} session status lines", a.messages.len(), a.status.len()))
+            }
             Err(e) => self.note(format!("  OpenF1 not available ({e})")),
         }
         match kind {
             Skip::SessionStart => {
                 if let Ok(a) = &archive
-                    && let Some(t) = timeline::session_start(&a.messages, timeline::first_started(&a.status, scheduled), scheduled)
+                    && let Some(t) =
+                        timeline::session_start(&a.messages, timeline::first_started(&a.status, scheduled), scheduled)
                 {
                     self.note(format!("  start from OpenF1: {}", utc_clock(t)));
                     return Ok(t);

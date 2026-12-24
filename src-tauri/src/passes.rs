@@ -230,10 +230,14 @@ mod tests {
         cars[2].position = 2;
         assert!(feed(&mut t, &field(11, cars.clone()), false).is_empty());
         // Two laps later 1 passes it again on track: that does count.
-        let mut later: Vec<Car> = cars.iter().cloned().map(|mut c| {
-            c.laps = 13;
-            c
-        }).collect();
+        let mut later: Vec<Car> = cars
+            .iter()
+            .cloned()
+            .map(|mut c| {
+                c.laps = 13;
+                c
+            })
+            .collect();
         feed(&mut t, &field(13, later.clone()), false);
         later[0].position = 2;
         later[2].position = 3;
@@ -292,22 +296,33 @@ mod tests {
         let mut t = PassTracker::default();
         feed(&mut t, &field(1, grid.clone()), false);
         // After the first corner: the order completely reversed.
-        let turned: Vec<Car> = grid.iter().cloned().map(|mut c| {
-            c.position = 9 - c.position;
-            c
-        }).collect();
+        let turned: Vec<Car> = grid
+            .iter()
+            .cloned()
+            .map(|mut c| {
+                c.position = 9 - c.position;
+                c
+            })
+            .collect();
         assert_eq!(feed(&mut t, &field(1, turned.clone()), false).len(), 28);
         // Later in the race such an upheaval is a jump in the footage.
         let mut t = PassTracker::default();
-        let mid: Vec<Car> = grid.iter().cloned().map(|mut c| {
-            c.laps = 20;
-            c
-        }).collect();
+        let mid: Vec<Car> = grid
+            .iter()
+            .cloned()
+            .map(|mut c| {
+                c.laps = 20;
+                c
+            })
+            .collect();
         feed(&mut t, &field(21, mid.clone()), false);
-        let flipped: Vec<Car> = mid.into_iter().map(|mut c| {
-            c.position = 9 - c.position;
-            c
-        }).collect();
+        let flipped: Vec<Car> = mid
+            .into_iter()
+            .map(|mut c| {
+                c.position = 9 - c.position;
+                c
+            })
+            .collect();
         assert!(feed(&mut t, &field(21, flipped), false).is_empty());
     }
 

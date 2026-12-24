@@ -109,14 +109,9 @@ fn open_step(app: &AppHandle, label: &str, step: Step) -> Result<(), String> {
             // If the window was in placement mode, it is locked now.
             placement::end_placing(app, label);
             placement::move_and_remember(app, label, rect)?;
-            let window = app
-                .get_webview_window(label)
-                .ok_or_else(|| format!("window not found: {label}"))?;
+            let window = app.get_webview_window(label).ok_or_else(|| format!("window not found: {label}"))?;
             crate::window_menu::show_on_active_desktop(&window).map_err(|e| e.to_string())?;
-            let _ = app.emit(
-                "overlay-visibility",
-                serde_json::json!({ "label": label, "visible": true }),
-            );
+            let _ = app.emit("overlay-visibility", serde_json::json!({ "label": label, "visible": true }));
             crate::overlays_changed(app);
             Ok(())
         }

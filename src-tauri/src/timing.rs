@@ -2,8 +2,8 @@
 //! network, so it can be checked with `cargo test`.
 
 use crate::crash::{CrashAlert, utc_seconds};
-use crate::quali::lap_seconds;
 use crate::model::{DriverTag, MessageKind, RaceControlMessage, classify, drivers_in, messages};
+use crate::quali::lap_seconds;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
@@ -209,7 +209,9 @@ pub fn parse_field(state: &Value) -> Field {
                 last_lap: lap_seconds(text(line.pointer("/LastLapTime/Value"))),
                 history: Vec::new(),
                 sectors: Vec::new(),
-                sector_raw: std::array::from_fn(|i| text(item(line.get("Sectors"), i).and_then(|s| s.get("Value"))).trim().to_string()),
+                sector_raw: std::array::from_fn(|i| {
+                    text(item(line.get("Sectors"), i).and_then(|s| s.get("Value"))).trim().to_string()
+                }),
             })
         })
         .collect();
@@ -361,8 +363,11 @@ fn tag_of(m: &RaceControlMessage) -> Option<MomentTag> {
     Some(match classify(m)? {
         CarStopped | Spun | OffTrack => MomentTag::Stop,
         FlagBlackOrange | FlagBlackWhite => MomentTag::Flag,
-        IncidentNoted | IncidentUnderInvestigation | IncidentNoFurtherInvestigation
-        | IncidentNoFurtherAction | IncidentInvestigationAfterSession => MomentTag::Check,
+        IncidentNoted
+        | IncidentUnderInvestigation
+        | IncidentNoFurtherInvestigation
+        | IncidentNoFurtherAction
+        | IncidentInvestigationAfterSession => MomentTag::Check,
         TimePenalty | StopGoPenalty | DriveThroughPenalty => MomentTag::Penalty,
         SafetyCarPitLane | SafetyCarStartFinish => MomentTag::SafetyCar,
         _ => MomentTag::Other,
@@ -423,9 +428,10 @@ impl MomentLog {
             }
             let Some(at) = track_ms else { continue };
             // After scrubbing back, the detection sees the same car stop again.
-            let known = self.moments.iter().any(|m| {
-                m.detected && (m.at - at).abs() < 90_000 && m.drivers.iter().any(|d| d.number == c.number)
-            });
+            let known = self
+                .moments
+                .iter()
+                .any(|m| m.detected && (m.at - at).abs() < 90_000 && m.drivers.iter().any(|d| d.number == c.number));
             if known {
                 continue;
             }
@@ -436,11 +442,7 @@ impl MomentLog {
                 tag: MomentTag::Stop,
                 text: c.name.clone(),
                 detected: true,
-                drivers: vec![DriverTag {
-                    number: c.number.clone(),
-                    tla: c.tla.clone(),
-                    colour: c.color.clone(),
-                }],
+                drivers: vec![DriverTag { number: c.number.clone(), tla: c.tla.clone(), colour: c.color.clone() }],
                 position: None,
             });
             changed = true;
@@ -601,7 +603,8 @@ mod tests {
     /// One measurement of car 1: laps, sector values, in the pits, compound.
     fn sector_poll(t: &mut LapTracker, laps: u32, sectors: [&str; 3], pit: bool, compound: &str, sc: bool) -> Field {
         let mut s = state(laps, "+1.0");
-        s["TimingData"]["Lines"]["1"]["Sectors"] = json!(sectors.iter().map(|v| json!({ "Value": v })).collect::<Vec<_>>());
+        s["TimingData"]["Lines"]["1"]["Sectors"] =
+            json!(sectors.iter().map(|v| json!({ "Value": v })).collect::<Vec<_>>());
         s["TimingData"]["Lines"]["1"]["InPit"] = json!(pit);
         s["TimingAppData"]["Lines"]["1"] = json!({ "Stints": [ { "Compound": compound, "TotalLaps": 1 } ] });
         let mut f = parse_field(&s);
@@ -682,7 +685,13 @@ mod tests {
     fn after_rewinding_only_the_moments_until_then_are_visible() {
         let early = json!({ "Utc": "2026-03-08T04:05:00", "Lap": 3, "Category": "Flag", "Flag": "DOUBLE YELLOW", "Message": "DOUBLE YELLOW IN TRACK SECTOR 4" });
         let late = json!({ "Utc": "2026-03-08T04:30:00", "Lap": 20, "Category": "SafetyCar", "Mode": "SAFETY CAR", "Status": "DEPLOYED", "Message": "SAFETY CAR DEPLOYED" });
-        let alert = CrashAlert { id: 1, number: "1".into(), name: "Max VERSTAPPEN".into(), tla: "VER".into(), color: "#3671C6".into() };
+        let alert = CrashAlert {
+            id: 1,
+            number: "1".into(),
+            name: "Max VERSTAPPEN".into(),
+            tla: "VER".into(),
+            color: "#3671C6".into(),
+        };
         let mut log = MomentLog::default();
         let mut ahead = with_messages(json!([early, late]));
         ahead["LapCount"] = json!({ "CurrentLap": 20, "TotalLaps": 52 });
@@ -708,7 +717,13 @@ mod tests {
 
     #[test]
     fn a_detected_stop_becomes_one_moment() {
-        let alert = |id| CrashAlert { id, number: "1".into(), name: "Max VERSTAPPEN".into(), tla: "VER".into(), color: "#3671C6".into() };
+        let alert = |id| CrashAlert {
+            id,
+            number: "1".into(),
+            name: "Max VERSTAPPEN".into(),
+            tla: "VER".into(),
+            color: "#3671C6".into(),
+        };
         let mut log = MomentLog::default();
         let s = with_messages(json!([]));
         assert!(log.update(&s, &[alert(1)], Some(1_000_000)));

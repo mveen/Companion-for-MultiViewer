@@ -79,7 +79,10 @@ jobs:
       # It installs the newest stable Rust, not a fixed version.
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          components: clippy
+          components: clippy, rustfmt
+
+      # First, because it takes a second and needs nothing compiled.
+      - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
       # Keeps the compiled Rust dependencies. Only main saves the cache; PRs use the one
       # from main (so the cache stays small and always up to date).

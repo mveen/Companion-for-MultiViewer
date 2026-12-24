@@ -23,12 +23,8 @@ pub fn append(path: &Path, text: &str) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let too_big = std::fs::metadata(path).is_ok_and(|m| m.len() > MAX_BYTES);
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(!too_big)
-        .write(true)
-        .truncate(too_big)
-        .open(path)?;
+    let mut file =
+        std::fs::OpenOptions::new().create(true).append(!too_big).write(true).truncate(too_big).open(path)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()
 }
@@ -67,7 +63,8 @@ mod tests {
 
     #[test]
     fn a_report_says_where_and_why() {
-        let text = report("2026-12-10 16:27:43 UTC", "tokio-rt-worker", "index out of bounds", "src/pits.rs:415:40", "  0: x");
+        let text =
+            report("2026-12-10 16:27:43 UTC", "tokio-rt-worker", "index out of bounds", "src/pits.rs:415:40", "  0: x");
         assert!(text.contains("where: src/pits.rs:415:40"));
         assert!(text.contains("why: index out of bounds"));
         assert!(text.contains("thread: tokio-rt-worker"));

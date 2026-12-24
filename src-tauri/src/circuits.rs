@@ -1,7 +1,7 @@
 //! The shape of the circuit and its marshal sectors, from MultiViewer's circuit data.
 
 use crate::common::http_client;
-use crate::model::{marshal_sector_count, CircuitRef};
+use crate::model::{CircuitRef, marshal_sector_count};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -107,9 +107,7 @@ impl Circuit {
 fn read_circuit(circuit: CircuitRef, body: &Value) -> Option<Circuit> {
     let sectors = marshal_sector_count(body)?;
     let mut known = Circuit { sectors, shape: track_shape(circuit.key, body) };
-    if let Some((_, _, count)) =
-        RENUMBERED.iter().find(|(key, from, _)| *key == circuit.key && circuit.year >= *from)
-    {
+    if let Some((_, _, count)) = RENUMBERED.iter().find(|(key, from, _)| *key == circuit.key && circuit.year >= *from) {
         known.sectors = *count;
         known.forget_places();
     }
@@ -124,11 +122,7 @@ struct Cache {
     last_attempt: Option<(CircuitRef, Instant)>,
 }
 
-async fn fetch_circuit(
-    http: &reqwest::Client,
-    base: &str,
-    circuit: CircuitRef,
-) -> Result<Circuit, String> {
+async fn fetch_circuit(http: &reqwest::Client, base: &str, circuit: CircuitRef) -> Result<Circuit, String> {
     let url = format!("{}/{}/{}", base.trim_end_matches('/'), circuit.key, circuit.year);
     let response = http.get(&url).send().await.map_err(|e| e.to_string())?;
     if !response.status().is_success() {
@@ -172,10 +166,7 @@ impl Circuits {
                 Ok(circuit) => {
                     c.known.insert(wanted, circuit);
                 }
-                Err(reason) => eprintln!(
-                    "[companion] cannot get circuit {} ({}): {reason}",
-                    wanted.key, wanted.year
-                ),
+                Err(reason) => eprintln!("[companion] cannot get circuit {} ({}): {reason}", wanted.key, wanted.year),
             }
         });
         None

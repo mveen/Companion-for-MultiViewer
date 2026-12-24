@@ -101,11 +101,8 @@ pub fn parse(text: &str) -> Setups {
         if windows.is_empty() {
             continue;
         }
-        let session = value
-            .get("session")
-            .and_then(serde_json::Value::as_str)
-            .filter(|k| is_kind(k))
-            .map(str::to_string);
+        let session =
+            value.get("session").and_then(serde_json::Value::as_str).filter(|k| is_kind(k)).map(str::to_string);
         let screens = value
             .get("screens")
             .and_then(|v| serde_json::from_value::<Vec<Rect>>(v.clone()).ok())
@@ -218,10 +215,15 @@ mod tests {
     #[test]
     fn the_session_type_is_read_and_a_sprint_counts_as_a_race() {
         let read = |info: serde_json::Value| session_type(&serde_json::json!({ "SessionInfo": info }));
-        let fp = read(serde_json::json!({"Key": 9550, "Type": "Practice", "Name": "Practice 2", "StartDate": "2026-08-28T15:00:00"}));
+        let fp = read(
+            serde_json::json!({"Key": 9550, "Type": "Practice", "Name": "Practice 2", "StartDate": "2026-08-28T15:00:00"}),
+        );
         assert_eq!(fp.as_ref().map(|s| s.kind), Some("practice"));
         assert_eq!(fp.unwrap().id, "9550|2026-08-28T15:00:00|practice|Practice 2");
-        assert_eq!(read(serde_json::json!({"Type": "Qualifying", "Name": "Sprint Qualifying"})).unwrap().kind, "qualifying");
+        assert_eq!(
+            read(serde_json::json!({"Type": "Qualifying", "Name": "Sprint Qualifying"})).unwrap().kind,
+            "qualifying"
+        );
         assert_eq!(read(serde_json::json!({"Type": "Race", "Name": "Sprint"})).unwrap().kind, "race");
         let fp1 = read(serde_json::json!({"Key": 1, "Type": "Practice", "Name": "Practice 1"})).unwrap();
         let fp2 = read(serde_json::json!({"Key": 2, "Type": "Practice", "Name": "Practice 2"})).unwrap();
@@ -230,9 +232,12 @@ mod tests {
 
     #[test]
     fn unknown_or_missing_session_types_give_nothing() {
-        for state in [serde_json::json!({}), serde_json::json!({"SessionInfo": {}}),
-                      serde_json::json!({"SessionInfo": {"Type": "Testing"}}),
-                      serde_json::json!({"SessionInfo": {"Type": 3}})] {
+        for state in [
+            serde_json::json!({}),
+            serde_json::json!({"SessionInfo": {}}),
+            serde_json::json!({"SessionInfo": {"Type": "Testing"}}),
+            serde_json::json!({"SessionInfo": {"Type": 3}}),
+        ] {
             assert_eq!(session_type(&state), None, "{state}");
         }
     }
@@ -256,10 +261,19 @@ mod tests {
 
     #[test]
     fn broken_files_never_fail() {
-        for text in ["", "kapot", "{}", "null", "5", "[5]", r#"[{"name":"x"}]"#, r#"[{"name":"x","windows":{}}]"#,
-                     r#"[{"name":"  ","windows":{"sectors":{"x":0,"y":0,"w":300,"h":100}}}]"#,
-                     r#"[{"name":"x","windows":{"config":{"x":0,"y":0,"w":300,"h":100}}}]"#,
-                     r#"[{"name":"x","windows":{"sectors":{"x":0,"y":0,"w":-3,"h":100}}}]"#] {
+        for text in [
+            "",
+            "kapot",
+            "{}",
+            "null",
+            "5",
+            "[5]",
+            r#"[{"name":"x"}]"#,
+            r#"[{"name":"x","windows":{}}]"#,
+            r#"[{"name":"  ","windows":{"sectors":{"x":0,"y":0,"w":300,"h":100}}}]"#,
+            r#"[{"name":"x","windows":{"config":{"x":0,"y":0,"w":300,"h":100}}}]"#,
+            r#"[{"name":"x","windows":{"sectors":{"x":0,"y":0,"w":-3,"h":100}}}]"#,
+        ] {
             assert!(parse(text).is_empty(), "{text}");
         }
     }
@@ -350,5 +364,4 @@ mod tests {
         let steps = plan(&layout, &screen());
         assert!(steps.contains(&("radar", Step::Show(Rect::new(10.0, 10.0, 280.0, 280.0)))));
     }
-
 }

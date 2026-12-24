@@ -11,7 +11,7 @@
 
 use companion_for_multiviewer_lib::contract;
 use companion_for_multiviewer_lib::crash::{CrashConfig, CrashDetector};
-use companion_for_multiviewer_lib::model::{circuit_ref, displayable_messages, parse_snapshot, TrackState};
+use companion_for_multiviewer_lib::model::{TrackState, circuit_ref, displayable_messages, parse_snapshot};
 use companion_for_multiviewer_lib::profiles::session_type;
 use companion_for_multiviewer_lib::quali::{Quali, QualiTracker};
 use companion_for_multiviewer_lib::timing::parse_field;

@@ -80,10 +80,9 @@ impl PitTopics {
 /// One topic; `None` if MultiViewer knows it but there is nothing in it.
 async fn ask(link: &Link, topic: &str) -> Result<Option<Value>, ()> {
     match link.ask(&format!("{{ f1LiveTimingState {{ {topic} }} }}")).await {
-        Ok(mut body) if body.get("errors").is_none() => Ok(body
-            .pointer_mut(&format!("/data/f1LiveTimingState/{topic}"))
-            .map(Value::take)
-            .filter(|v| !v.is_null())),
+        Ok(mut body) if body.get("errors").is_none() => {
+            Ok(body.pointer_mut(&format!("/data/f1LiveTimingState/{topic}")).map(Value::take).filter(|v| !v.is_null()))
+        }
         _ => Err(()),
     }
 }

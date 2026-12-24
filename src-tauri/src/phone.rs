@@ -10,7 +10,7 @@
 //!   website cannot send along;
 //! - only the commands from `Act`. MultiViewer itself stays out of reach.
 
-use http_body_util::{combinators::BoxBody, BodyExt, Channel, Full, Limited};
+use http_body_util::{BodyExt, Channel, Full, Limited, combinators::BoxBody};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{self, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::{watch, Semaphore};
+use tokio::sync::{Semaphore, watch};
 
 /// Fixed, so that a bookmark on the phone keeps working.
 pub const PORT: u16 = 10133;
@@ -52,8 +52,13 @@ pub enum Act {
     Return,
     Away,
     /// To a moment: `before` seconds before the track time `at`.
-    Jump { at: i64, before: u32 },
-    DirectorHold { on: bool },
+    Jump {
+        at: i64,
+        before: u32,
+    },
+    DirectorHold {
+        on: bool,
+    },
     DirectorNext,
 }
 
@@ -317,7 +322,10 @@ impl<H: Host> Server<H> {
                 let mut response = answer(StatusCode::OK, &kind, bytes.into());
                 // The name of these files changes along with their content.
                 if path.starts_with("/_app/immutable/") {
-                    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
+                    response.headers_mut().insert(
+                        header::CACHE_CONTROL,
+                        HeaderValue::from_static("private, max-age=31536000, immutable"),
+                    );
                 }
                 response
             }
@@ -390,7 +398,9 @@ impl<H: Host> Server<H> {
                     response
                 }
                 (&Method::GET, PAGE) => self.page(),
-                (_, "/api/events" | "/api/do") if !self.knows(&request) => plain(StatusCode::UNAUTHORIZED, "not paired"),
+                (_, "/api/events" | "/api/do") if !self.knows(&request) => {
+                    plain(StatusCode::UNAUTHORIZED, "not paired")
+                }
                 (&Method::GET, "/api/events") => self.events(),
                 (&Method::POST, "/api/do") => self.act(request).await,
                 (&Method::GET, path) => self.file(path),
@@ -408,7 +418,13 @@ impl<H: Host> Server<H> {
 
 /// Serves phones until `stop` changes (or its sender is gone); then every open connection
 /// also closes at once. That way an old key no longer works anywhere after pairing again.
-pub async fn serve<H: Host>(listener: TcpListener, host: Arc<H>, board: Board, key: String, mut stop: watch::Receiver<bool>) {
+pub async fn serve<H: Host>(
+    listener: TcpListener,
+    host: Arc<H>,
+    board: Board,
+    key: String,
+    mut stop: watch::Receiver<bool>,
+) {
     let server = Arc::new(Server { host, board, key, phones: AtomicUsize::new(0), stop: stop.clone() });
     let room = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
@@ -514,7 +530,9 @@ mod tests {
         assert_eq!(read(r#"{"do":"pauseAll"}"#), Some(Act::PauseAll));
         assert_eq!(read(r#"{"do":"jump","at":5,"before":10}"#), Some(Act::Jump { at: 5, before: 10 }));
         assert_eq!(read(r#"{"do":"directorHold","on":true}"#), Some(Act::DirectorHold { on: true }));
-        for bad in [r#"{"do":"restart_app"}"#, r#"{"do":"jump","at":5}"#, r#"{"do":"jump","at":5,"before":-1}"#, "{}", "[]"] {
+        for bad in
+            [r#"{"do":"restart_app"}"#, r#"{"do":"jump","at":5}"#, r#"{"do":"jump","at":5,"before":-1}"#, "{}", "[]"]
+        {
             assert_eq!(read(bad), None, "{bad}");
         }
     }

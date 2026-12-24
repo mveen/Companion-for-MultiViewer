@@ -6,14 +6,14 @@ use companion_for_multiviewer_lib::hue::HueError;
 use companion_for_multiviewer_lib::lights::{Base, LightsConfig, Rule, Situation, What};
 use companion_for_multiviewer_lib::lights_task::{Lights, Pace};
 use companion_for_multiviewer_lib::model::{ConnectionState, Snapshot, TrackState};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio_rustls::rustls::{self, pki_types::PrivateKeyDer};
 use tokio_rustls::TlsAcceptor;
+use tokio_rustls::rustls::{self, pki_types::PrivateKeyDer};
 
 const KEY: &str = "secret-key";
 
@@ -49,7 +49,10 @@ impl FakeBridge {
             .with_protocol_versions(&[&rustls::version::TLS12])
             .unwrap()
             .with_no_client_auth()
-            .with_single_cert(vec![made.cert.der().clone()], PrivateKeyDer::Pkcs8(made.signing_key.serialize_der().into()))
+            .with_single_cert(
+                vec![made.cert.der().clone()],
+                PrivateKeyDer::Pkcs8(made.signing_key.serialize_der().into()),
+            )
             .unwrap();
         let acceptor = TlsAcceptor::from(Arc::new(tls));
         let listener = TcpListener::bind(address).await.unwrap();
@@ -76,13 +79,18 @@ impl FakeBridge {
                         let length = head
                             .to_lowercase()
                             .lines()
-                            .find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok()))
+                            .find_map(|l| {
+                                l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok())
+                            })
                             .unwrap_or(0);
                         if buf.len() >= end + 4 + length {
                             let body = serde_json::from_slice(&buf[end + 4..]).unwrap_or(Value::Null);
                             let (status, answer) = respond(&inner, &head, body);
                             let text = answer.to_string();
-                            let reply = format!("HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}", text.len());
+                            let reply = format!(
+                                "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}",
+                                text.len()
+                            );
                             let _ = socket.write_all(reply.as_bytes()).await;
                             let _ = socket.shutdown().await;
                             return;
@@ -125,7 +133,14 @@ fn respond(inner: &Mutex<Inner>, head: &str, body: Value) -> (u16, Value) {
     }
     if (method, path) == ("POST", "/api") {
         inner.asked_key += 1;
-        return (200, if inner.button { json!([{ "success": { "username": KEY } }]) } else { json!([{ "error": { "type": 101 } }]) });
+        return (
+            200,
+            if inner.button {
+                json!([{ "success": { "username": KEY } }])
+            } else {
+                json!([{ "error": { "type": 101 } }])
+            },
+        );
     }
     if inner.forgotten || !head.contains(&format!("hue-application-key: {KEY}")) {
         return (403, json!({ "errors": [] }));
@@ -138,7 +153,9 @@ fn respond(inner: &Mutex<Inner>, head: &str, body: Value) -> (u16, Value) {
         return (200, json!({ "data": [], "errors": [] }));
     }
     let data = match path.rsplit('/').next().unwrap() {
-        "room" => json!([{ "id": "r1", "metadata": { "name": "Living room" }, "services": [{ "rid": "g1", "rtype": "grouped_light" }] }]),
+        "room" => {
+            json!([{ "id": "r1", "metadata": { "name": "Living room" }, "services": [{ "rid": "g1", "rtype": "grouped_light" }] }])
+        }
         "scene" => json!([{ "id": "s1", "metadata": { "name": "Relax" }, "group": { "rid": "r1", "rtype": "room" } }]),
         _ => json!([]),
     };
@@ -191,7 +208,12 @@ impl Rig {
     async fn unpaired(name: &str) -> Rig {
         let dir = std::env::temp_dir().join(format!("companion-lights-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let rig = Rig { bridge: FakeBridge::start().await, lights: Lights::default(), shared: SharedState::default(), file: dir.join("hue-bridge.json") };
+        let rig = Rig {
+            bridge: FakeBridge::start().await,
+            lights: Lights::default(),
+            shared: SharedState::default(),
+            file: dir.join("hue-bridge.json"),
+        };
         rig.lights.restore(rig.file.clone());
         rig
     }
@@ -204,7 +226,8 @@ impl Rig {
     fn track(&self, track: TrackState) {
         let mut shared = self.shared.lock().unwrap();
         shared.connection = Some(ConnectionState::Connected);
-        shared.snapshot = Some(Snapshot { track, track_message: String::new(), session: "Started".into(), safety_car_ending: false });
+        shared.snapshot =
+            Some(Snapshot { track, track_message: String::new(), session: "Started".into(), safety_car_ending: false });
     }
 }
 
@@ -267,7 +290,10 @@ async fn quick_changes_are_spread_out_and_the_last_one_counts() {
         tokio::time::sleep(Duration::from_millis(15)).await;
     }
     rig.track(TrackState::Red);
-    wait_until("calm", || rig.lights.status().showing == Some(What::Situation(Situation::Red)) && rig.bridge.log().last().unwrap() == RED).await;
+    wait_until("calm", || {
+        rig.lights.status().showing == Some(What::Situation(Situation::Red)) && rig.bridge.log().last().unwrap() == RED
+    })
+    .await;
     let inner = rig.bridge.inner.lock().unwrap();
     for pair in inner.puts.windows(2) {
         assert!(pair[1].0 - pair[0].0 >= PACE.between, "too soon after each other");

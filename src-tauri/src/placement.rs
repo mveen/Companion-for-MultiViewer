@@ -5,7 +5,7 @@
 //! The arithmetic is in `geometry.rs` (tested without Tauri); this file
 //! only handles the windows and saving the file.
 
-use crate::geometry::{self, Rect, MIN_HEIGHT, MIN_WIDTH};
+use crate::geometry::{self, MIN_HEIGHT, MIN_WIDTH, Rect};
 
 /// Absolute lower limit while dragging (logical points); a window chooses a higher one itself.
 const FLOOR_WIDTH: f64 = 100.0;
@@ -46,12 +46,8 @@ pub(crate) fn monitor_rects(app: &AppHandle) -> Vec<Rect> {
         .unwrap_or_default()
         .iter()
         .map(|m| {
-            let pixels = Rect::new(
-                m.position().x as f64,
-                m.position().y as f64,
-                m.size().width as f64,
-                m.size().height as f64,
-            );
+            let pixels =
+                Rect::new(m.position().x as f64, m.position().y as f64, m.size().width as f64, m.size().height as f64);
             geometry::to_logical(pixels, m.scale_factor())
         })
         .collect()
@@ -67,24 +63,15 @@ fn active_monitor(app: &AppHandle) -> Option<Rect> {
 }
 
 fn apply(window: &WebviewWindow, rect: Rect) -> Result<(), String> {
-    window
-        .set_size(LogicalSize::new(rect.w, rect.h))
-        .map_err(|e| e.to_string())?;
-    window
-        .set_position(LogicalPosition::new(rect.x, rect.y))
-        .map_err(|e| e.to_string())
+    window.set_size(LogicalSize::new(rect.w, rect.h)).map_err(|e| e.to_string())?;
+    window.set_position(LogicalPosition::new(rect.x, rect.y)).map_err(|e| e.to_string())
 }
 
 pub(crate) fn current_rect(window: &WebviewWindow) -> Result<Rect, String> {
     let pos = window.outer_position().map_err(|e| e.to_string())?;
     let size = window.inner_size().map_err(|e| e.to_string())?;
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
-    let pixels = Rect::new(
-        pos.x as f64,
-        pos.y as f64,
-        size.width as f64,
-        size.height as f64,
-    );
+    let pixels = Rect::new(pos.x as f64, pos.y as f64, size.width as f64, size.height as f64);
     Ok(geometry::to_logical(pixels, scale))
 }
 
@@ -168,12 +155,7 @@ pub(crate) fn move_to_active_monitor(app: &AppHandle, window: &WebviewWindow) {
     let Some(config) = app.config().app.windows.iter().find(|w| w.label == window.label()) else {
         return;
     };
-    let offset = Rect::new(
-        config.x.unwrap_or(0.0),
-        config.y.unwrap_or(0.0),
-        config.width,
-        config.height,
-    );
+    let offset = Rect::new(config.x.unwrap_or(0.0), config.y.unwrap_or(0.0), config.width, config.height);
     if let Err(e) = apply(window, geometry::placed_on(monitor, offset)) {
         eprintln!("[companion] could not move window {}: {e}", window.label());
     }
@@ -182,9 +164,7 @@ pub(crate) fn move_to_active_monitor(app: &AppHandle, window: &WebviewWindow) {
 /// At start: puts the windows back where the user placed them earlier.
 /// A saved position that is no longer on a screen is forgotten.
 pub fn restore(app: &AppHandle) {
-    let text = config_file(app)
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .unwrap_or_default();
+    let text = config_file(app).and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
     let monitors = monitor_rects(app);
     let mut saved = geometry::parse_saved(&text);
     saved.retain(|label, rect| windows::is_overlay(label) && geometry::visible_enough(rect, &monitors));
@@ -193,9 +173,10 @@ pub fn restore(app: &AppHandle) {
         let Some(usable) = geometry::clamp_rect(*rect, min_w, min_h) else { continue };
         *rect = usable;
         if let Some(window) = app.get_webview_window(label)
-            && let Err(e) = apply(&window, usable) {
-                eprintln!("[companion] could not restore window {label}: {e}");
-            }
+            && let Err(e) = apply(&window, usable)
+        {
+            eprintln!("[companion] could not restore window {label}: {e}");
+        }
     }
     *lock(&app.state::<SavedGeometry>()) = saved;
 }
@@ -228,8 +209,7 @@ pub fn set_window_bounds(
     // Each window states its own minimum; never smaller than the fixed lower limit.
     let min_w = if min_w.is_finite() { min_w.max(FLOOR_WIDTH) } else { MIN_WIDTH };
     let min_h = if min_h.is_finite() { min_h.max(FLOOR_HEIGHT) } else { MIN_HEIGHT };
-    let rect = geometry::clamp_rect(Rect::new(x, y, w, h), min_w, min_h)
-        .ok_or_else(|| "invalid bounds".to_string())?;
+    let rect = geometry::clamp_rect(Rect::new(x, y, w, h), min_w, min_h).ok_or_else(|| "invalid bounds".to_string())?;
     apply(&window, rect)
 }
 
@@ -240,9 +220,7 @@ pub fn grow_window(app: AppHandle, label: String, w: f64, h: f64) -> Result<(), 
     if !windows::is_overlay(&label) {
         return Err(format!("unknown overlay window: {label}"));
     }
-    let window = app
-        .get_webview_window(&label)
-        .ok_or_else(|| format!("window not found: {label}"))?;
+    let window = app.get_webview_window(&label).ok_or_else(|| format!("window not found: {label}"))?;
     let rect = geometry::grown(current_rect(&window)?, w, h, &monitor_rects(&app));
     let (min_w, min_h) = windows::min_size(&label);
     let rect = geometry::clamp_rect(rect, min_w, min_h).ok_or_else(|| "invalid bounds".to_string())?;
@@ -251,9 +229,7 @@ pub fn grow_window(app: AppHandle, label: String, w: f64, h: f64) -> Result<(), 
 
 /// Saves the position and size a window has now.
 fn save_current(app: &AppHandle, label: &str) -> Result<(), String> {
-    let window = app
-        .get_webview_window(label)
-        .ok_or_else(|| format!("window not found: {label}"))?;
+    let window = app.get_webview_window(label).ok_or_else(|| format!("window not found: {label}"))?;
     let rect = current_rect(&window)?;
     let state = app.state::<SavedGeometry>();
     let snapshot = {
@@ -319,9 +295,7 @@ pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
 
 /// Starts placement mode: the window appears at once, visible, and stays so until you lock it.
 pub fn begin_placing(app: &AppHandle, label: &str) -> Result<(), String> {
-    let window = app
-        .get_webview_window(label)
-        .ok_or_else(|| format!("window not found: {label}"))?;
+    let window = app.get_webview_window(label).ok_or_else(|| format!("window not found: {label}"))?;
     placing_lock(&app.state::<Placing>()).insert(label.to_string());
     let unplaced = !lock(&app.state::<SavedGeometry>()).contains_key(label);
     if unplaced && !window.is_visible().unwrap_or(false) {
@@ -348,14 +322,11 @@ pub fn set_placing(
     if placing {
         return begin_placing(&app, &label);
     }
-    let window = app
-        .get_webview_window(&label)
-        .ok_or_else(|| format!("window not found: {label}"))?;
+    let window = app.get_webview_window(&label).ok_or_else(|| format!("window not found: {label}"))?;
     let was = placing_lock(&state).remove(&label);
-    if was
-        && let Err(e) = save_current(&app, &label) {
-            eprintln!("[companion] could not save window position: {e}");
-        }
+    if was && let Err(e) = save_current(&app, &label) {
+        eprintln!("[companion] could not save window position: {e}");
+    }
     announce(&app, &window, &label, false);
     Ok(())
 }
@@ -375,9 +346,7 @@ pub fn end_placing(app: &AppHandle, label: &str) {
 /// Turns off placement mode of all windows without saving their position (when
 /// restoring a backup: then the positions from the backup apply).
 pub fn cancel_all_placing(app: &AppHandle) {
-    let open: Vec<String> = std::mem::take(&mut *placing_lock(&app.state::<Placing>()))
-        .into_iter()
-        .collect();
+    let open: Vec<String> = std::mem::take(&mut *placing_lock(&app.state::<Placing>())).into_iter().collect();
     for label in open {
         if let Some(window) = app.get_webview_window(&label) {
             announce(app, &window, &label, false);
@@ -400,9 +369,7 @@ pub fn save_all_placing(app: &AppHandle) {
 /// position, as if the user had put it there. Does not write anything yet: a
 /// profile moves many windows, and saves them all at once afterwards (`save_positions`).
 pub fn move_and_remember(app: &AppHandle, label: &str, rect: Rect) -> Result<(), String> {
-    let window = app
-        .get_webview_window(label)
-        .ok_or_else(|| format!("window not found: {label}"))?;
+    let window = app.get_webview_window(label).ok_or_else(|| format!("window not found: {label}"))?;
     apply(&window, rect)?;
     // Save the requested position, not the measured one: the move may still be under way.
     lock(&app.state::<SavedGeometry>()).insert(label.to_string(), rect);

@@ -7,8 +7,8 @@ use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::lap_archive::LapArchive;
 use crate::laps::LapMemory;
 use crate::model::{
-    circuit_ref, displayable_messages, sector_overview, session_remaining, ConnectionState, MessageTracker, Snapshot,
-    TrackState,
+    ConnectionState, MessageTracker, Snapshot, TrackState, circuit_ref, displayable_messages, sector_overview,
+    session_remaining,
 };
 use crate::multiviewer::MultiViewer;
 use crate::openf1;
@@ -19,8 +19,8 @@ use crate::positions::{self, Positions};
 use crate::profiles::session_type;
 use crate::publish::{EventSink, Publisher};
 use crate::quali::QualiTracker;
-use crate::sync::{track_now, TrackHint};
-use crate::timing::{parse_field, Field, LapTracker, MomentLog};
+use crate::sync::{TrackHint, track_now};
+use crate::timing::{Field, LapTracker, MomentLog, parse_field};
 use crate::tyres;
 use crate::weekend::{self, WeekendBoard};
 use crate::weekend_fetch::{self, SharedWeekend};
@@ -143,10 +143,7 @@ impl Session {
         let track_state = snapshot.track;
         let neutralised = matches!(
             track_state,
-            TrackState::SafetyCar
-                | TrackState::Red
-                | TrackState::VirtualSafetyCar
-                | TrackState::VirtualSafetyCarEnding
+            TrackState::SafetyCar | TrackState::Red | TrackState::VirtualSafetyCar | TrackState::VirtualSafetyCarEnding
         );
         let underway = snapshot.underway();
         out.connection(ConnectionState::Connected);
