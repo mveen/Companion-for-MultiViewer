@@ -17,6 +17,7 @@
 use crate::common::{epoch_ms, http_client};
 use crate::graphql::{self, CLOCK, OLD_CLOCK};
 use crate::model::as_millis;
+use crate::openf1::OpenF1;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -294,8 +295,8 @@ pub struct Syncer {
     searching: Arc<std::sync::atomic::AtomicBool>,
     /// Request to stop that search.
     cancel: Arc<std::sync::atomic::AtomicBool>,
-    /// Address of OpenF1 (timeline.rs); in tests a simulated server.
-    archive_url: Arc<Mutex<String>>,
+    /// The way to OpenF1 (timeline.rs); in tests a simulated server.
+    openf1: Arc<Mutex<OpenF1>>,
     /// The timeline of a finished session: jumping once more does not ask for anything again.
     archive: Arc<Mutex<Option<(crate::openf1::SessionRef, crate::timeline::Archive)>>>,
 }
@@ -359,9 +360,7 @@ impl Syncer {
             pending_step: Arc::default(),
             searching: Arc::default(),
             cancel: Arc::default(),
-            archive_url: Arc::new(Mutex::new(
-                std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| crate::openf1::DEFAULT_URL.to_string()),
-            )),
+            openf1: Arc::new(Mutex::new(OpenF1::shared())),
             archive: Arc::default(),
         }
     }
@@ -377,7 +376,7 @@ impl Syncer {
 
     /// Get the timeline from this OpenF1 (tests).
     pub fn set_archive_url(&self, url: &str) {
-        *self.archive_url.lock().unwrap_or_else(|e| e.into_inner()) = url.to_string();
+        *self.openf1.lock().unwrap_or_else(|e| e.into_inner()) = OpenF1::new(url);
     }
 
     /// Write the jump log to this file.
@@ -1148,8 +1147,8 @@ impl Syncer {
         {
             return Ok(archive.clone());
         }
-        let base = self.archive_url.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let archive = timeline::fetch(&http_client(timeline::TIMEOUT), &base, wanted).await?;
+        let openf1 = self.openf1.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let archive = timeline::fetch(&openf1.with_timeout(timeline::TIMEOUT), wanted).await?;
         if archive.status.iter().any(|s| s.session.as_deref() == Some("Finished")) {
             *self.archive.lock().unwrap_or_else(|e| e.into_inner()) = Some((wanted.clone(), archive.clone()));
         }

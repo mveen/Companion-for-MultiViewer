@@ -3,12 +3,12 @@
 //! done again.
 //!
 //! Per weekend at most one list of sessions, and per free practice laps, stints, race control
-//! and drivers (four requests). Together 13 requests per weekend if all goes well, 0.4 s apart (OpenF1
-//! allows 3 per second and 30 per minute). Only if an overlay is open.
+//! and drivers (four requests). Together 13 requests per weekend if all goes well (OpenF1 allows 30 per
+//! minute, and 3 per second: `OpenF1` sees to that). Only if an overlay is open.
 //!
 //! What we send: only the number of the weekend and of the sessions. No data about the user.
 
-use crate::openf1;
+use crate::openf1::{self, OpenF1};
 use crate::weekend::{self, Driver, Kind, READY_AFTER_END_MS, Session, State, Store};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -16,8 +16,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-/// Between two requests (OpenF1: at most 3 per second).
-const SPACING: Duration = Duration::from_millis(400);
 /// After an attempt, only try again after this time (even if sessions are still missing).
 const RETRY: Duration = Duration::from_secs(5 * 60);
 /// A session that is still not in the archive this long after the end is left alone.
@@ -133,35 +131,17 @@ fn fetchable(s: &Session, current: u64, current_start: Option<i64>, now_ms: i64)
     }
 }
 
-async fn get(http: &reqwest::Client, url: &str) -> Result<Value, String> {
-    let response = http.get(url).send().await.map_err(|e| e.to_string())?;
-    let status = response.status();
-    // OpenF1 answers 404 if there is nothing (yet).
-    if status == reqwest::StatusCode::NOT_FOUND {
-        return Ok(Value::Array(Vec::new()));
-    }
-    if !status.is_success() {
-        return Err(format!("HTTP {status}"));
-    }
-    let body: Value = response.json().await.map_err(|e| e.to_string())?;
-    Ok(if body.is_array() { body } else { Value::Array(Vec::new()) })
-}
-
 /// Fetches one session and fills it in. `Err`: try again later.
-async fn fill(http: &reqwest::Client, base: &str, s: &mut Session, fuel: f64) -> Result<(), String> {
+async fn fill(openf1: &OpenF1, s: &mut Session, fuel: f64) -> Result<(), String> {
     let k = s.key;
-    tokio::time::sleep(SPACING).await;
-    let stints = get(http, &format!("{base}/stints?session_key={k}")).await?;
-    tokio::time::sleep(SPACING).await;
-    let laps = get(http, &format!("{base}/laps?session_key={k}")).await?;
+    let stints = openf1.get(&format!("stints?session_key={k}")).await?;
+    let laps = openf1.get(&format!("laps?session_key={k}")).await?;
     if laps.as_array().is_none_or(Vec::is_empty) {
         s.state = State::Missing;
         return Ok(());
     }
-    tokio::time::sleep(SPACING).await;
-    let control = get(http, &format!("{base}/race_control?session_key={k}")).await?;
-    tokio::time::sleep(SPACING).await;
-    let drivers = get(http, &format!("{base}/drivers?session_key={k}")).await?;
+    let control = openf1.get(&format!("race_control?session_key={k}")).await?;
+    let drivers = openf1.get(&format!("drivers?session_key={k}")).await?;
     let mut per_driver: BTreeMap<String, Vec<crate::laps::LapRecord>> = BTreeMap::new();
     for (number, record) in openf1::records(&laps, &stints, &control) {
         per_driver.entry(number).or_default().push(record);
@@ -182,15 +162,7 @@ async fn fill(http: &reqwest::Client, base: &str, s: &mut Session, fuel: f64) ->
 
 /// Every measurement: loads the file the first time and, if needed, starts fetching in the
 /// background.
-pub fn tick(
-    w: &SharedWeekend,
-    http: &reqwest::Client,
-    base: &str,
-    meeting: u64,
-    current: u64,
-    now_ms: i64,
-    active: bool,
-) {
+pub fn tick(w: &SharedWeekend, openf1: &OpenF1, meeting: u64, current: u64, now_ms: i64, active: bool) {
     let mut inner = w.lock().unwrap_or_else(|e| e.into_inner());
     if !inner.loaded {
         inner.store = load();
@@ -208,9 +180,9 @@ pub fn tick(
     inner.in_flight = true;
     inner.last_attempt = Some((meeting, Instant::now()));
     drop(inner);
-    let (w, http, base) = (w.clone(), http.clone(), base.trim_end_matches('/').to_string());
+    let (w, openf1) = (w.clone(), openf1.clone());
     tokio::spawn(async move {
-        let result = run(&w, &http, &base, meeting, current, now_ms).await;
+        let result = run(&w, &openf1, meeting, current, now_ms).await;
         let mut inner = w.lock().unwrap_or_else(|e| e.into_inner());
         inner.in_flight = false;
         if let Err(reason) = result {
@@ -220,15 +192,8 @@ pub fn tick(
     });
 }
 
-async fn run(
-    w: &SharedWeekend,
-    http: &reqwest::Client,
-    base: &str,
-    meeting: u64,
-    current: u64,
-    now_ms: i64,
-) -> Result<(), String> {
-    let list = parse_sessions(&get(http, &format!("{base}/sessions?meeting_key={meeting}")).await?);
+async fn run(w: &SharedWeekend, openf1: &OpenF1, meeting: u64, current: u64, now_ms: i64) -> Result<(), String> {
+    let list = parse_sessions(&openf1.get(&format!("sessions?meeting_key={meeting}")).await?);
     if list.is_empty() {
         return Ok(());
     }
@@ -239,7 +204,7 @@ async fn run(
         inner.store.sessions.iter().filter(|s| fetchable(s, current, current_start, now_ms)).cloned().collect()
     };
     for mut s in todo {
-        fill(http, base, &mut s, crate::tyres::FUEL_S_PER_LAP).await?;
+        fill(openf1, &mut s, crate::tyres::FUEL_S_PER_LAP).await?;
         let mut inner = w.lock().unwrap_or_else(|e| e.into_inner());
         if inner.store.meeting == Some(meeting)
             && let Some(slot) = inner.store.session_mut(s.key)
@@ -338,16 +303,15 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn real_weekend_from_openf1() {
-        let base = "https://api.openf1.org/v1";
-        let http = reqwest::Client::new();
+        let openf1 = OpenF1::shared();
         let meeting = std::env::var("COMPANION_MEETING").unwrap_or_else(|_| "latest".into());
-        let rows = get(&http, &format!("{base}/sessions?meeting_key={meeting}")).await.unwrap();
+        let rows = openf1.get(&format!("sessions?meeting_key={meeting}")).await.unwrap();
         let meeting = rows[0]["meeting_key"].as_u64().expect("meeting");
         let list = parse_sessions(&rows);
         let last = list.iter().max_by_key(|s| s.start_ms).unwrap().clone();
         let w: SharedWeekend = Arc::new(Mutex::new(Inner { loaded: true, ..Default::default() }));
         let now = last.end_ms.unwrap() + 2 * 3_600_000;
-        run(&w, &http, base, meeting, last.key, now).await.unwrap();
+        run(&w, &openf1, meeting, last.key, now).await.unwrap();
         let inner = w.lock().unwrap();
         let mut total = 0;
         for s in &inner.store.sessions {
