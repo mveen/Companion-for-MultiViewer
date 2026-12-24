@@ -1,15 +1,15 @@
-//! Rondegeheugen: per coureur elke ronde van deze sessie, met rondetijd, sectoren,
-//! band, positie en wat er tijdens de ronde gebeurde (pits, Safety Car, geel).
-//! Gedeeld door het bandenslijtagevenster en het weekendgeheugen. Zonder Tauri en
-//! netwerk, dus met `cargo test` te controleren.
+//! Lap memory: every lap of this session for each driver, with lap time, sectors, tyre,
+//! position and what happened during the lap (pits, Safety Car, yellow). Shared by the tyre
+//! wear window and the weekend memory. Without Tauri and the network, so it can be checked
+//! with `cargo test`.
 //!
-//! MultiViewer geeft alleen de stand van nu (de laatste rondetijd), dus het geheugen
-//! bouwt zich op terwijl je kijkt. Gemeten op de Mac (18 dec 2026): na elke sprong in
-//! de tijd geeft MultiViewer precies de stand van dat moment, en terug naar hetzelfde
-//! punt geeft dezelfde stand. Daarom gooien we bij terugspoelen niets weg: `laps`
-//! geeft alleen de ronden die op het getoonde moment al gereden waren, en "terug naar
-//! waar je was" heeft meteen alles weer. Na een sprong vooruit ontbreken de ronden
-//! ertussen; die kunnen uit het archief komen (`merge_archive`, OpenF1).
+//! MultiViewer only gives the current state (the last lap time), so the memory builds up
+//! while you watch. Measured on the Mac (18 Dec 2026): after every jump in time MultiViewer
+//! gives exactly the state of that moment, and going back to the same point gives the same
+//! state. That is why we throw nothing away on scrubbing back: `laps` gives only the laps
+//! that had already been driven at the moment shown, and "back to where you were" has
+//! everything again at once. After a jump forward the laps in between are missing; those can
+//! come from the archive (`merge_archive`, OpenF1).
 
 use crate::model::TrackState;
 use crate::quali::lap_seconds;
@@ -17,20 +17,20 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-/// Zoveel metingen na de finishlijn nemen we rondetijd en sectoren nog over (ongeveer
-/// 2 s): ze kunnen een meting later binnenkomen dan het rondenaantal.
+/// We still take over lap time and sectors for this many measurements after the finish line
+/// (about 2 s): they can arrive one measurement later than the number of laps.
 const REFRESH: u8 = 8;
 
-/// Waar een ronde vandaan komt. Hoe hoger, hoe betrouwbaarder.
+/// Where a lap comes from. The higher, the more reliable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Source {
-    /// Alleen het einde gezien (begin van het kijken of na een sprong): we weten niet
-    /// wat er tijdens de ronde gebeurde.
+    /// Only the end seen (start of watching or after a jump): we do not know what happened
+    /// during the lap.
     Partial,
-    /// Uit het archief (OpenF1): tijd, pits en Safety Car bekend, positie en gat niet.
+    /// From the archive (OpenF1): time, pits and Safety Car known, position and gap not.
     Archive,
-    /// De hele ronde gezien.
+    /// The whole lap seen.
     Seen,
 }
 
@@ -38,34 +38,34 @@ pub enum Source {
 #[serde(rename_all = "camelCase")]
 pub struct LapRecord {
     pub lap: u32,
-    /// Rondetijd in seconden.
+    /// Lap time in seconds.
     pub time: Option<f64>,
     pub sectors: [Option<f64>; 3],
-    /// SOFT, MEDIUM, HARD, INTERMEDIATE, WET (zoals F1 het schrijft).
+    /// SOFT, MEDIUM, HARD, INTERMEDIATE, WET (as F1 writes it).
     pub compound: String,
-    /// Nieuwe set aan het begin van de stint.
+    /// New set at the start of the stint.
     pub new: Option<bool>,
-    /// Plek van de stint in `TimingAppData.Stints` (0 = startbanden).
+    /// Place of the stint in `TimingAppData.Stints` (0 = starting tyres).
     pub stint: Option<usize>,
-    /// Leeftijd van de banden aan het eind van de ronde, ook ronden uit eerdere sessies.
+    /// Age of the tyres at the end of the lap, including laps from earlier sessions.
     pub tyre_age: Option<u32>,
     pub position: Option<u32>,
-    /// Seconden tot de auto ervoor aan het eind van de ronde.
+    /// Seconds to the car ahead at the end of the lap.
     pub interval: Option<f64>,
-    /// De ronde eindigde in de pitstraat.
+    /// The lap ended in the pit lane.
     pub pit_in: bool,
-    /// De ronde begon in de pitstraat.
+    /// The lap started in the pit lane.
     pub pit_out: bool,
-    /// Safety Car, VSC of rode vlag tijdens de ronde.
+    /// Safety Car, VSC or red flag during the lap.
     pub neutralised: bool,
-    /// Gele vlag ergens op de baan tijdens de ronde.
+    /// Yellow flag somewhere on the circuit during the lap.
     pub yellow: bool,
     pub source: Source,
 }
 
 impl LapRecord {
-    /// Bruikbaar om tempo te vergelijken: tijd bekend, geen pits, geen Safety Car,
-    /// niet de eerste ronde en de hele ronde gezien (of uit het archief).
+    /// Usable for comparing pace: time known, no pits, no Safety Car, not the first lap and
+    /// the whole lap seen (or from the archive).
     pub fn clean(&self) -> bool {
         self.time.is_some()
             && self.lap > 1
@@ -87,28 +87,28 @@ struct Flags {
 #[derive(Default)]
 struct CarMemory {
     laps: BTreeMap<u32, LapRecord>,
-    /// Rondenaantal bij de vorige meting.
+    /// Number of laps at the previous measurement.
     last: Option<u32>,
-    /// De lopende ronde is vanaf de finishlijn gevolgd.
+    /// The lap in progress has been followed from the finish line.
     watched: bool,
     flags: Flags,
-    /// Metingen waarin de laatste ronde nog wordt bijgewerkt.
+    /// Measurements in which the last lap is still being updated.
     refresh: u8,
 }
 
-/// Een stint zoals in `TimingAppData`.
+/// A stint as in `TimingAppData`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Stint {
     pub compound: String,
     pub new: Option<bool>,
-    /// Leeftijd bij het begin van de stint.
+    /// Age at the start of the stint.
     pub start_laps: Option<u32>,
-    /// Leeftijd nu.
+    /// Age now.
     pub total_laps: Option<u32>,
 }
 
-/// Alle stints van een coureur, op volgorde. Lijst of object met cijfers als sleutel.
+/// All stints of a driver, in order. A list or an object with digits as keys.
 pub fn stints(state: &Value, car: &str) -> Vec<Stint> {
     let raw = state.pointer(&format!("/TimingAppData/Lines/{car}/Stints"));
     let items: Vec<&Value> = match raw {
@@ -137,7 +137,7 @@ pub fn stints(state: &Value, car: &str) -> Vec<Stint> {
         .collect()
 }
 
-/// Het rondegeheugen van één sessie.
+/// The lap memory of one session.
 #[derive(Default)]
 pub struct LapMemory {
     session: Option<String>,
@@ -145,12 +145,12 @@ pub struct LapMemory {
 }
 
 impl LapMemory {
-    /// De sessie waar het geheugen bij hoort (`SessionInfo.Path`, anders de sleutel).
+    /// The session the memory belongs to (`SessionInfo.Path`, otherwise the key).
     pub fn session(&self) -> Option<&str> {
         self.session.as_deref()
     }
 
-    /// Verwerkt één meting. `track`: de baanstatus van nu.
+    /// Processes one measurement. `track`: the current track status.
     pub fn update(&mut self, state: &Value, track: TrackState) {
         let Some(session) = session_id(state) else { return };
         if self.session.as_deref() != Some(session.as_str()) {
@@ -175,8 +175,9 @@ impl LapMemory {
                     car.flags = now;
                 }
                 Some(prev) if laps == prev => {
-                    // Nog in de pits van de stop bij het begin van de ronde: dat hoort bij
-                    // de uitronde. Pas later de pits in: dit is een inronde (of doorrijstraf).
+                    // Still in the pits from the stop at the start of the lap: that belongs
+                    // to the out lap. Entering the pits only later: this is an in lap (or a
+                    // drive-through penalty).
                     if !car.flags.pit_out {
                         car.flags.pit_in |= in_pit;
                     }
@@ -196,14 +197,14 @@ impl LapMemory {
                     let source = if car.watched { Source::Seen } else { Source::Partial };
                     let record = record(state, num, line, laps, f, source);
                     store(car, record);
-                    // In de pitstraat over de lijn: de volgende ronde begint in de pits.
+                    // Over the line in the pit lane: the next lap starts in the pits.
                     car.flags = Flags { pit_in: false, pit_out: in_pit || pit_out, neutralised: neutral, yellow };
                     car.watched = true;
                     car.refresh = REFRESH;
                 }
                 Some(prev) => {
-                    // Gesprongen. Vooruit: de laatste ronde staat in de stand, maar wat er
-                    // tijdens die ronde gebeurde weten we niet. Terug: niets weggooien.
+                    // Jumped. Forward: the last lap is in the state, but we do not know what
+                    // happened during that lap. Back: throw nothing away.
                     if laps > prev && laps > 0 {
                         let record = record(state, num, line, laps, now, Source::Partial);
                         store(car, record);
@@ -219,20 +220,20 @@ impl LapMemory {
         }
     }
 
-    /// De ronden van een coureur die op het getoonde moment al gereden waren.
+    /// The laps of a driver that had already been driven at the moment shown.
     pub fn laps(&self, number: &str) -> Vec<&LapRecord> {
         let Some(car) = self.cars.get(number) else { return Vec::new() };
         let upto = car.last.unwrap_or(0);
         car.laps.range(..=upto).map(|(_, r)| r).collect()
     }
 
-    /// Startnummers met ronden.
+    /// Racing numbers with laps.
     pub fn numbers(&self) -> impl Iterator<Item = &String> {
         self.cars.keys()
     }
 
-    /// Ronden uit het archief van dezelfde sessie. Vult alleen aan wat we niet (of
-    /// maar half) zelf zagen.
+    /// Laps from the archive of the same session. Only fills in what we did not see ourselves
+    /// (or only half saw).
     pub fn merge_archive(&mut self, session: &str, records: Vec<(String, LapRecord)>) {
         if self.session.as_deref() != Some(session) {
             return;
@@ -243,7 +244,8 @@ impl LapMemory {
             match car.laps.get_mut(&r.lap) {
                 Some(old) if old.source == Source::Seen => {}
                 Some(old) => {
-                    // Positie en gat kent het archief niet; die van MultiViewer houden.
+                    // The archive does not know position and gap; keep those from
+                    // MultiViewer.
                     r.position = r.position.or(old.position);
                     r.interval = r.interval.or(old.interval);
                     *old = r;
@@ -255,7 +257,7 @@ impl LapMemory {
         }
     }
 
-    /// Ronden zonder tijd: hier kan het archief helpen.
+    /// Laps without a time: the archive can help here.
     pub fn has_gaps(&self) -> bool {
         self.cars.values().any(|car| {
             let upto = car.last.unwrap_or(0);
@@ -266,7 +268,8 @@ impl LapMemory {
 
 fn store(car: &mut CarMemory, record: LapRecord) {
     match car.laps.get(&record.lap) {
-        // Al beter bekend (bijvoorbeeld eerder helemaal gezien): houden, alleen de tijd aanvullen.
+        // Already known better (for example seen completely before): keep it, only fill in
+        // the time.
         Some(old) if old.source > record.source => {
             if old.time.is_none() && record.time.is_some() {
                 let mut kept = old.clone();
@@ -281,14 +284,14 @@ fn store(car: &mut CarMemory, record: LapRecord) {
     }
 }
 
-/// Neemt een rondetijd of sector over die een meting later binnenkwam.
+/// Takes over a lap time or sector that arrived one measurement later.
 fn refresh(car: &mut CarMemory, lap: u32, line: &Value) {
     let Some(r) = car.laps.get_mut(&lap) else { return };
     if let Some(t) = lap_seconds(text(line.pointer("/LastLapTime/Value"))) {
         r.time = Some(t);
     }
     let sectors = sectors(line);
-    // Alleen zolang de nieuwe ronde nog geen eigen sector heeft.
+    // Only as long as the new lap has no sector of its own yet.
     if sectors.iter().all(Option::is_some) {
         r.sectors = sectors;
     }
@@ -333,7 +336,7 @@ fn interval(line: &Value) -> Option<f64> {
     (v.is_finite() && v >= 0.0).then_some(v)
 }
 
-/// Kenmerk van de sessie, om ronden van een andere sessie niet te mengen.
+/// Identifier of the session, so as not to mix in laps of another session.
 pub fn session_id(state: &Value) -> Option<String> {
     let info = state.get("SessionInfo")?;
     let path = text(info.get("Path"));
@@ -372,7 +375,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Eén auto (nummer 16) met `laps` ronden, laatste rondetijd `last`.
+    /// One car (number 16) with `laps` laps, last lap time `last`.
     fn state(laps: u32, last: &str, in_pit: bool, stints: Value) -> Value {
         json!({
             "SessionInfo": { "Path": "2026/x/Race/", "Type": "Race" },
@@ -390,7 +393,7 @@ mod tests {
         json!([{ "Compound": "MEDIUM", "New": "true", "StartLaps": 0, "TotalLaps": total }])
     }
 
-    /// Rijdt ronde `from+1` t/m `to`, elke ronde 4 metingen.
+    /// Drives lap `from+1` to `to`, 4 measurements each lap.
     fn drive(m: &mut LapMemory, from: u32, to: u32) {
         for lap in from..=to {
             for _ in 0..4 {
@@ -405,7 +408,7 @@ mod tests {
         drive(&mut m, 5, 9);
         let laps = m.laps("16");
         assert_eq!(laps.iter().map(|r| r.lap).collect::<Vec<_>>(), vec![6, 7, 8, 9]);
-        // Ronde 6: alleen het eind gezien (we begonnen tijdens ronde 6).
+        // Lap 6: only the end seen (we started during lap 6).
         assert_eq!(laps[0].source, Source::Partial);
         assert!(!laps[0].clean());
         assert_eq!(laps[1].source, Source::Seen);
@@ -422,10 +425,10 @@ mod tests {
         let mut m = LapMemory::default();
         drive(&mut m, 5, 20);
         assert_eq!(m.laps("16").len(), 15);
-        // Tien ronden terug: alleen wat toen al gereden was.
+        // Ten laps back: only what had already been driven then.
         drive(&mut m, 10, 10);
         assert_eq!(m.laps("16").last().unwrap().lap, 10);
-        // Terug naar waar je was: alles weer, nog steeds helemaal gezien.
+        // Back to where you were: everything again, still seen completely.
         drive(&mut m, 20, 20);
         let laps = m.laps("16");
         assert_eq!(laps.len(), 15);
@@ -452,16 +455,16 @@ mod tests {
             .collect();
         m.merge_archive("2026/x/Race/", archive);
         let laps = m.laps("16");
-        assert_eq!(laps.len(), 31, "ronde 2 t/m 32");
-        // Zelf gezien blijft, de sprong is aangevuld, de toekomst blijft verborgen.
+        assert_eq!(laps.len(), 31, "laps 2 to 32");
+        // What we saw ourselves stays, the jump is filled in, the future stays hidden.
         assert_eq!(laps.iter().find(|r| r.lap == 7).unwrap().source, Source::Seen);
         let thirty = laps.iter().find(|r| r.lap == 30).unwrap();
         assert_eq!(thirty.source, Source::Archive);
-        assert_eq!(thirty.position, Some(2), "positie van MultiViewer blijft");
+        assert_eq!(thirty.position, Some(2), "position from MultiViewer stays");
         let mut other = (*thirty).clone();
         other.time = Some(1.0);
         assert!(!m.has_gaps());
-        // Een ander archief (andere sessie) wordt genegeerd.
+        // Another archive (different session) is ignored.
         m.merge_archive("2025/y/Race/", vec![("16".into(), other)]);
         assert_eq!(m.laps("16").iter().find(|r| r.lap == 30).unwrap().time, Some(90.0));
     }
@@ -470,7 +473,7 @@ mod tests {
     fn pit_laps_and_safety_car_are_marked() {
         let mut m = LapMemory::default();
         drive(&mut m, 5, 7);
-        // Ronde 8 eindigt in de pitstraat.
+        // Lap 8 ends in the pit lane.
         m.update(&state(7, "1:37.000", true, medium(7)), TrackState::AllClear);
         m.update(&state(8, "1:58.000", true, medium(8)), TrackState::AllClear);
         let two = json!([{ "Compound": "MEDIUM", "New": "true", "StartLaps": 0, "TotalLaps": 8 },
@@ -487,7 +490,7 @@ mod tests {
         assert!(get(9).pit_out && !get(9).pit_in);
         assert_eq!(get(9).stint, Some(1));
         assert_eq!(get(9).compound, "HARD");
-        assert!(get(10).neutralised, "Safety Car bij het begin van ronde 10");
+        assert!(get(10).neutralised, "Safety Car at the start of lap 10");
         assert!(get(11).clean());
     }
 

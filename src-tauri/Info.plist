@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Tauri voegt dit samen met zijn eigen Info.plist. macOS toont deze tekst als het vraagt
-       of Companion het lokale netwerk mag gebruiken; dat gebeurt pas bij het zoeken van een Bridge. -->
+  <!-- Tauri merges this with its own Info.plist. macOS shows this text when it asks whether
+       Companion may use the local network; that only happens when looking for a Bridge. -->
   <key>NSLocalNetworkUsageDescription</key>
   <string>Companion looks for your Philips Hue Bridge and controls the lights you chose.</string>
   <key>NSBonjourServices</key>

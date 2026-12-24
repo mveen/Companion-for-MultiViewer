@@ -1,16 +1,16 @@
-//! Welk licht er nu hoort te branden: van de vlaggen en andere situaties naar een kleur, en
-//! terug naar de standaard (liefst een scène uit de Hue-app) als de situatie voorbij is.
+//! Which light should be on now: from the flags and other situations to a colour, and
+//! back to the default (preferably a scene from the Hue app) when the situation is over.
 //!
-//! Zonder netwerk en zonder Tauri, zodat alles met `cargo test` te controleren is. De
-//! verbinding met de Bridge staat in `hue`, de lus die alles bij elkaar brengt in `lights_task`.
-//! Dit staat los van de overlay-vensters: het werkt ook als er geen enkele open is.
+//! Without network and without Tauri, so that everything can be checked with `cargo test`. The
+//! connection to the Bridge is in `hue`, the loop that brings it all together in `lights_task`.
+//! This is separate from the overlay windows: it also works when none of them is open.
 
 use crate::client::Shared;
 use crate::model::{ConnectionState, TrackState};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Waarvoor je het licht kunt instellen. Dezelfde namen als `SITUATIONS` in `src/lib/lights.ts`.
+/// What you can set the light for. The same names as `SITUATIONS` in `src/lib/lights.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Situation {
@@ -19,16 +19,16 @@ pub enum Situation {
     VirtualSafetyCar,
     VirtualSafetyCarEnding,
     Red,
-    /// De baan is weer vrij (na een van de situaties hierboven).
+    /// The track is clear again (after one of the situations above).
     Green,
-    /// Einde van de sessie (of van een deel van de kwalificatie).
+    /// End of the session (or of a part of qualifying).
     Chequered,
-    /// Een nieuwe crashmelding van Companion.
+    /// A new crash alert from Companion.
     Crash,
 }
 
 impl Situation {
-    /// Een moment is meteen voorbij; de andere situaties duren tot de baanstatus verandert.
+    /// A moment is over at once; the other situations last until the track status changes.
     pub fn is_moment(self) -> bool {
         matches!(self, Situation::Green | Situation::Chequered | Situation::Crash)
     }
@@ -45,45 +45,45 @@ impl Situation {
     }
 }
 
-/// Wat er bij één situatie gebeurt.
+/// What happens in one situation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rule {
     pub on: bool,
     /// `#rrggbb`.
     pub colour: String,
-    /// 1 tot 100.
+    /// 1 to 100.
     pub brightness: u8,
-    /// Zolang de situatie duurt; anders `seconds`. Telt niet voor een moment.
+    /// As long as the situation lasts; otherwise `seconds`. Does not count for a moment.
     pub hold: bool,
     pub seconds: u32,
 }
 
-/// Het licht waar we naar terugkeren.
+/// The light we return to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Base {
-    /// Een scène uit de Hue-app. `smart`: een slimme scène, die met de tijd van de dag meegaat.
+    /// A scene from the Hue app. `smart`: a smart scene, which follows the time of day.
     Scene { id: String, #[serde(default)] smart: bool },
     Colour { colour: String, brightness: u8 },
     Off,
 }
 
-/// De instellingen, zoals het configuratievenster ze stuurt.
+/// The settings, as the settings window sends them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LightsConfig {
     pub enabled: bool,
-    /// `grouped_light` van de gekozen kamer of zone.
+    /// `grouped_light` of the chosen room or zone.
     pub group: String,
-    /// `None`: nog niet gekozen.
+    /// `None`: not chosen yet.
     pub base: Option<Base>,
     pub rules: HashMap<Situation, Rule>,
 }
 
 impl LightsConfig {
-    /// Kamer en standaard gekozen: eerder raken we geen lamp aan, want dan weten we niet
-    /// hoe het licht terug moet.
+    /// Room and default chosen: before that we do not touch a light, because then we do not know
+    /// how the light should go back.
     pub fn complete(&self) -> bool {
         !self.group.is_empty() && self.base.is_some()
     }
@@ -97,7 +97,7 @@ impl LightsConfig {
     }
 }
 
-/// Wat er brandt: een situatie, of de standaard.
+/// What is on: a situation, or the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum What {
@@ -110,7 +110,7 @@ fn base_name<S: serde::Serializer>(s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str("base")
 }
 
-/// Eén opdracht voor de Bridge.
+/// One command for the Bridge.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Order {
     pub what: What,
@@ -118,15 +118,15 @@ pub struct Order {
     pub light: Base,
 }
 
-/// Wat we van de sessie zien.
+/// What we see of the session.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Seen {
     pub track: Option<TrackState>,
     pub started: bool,
     pub finished: bool,
-    /// De sessie is helemaal klaar: een vlag die blijft staan, telt niet meer.
+    /// The session is completely over: a flag that stays up no longer counts.
     pub closed: bool,
-    /// Nummer van de nieuwste crashmelding.
+    /// Number of the newest crash alert.
     pub crash: Option<u64>,
 }
 
@@ -145,22 +145,22 @@ impl Seen {
     }
 }
 
-/// Zo lang duurt een proef uit de instellingen hooguit.
+/// A preview from the settings lasts at most this long.
 const PREVIEW_MAX_S: u32 = 8;
-/// Een proef van een situatie die blijft duren.
+/// A preview of a situation that keeps lasting.
 const PREVIEW_HOLD_S: u32 = 4;
 
-/// Houdt bij welke situatie er is, en welk licht daarbij hoort.
+/// Keeps track of which situation there is, and which light goes with it.
 #[derive(Debug, Default)]
 pub struct LightDirector {
     before: Seen,
     newest_crash: u64,
-    /// Wat er nu op de baan aan de hand is, en sinds wanneer (ms).
+    /// What is going on at the track now, and since when (ms).
     ongoing: Option<(Situation, u64)>,
     moment: Option<(Situation, u64)>,
     preview: Option<(Situation, u64)>,
-    /// We hebben het licht veranderd en moeten het nog terugzetten. Zonder dit zou
-    /// Companion bij het starten al aan je lampen komen.
+    /// We have changed the light and still have to put it back. Without this,
+    /// Companion would already touch your lights at start.
     changed: bool,
 }
 
@@ -173,8 +173,8 @@ impl LightDirector {
         if situation != previous {
             self.ongoing = situation.map(|s| (s, now));
             if let Some(s) = situation {
-                // De nieuwste situatie wint, maar geel volgt vaak vlak op een crash en mag
-                // die melding niet meteen wegdrukken.
+                // The newest situation wins, but yellow often follows right after a crash and must
+                // not push that alert away at once.
                 let keep = s == Situation::Yellow && matches!(self.moment, Some((Situation::Crash, _)));
                 if !keep && config.rule(s).is_some() {
                     self.moment = None;
@@ -200,7 +200,7 @@ impl LightDirector {
         }
     }
 
-    /// Laat een situatie even zien, ook als de koppeling uit staat.
+    /// Shows a situation briefly, also when the link is turned off.
     pub fn preview(&mut self, situation: Situation, config: &LightsConfig, now: u64) {
         let seconds = match config.rules.get(&situation) {
             Some(r) if r.hold && !situation.is_moment() => PREVIEW_HOLD_S,
@@ -210,13 +210,13 @@ impl LightDirector {
         self.preview = Some((situation, now + u64::from(seconds) * 1000));
     }
 
-    /// Zet de standaard nu aan.
+    /// Turns the default on now.
     pub fn preview_base(&mut self) {
         self.preview = None;
         self.changed = true;
     }
 
-    /// Wat er nu hoort te branden; `None` als we van de lampen af moeten blijven.
+    /// What should be on now; `None` if we must leave the lights alone.
     pub fn wanted(&mut self, config: &LightsConfig, now: u64) -> Option<Order> {
         if !config.complete() {
             return None;
@@ -256,19 +256,19 @@ impl LightDirector {
         config.rule(s).filter(|r| r.hold || within(since, r)).map(|_| s)
     }
 
-    /// Het licht staat weer op de standaard: vanaf nu zijn de lampen weer van jou.
+    /// The light is back at the default: from now on the lights are yours again.
     pub fn restored(&mut self) {
         self.changed = false;
     }
 
-    /// Er loopt nog iets, ook als de koppeling uit staat.
+    /// Something is still going on, also when the link is turned off.
     pub fn busy(&self) -> bool {
         self.changed || self.preview.is_some()
     }
 }
 
-/// Een kleur zoals Hue die wil: het punt (x, y) in de CIE 1931-kleurruimte (sRGB, D65).
-/// De helderheid gaat apart, dus een donkere kleur geeft dezelfde tint.
+/// A colour the way Hue wants it: the point (x, y) in the CIE 1931 colour space (sRGB, D65).
+/// The brightness goes separately, so a dark colour gives the same hue.
 pub fn colour_xy(colour: &str) -> Option<(f64, f64)> {
     let hex = colour.strip_prefix('#').filter(|h| h.len() == 6 && h.is_ascii())?;
     let part = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok().map(|v| linear(f64::from(v) / 255.0));
@@ -278,7 +278,7 @@ pub fn colour_xy(colour: &str) -> Option<(f64, f64)> {
     let z = 0.0193 * r + 0.1192 * g + 0.9505 * b;
     let sum = x + y + z;
     if sum <= 0.0 {
-        return Some((0.3127, 0.3290)); // zwart heeft geen tint: wit
+        return Some((0.3127, 0.3290)); // black has no hue: white
     }
     let round = |v: f64| (v * 10_000.0).round() / 10_000.0;
     Some((round(x / sum), round(y / sum)))
@@ -317,7 +317,7 @@ mod tests {
         Seen { track: Some(track), started: true, ..Seen::default() }
     }
 
-    /// Wat er brandt na deze meting.
+    /// What is on after this measurement.
     fn see(d: &mut LightDirector, c: &LightsConfig, seen: Seen, now: u64) -> Option<What> {
         d.update(seen, c, now);
         d.wanted(c, now).map(|o| o.what)
@@ -341,7 +341,7 @@ mod tests {
         d.update(on(TrackState::AllClear), &c, 905_000);
         let back = d.wanted(&c, 905_000).unwrap();
         assert_eq!((back.what, back.light), (What::Base, Base::Scene { id: "s1".into(), smart: false }));
-        // Pas als dat gelukt is, blijven we weer van de lampen af.
+        // Only once that has worked do we leave the lights alone again.
         assert!(d.wanted(&c, 906_000).is_some());
         d.restored();
         assert_eq!(d.wanted(&c, 906_000), None);
@@ -371,7 +371,7 @@ mod tests {
         assert_eq!(see(&mut d, &c, crash(TrackState::AllClear), 0), Some(What::Situation(Crash)));
         assert_eq!(see(&mut d, &c, crash(TrackState::Yellow), 1_000), Some(What::Situation(Crash)));
         assert_eq!(see(&mut d, &c, crash(TrackState::Red), 2_000), Some(What::Situation(Red)));
-        // Dezelfde melding telt maar één keer.
+        // The same alert only counts once.
         assert_eq!(see(&mut d, &c, crash(TrackState::Red), 60_000), Some(What::Situation(Red)));
     }
 
@@ -383,7 +383,7 @@ mod tests {
         assert_eq!(see(&mut d, &c, finished, 1_000), Some(What::Situation(Chequered)));
         assert_eq!(see(&mut d, &c, finished, 12_000), Some(What::Situation(Red)));
         assert_eq!(see(&mut d, &c, Seen { closed: true, ..finished }, 13_000), Some(What::Base));
-        // Companion start na de finish: geen vlag.
+        // Companion starts after the finish: no flag.
         let mut late = LightDirector::default();
         assert_eq!(see(&mut late, &c, Seen { finished: true, track: Some(TrackState::AllClear), ..Seen::default() }, 0), None);
     }
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn colours_become_the_right_point() {
-        // De hoekpunten van sRGB en het witpunt D65.
+        // The corner points of sRGB and the white point D65.
         for (colour, x, y) in [("#ff0000", 0.64, 0.33), ("#00ff00", 0.30, 0.60), ("#0000ff", 0.15, 0.06), ("#ffffff", 0.3127, 0.329)] {
             let got = colour_xy(colour).unwrap();
             assert!((got.0 - x).abs() < 0.001 && (got.1 - y).abs() < 0.001, "{colour}: {got:?}");

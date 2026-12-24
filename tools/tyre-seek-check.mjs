@@ -1,15 +1,15 @@
-// Test voor het bandenslijtagevenster: wat gebeurt er met de ronde- en bandengegevens
-// van MultiViewer als je in de tijd springt (terug, terug naar waar je was, vooruit)?
+// Test for the tyre wear window: what happens to MultiViewer's lap and tyre data when
+// you jump in time (back, back to where you were, forward)?
 //
-// 1. Kijkt welke onderdelen MultiViewer kent (alleen lezen), en of er een rondegeschiedenis
-//    bij zit (LapSeries, TyreStintSeries, ...).
-// 2. Spoelt het hoofdbeeld 10 min terug, weer terug naar waar je was, 10 min vooruit en
-//    weer terug. Na elke sprong synchroniseert het de live timing en leest het de stand.
-//    Aan het eind sta je weer (ongeveer) waar je begon.
+// 1. Looks at which parts MultiViewer knows (read only), and whether they include a lap
+//    history (LapSeries, TyreStintSeries, ...).
+// 2. Seeks the main feed back 10 min, returns to where you were, 10 min forward and back
+//    again. After every jump it synchronises the live timing and reads the state.
+//    At the end you are (roughly) where you started.
 //
-// Gebruik:   node tools/tyre-seek-check.mjs          (sprongen van 600 s)
-//            node tools/tyre-seek-check.mjs 300      (sprongen van 300 s)
-// Uitvoer ook als JSON in ~/Downloads/tyre-seek-check-<tijd>.json
+// Usage:   node tools/tyre-seek-check.mjs          (jumps of 600 s)
+//          node tools/tyre-seek-check.mjs 300      (jumps of 300 s)
+// Output also as JSON in ~/Downloads/tyre-seek-check-<time>.json
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,7 +30,7 @@ async function gql(query, variables) {
   return res.json();
 }
 
-// Onderdelen die een geschiedenis per ronde kunnen bevatten (namen uit de F1-live-timingfeed).
+// Parts that may hold a history per lap (names from the F1 live timing feed).
 const HISTORY = ["LapSeries", "TyreStintSeries", "TimingDataF1", "DriverRaceInfo", "PitStopSeries", "PitLaneTimeCollection", "TimingStats"];
 
 async function topics() {
@@ -61,7 +61,7 @@ async function read(extra) {
     };
   }
   const sizes = {};
-  for (const t of extra) sizes[t] = s[t] == null ? "leeg" : `${JSON.stringify(s[t]).length} tekens`;
+  for (const t of extra) sizes[t] = s[t] == null ? "empty" : `${JSON.stringify(s[t]).length} characters`;
   const clock = c ? (Number(c.trackTime) + (c.paused ? 0 : Date.now() - Number(c.systemTime))) / 1000 : null;
   return { at: new Date().toISOString(), lap: s.LapCount?.CurrentLap ?? null, track: s.TrackStatus?.Message ?? "", clock, drivers, sizes, raw: Object.fromEntries(extra.map((t) => [t, s[t] ?? null])), players: body.data.players ?? [] };
 }
@@ -69,8 +69,8 @@ async function read(extra) {
 function show(label, snap) {
   const d = Object.entries(snap.drivers).sort((a, b) => a[1].pos - b[1].pos).slice(0, 5);
   const clock = snap.clock ? new Date(snap.clock * 1000).toISOString().slice(11, 19) : "?";
-  console.log(`\n${label}: ronde ${snap.lap ?? "?"}, klok ${clock} UTC, baan ${snap.track || "?"}`);
-  for (const [tla, x] of d) console.log(`  ${String(x.pos).padStart(2)} ${tla}  ronden ${x.laps}  laatste ${x.last || "-"}  stints ${x.stints.join(" ")}`);
+  console.log(`\n${label}: lap ${snap.lap ?? "?"}, clock ${clock} UTC, track ${snap.track || "?"}`);
+  for (const [tla, x] of d) console.log(`  ${String(x.pos).padStart(2)} ${tla}  laps ${x.laps}  last ${x.last || "-"}  stints ${x.stints.join(" ")}`);
   for (const [t, v] of Object.entries(snap.sizes)) console.log(`  ${t}: ${v}`);
 }
 
@@ -82,20 +82,20 @@ async function jump(lead, by) {
 }
 
 async function main() {
-  if (!(JUMP > 0)) throw new Error("Geef het aantal seconden als positief getal.");
+  if (!(JUMP > 0)) throw new Error("Give the number of seconds as a positive number.");
   const known = await topics();
-  console.log(known ? `MultiViewer kent: ${known.join(", ")}` : "MultiViewer laat de onderdelen niet zien (schema).");
+  console.log(known ? `MultiViewer knows: ${known.join(", ")}` : "MultiViewer does not show its parts (schema).");
   const extra = known ? HISTORY.filter((t) => known.includes(t)) : [];
-  console.log(`Geschiedenis-onderdelen gevonden: ${extra.length ? extra.join(", ") : "geen"}`);
+  console.log(`History parts found: ${extra.length ? extra.join(", ") : "none"}`);
 
   const start = await read(extra);
-  if (!start.players.length) throw new Error("Geen speler open in MultiViewer. Open een replay van een race en probeer opnieuw.");
+  if (!start.players.length) throw new Error("No player open in MultiViewer. Open a replay of a race and try again.");
   const lead = start.players.find((p) => /INTERNATIONAL|F1 LIVE/i.test(p.streamData?.title ?? "")) ?? start.players[0];
-  console.log(`Hoofdbeeld: ${lead.streamData?.title ?? lead.id}`);
+  console.log(`Main feed: ${lead.streamData?.title ?? lead.id}`);
   const steps = [["1 start", start]];
   show("1 start", start);
-  for (const [label, by] of [["2 terug", -JUMP], ["3 terug naar start", JUMP], ["4 vooruit", JUMP], ["5 weer naar start", -JUMP]]) {
-    console.log(`\nSpringt ${by > 0 ? "+" : ""}${by} s...`);
+  for (const [label, by] of [["2 back", -JUMP], ["3 back to start", JUMP], ["4 forward", JUMP], ["5 to start again", -JUMP]]) {
+    console.log(`\nJumping ${by > 0 ? "+" : ""}${by} s...`);
     await jump(lead, by);
     const snap = await read(extra);
     steps.push([label, snap]);
@@ -104,11 +104,11 @@ async function main() {
   const file = path.join(os.homedir(), "Downloads", `tyre-seek-check-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ jump: JUMP, topics: known, steps: Object.fromEntries(steps) }, null, 1));
-  console.log(`\nKlaar. Alles staat in ${file}`);
+  console.log(`\nDone. Everything is in ${file}`);
 }
 
 main().catch((e) => {
   const offline = e.cause?.code === "ECONNREFUSED";
-  console.error(`\nMislukt: ${offline ? "MultiViewer is niet bereikbaar. Staat het aan?" : e.message}`);
+  console.error(`\nFailed: ${offline ? "MultiViewer cannot be reached. Is it running?" : e.message}`);
   process.exit(1);
 });

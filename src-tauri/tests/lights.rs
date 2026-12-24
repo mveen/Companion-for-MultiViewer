@@ -1,5 +1,5 @@
-//! Integratietest: de echte lampenlus tegen een nagebootste Hue Bridge (https met een eigen
-//! certificaat, zoals een echte). Geen lampen en geen Tauri nodig.
+//! Integration test: the real lights loop against a fake Hue Bridge (https with its own
+//! certificate, like a real one). No lights and no Tauri needed.
 
 use companion_for_multiviewer_lib::client::SharedState;
 use companion_for_multiviewer_lib::hue::HueError;
@@ -19,13 +19,13 @@ const KEY: &str = "secret-key";
 
 #[derive(Default)]
 struct Inner {
-    /// Is de knop ingedrukt?
+    /// Has the button been pressed?
     button: bool,
-    /// Antwoordt niet (netwerk weg).
+    /// Does not answer (network gone).
     down: bool,
-    /// Kent de sleutel niet meer.
+    /// No longer knows the key.
     forgotten: bool,
-    /// Elke opdracht: wanneer, adres en inhoud.
+    /// Every command: when, address and content.
     puts: Vec<(Instant, String, Value)>,
     asked_key: u32,
 }
@@ -44,7 +44,7 @@ impl FakeBridge {
     async fn on(address: &str) -> FakeBridge {
         let made = rcgen::generate_simple_self_signed(vec!["ecb5fafffe000001".to_string()]).unwrap();
         let provider = Arc::new(rustls::crypto::ring::default_provider());
-        // Een Bridge spreekt TLS 1.2.
+        // A Bridge speaks TLS 1.2.
         let tls = rustls::ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&rustls::version::TLS12])
             .unwrap()
@@ -98,13 +98,13 @@ impl FakeBridge {
         change(&mut self.inner.lock().unwrap());
     }
 
-    /// De opdrachten tot nu toe, in het kort.
+    /// The commands so far, in short.
     fn log(&self) -> Vec<String> {
         self.inner.lock().unwrap().puts.iter().map(|(_, path, body)| short(path, body)).collect()
     }
 }
 
-/// "g1 0.6401,0.33 80%", "scene s1" of "g1 off".
+/// "g1 0.6401,0.33 80%", "scene s1" or "g1 off".
 fn short(path: &str, body: &Value) -> String {
     let id = path.rsplit('/').next().unwrap();
     if path.contains("scene") {
@@ -150,7 +150,7 @@ const PACE: Pace = Pace {
     between: Duration::from_millis(100),
     retry: Duration::from_millis(50),
     retry_max: Duration::from_millis(200),
-    // Hier niet echt gaan zoeken in het netwerk.
+    // Do not really go searching the network here.
     search: Duration::ZERO,
 };
 
@@ -178,7 +178,7 @@ struct Rig {
 }
 
 impl Rig {
-    /// Een gekoppelde Bridge, en de lus die draait.
+    /// A paired Bridge, and the loop that is running.
     async fn new(name: &str) -> Rig {
         let rig = Rig::unpaired(name).await;
         rig.bridge.set(|b| b.button = true);
@@ -211,7 +211,7 @@ impl Rig {
 async fn wait_until(what: &str, check: impl Fn() -> bool) {
     let end = Instant::now() + Duration::from_secs(8);
     while !check() {
-        assert!(Instant::now() < end, "te lang gewacht op: {what}");
+        assert!(Instant::now() < end, "waited too long for: {what}");
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
@@ -224,7 +224,7 @@ async fn pairing_waits_for_the_button_and_keeps_the_key_private() {
 
     let (lights, address) = (rig.lights.clone(), rig.bridge.address.clone());
     let pairing = tokio::spawn(async move { lights.pair(&address, Duration::from_secs(5)).await });
-    wait_until("een vraag om de sleutel", || rig.bridge.inner.lock().unwrap().asked_key >= 2).await;
+    wait_until("a request for the key", || rig.bridge.inner.lock().unwrap().asked_key >= 2).await;
     rig.bridge.set(|b| b.button = true);
     assert_eq!(pairing.await.unwrap(), Ok(()));
 
@@ -233,7 +233,7 @@ async fn pairing_waits_for_the_button_and_keeps_the_key_private() {
     let rooms = rig.lights.rooms().await.unwrap();
     assert_eq!((rooms[0].id.as_str(), rooms[0].scenes[0].name.as_str()), ("g1", "Relax"));
 
-    // Na een herstart nog gekoppeld; na vergeten niet meer.
+    // Still paired after a restart; no longer after forgetting.
     let again = Lights::default();
     again.restore(rig.file.clone());
     assert_eq!(again.rooms().await.unwrap(), rooms);
@@ -246,17 +246,17 @@ async fn a_red_flag_then_green_then_your_own_scene() {
     let rig = Rig::new("flags").await;
     rig.track(TrackState::AllClear);
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(rig.bridge.log().is_empty(), "zonder situatie blijven de lampen van jou");
+    assert!(rig.bridge.log().is_empty(), "without a situation the lights stay yours");
 
     rig.track(TrackState::Red);
-    wait_until("rood", || rig.bridge.log() == [RED]).await;
+    wait_until("red", || rig.bridge.log() == [RED]).await;
     wait_until("status", || rig.lights.status().showing == Some(What::Situation(Situation::Red))).await;
     tokio::time::sleep(Duration::from_millis(250)).await;
     rig.track(TrackState::AllClear);
-    wait_until("groen en terug", || rig.bridge.log() == [RED, GREEN, "scene s1"]).await;
-    wait_until("weer van jou", || rig.lights.status().showing.is_none()).await;
+    wait_until("green and back", || rig.bridge.log() == [RED, GREEN, "scene s1"]).await;
+    wait_until("yours again", || rig.lights.status().showing.is_none()).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(rig.bridge.log().len(), 3, "daarna geen opdrachten meer");
+    assert_eq!(rig.bridge.log().len(), 3, "no more commands after that");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -267,10 +267,10 @@ async fn quick_changes_are_spread_out_and_the_last_one_counts() {
         tokio::time::sleep(Duration::from_millis(15)).await;
     }
     rig.track(TrackState::Red);
-    wait_until("rust", || rig.lights.status().showing == Some(What::Situation(Situation::Red)) && rig.bridge.log().last().unwrap() == RED).await;
+    wait_until("calm", || rig.lights.status().showing == Some(What::Situation(Situation::Red)) && rig.bridge.log().last().unwrap() == RED).await;
     let inner = rig.bridge.inner.lock().unwrap();
     for pair in inner.puts.windows(2) {
-        assert!(pair[1].0 - pair[0].0 >= PACE.between, "te snel na elkaar");
+        assert!(pair[1].0 - pair[0].0 >= PACE.between, "too soon after each other");
     }
 }
 
@@ -279,17 +279,17 @@ async fn after_an_outage_the_lights_catch_up() {
     let rig = Rig::new("outage").await;
     rig.bridge.set(|b| b.down = true);
     rig.track(TrackState::Red);
-    wait_until("de fout", || rig.lights.status().error == Some(HueError::Unreachable)).await;
+    wait_until("the error", || rig.lights.status().error == Some(HueError::Unreachable)).await;
     rig.bridge.set(|b| b.down = false);
-    wait_until("alsnog rood", || rig.bridge.log() == [RED]).await;
-    wait_until("geen fout meer", || rig.lights.status().error.is_none()).await;
+    wait_until("red after all", || rig.bridge.log() == [RED]).await;
+    wait_until("no more error", || rig.lights.status().error.is_none()).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn another_certificate_is_refused() {
     let rig = Rig::new("certificate").await;
     let other = FakeBridge::start().await;
-    // Dezelfde koppeling, maar op dat adres antwoordt nu iets anders.
+    // The same pairing, but something else now answers at that address.
     let text = std::fs::read_to_string(&rig.file).unwrap().replace(&rig.bridge.address, &other.address);
     std::fs::write(&rig.file, text).unwrap();
     let lights = Lights::default();
@@ -303,9 +303,9 @@ async fn says_why_the_bridge_refuses() {
     let rig = Rig::new("refused").await;
     rig.lights.configure(LightsConfig { base: Some(Base::Scene { id: "deleted".into(), smart: false }), ..config() });
     rig.lights.preview(None);
-    wait_until("scène weg", || rig.lights.status().error == Some(HueError::Gone)).await;
+    wait_until("scene gone", || rig.lights.status().error == Some(HueError::Gone)).await;
     rig.bridge.set(|b| b.forgotten = true);
-    wait_until("koppeling weg", || rig.lights.status().error == Some(HueError::Refused)).await;
+    wait_until("pairing gone", || rig.lights.status().error == Some(HueError::Refused)).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -313,7 +313,7 @@ async fn quitting_switching_off_or_forgetting_brings_the_scene_back() {
     for how in ["quit", "off", "forget"] {
         let rig = Rig::new(how).await;
         rig.track(TrackState::Red);
-        wait_until("rood", || rig.lights.status().showing.is_some()).await;
+        wait_until("red", || rig.lights.status().showing.is_some()).await;
         match how {
             "quit" => rig.lights.close().await,
             "off" => rig.lights.configure(LightsConfig { enabled: false, ..config() }),
@@ -321,7 +321,7 @@ async fn quitting_switching_off_or_forgetting_brings_the_scene_back() {
         }
         wait_until(how, || rig.bridge.log() == [RED, "scene s1"]).await;
         tokio::time::sleep(Duration::from_millis(250)).await;
-        assert_eq!(rig.bridge.log().len(), 2, "{how}: daarna niets meer");
+        assert_eq!(rig.bridge.log().len(), 2, "{how}: nothing more after that");
     }
 }
 
@@ -329,11 +329,11 @@ async fn quitting_switching_off_or_forgetting_brings_the_scene_back() {
 async fn a_new_room_puts_the_old_one_back_first() {
     let rig = Rig::new("room").await;
     rig.track(TrackState::Red);
-    wait_until("rood", || rig.lights.status().showing.is_some()).await;
+    wait_until("red", || rig.lights.status().showing.is_some()).await;
     rig.lights.configure(LightsConfig { group: "g2".into(), base: Some(Base::Off), ..config() });
-    wait_until("de nieuwe kamer", || rig.bridge.log() == [RED, "scene s1", "g2 0.6401,0.33 80%"]).await;
+    wait_until("the new room", || rig.bridge.log() == [RED, "scene s1", "g2 0.6401,0.33 80%"]).await;
     rig.shared.lock().unwrap().connection = Some(ConnectionState::WaitingForSession);
-    wait_until("die ook terug", || rig.bridge.log().last().unwrap() == "g2 off").await;
+    wait_until("that one back too", || rig.bridge.log().last().unwrap() == "g2 off").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -341,9 +341,9 @@ async fn a_preview_works_without_a_session() {
     let rig = Rig::new("preview").await;
     rig.lights.configure(LightsConfig { enabled: false, ..config() });
     rig.lights.preview(Some(Situation::Green));
-    wait_until("groen en terug", || rig.bridge.log() == [GREEN, "scene s1"]).await;
-    // De Bridge heeft de opdracht al voordat Companion het antwoord verwerkt: daar ook op wachten.
-    wait_until("het antwoord", || rig.lights.status().showing.is_none()).await;
+    wait_until("green and back", || rig.bridge.log() == [GREEN, "scene s1"]).await;
+    // The Bridge has the command before Companion handles the answer: wait for that too.
+    wait_until("the answer", || rig.lights.status().showing.is_none()).await;
     rig.lights.preview(None);
-    wait_until("de standaard", || rig.bridge.log().len() == 3).await;
+    wait_until("the default", || rig.bridge.log().len() == 3).await;
 }

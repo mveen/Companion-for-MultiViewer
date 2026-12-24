@@ -1,37 +1,36 @@
-//! Wat Companion van MultiViewer verwacht (het "contract").
+//! What Companion expects from MultiViewer (the "contract").
 //!
-//! Na een update van MultiViewer kan een onderdeel van `f1LiveTimingState`
-//! anders heten of anders zijn opgebouwd. Zonder controle worden vensters dan
-//! stil leeg. Deze module zegt welke verwachte onderdelen ontbreken, zodat het
-//! instellingenvenster dat duidelijk kan melden.
+//! After an update of MultiViewer, a part of `f1LiveTimingState` may have a different name or
+//! a different structure. Without a check, windows then silently go empty. This module says
+//! which expected parts are missing, so that the settings window can report it clearly.
 //!
-//! Alleen onderdelen die er tijdens elke lopende sessie horen te zijn worden
-//! gecontroleerd. `LapCount` (niet in de kwalificatie), `TimingAppData` en
-//! `ExtrapolatedClock` kunnen terecht even ontbreken en tellen dus niet mee.
+//! Only parts that should be there during every running session are checked. `LapCount` (not
+//! in qualifying), `TimingAppData` and `ExtrapolatedClock` can rightly be missing for a while
+//! and so do not count.
 
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-/// Een onderdeel dat ontbreekt of een onverwachte vorm heeft.
-/// De namen gaan ongewijzigd naar het instellingenvenster (vertaalsleutels).
+/// A part that is missing or has an unexpected form. The names go to the settings window
+/// unchanged (translation keys).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Issue {
-    /// MultiViewer weigert de vraag zelf (GraphQL-fout): het schema is veranderd.
+    /// MultiViewer refuses the query itself (GraphQL error): the schema has changed.
     Query,
     TrackStatus,
     SessionStatus,
-    /// Baan, soort sessie en startdatum.
+    /// Circuit, kind of session and start date.
     SessionInfo,
     Drivers,
     Timing,
     CarData,
     RaceControl,
-    /// Beste sectortijden (alleen nodig voor het afvalbord).
+    /// Best sector times (only needed for the knockout board).
     TimingStats,
-    /// De klok van Live Timing (`liveTimingClock`).
+    /// The Live Timing clock (`liveTimingClock`).
     Clock,
 }
 
@@ -43,15 +42,15 @@ fn is_text_or_number(v: Option<&Value>) -> bool {
     matches!(v, Some(Value::String(_) | Value::Number(_)))
 }
 
-/// Zijn er sessiegegevens? Ook als `TrackStatus` en `SessionStatus` zelf
-/// ontbreken: dan is juist dat het probleem.
+/// Is there session data? Even if `TrackStatus` and `SessionStatus` themselves are missing:
+/// then that is precisely the problem.
 pub fn has_session(state: &Value) -> bool {
     ["TrackStatus", "SessionStatus", "SessionInfo", "DriverList", "TimingData"]
         .iter()
         .any(|k| present(state.get(*k)).is_some())
 }
 
-/// Wat er in deze ene meting niet klopt. Leeg als alles er is.
+/// What is not right in this one measurement. Empty if everything is there.
 pub fn check(state: &Value) -> Vec<Issue> {
     let mut issues = Vec::new();
     if !has_session(state) {
@@ -96,18 +95,18 @@ pub fn check(state: &Value) -> Vec<Issue> {
     issues
 }
 
-/// Hoe lang iets moet ontbreken voordat het gemeld wordt. Bij het openen van
-/// een replay komen de onderdelen niet allemaal tegelijk binnen.
+/// How long something must be missing before it is reported. When a replay is opened, the
+/// parts do not all arrive at the same time.
 pub const GRACE: Duration = Duration::from_secs(10);
 
-/// Houdt bij sinds wanneer iets ontbreekt, en meldt het pas na `GRACE`.
+/// Keeps track of since when something has been missing, and only reports it after `GRACE`.
 #[derive(Debug, Default)]
 pub struct Watch {
     since: BTreeMap<Issue, Instant>,
 }
 
 impl Watch {
-    /// Verwerkt de problemen van deze meting; geeft terug wat lang genoeg aanhoudt.
+    /// Processes the problems of this measurement; returns what has lasted long enough.
     pub fn update(&mut self, now: Instant, current: &[Issue]) -> Vec<Issue> {
         self.since.retain(|issue, _| current.contains(issue));
         for issue in current {
@@ -185,7 +184,7 @@ mod tests {
         assert!(w.update(t0, &[Issue::Drivers]).is_empty());
         assert!(w.update(t0 + GRACE / 2, &[Issue::Drivers]).is_empty());
         assert_eq!(w.update(t0 + GRACE, &[Issue::Drivers]), vec![Issue::Drivers]);
-        // Weer terug: meteen weg, en de teller begint opnieuw.
+        // Back again: gone immediately, and the counter starts again.
         assert!(w.update(t0 + GRACE * 2, &[]).is_empty());
         assert!(w.update(t0 + GRACE * 2, &[Issue::Drivers]).is_empty());
     }

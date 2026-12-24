@@ -1,28 +1,29 @@
-//! Het kwalificatie-afvalbord: wie zit in dit deel (Q1, Q2, Q3), hun beste tijd,
-//! en per auto wat hij nu doet (pits, opwarmronde, ronde onderweg) met de
-//! sectortijden van de lopende ronde. De regels (afvalstreep, marges, schatting)
-//! staan in `src/lib/quali.ts`; hier alleen de gegevens.
-//! Ook in de vrije training, voor het venster Potential (ideale ronde): daar
-//! zonder deel en zonder afvalstreep (`practice`).
-//! Zonder Tauri en netwerk, dus met `cargo test` te controleren.
+//! The qualifying knockout board: who is in this part (Q1, Q2, Q3), their best time, and for
+//! each car what it is doing now (pits, warm-up lap, lap in progress) with the sector times
+//! of the lap in progress. The rules (cut-off line, margins, estimate) are in
+//! `src/lib/quali.ts`; only the data is here.
+//! Also in free practice, for the Potential window (ideal lap): there without a part and
+//! without a cut-off line (`practice`).
+//! Without Tauri and the network, so it can be checked with `cargo test`.
 
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-/// Wat een auto nu doet.
+/// What a car is doing now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Phase {
-    /// In de pitstraat of de garage.
+    /// In the pit lane or the garage.
     Pit,
-    /// Net de pits uit, op weg naar de start van een ronde.
+    /// Just out of the pits, on the way to the start of a lap.
     OutLap,
-    /// Een ronde die we vanaf de finishlijn hebben zien beginnen.
+    /// A lap that we saw begin from the finish line.
     Lap,
-    /// Stilgevallen of uitgevallen.
+    /// Stopped or retired.
     Stopped,
-    /// Nog niet te zeggen (net verbonden of gespoeld): wordt duidelijk bij de finishlijn.
+    /// Not possible to say yet (just connected or scrubbed): becomes clear at the finish
+    /// line.
     Unknown,
 }
 
@@ -31,41 +32,42 @@ pub enum Phase {
 pub struct QualiCar {
     pub number: String,
     pub tla: String,
-    /// Achternaam in hoofdletters, of de afkorting.
+    /// Surname in capitals, or the abbreviation.
     pub name: String,
     pub colour: String,
     pub position: u32,
-    /// Beste rondetijd in dit deel, in seconden.
+    /// Best lap time in this part, in seconds.
     pub best: Option<f64>,
-    /// Beste rondetijd in de hele sessie (alle delen), in seconden.
+    /// Best lap time in the whole session (all parts), in seconds.
     pub session_best: Option<f64>,
     pub knocked_out: bool,
     pub phase: Phase,
-    /// Deze ronde volgt direct op een opwarmronde.
+    /// This lap directly follows a warm-up lap.
     pub after_out_lap: bool,
-    /// Sector 1 en 2 van de lopende ronde, zodra die klaar zijn.
+    /// Sectors 1 and 2 of the lap in progress, as soon as they are completed.
     pub sectors: [Option<f64>; 2],
-    /// Beste tijd per sector in deze sessie.
+    /// Best time per sector in this session.
     pub best_sectors: [Option<f64>; 3],
-    /// Zoveel milliseconden loopt de lopende ronde al, gerekend vanaf het moment
-    /// dat we de auto over de finish zagen komen (een benadering).
+    /// How many milliseconds the lap in progress has been running, counted from the moment
+    /// that we saw the car cross the finish line (an approximation).
     pub lap_ms: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Quali {
-    /// 1, 2 of 3.
+    /// 1, 2 or 3.
     pub part: Option<u32>,
-    /// Zoveel auto's gaan door naar het volgende deel; `None` in Q3.
+    /// This many cars go through to the next part; `None` in Q3.
     pub through: Option<u32>,
-    /// Op positie gesorteerd, zonder de auto's die eerder al afvielen.
+    /// Sorted by position, without the cars that were knocked out earlier.
     pub cars: Vec<QualiCar>,
-    /// De auto's die in een eerder deel afvielen, op positie (Potential toont ze gedimd).
+    /// The cars that were knocked out in an earlier part, by position (Potential shows them
+    /// dimmed).
     pub out: Vec<QualiCar>,
-    /// De speler staat stil: de rondetijden lopen dan niet door.
+    /// The player is paused: the lap times then do not run on.
     pub paused: bool,
-    /// Vrije training: geen delen en geen afvalbord, alleen voor Potential.
+    /// Free practice: no parts and no knockout board, only for Potential.
     pub practice: bool,
 }
 
@@ -89,8 +91,8 @@ fn flag(value: Option<&Value>) -> bool {
     }
 }
 
-/// Element `i` van een lijst, of van een object met cijfers als sleutels
-/// (zo komen deelupdates van de F1-feed soms door).
+/// Element `i` of a list, or of an object with digits as keys (partial updates of the F1 feed
+/// sometimes come through that way).
 fn item(value: Option<&Value>, i: usize) -> Option<&Value> {
     match value? {
         Value::Array(items) => items.get(i),
@@ -99,7 +101,7 @@ fn item(value: Option<&Value>, i: usize) -> Option<&Value> {
     }
 }
 
-/// "1:27.702" of "27.702" → seconden. Leeg of onzin → `None`.
+/// "1:27.702" or "27.702" → seconds. Empty or nonsense → `None`.
 pub fn lap_seconds(raw: &str) -> Option<f64> {
     let raw = raw.trim();
     let (minutes, seconds) = match raw.split_once(':') {
@@ -111,7 +113,7 @@ pub fn lap_seconds(raw: &str) -> Option<f64> {
     (seconds.is_finite() && (0.0..60.0).contains(&seconds) && total > 0.0 && total < 600.0).then_some(total)
 }
 
-/// Kwalificatie of sprintkwalificatie (ook de oude naam "Sprint Shootout").
+/// Qualifying or sprint qualifying (also the old name "Sprint Shootout").
 pub fn is_qualifying(state: &Value) -> bool {
     let info = state.get("SessionInfo");
     let kind = text(info.and_then(|i| i.get("Type"))).to_lowercase();
@@ -119,7 +121,7 @@ pub fn is_qualifying(state: &Value) -> bool {
     kind.contains("qualifying") || name.contains("qualifying") || name.contains("shootout")
 }
 
-/// Een vrije training ("Practice 1" enz.).
+/// A free practice ("Practice 1" etc.).
 pub fn is_practice(state: &Value) -> bool {
     let info = state.get("SessionInfo");
     let kind = text(info.and_then(|i| i.get("Type"))).to_lowercase();
@@ -127,8 +129,8 @@ pub fn is_practice(state: &Value) -> bool {
     kind.contains("practice") || name.contains("practice")
 }
 
-/// Zoveel auto's gaan door na dit deel. Uit `NoEntries` (bv. [22, 16, 10]);
-/// ontbreekt dat, dan volgens het huidige reglement.
+/// This many cars go through after this part. From `NoEntries` (e.g. [22, 16, 10]); if that
+/// is missing, according to the current regulations.
 fn through(timing: Option<&Value>, part: u32, cars: usize) -> Option<u32> {
     if part >= 3 {
         return None;
@@ -148,17 +150,18 @@ fn through(timing: Option<&Value>, part: u32, cars: usize) -> Option<u32> {
 struct Progress {
     laps: u32,
     raw: [String; 3],
-    /// De lopende ronde is vanaf de finishlijn gezien.
+    /// The lap in progress has been seen from the finish line.
     seen_start: bool,
     out_lap: bool,
     after_out_lap: bool,
     sectors: [Option<f64>; 2],
     best: [Option<f64>; 3],
-    /// Baantijd (ms sinds 1970) waarop de lopende ronde begon.
+    /// Track time (ms since 1970) at which the lap in progress began.
     lap_start: Option<i64>,
-    /// Laatst geziene `LastLapTime`, om een nieuwe officiële rondetijd te herkennen.
+    /// `LastLapTime` last seen, to recognise a new official lap time.
     last_lap_raw: String,
-    /// Net afgeronde ronde (nummer, lopende klok in ms, baantijd) die wacht op de officiële tijd.
+    /// Lap just completed (number, running clock in ms, track time) that is waiting for the
+    /// official time.
     lap_timer: Option<(u32, i64, i64)>,
 }
 
@@ -169,18 +172,18 @@ fn min(a: Option<f64>, b: Option<f64>) -> Option<f64> {
     }
 }
 
-/// Volgt per auto de lopende ronde. Bij terugspoelen of een andere sessie begint
-/// een auto opnieuw als "nog niet te zeggen".
+/// Follows the lap in progress for each car. On scrubbing back or a different session, a car
+/// starts again as "not possible to say yet".
 #[derive(Default)]
 pub struct QualiTracker {
     session: String,
     cars: BTreeMap<String, Progress>,
-    /// Meetregels voor `laptimer.log`: lopende klok tegenover de officiële tijd.
+    /// Measurement lines for `laptimer.log`: running clock against the official time.
     log: Vec<String>,
 }
 
-/// Eén meetregel: wat de lopende klok aangaf toen de officiële tijd binnenkwam.
-/// `who`: deel, nummer en afkorting, zoals "Q2 #23 ALB".
+/// One measurement line: what the running clock showed when the official time arrived. `who`:
+/// part, number and abbreviation, such as "Q2 #23 ALB".
 fn measurement(who: &str, lap: u32, what: &str, official: f64, timer_ms: i64, track: i64) -> String {
     let official_ms = (official * 1000.0).round() as i64;
     format!(
@@ -203,12 +206,13 @@ impl QualiTracker {
         self.session.clear();
     }
 
-    /// De meetregels sinds de vorige keer.
+    /// The measurement lines since last time.
     pub fn take_log(&mut self) -> Vec<String> {
         std::mem::take(&mut self.log)
     }
 
-    /// `None` buiten de kwalificatie en de vrije training. `track`: de baantijd nu (ms sinds 1970), als bekend.
+    /// `None` outside qualifying and free practice. `track`: the track time now (ms since
+    /// 1970), if known.
     pub fn update(&mut self, state: &Value, track: Option<i64>) -> Option<Quali> {
         let practice = !is_qualifying(state) && is_practice(state);
         if !practice && !is_qualifying(state) {
@@ -249,13 +253,14 @@ impl QualiTracker {
             let first = !self.cars.contains_key(num);
             let p = self.cars.entry(num.clone()).or_default();
             if first || laps < p.laps {
-                // Net verbonden of teruggespoeld: wat er nu staat, hoort mogelijk bij een oude ronde.
+                // Just connected or scrubbed back: what is there now may belong to an old
+                // lap.
                 let best = if first { [None; 3] } else { p.best };
                 *p = Progress { laps, raw: raw.clone(), best, last_lap_raw: last_lap_raw.clone(), ..Progress::default() };
             }
             if laps > p.laps {
                 let jumped = laps > p.laps + 1;
-                // Meting: de lopende klok op het moment dat de ronde erop zat.
+                // Measurement: the running clock at the moment that the lap was completed.
                 p.lap_timer = match (jumped, p.seen_start, p.lap_start, track) {
                     (false, true, Some(start), Some(now)) => Some((p.laps + 1, now - start, now)),
                     _ => None,
@@ -277,8 +282,8 @@ impl QualiTracker {
                 p.lap_timer = None;
             }
             if last_lap_raw != p.last_lap_raw {
-                // In de F1-feed komen rondenummer en rondetijd samen; een rondetijd zonder net
-                // afgeronde snelle ronde (outlap, terugspoelen) telt niet mee.
+                // In the F1 feed, lap number and lap time come together; a lap time without a
+                // fast lap just completed (out lap, scrubbing back) does not count.
                 if let (Some(official), Some((lap, timer, at))) = (lap_seconds(&last_lap_raw), p.lap_timer.take()) {
                     log.push(measurement(&who(), lap, "lap", official, timer, at));
                 }
@@ -290,10 +295,11 @@ impl QualiTracker {
                 }
                 if let Some(t) = lap_seconds(value) {
                     p.best[i] = min(p.best[i], Some(t));
-                    // Sector 3 hoort bij de ronde die net af is, niet bij de lopende.
+                    // Sector 3 belongs to the lap just completed, not to the one in progress.
                     if i < 2 && p.seen_start {
                         p.sectors[i] = Some(t);
-                        // Meting: de lopende klok op het moment dat de sectortijd binnenkwam.
+                        // Measurement: the running clock at the moment that the sector time
+                        // arrived.
                         let official = if i == 0 { Some(t) } else { p.sectors[0].map(|s1| s1 + t) };
                         if let (Some(official), Some(start), Some(now)) = (official, p.lap_start, track) {
                             let what = if i == 0 { "S1" } else { "S1+S2" };
@@ -323,14 +329,15 @@ impl QualiTracker {
                 Some(part) => item(line.get("BestLapTimes"), part as usize - 1)
                     .and_then(|b| lap_seconds(text(b.get("Value"))))
                     .or_else(|| {
-                        // Oudere opnames zonder tijden per deel: alleen in Q1 is de beste tijd die van dit deel.
+                        // Older recordings without times per part: only in Q1 is the best
+                        // time that of this part.
                         (part == 1 && line.get("BestLapTimes").is_none())
                             .then(|| lap_seconds(text(line.pointer("/BestLapTime/Value"))))
                             .flatten()
                     }),
                 None => lap_seconds(text(line.pointer("/BestLapTime/Value"))),
             };
-            // Over alle delen: de algemene beste tijd en die per deel.
+            // Over all parts: the overall best time and the one per part.
             let session_best = (0..3)
                 .filter_map(|i| item(line.get("BestLapTimes"), i).and_then(|b| lap_seconds(text(b.get("Value")))))
                 .fold(lap_seconds(text(line.pointer("/BestLapTime/Value"))), |a, b| min(a, Some(b)));
@@ -362,7 +369,7 @@ impl QualiTracker {
         let (out, cars): (Vec<_>, Vec<_>) = cars.into_iter().partition(|c| c.knocked_out);
         let paused = state.pointer("/liveTimingClock/paused").and_then(Value::as_bool).unwrap_or(false);
         if practice {
-            // Het rondetijdenlogboek is voor het afvalbord.
+            // The lap time log is for the knockout board.
             self.log.clear();
         }
         Some(Quali { part, through: part.and_then(|p| through(timing, p, all)), cars, out, paused, practice })
@@ -464,7 +471,7 @@ mod tests {
         assert_eq!((q.part, q.through), (Some(2), Some(10)));
         assert_eq!(q.cars.iter().map(|c| c.number.as_str()).collect::<Vec<_>>(), ["23", "44"]);
         assert_eq!(q.out.iter().map(|c| c.number.as_str()).collect::<Vec<_>>(), ["10"]);
-        assert_eq!(q.cars[0].best, None, "Q1-tijd telt niet in Q2");
+        assert_eq!(q.cars[0].best, None, "Q1 time does not count in Q2");
         assert_eq!(q.cars[1].best, Some(87.702));
         assert_eq!(q.cars[1].name, "HAMILTON");
         assert_eq!(q.cars[1].colour, "#E8002D");
@@ -494,25 +501,25 @@ mod tests {
     #[test]
     fn a_run_goes_from_pit_to_out_lap_to_a_timed_lap() {
         let mut t = QualiTracker::default();
-        // Bij het verbinden staan er nog oude sectortijden: die tellen niet.
+        // On connecting there are still old sector times: those do not count.
         let c = step(&mut t, 4, ["28.9", "30.5", "29.9"], (true, false));
         assert_eq!(c.phase, Phase::Pit);
         assert_eq!(c.phase, step(&mut t, 4, ["28.9", "30.5", "29.9"], (true, false)).phase);
         assert_eq!(step(&mut t, 4, ["28.9", "30.5", "29.9"], (false, true)).phase, Phase::OutLap);
         assert_eq!(step(&mut t, 4, ["35.0", "30.5", "29.9"], (false, false)).phase, Phase::OutLap);
-        // Over de finishlijn: de snelle ronde begint.
+        // Over the finish line: the fast lap begins.
         let c = step(&mut t, 5, ["", "", "40.1"], (false, false));
         assert_eq!(c.phase, Phase::Lap);
         assert!(c.after_out_lap);
         assert_eq!(c.sectors, [None, None]);
         let c = step(&mut t, 5, ["28.05", "", "40.1"], (false, false));
         assert_eq!(c.sectors, [Some(28.05), None]);
-        // Beste sector: wat we zagen, en de statistiek van F1.
+        // Best sector: what we saw, and F1's statistics.
         assert_eq!(c.best_sectors[0], Some(28.05));
         let c = step(&mut t, 5, ["28.05", "29.9", "40.1"], (false, false));
         assert_eq!(c.sectors, [Some(28.05), Some(29.9)]);
         assert_eq!(c.best_sectors[1], Some(29.9));
-        // Volgende ronde: geen opwarmronde meer ervoor, sectoren leeg.
+        // Next lap: no longer a warm-up lap before it, sectors empty.
         let c = step(&mut t, 6, ["28.05", "29.9", "29.4"], (false, false));
         assert!(!c.after_out_lap);
         assert_eq!(c.sectors, [None, None]);
@@ -528,7 +535,7 @@ mod tests {
         assert_eq!((c.phase, c.sectors), (Phase::Unknown, [None, None]));
         assert_eq!(step(&mut t, 6, ["28.0", "30.0", "29.0"], (false, false)).phase, Phase::Lap);
         assert_eq!(step(&mut t, 3, ["", "", ""], (false, false)).phase, Phase::Unknown);
-        // Meerdere ronden vooruit gespoeld: ook niet te zeggen.
+        // Scrubbed several laps forward: not possible to say either.
         assert_eq!(step(&mut t, 9, ["", "", ""], (false, false)).phase, Phase::Unknown);
     }
 
@@ -585,7 +592,7 @@ mod lap_time_tests {
         assert!(q.paused);
         assert_eq!(q.cars[0].lap_ms, Some(0));
         assert_eq!(lap(&mut t, Some(139_200), 4, false).cars[0].lap_ms, Some(49_200));
-        // Zonder baantijd geen rondetijd; vooruit gespoeld ook niet.
+        // Without track time no lap time; nor when scrubbed forward.
         assert_eq!(lap(&mut t, None, 4, false).cars[0].lap_ms, None);
         assert_eq!(lap(&mut t, Some(400_000), 7, false).cars[0].lap_ms, None);
     }

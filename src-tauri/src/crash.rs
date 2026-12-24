@@ -1,32 +1,32 @@
-//! Crashdetectie: bepaalt uit de MultiViewer-gegevens welke auto's lijken te
-//! zijn gecrasht. Pure logica zonder Tauri of netwerk, dus volledig met
-//! `cargo test` te controleren.
+//! Crash detection: works out from the MultiViewer data which cars seem to have
+//! crashed. Pure logic without Tauri or network, so it can be checked completely
+//! with `cargo test`.
 //!
-//! Werking in het kort:
-//! - Per meting (nieuwe `CarData`-regel) kijken we per auto naar toerental en
-//!   snelheid. "Afwijkend" is: toerental 0, of snelheid onder de drempel.
-//! - Pas na `samples_to_confirm` afwijkende metingen achter elkaar (standaard
-//!   3, ongeveer 2 seconden) is het een melding.
-//! - Er wordt alleen gekeken als de sessie loopt (`Started`), de baan niet rood
-//!   is en de start-respijttijd voorbij is. De formatieronde en het opstellen op
-//!   de grid vallen daardoor buiten de detectie.
-//! - Na een rode vlag (standing start met een of meer formatieronden) rijden de
-//!   auto's rond en nemen ze een voor een hun plek op de grid in. Dat zijn geen
-//!   crashes. Daarom staat er in een race een "herstartbewaker" aan vanaf de rode
-//!   vlag of een bericht over formatieronde of standing start. Die gaat pas uit
-//!   als de grid zich eerst heeft gevuld en daarna weer leegloopt (lichten uit).
-//!   Een extra formatieronde zet hem opnieuw aan.
-//! - Staat na het laatste herstartbericht al "RACE START" in de berichten, dan is
-//!   de start geweest en gaat de bewaker niet aan (of meteen weer uit).
-//! - Een melding blijft `display_ms` staan (standaard 30 seconden) zolang de auto
-//!   niet wegrijdt. Rijdt hij weer, of is hij in de pitstraat, dan verdwijnt ze.
-//!   Ze komt niet opnieuw zolang de auto stilstaat.
-//! - Bij een harde klap kan de telemetrie blijven hangen: Bearman stond in Japan 2026 al
-//!   stil terwijl `CarData` nog 35 seconden 93 km/u gaf. Daarom kijken we ook naar de
-//!   GPS-positie (`note_positions`). Beweegt een auto `STILL_MS` niet en staat ook zijn
-//!   telemetrie zo lang stil, dan is dat een melding. Kwam er net een gele vlag, dan is
-//!   `STILL_CAUTION_MS` al genoeg. Alleen de positie is niet genoeg:
-//!   die kan zelf haperen terwijl de auto rijdt.
+//! How it works in short:
+//! - For each measurement (new `CarData` entry) we look at the revs and speed of
+//!   each car. "Abnormal" means: 0 revs, or a speed below the threshold.
+//! - Only after `samples_to_confirm` abnormal measurements in a row (3 by
+//!   default, about 2 seconds) does it become an alert.
+//! - We only look while the session is running (`Started`), the track is not red
+//!   and the start grace period is over. That keeps the formation lap and lining
+//!   up on the grid out of the detection.
+//! - After a red flag (standing start with one or more formation laps) the cars
+//!   drive round and take their places on the grid one by one. Those are not
+//!   crashes. That is why, in a race, a "restart guard" is on from the red flag
+//!   or from a message about a formation lap or standing start. It only goes off
+//!   once the grid has first filled up and then empties again (lights out).
+//!   An extra formation lap switches it on again.
+//! - If the messages already have "RACE START" after the last restart message,
+//!   the start has been and the guard does not go on (or goes off again at once).
+//! - An alert stays up for `display_ms` (30 seconds by default) as long as the car
+//!   does not drive off. If it drives again, or is in the pit lane, the alert goes.
+//!   It does not come back while the car stands still.
+//! - After a hard impact the telemetry can freeze: in Japan 2026 Bearman was already
+//!   standing still while `CarData` kept giving 93 km/h for another 35 seconds. So we also
+//!   look at the GPS position (`note_positions`). If a car does not move for `STILL_MS` and
+//!   its telemetry has been frozen for that long too, that is an alert. If a yellow flag has
+//!   just come out, `STILL_CAUTION_MS` is already enough. The position alone is not enough:
+//!   it can stall by itself while the car is driving.
 
 use serde::Serialize;
 use crate::model::{messages, RaceControlMessage};
@@ -34,67 +34,67 @@ use crate::positions::CarPositions;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
-/// Aantal afwijkende metingen achter elkaar voordat het een melding wordt.
+/// Number of abnormal measurements in a row before it becomes an alert.
 pub const SAMPLES_TO_CONFIRM: u32 = 3;
-/// Aantal normale metingen achter elkaar voordat een auto opnieuw kan worden gemeld.
+/// Number of normal measurements in a row before a car can be reported again.
 pub const SAMPLES_TO_RECOVER: u32 = 4;
-/// Hoe lang een melding zichtbaar blijft (standaard).
+/// How long an alert stays visible (default).
 pub const DISPLAY_MS: u64 = 30_000;
-/// Grenzen voor de instelling in het configuratievenster, in seconden.
+/// Limits for the setting in the settings window, in seconds.
 pub const DISPLAY_SECONDS_MIN: u64 = 5;
 pub const DISPLAY_SECONDS_MAX: u64 = 120;
 
-/// Door de gebruiker ingestelde duur in milliseconden; 0 = niet ingesteld (dan geldt
-/// `CrashConfig::display_ms`). Geldt voor meldingen die daarna ontstaan.
+/// Duration set by the user in milliseconds; 0 = not set (then `CrashConfig::display_ms`
+/// applies). Applies to alerts that appear after that.
 static DISPLAY_MS_SETTING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Stelt in hoe lang een nieuwe melding blijft staan. Waarden buiten de grenzen worden bijgesteld.
+/// Sets how long a new alert stays up. Values outside the limits are adjusted.
 pub fn set_display_seconds(seconds: u64) {
     let seconds = seconds.clamp(DISPLAY_SECONDS_MIN, DISPLAY_SECONDS_MAX);
     DISPLAY_MS_SETTING.store(seconds * 1000, std::sync::atomic::Ordering::Relaxed);
 }
-/// Wachttijd na het (her)starten van een sessie, zodat de start geen meldingen geeft.
+/// Waiting time after a session (re)starts, so that the start gives no alerts.
 pub const START_GRACE_MS: u64 = 10_000;
-/// Snelheidsdrempel (km/u) in een race onder groene vlag.
+/// Speed threshold (km/h) in a race under green.
 pub const SPEED_LIMIT_RACE: f64 = 30.0;
-/// Snelheidsdrempel (km/u) in training, kwalificatie en onder (V)SC.
+/// Speed threshold (km/h) in practice, qualifying and under (V)SC.
 pub const SPEED_LIMIT_SLOW: f64 = 10.0;
 
-/// Zo lang blijft de herstartbewaker aan zonder nieuw teken van de grid, een bericht
-/// of een rode vlag. Een formatieronde met het innemen van de grid duurt korter.
-/// Zolang de rode vlag wappert, of de grid zich vult, wordt hij steeds vernieuwd.
+/// The restart guard stays on this long without a new sign from the grid, a message
+/// or a red flag. A formation lap including taking the grid is shorter than that.
+/// While the red flag is out, or the grid is filling up, it keeps being renewed.
 pub const GUARD_MS: u64 = 4 * 60 * 1_000;
-/// Na een sprong in de tijd (terugspoelen) en bij het opstarten midden in een
-/// herstart: zo lang geldt de bewaker zonder dat we een grid hebben gezien.
+/// After a jump in time (rewinding) and when starting up in the middle of a
+/// restart: how long the guard applies without us having seen a grid.
 pub const HISTORY_GUARD_MS: u64 = 150_000;
-/// Een bericht over een herstart telt mee als het hooguit zo lang geleden is.
+/// A message about a restart counts if it is at most this old.
 pub const HISTORY_WINDOW_SECS: f64 = 15.0 * 60.0;
-/// Een sprong in de meettijd groter dan dit (seconden) is terugspoelen of vooruitspoelen.
+/// A jump in measurement time larger than this (seconds) is rewinding or fast-forwarding.
 pub const SEEK_JUMP_SECS: f64 = 10.0;
-/// Zo lang moeten positie en telemetrie allebei stilstaan voor een melding. Valt het signaal
-/// van een rijdende auto even weg, dan hangen ze ook allebei: in acht races van 2026 tot 4,2
-/// seconden op de baan (OpenF1). Bij een echte klap duurde het minstens 10 seconden.
+/// Position and telemetry must both stand still this long for an alert. If the signal of a
+/// moving car drops out for a moment, both freeze as well: in eight races of 2026 for up to 4.2
+/// seconds on track (OpenF1). With a real impact it lasted at least 10 seconds.
 pub const STILL_MS: i64 = 6_000;
-/// Hetzelfde als er ook net een gele vlag (of Safety Car) kwam: dat bevestigt de klap, dus
-/// hoeven we niet te wachten tot signaaluitval is uitgesloten.
+/// The same if a yellow flag (or Safety Car) has just come out too: that confirms the impact, so
+/// we do not have to wait until signal loss is ruled out.
 pub const STILL_CAUTION_MS: i64 = 2_000;
-/// Zo lang vóór het stilvallen mag die vlag al gekomen zijn. De sector van de vlag telt niet:
-/// de nummers van de wedstrijdleiding kloppen niet op elke baan met die van MultiViewer
-/// (Suzuka 2026: vlag in sector 21, auto in sector 14).
+/// That flag may have come this long before the car came to a halt. The sector of the flag does
+/// not count: race control's numbers do not match MultiViewer's at every circuit
+/// (Suzuka 2026: flag in sector 21, car in sector 14).
 const CAUTION_BEFORE_MS: i64 = 5_000;
-/// Hangen er meer auto's tegelijk, dan geldt alleen `STILL_MS`.
+/// If more cars freeze at the same time, only `STILL_MS` applies.
 const MAX_CONFIRMED: usize = 2;
-/// Zo lang op dezelfde plek: de auto telt niet meer als rijdend.
+/// This long in the same place: the car no longer counts as driving.
 const PARKED_MS: i64 = 1_000;
-/// Langzamer dan dit volgens de posities (de eenheid is 10 cm, dus 18 km/u) geldt als
-/// stilstaan. Niet nul: na een klap kan de gemeten positie blijven wegdrijven (Sainz in
-/// Oostenrijk 2026: 8 km/u, een minuut lang).
+/// Slower than this according to the positions (the unit is 10 cm, so 18 km/h) counts as
+/// standing still. Not zero: after an impact the measured position can keep drifting (Sainz in
+/// Austria 2026: 8 km/h, for a whole minute).
 const STILL_SPEED: f64 = 50.0;
-/// Over minstens deze tijd meten we die snelheid.
+/// We measure that speed over at least this time.
 const PLACE_STEP_MS: i64 = 400;
-/// Lopen de posities verder dan dit achter op de telemetrie, dan gebruiken we ze niet.
+/// If the positions are further behind the telemetry than this, we do not use them.
 const POSITION_LAG_MS: i64 = 5_000;
-/// Snelheid (km/u) waarboven een auto "rijdt" bij het herkennen van lichten uit.
+/// Speed (km/h) above which a car is "driving" when recognising lights out.
 const MOVING_SPEED: f64 = 60.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,16 +116,16 @@ impl Default for CrashConfig {
     }
 }
 
-/// Eén melding zoals het venster die toont.
+/// One alert as the window shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CrashAlert {
-    /// Oplopend nummer; het venster herkent hieraan een nieuwe melding.
+    /// Increasing number; the window recognises a new alert by it.
     pub id: u64,
     pub number: String,
     pub name: String,
     pub tla: String,
-    /// Teamkleur als `#RRGGBB`.
+    /// Team colour as `#RRGGBB`.
     pub color: String,
 }
 
@@ -133,44 +133,44 @@ pub struct CrashAlert {
 struct Shown {
     alert: CrashAlert,
     until_ms: u64,
-    /// Einde in meettijd (seconden), zodat de melding ook bij snel afspelen na de
-    /// ingestelde duur van de sessie verdwijnt, niet pas na die duur in echte tijd.
+    /// End in measurement time (seconds), so that during fast playback too the alert goes
+    /// after the set duration of session time, not only after that duration in real time.
     until_secs: Option<f64>,
-    /// Metingen achter elkaar waarin de auto weer rijdt.
+    /// Measurements in a row in which the car is driving again.
     moving: u32,
 }
 
 #[derive(Debug, Default, Clone)]
 struct DriverTrack {
-    /// Afwijkende metingen achter elkaar.
+    /// Abnormal measurements in a row.
     weird: u32,
-    /// Normale metingen achter elkaar.
+    /// Normal measurements in a row.
     ok: u32,
-    /// Al gemeld en nog niet weer normaal gaan rijden.
+    /// Already reported and not yet driving normally again.
     latched: bool,
-    /// Bij het begin van de huidige reeks was de auto al uitgevallen of gestopt
-    /// (officiële vlag), dus geen nieuws.
+    /// At the start of the current run the car had already retired or stopped
+    /// (official flag), so it is not news.
     excused: bool,
-    /// Na een sprong in de tijd: de auto is sindsdien rijdend gezien. Een auto die al
-    /// stilstond toen we weer begonnen te kijken is geen nieuws: zonder dit kwam de
-    /// melding na elke sprong terug voor een auto die al minuten stilstaat.
+    /// After a jump in time: the car has been seen driving since. A car that was already
+    /// standing still when we started looking again is not news: without this the alert
+    /// came back after every jump for a car that has been standing still for minutes.
     seen_moving: bool,
 }
 
-/// Waar een auto is en sinds wanneer hij daar (bijna) stilstaat (baantijd in ms).
+/// Where a car is and since when it has been (almost) standing still there (track time in ms).
 #[derive(Debug, Clone, Copy)]
 struct Place {
     x: i32,
     y: i32,
-    /// Wanneer `x` en `y` gemeten zijn.
+    /// When `x` and `y` were measured.
     measured: i64,
     since: i64,
     at: i64,
-    /// De auto heeft gereden sinds we kijken.
+    /// The car has driven since we started looking.
     moved: bool,
 }
 
-/// De laatste snelheid en het toerental, en sinds wanneer die precies zo zijn (baantijd in ms).
+/// The latest speed and revs, and since when they have been exactly that (track time in ms).
 #[derive(Debug, Clone, Copy)]
 struct Telemetry {
     speed: f64,
@@ -178,17 +178,17 @@ struct Telemetry {
     since: i64,
 }
 
-/// Wat positie en telemetrie samen zeggen over een auto.
+/// What position and telemetry together say about a car.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Motion {
-    /// Geen bruikbare positie: alleen de telemetrie telt.
+    /// No usable position: only the telemetry counts.
     Unknown,
     Driving,
-    /// Staat stil of de telemetrie hangt, maar nog niet zeker genoeg voor een melding.
+    /// Is standing still or the telemetry is frozen, but not yet certain enough for an alert.
     Doubtful,
-    /// Staat kort stil met hangende telemetrie, en er kwam net een gele vlag.
+    /// Has been standing still briefly with frozen telemetry, and a yellow flag has just come out.
     Confirmed,
-    /// Staat stil terwijl ook de telemetrie lang hangt.
+    /// Is standing still while the telemetry has been frozen for a long time too.
     Stuck,
 }
 
@@ -197,37 +197,37 @@ pub struct CrashDetector {
     config: CrashConfig,
     tracks: HashMap<String, DriverTrack>,
     shown: Vec<Shown>,
-    /// Auto's die nu stilstaan op de baan, met het aantal metingen achter elkaar waarin ze
-    /// weer rijden. Anders dan een melding blijft dit staan tot de auto wegrijdt of in de
-    /// pitstraat is, ook als hij al stilstond toen we begonnen te kijken.
+    /// Cars now standing still on track, with the number of measurements in a row in which they
+    /// are driving again. Unlike an alert this stays until the car drives off or is in the
+    /// pit lane, even if it was already standing still when we started looking.
     standing: HashMap<String, u32>,
     next_id: u64,
     last_utc: Option<String>,
-    /// Laatste meting waarin gekeken is of een gemelde auto weer rijdt.
+    /// Last measurement in which we checked whether a reported car is driving again.
     release_utc: Option<String>,
     last_secs: Option<f64>,
     was_started: bool,
     grace_until_ms: u64,
-    /// Herstartbewaker: tot dit tijdstip worden geen meldingen gedaan.
+    /// Restart guard: no alerts are given until this time.
     guard_until_ms: u64,
-    /// De grid heeft zich gevuld (de meeste auto's stonden stil) sinds de bewaker aanging.
+    /// The grid has filled up (most cars stood still) since the guard went on.
     grid_seen: bool,
-    /// Berichten van de wedstrijdleiding die we al gezien hebben.
+    /// Race control messages we have already seen.
     seen_messages: HashSet<String>,
     messages_baselined: bool,
-    /// Aangekondigde extra formatieronden die nog gereden moeten worden. Het wegrijden
-    /// daarvoor lijkt op "lichten uit" maar is dat niet.
+    /// Announced extra formation laps that still have to be driven. Driving off
+    /// for those looks like "lights out" but is not.
     extra_laps: u32,
-    /// Er is net teruggespoeld of de app is net begonnen: de eerstvolgende start-respijttijd
-    /// is dan niet nodig als het veld al rijdt (zie `field_is_moving`).
+    /// We have just rewound or the app has just started: the next start grace period
+    /// is then not needed if the field is already driving (see `field_is_moving`).
     resumed: bool,
-    /// Auto's gelden als "al rijdend gezien" (normaal). Na een sprong in de tijd niet:
-    /// dan moet een auto eerst rijden voordat hij gemeld kan worden.
+    /// Cars count as "already seen driving" (normal). Not after a jump in time:
+    /// then a car first has to drive before it can be reported.
     assume_moving: bool,
     places: HashMap<String, Place>,
     telemetry: HashMap<String, Telemetry>,
-    /// Laatste baanstatus, en wanneer er voor het laatst gevaar op de baan gemeld werd
-    /// (baantijd in ms).
+    /// Latest track status, and when danger on track was last reported
+    /// (track time in ms).
     track_code: Option<String>,
     caution_at: Option<i64>,
 }
@@ -238,7 +238,7 @@ impl Default for CrashDetector {
     }
 }
 
-// ---------- gegevens lezen ----------
+// ---------- reading data ----------
 
 fn code_of(value: Option<&Value>) -> String {
     match value {
@@ -263,7 +263,7 @@ fn flag(timing: Option<&Value>, key: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Teamkleur als `#RRGGBB`; bij rommel een neutrale grijstint.
+/// Team colour as `#RRGGBB`; a neutral grey for rubbish input.
 fn color_of(raw: &str) -> String {
     let hex = raw.trim().trim_start_matches('#');
     if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -280,7 +280,7 @@ struct Driver {
     color: String,
 }
 
-/// Alle coureurs uit `DriverList`, op nummer gesorteerd (voor een vaste volgorde).
+/// All drivers from `DriverList`, sorted by number (for a fixed order).
 fn drivers(state: &Value) -> Vec<Driver> {
     let Some(Value::Object(list)) = state.get("DriverList") else {
         return Vec::new();
@@ -320,7 +320,7 @@ fn drivers(state: &Value) -> Vec<Driver> {
     result
 }
 
-/// De nieuwste regel uit `CarData.Entries` (hoogste `Utc`; zonder tijd: de laatste).
+/// The newest entry from `CarData.Entries` (highest `Utc`; without a time: the last one).
 fn latest_cars(state: &Value) -> Option<(&Map<String, Value>, Option<String>)> {
     let entries = state.get("CarData")?.get("Entries")?.as_array()?;
     let best = entries
@@ -336,8 +336,8 @@ fn latest_cars(state: &Value) -> Option<(&Map<String, Value>, Option<String>)> {
     Some((cars, utc))
 }
 
-/// Kanaal 0 = toerental, 2 = snelheid (km/u). Kan een object met cijfers als
-/// sleutels zijn of een lijst.
+/// Channel 0 = revs, 2 = speed (km/h). Can be an object with digits as
+/// keys or a list.
 fn channel(cars: &Map<String, Value>, number: &str, index: usize) -> Option<f64> {
     let channels = cars.get(number)?.get("Channels")?;
     let value = match channels {
@@ -348,10 +348,10 @@ fn channel(cars: &Map<String, Value>, number: &str, index: usize) -> Option<f64>
     value.as_f64().filter(|v| v.is_finite())
 }
 
-/// Snelheidsdrempel voor deze sessie en baanstatus.
+/// Speed threshold for this session and track status.
 pub fn speed_limit(session_type: &str, track_code: &str) -> f64 {
     let kind = session_type.trim().to_lowercase();
-    // Onbekend sessietype: voorzichtig zijn (lage drempel, minder meldingen).
+    // Unknown session type: be careful (low threshold, fewer alerts).
     if kind != "race" || matches!(track_code, "4" | "6" | "7") {
         SPEED_LIMIT_SLOW
     } else {
@@ -359,8 +359,8 @@ pub fn speed_limit(session_type: &str, track_code: &str) -> f64 {
     }
 }
 
-/// Rijdt het veld rond (minstens 6 auto's buiten de pitstraat, de helft boven
-/// `MOVING_SPEED` en bijna niemand stil)? Dan is het geen start of grid.
+/// Is the field driving round (at least 6 cars outside the pit lane, half of them above
+/// `MOVING_SPEED` and hardly any standing still)? Then it is not a start or grid.
 fn field_is_moving(state: &Value, cars: &Map<String, Value>) -> bool {
     let lines = state.get("TimingData").and_then(|t| t.get("Lines"));
     let (mut total, mut stopped, mut moving) = (0usize, 0usize, 0usize);
@@ -382,7 +382,7 @@ fn field_is_moving(state: &Value, cars: &Map<String, Value>) -> bool {
 }
 
 impl CrashDetector {
-    /// De duur van een nieuwe melding: de instelling van de gebruiker, anders de standaardwaarde.
+    /// The duration of a new alert: the user's setting, otherwise the default.
     fn display_ms(&self) -> u64 {
         match DISPLAY_MS_SETTING.load(std::sync::atomic::Ordering::Relaxed) {
             0 => self.config.display_ms,
@@ -416,8 +416,8 @@ impl CrashDetector {
         }
     }
 
-    /// Vergeet alles (bijvoorbeeld als MultiViewer niet meer bereikbaar is, er
-    /// geen sessie loopt of er is teruggespoeld).
+    /// Forgets everything (for example if MultiViewer can no longer be reached, no
+    /// session is running or we have rewound).
     pub fn reset(&mut self) {
         self.tracks.clear();
         self.shown.clear();
@@ -440,7 +440,7 @@ impl CrashDetector {
         self.caution_at = None;
     }
 
-    /// Onthoudt waar de auto's zijn. Mag minder vaak komen dan `update`.
+    /// Remembers where the cars are. May come less often than `update`.
     pub fn note_positions(&mut self, positions: &CarPositions) {
         let at = positions.at;
         for car in &positions.cars {
@@ -461,7 +461,7 @@ impl CrashDetector {
         }
     }
 
-    /// Onthoudt sinds wanneer snelheid en toerental precies gelijk zijn.
+    /// Remembers since when speed and revs have been exactly the same.
     fn note_telemetry(&mut self, cars: &Map<String, Value>, now: i64) {
         for number in cars.keys() {
             let Some(speed) = channel(cars, number, 2) else {
@@ -476,14 +476,14 @@ impl CrashDetector {
         }
     }
 
-    /// Onthoudt wanneer er voor het laatst een gele vlag of Safety Car kwam.
+    /// Remembers when a yellow flag or Safety Car last came out.
     fn note_caution(&mut self, state: &Value, track_code: &str, now: i64) {
         let flagged = messages(state)
             .iter()
             .rev()
             .filter(|m| is_yellow_message(m))
             .find_map(|m| utc_millis(&m.utc).filter(|at| *at <= now));
-        // Alleen een verandering telt: hoe lang de eerste status al geldt weten we niet.
+        // Only a change counts: we do not know how long the first status has applied.
         let changed = self.track_code.as_deref().is_some_and(|code| code != track_code)
             && matches!(track_code, "2" | "4" | "6");
         self.track_code = Some(track_code.to_string());
@@ -514,18 +514,18 @@ impl CrashDetector {
         }
     }
 
-    /// De meldingen die nu zichtbaar zijn, oudste eerst.
+    /// The alerts now visible, oldest first.
     pub fn alerts(&self) -> Vec<CrashAlert> {
         self.shown.iter().map(|s| s.alert.clone()).collect()
     }
 
-    /// Staat deze auto nu stil op de baan?
+    /// Is this car standing still on track now?
     pub fn is_standing(&self, number: &str) -> bool {
         self.standing.contains_key(number)
     }
 
-    /// Haalt meldingen weg van auto's die weer rijden of in de pitstraat zijn. Dit
-    /// gebeurt altijd, ook onder rood of tijdens een herstart.
+    /// Removes alerts of cars that are driving again or are in the pit lane. This
+    /// always happens, also under red or during a restart.
     fn release_moved(&mut self, state: &Value, cars: &Map<String, Value>, utc: Option<&str>) {
         if utc.is_some() && self.release_utc.as_deref() == utc {
             return;
@@ -534,7 +534,7 @@ impl CrashDetector {
         let lines = state.get("TimingData").and_then(|t| t.get("Lines"));
         let needed = self.config.samples_to_recover;
         let now = utc.and_then(utc_millis);
-        // Een hangende snelheid is geen wegrijden.
+        // A frozen speed is not driving off.
         let doubtful: HashSet<String> = self
             .shown
             .iter()
@@ -542,7 +542,7 @@ impl CrashDetector {
             .chain(self.standing.keys().cloned())
             .filter(|n| !matches!(self.motion(n, now), Motion::Unknown | Motion::Driving))
             .collect();
-        // Telt de metingen waarin de auto rijdt; `false` als hij niet meer stilstaat.
+        // Counts the measurements in which the car is driving; `false` once it no longer stands still.
         let still_there = |number: &str, moving: &mut u32| {
             if flag(lines.and_then(|l| l.get(number)), "InPit") {
                 return false;
@@ -572,10 +572,10 @@ impl CrashDetector {
         self.guard_until_ms = self.guard_until_ms.max(now_ms.saturating_add(duration_ms));
     }
 
-    /// Kijkt naar de berichten van de wedstrijdleiding: een nieuw bericht over een
-    /// formatieronde of standing start zet de bewaker (opnieuw) aan. Bij de eerste
-    /// keer kijken (of na terugspoelen) beoordelen we de geschiedenis: ligt er een
-    /// recent herstartbericht, dan kan de grid nog gevuld worden.
+    /// Looks at the race control messages: a new message about a formation lap or
+    /// standing start switches the guard on (again). The first time we look (or
+    /// after rewinding) we judge the history: if there is a recent restart
+    /// message, the grid may still have to fill up.
     fn scan_messages(&mut self, state: &Value, now_ms: u64, is_race: bool, now_secs: Option<f64>) {
         let all = messages(state);
         let keys: Vec<String> = all
@@ -586,7 +586,7 @@ impl CrashDetector {
             self.messages_baselined = true;
             self.seen_messages = keys.iter().cloned().collect();
             if is_race {
-                // Alleen een herstartbericht waarna nog niet gestart is telt.
+                // Only a restart message that has not yet been followed by a start counts.
                 let recent = all
                     .iter()
                     .rev()
@@ -613,7 +613,7 @@ impl CrashDetector {
                     self.grace_until_ms = now_ms.saturating_add(self.config.start_grace_ms);
                 }
             } else if is_restart_message(message) {
-                // Een nieuwe (extra) formatieronde: de grid moet nog opnieuw volraken.
+                // A new (extra) formation lap: the grid still has to fill up again.
                 self.arm_guard(now_ms, GUARD_MS);
                 self.grid_seen = false;
                 if is_extra_lap_message(message) {
@@ -623,8 +623,8 @@ impl CrashDetector {
         }
     }
 
-    /// Verwerkt de toestand van MultiViewer (`f1LiveTimingState`) op tijdstip
-    /// `now_ms` (milliseconden, oplopend) en geeft de zichtbare meldingen terug.
+    /// Processes the state of MultiViewer (`f1LiveTimingState`) at time
+    /// `now_ms` (milliseconds, increasing) and returns the visible alerts.
     pub fn update(&mut self, state: &Value, now_ms: u64) -> Vec<CrashAlert> {
         let status = text(state.get("SessionStatus").and_then(|s| s.get("Status")));
         let session_type = text(state.get("SessionInfo").and_then(|s| s.get("Type")));
@@ -639,7 +639,7 @@ impl CrashDetector {
             s.until_ms > now_ms && !matches!((s.until_secs, now_secs), (Some(end), Some(now)) if now >= end)
         });
 
-        // Terugspoelen of vooruitspoelen: alles opnieuw beginnen.
+        // Rewinding or fast-forwarding: start everything again.
         if let (Some(previous), Some(now)) = (self.last_secs, now_secs)
             && (now - previous).abs() > SEEK_JUMP_SECS {
                 self.reset();
@@ -651,9 +651,9 @@ impl CrashDetector {
 
         let started = status == "Started";
         if started && !self.was_started {
-            // De respijttijd is voor de race-start, waarbij de auto's nog stilstaan of
-            // optrekken. Na terugspoelen (of opstarten) midden in een rijdend veld is ze
-            // niet nodig en kost ze alleen tijd: een crash wordt dan te laat gemeld.
+            // The grace period is for the race start, when the cars are still standing or
+            // accelerating. After rewinding (or starting up) in the middle of a moving field it
+            // is not needed and only costs time: a crash is then reported too late.
             let field_running = self.resumed
                 && latest.as_ref().is_some_and(|(cars, _)| field_is_moving(state, cars));
             if !field_running {
@@ -665,8 +665,8 @@ impl CrashDetector {
         }
         self.was_started = started;
 
-        // Rode vlag: bij de herstart volgen formatieronde(n); de bewaker blijft
-        // aan zolang de vlag wappert en daarna totdat de grid is gezien.
+        // Red flag: the restart comes with one or more formation laps; the guard stays
+        // on while the flag is out and after that until the grid has been seen.
         let red = track_code == "5" || status == "Aborted";
         if is_race && red {
             self.guard_until_ms = now_ms.saturating_add(GUARD_MS);
@@ -692,8 +692,8 @@ impl CrashDetector {
             self.reset_streaks();
             return self.alerts();
         };
-        // Dezelfde meting twee keer krijgen telt niet mee (gepauzeerde replay,
-        // of sneller pollen dan MultiViewer vernieuwt).
+        // Getting the same measurement twice does not count (paused replay,
+        // or polling faster than MultiViewer refreshes).
         if let Some(u) = &utc {
             if self.last_utc.as_deref() == Some(u.as_str()) {
                 return self.alerts();
@@ -705,8 +705,8 @@ impl CrashDetector {
         let lines = state.get("TimingData").and_then(|t| t.get("Lines"));
         let field = drivers(state);
 
-        // Hoeveel auto's staan stil en hoeveel rijden er? (Auto's in de pitstraat
-        // tellen niet mee.)
+        // How many cars are standing still and how many are driving? (Cars in the pit lane
+        // do not count.)
         let (mut total, mut stopped, mut moving) = (0usize, 0usize, 0usize);
         for driver in &field {
             let timing = lines.and_then(|l| l.get(&driver.number));
@@ -724,18 +724,18 @@ impl CrashDetector {
         }
         let share = |count: usize| count as f64 / total.max(1) as f64;
 
-        // Vangnet: staat het halve veld tegelijk stil, dan is dat de grid of een
-        // rode vlag en geen crash, ook zonder bericht van de wedstrijdleiding.
+        // Safety net: if half the field stands still at the same time, that is the grid or a
+        // red flag and not a crash, even without a message from race control.
         let mass_stop = stopped >= 6 && share(stopped) >= 0.6;
         if mass_stop {
             self.arm_guard(now_ms, GUARD_MS);
             self.grid_seen = true;
         } else if self.guard_active(now_ms) && stopped >= 5 && share(stopped) >= 0.5 {
-            // De grid is aan het vollopen.
+            // The grid is filling up.
             self.arm_guard(now_ms, GUARD_MS);
             self.grid_seen = true;
         }
-        // Lichten uit: de grid was vol en loopt nu leeg terwijl het veld wegrijdt.
+        // Lights out: the grid was full and now empties as the field drives off.
         if self.guard_active(now_ms)
             && self.grid_seen
             && total >= 6
@@ -744,7 +744,7 @@ impl CrashDetector {
         {
             self.grid_seen = false;
             if self.extra_laps > 0 {
-                // Dit is het wegrijden voor een extra formatieronde, niet de start.
+                // This is driving off for an extra formation lap, not the start.
                 self.extra_laps -= 1;
                 self.arm_guard(now_ms, GUARD_MS);
             } else {
@@ -757,7 +757,7 @@ impl CrashDetector {
             return self.alerts();
         }
 
-        // Hangen er veel auto's tegelijk, dan hapert de verbinding en is het geen crash.
+        // If many cars freeze at the same time, the connection is faltering and it is not a crash.
         let motions: HashMap<String, Motion> = field
             .iter()
             .filter(|d| !flag(lines.and_then(|l| l.get(&d.number)), "InPit"))
@@ -785,8 +785,8 @@ impl CrashDetector {
             };
             let rpm = channel(cars, &driver.number, 0);
 
-            // In de pitstraat mag een auto stilstaan; bij training/kwalificatie
-            // geldt dat ook voor het wachten bij het pituitrijlicht.
+            // In the pit lane a car may stand still; in practice/qualifying that
+            // also goes for waiting at the pit exit light.
             if in_pit || (!is_race_session && pit_out) {
                 track.weird = 0;
                 track.ok = 0;
@@ -805,7 +805,7 @@ impl CrashDetector {
                 }
                 track.weird = track.weird.saturating_add(1);
                 if stuck {
-                    // De lange stilstand is al de bevestiging.
+                    // The long standstill is already the confirmation.
                     track.weird = track.weird.max(self.config.samples_to_confirm);
                 }
                 if track.weird >= self.config.samples_to_confirm {
@@ -825,7 +825,7 @@ impl CrashDetector {
                         color: driver.color.clone(),
                     };
                     self.next_id += 1;
-                    // Nooit twee regels voor dezelfde auto.
+                    // Never two lines for the same car.
                     self.shown.retain(|s| s.alert.number != alert.number);
                     self.shown.push(Shown {
                         alert,
@@ -837,7 +837,7 @@ impl CrashDetector {
             } else {
                 track.weird = 0;
                 if !matches!(motion, Motion::Unknown | Motion::Driving) {
-                    // De snelheid zegt "rijdt", maar de positie of een hangende waarde niet.
+                    // The speed says "driving", but the position or a frozen value says otherwise.
                     track.ok = 0;
                     continue;
                 }
@@ -853,12 +853,12 @@ impl CrashDetector {
     }
 }
 
-/// Tijdstip in ms sinds 1970, zoals `CarPositions::at`.
+/// Time in ms since 1970, like `CarPositions::at`.
 fn utc_millis(text: &str) -> Option<i64> {
     utc_seconds(text).map(|t| (t * 1000.0).round() as i64)
 }
 
-/// Een bericht dat een herstart met formatieronde(n) aankondigt.
+/// A message that announces a restart with one or more formation laps.
 fn is_restart_message(message: &RaceControlMessage) -> bool {
     let text = message.message.to_uppercase();
     ["FORMATION LAP", "STANDING START", "RACE WILL RESUME", "RESTART"]
@@ -866,24 +866,24 @@ fn is_restart_message(message: &RaceControlMessage) -> bool {
         .any(|marker| text.contains(marker))
 }
 
-/// Een gele vlag in een sector ("YELLOW IN TRACK SECTOR 21", "DOUBLE YELLOW ...").
+/// A yellow flag in a sector ("YELLOW IN TRACK SECTOR 21", "DOUBLE YELLOW ...").
 fn is_yellow_message(message: &RaceControlMessage) -> bool {
     message.message.to_uppercase().contains("YELLOW IN TRACK SECTOR")
 }
 
-/// Het bericht dat de race gestart is.
+/// The message that the race has started.
 fn is_race_start_message(message: &RaceControlMessage) -> bool {
     message.message.trim().eq_ignore_ascii_case("RACE START")
 }
 
-/// Een bericht dat een extra formatieronde aankondigt.
+/// A message that announces an extra formation lap.
 fn is_extra_lap_message(message: &RaceControlMessage) -> bool {
     let text = message.message.to_uppercase();
     text.contains("EXTRA FORMATION LAP") || text.contains("ADDITIONAL FORMATION LAP")
 }
 
-/// Tijdstip als seconden sinds 1970, uit `2026-08-23T15:33:47(.123)(Z)`.
-/// Alleen om verschillen te meten; de tijdzone maakt niet uit.
+/// Time as seconds since 1970, from `2026-08-23T15:33:47(.123)(Z)`.
+/// Only for measuring differences; the time zone does not matter.
 pub fn utc_seconds(text: &str) -> Option<f64> {
     let text = text.trim().trim_end_matches('Z');
     let (date, time) = text.split_once('T')?;
@@ -901,7 +901,7 @@ pub fn utc_seconds(text: &str) -> Option<f64> {
     if t.next().is_some() {
         return None;
     }
-    // Dagen sinds 1970 (Howard Hinnant's algoritme).
+    // Days since 1970 (Howard Hinnant's algorithm).
     let y = if month <= 2 { year - 1 } else { year };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = y - era * 400;
@@ -997,7 +997,7 @@ mod tests {
         })
     }
 
-    /// Speelt metingen af, 250 ms uit elkaar, met unieke tijdstempels.
+    /// Plays measurements, 250 ms apart, with unique timestamps.
     struct Rig {
         det: CrashDetector,
         now: u64,
@@ -1008,7 +1008,7 @@ mod tests {
         messages: Vec<Value>,
     }
 
-    /// Tijdstempel van meting `n` (250 ms per meting, vanaf 15:00:00).
+    /// Timestamp of measurement `n` (250 ms per measurement, from 15:00:00).
     fn iso(n: u32) -> String {
         let total_ms = u64::from(n) * 250;
         let (s, ms) = (total_ms / 1000, total_ms % 1000);
@@ -1027,7 +1027,7 @@ mod tests {
                 messages: Vec::new(),
             }
         }
-        /// Een lopende race waarvan de start-respijttijd al voorbij is.
+        /// A running race whose start grace period is already over.
         fn race() -> Self {
             let mut rig = Rig::new("Started", "Race", "1");
             for _ in 0..45 {
@@ -1070,7 +1070,7 @@ mod tests {
 
     #[test]
     fn joining_a_running_field_has_no_start_grace() {
-        // Terugspoelen of opstarten midden in de race: geen 10 s wachttijd.
+        // Rewinding or starting up in the middle of the race: no 10 s wait.
         let mut rig = Rig::new("Started", "Race", "1");
         let cars = field_with_stopped(&["1"]);
         assert!(rig.ticks(2, &cars).is_empty());
@@ -1088,7 +1088,7 @@ mod tests {
 
     #[test]
     fn a_stopped_car_right_after_a_seek_into_the_start_is_not_reported_early() {
-        // Pas na het wegrijden van de grid (veld rijdt) begint de detectie zonder wachttijd.
+        // Only after driving off from the grid (field is moving) does detection start without a wait.
         let mut rig = Rig::new("Started", "Race", "1");
         let grid = field_with_stopped(&["1", "2", "3", "4", "5", "6", "7", "8"]);
         rig.ticks(8, &grid);
@@ -1096,7 +1096,7 @@ mod tests {
         assert!(rig.ticks(2, &racing).is_empty());
     }
 
-    /// Een meting die `secs` seconden verder in de meettijd ligt (sprong bij spoelen).
+    /// A measurement that is `secs` seconds further on in measurement time (jump when seeking).
     fn jump_forward(rig: &mut Rig, secs: u32) {
         rig.n += secs * 4;
     }
@@ -1106,7 +1106,7 @@ mod tests {
         let mut rig = Rig::race();
         rig.ticks(3, &stopped_one());
         assert_eq!(rig.det.alerts().len(), 1);
-        // Doorspoelen: de auto staat nog steeds stil, al minuten.
+        // Fast-forwarding: the car is still standing still, for minutes already.
         jump_forward(&mut rig, 120);
         assert!(rig.ticks(80, &stopped_one()).is_empty());
         jump_forward(&mut rig, 120);
@@ -1118,11 +1118,11 @@ mod tests {
         let mut rig = Rig::race();
         rig.ticks(2, &stopped_one());
         assert!(!rig.det.is_standing("1"));
-        // Een minuut later: de melding is weg, de auto staat er nog.
+        // A minute later: the alert is gone, the car is still there.
         assert!(rig.ticks(240, &stopped_one()).is_empty());
         assert!(rig.det.is_standing("1"));
         assert!(!rig.det.is_standing("44"));
-        // Wegrijden telt ook onder rood, als er niet op crashes gelet wordt.
+        // Driving off also counts under red, when we are not watching for crashes.
         rig.track = "5";
         rig.ticks(3, &[car("1", 120.0), car("44", 120.0)]);
         assert!(rig.det.is_standing("1"));
@@ -1163,8 +1163,8 @@ mod tests {
         let mut rig = Rig::race();
         rig.ticks(3, &stopped_one());
         assert_eq!(rig.det.alerts().len(), 1);
-        // Een uur snel afspelen: in echte tijd nog maar een paar seconden verder, in
-        // meettijd ruim voorbij de 30 seconden (maar zonder sprong groter dan 10 s).
+        // An hour of fast playback: in real time only a few seconds further on, in
+        // measurement time well past the 30 seconds (but without a jump larger than 10 s).
         let mut alerts = rig.det.alerts();
         for _ in 0..30 {
             rig.n += 4 * 8;
@@ -1210,7 +1210,7 @@ mod tests {
 
     #[test]
     fn no_detection_during_formation_lap_or_on_the_grid() {
-        // Voor de start staat de sessie op Inactive; de auto's staan stil op de grid.
+        // Before the start the session is Inactive; the cars stand still on the grid.
         let mut rig = Rig::new("Inactive", "Race", "1");
         let grid = [car("1", 0.0), car("44", 0.0), car("63", 0.0)];
         assert!(rig.ticks(200, &grid).is_empty());
@@ -1222,17 +1222,17 @@ mod tests {
         let grid = [car("1", 0.0), car("44", 0.0)];
         rig.ticks(20, &grid);
         rig.status = "Started";
-        // Lichten uit: nog 10 seconden respijt, ook als een auto blijft staan.
+        // Lights out: another 10 seconds of grace, even if a car stays put.
         assert!(rig.ticks(39, &grid).is_empty());
-        // Daarna telt het wel: auto's die blijven staan worden gemeld.
+        // After that it does count: cars that stay put are reported.
         let alerts = rig.ticks(6, &grid);
         assert_eq!(alerts.len(), 2);
     }
 
     #[test]
     fn grace_starts_again_after_a_restart() {
-        // Een sessie die zonder rode vlag opnieuw begint (bijvoorbeeld afgebroken
-        // training): 10 seconden respijt, daarna telt het weer.
+        // A session that starts again without a red flag (for example an interrupted
+        // practice): 10 seconds of grace, after that it counts again.
         let mut rig = Rig::race();
         rig.status = "Inactive";
         assert!(rig.ticks(40, &stopped_one()).is_empty());
@@ -1259,7 +1259,7 @@ mod tests {
         let mut pit = car("1", 0.0);
         pit.in_pit = true;
         assert!(rig.ticks(40, &[pit]).is_empty());
-        // Weer de baan op en daar stilvallen: nu wel.
+        // Back on track and coming to a halt there: now it does count.
         assert_eq!(rig.ticks(4, &[car("1", 0.0)]).len(), 1);
     }
 
@@ -1301,7 +1301,7 @@ mod tests {
     fn an_alert_is_not_repeated_while_the_car_stays_put() {
         let mut rig = Rig::race();
         assert_eq!(rig.ticks(4, &stopped_one()).len(), 1);
-        // Na de weergavetijd verdwijnt hij en komt niet terug.
+        // After the display time it goes and does not come back.
         assert!(rig.ticks(130, &stopped_one()).is_empty());
         assert_eq!(rig.det.next_id, 2);
     }
@@ -1320,14 +1320,14 @@ mod tests {
         let mut rig = Rig::race();
         rig.ticks(3, &stopped_one());
         let shown_at = rig.now;
-        // Net voor de 30 seconden: nog zichtbaar.
+        // Just before the 30 seconds: still visible.
         let mut alerts = Vec::new();
         while rig.now + STEP_MS < shown_at + DISPLAY_MS {
             alerts = rig.tick(&stopped_one());
         }
         assert_eq!(rig.now, shown_at + DISPLAY_MS - STEP_MS);
         assert_eq!(alerts.len(), 1);
-        // Op 30 seconden is hij weg.
+        // At 30 seconds it is gone.
         let alerts = rig.tick(&stopped_one());
         assert_eq!(rig.now, shown_at + DISPLAY_MS);
         assert!(alerts.is_empty());
@@ -1403,7 +1403,7 @@ mod tests {
         let driving = [car("1", 200.0), car("44", 250.0)];
         rig.ticks(41, &driving);
         rig.messages.push(rc(11, "RACE START"));
-        // Nog 10 seconden respijt na de start.
+        // Another 10 seconds of grace after the start.
         assert!(rig.ticks(30, &stopped_one()).is_empty());
         assert_eq!(rig.ticks(16, &stopped_one()).len(), 1);
     }
@@ -1443,7 +1443,7 @@ mod tests {
         assert_eq!(speed_limit("", "1"), 10.0);
         assert_eq!(speed_limit(" race ", "1"), 30.0);
 
-        // 20 km/u: in een race onder groen te langzaam, onder de safety car niet.
+        // 20 km/h: too slow in a race under green, but not under the safety car.
         let mut green = Rig::race();
         assert_eq!(green.ticks(4, &[car("1", 20.0)]).len(), 1);
         let mut sc = Rig::race();
@@ -1473,14 +1473,14 @@ mod tests {
             let utc_new = format!("b{i}");
             let mut s = state("Started", "Race", "1", &utc_new, &stopped_one());
             let old = state("Started", "Race", "1", &utc_old, &[car("1", 250.0), car("44", 250.0)]);
-            // Nieuwe regel staat eerst, oude erna: de nieuwste (hoogste Utc) telt.
+            // New entry comes first, old one after it: the newest (highest Utc) counts.
             let mut entries = s["CarData"]["Entries"].as_array().unwrap().clone();
             entries.push(old["CarData"]["Entries"][0].clone());
             s["CarData"]["Entries"] = Value::Array(entries);
             rig.now += STEP_MS;
             rig.det.update(&s, rig.now);
         }
-        // Per meting stond de oude regel (a) achter de nieuwe (b): b is de nieuwste.
+        // In each measurement the old entry (a) came after the new one (b): b is the newest.
         assert_eq!(rig.det.alerts().len(), 1);
     }
 
@@ -1525,7 +1525,7 @@ mod tests {
     #[test]
     fn a_car_without_data_is_not_reported() {
         let mut rig = Rig::race();
-        // Auto 1 ontbreekt in de autodata.
+        // Car 1 is missing from the car data.
         assert!(rig.ticks(20, &[car("44", 250.0)]).is_empty());
     }
 
@@ -1550,17 +1550,17 @@ mod tests {
         assert_eq!(rig.det.alerts().len(), 1);
         rig.det.reset();
         assert!(rig.det.alerts().is_empty());
-        // Na een reset geldt de start-respijttijd opnieuw.
+        // After a reset the start grace period applies again.
         assert!(rig.ticks(30, &stopped_one()).is_empty());
     }
 
-    // ---------- herstart na een rode vlag ----------
+    // ---------- restart after a red flag ----------
 
     fn nums() -> Vec<&'static str> {
         vec!["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"]
     }
 
-    /// Een veld van 20 auto's; `speeds` bepaalt per nummer de snelheid.
+    /// A field of 20 cars; `speeds` determines the speed for each number.
     fn field(speed_of: impl Fn(usize) -> f64) -> Vec<Car> {
         nums().into_iter().enumerate().map(|(i, n)| car(n, speed_of(i))).collect()
     }
@@ -1573,7 +1573,7 @@ mod tests {
         rig.track = "1";
     }
 
-    /// Auto's die een voor een hun plek op de grid innemen: elke seconde komt er een tot stilstand.
+    /// Cars taking their places on the grid one by one: every second one comes to a standstill.
     fn take_grid_places(rig: &mut Rig, alerts: &mut Vec<CrashAlert>) {
         for stopped in 0..=20usize {
             for _ in 0..4 {
@@ -1588,19 +1588,19 @@ mod tests {
         let mut rig = Rig::race();
         red_flag_and_restart(&mut rig);
         let mut alerts = Vec::new();
-        // Formatieronde: iedereen rijdt rond.
+        // Formation lap: everyone drives round.
         for _ in 0..200 {
             alerts.extend(rig.tick(&field(|_| 140.0)));
         }
         take_grid_places(&mut rig, &mut alerts);
-        // Een tijd stilstaan op de grid, dan lichten uit.
+        // Standing still on the grid for a while, then lights out.
         for _ in 0..80 {
             alerts.extend(rig.tick(&field(|_| 0.0)));
         }
         for _ in 0..12 {
             alerts.extend(rig.tick(&field(|_| 90.0)));
         }
-        assert!(alerts.is_empty(), "onterechte meldingen: {alerts:?}");
+        assert!(alerts.is_empty(), "unjustified alerts: {alerts:?}");
     }
 
     #[test]
@@ -1615,12 +1615,12 @@ mod tests {
         for _ in 0..40 {
             alerts.extend(rig.tick(&field(|_| 0.0)));
         }
-        // Lichten uit, het veld rijdt weg.
+        // Lights out, the field drives off.
         for _ in 0..60 {
             alerts.extend(rig.tick(&field(|_| 150.0)));
         }
         assert!(alerts.is_empty());
-        // Een auto valt stil: nu wel een melding.
+        // A car comes to a halt: now there is an alert.
         let alerts = rig.ticks(4, &field(|i| if i == 3 { 0.0 } else { 150.0 }));
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].number, "4");
@@ -1638,8 +1638,8 @@ mod tests {
         for _ in 0..40 {
             alerts.extend(rig.tick(&field(|_| 0.0)));
         }
-        // De wedstrijdleiding kondigt een extra formatieronde aan: de auto's rijden weer weg
-        // (dat lijkt op lichten uit) en nemen daarna opnieuw hun plek in.
+        // Race control announces an extra formation lap: the cars drive off again
+        // (which looks like lights out) and then take their places again.
         rig.messages.push(json!({ "Utc": iso(rig.n), "Lap": 4, "Category": "Other",
                                   "Message": "EXTRA FORMATION LAP" }));
         for _ in 0..40 {
@@ -1655,13 +1655,13 @@ mod tests {
         for _ in 0..12 {
             alerts.extend(rig.tick(&field(|_| 90.0)));
         }
-        assert!(alerts.is_empty(), "onterechte meldingen: {alerts:?}");
+        assert!(alerts.is_empty(), "unjustified alerts: {alerts:?}");
     }
 
     #[test]
     fn a_restart_message_alone_also_guards_the_grid() {
-        // Geen rode vlag gezien (bijvoorbeeld de app startte net), maar de
-        // wedstrijdleiding meldt een standing start.
+        // No red flag seen (for example the app has only just started), but
+        // race control reports a standing start.
         let mut rig = Rig::race();
         rig.messages.push(json!({ "Utc": iso(rig.n), "Lap": 3, "Category": "Other",
                                   "Message": "STANDING START" }));
@@ -1676,7 +1676,7 @@ mod tests {
     #[test]
     fn messages_that_were_already_there_do_not_arm_the_guard() {
         let mut rig = Rig::race();
-        // Een oud bericht (uren geleden) bij het opstarten.
+        // An old message (hours ago) at start-up.
         rig.det.reset();
         rig.messages.push(json!({ "Utc": "2026-08-23T11:00:00", "Lap": 3,
                                   "Message": "STANDING START" }));
@@ -1690,7 +1690,7 @@ mod tests {
         rig.det.reset();
         rig.messages.push(json!({ "Utc": iso(rig.n), "Lap": 3,
                                   "Message": "STANDING START" }));
-        // Eerste 2,5 minuten (HISTORY_GUARD_MS): geen meldingen, ook niet voor een stilstaande auto.
+        // First 2.5 minutes (HISTORY_GUARD_MS): no alerts, not even for a car standing still.
         rig.ticks(45, &field(|_| 140.0));
         assert!(rig.ticks(20, &field(|i| if i == 0 { 0.0 } else { 140.0 })).is_empty());
         rig.ticks(600, &field(|_| 140.0));
@@ -1699,7 +1699,7 @@ mod tests {
 
     #[test]
     fn mass_stop_is_a_safety_net_without_any_message() {
-        // Het halve veld staat tegelijk stil (grid of rode vlag) zonder dat we iets wisten.
+        // Half the field stands still at once (grid or red flag) without us knowing anything.
         let mut rig = Rig::race();
         let alerts = rig.ticks(40, &field(|_| 0.0));
         assert!(alerts.is_empty());
@@ -1719,7 +1719,7 @@ mod tests {
     fn without_a_grid_the_guard_expires_after_a_few_minutes() {
         let mut rig = Rig::race();
         red_flag_and_restart(&mut rig);
-        // Een herstart zonder dat de grid zich vult (bijvoorbeeld terugspoelen midden in de race).
+        // A restart without the grid filling up (for example rewinding in the middle of the race).
         assert!(rig.ticks(40, &field(|i| if i == 0 { 0.0 } else { 140.0 })).is_empty());
         rig.ticks(1000, &field(|_| 140.0));
         assert_eq!(rig.ticks(4, &field(|i| if i == 0 { 0.0 } else { 140.0 })).len(), 1);
@@ -1730,7 +1730,7 @@ mod tests {
         let mut rig = Rig::race();
         rig.ticks(4, &stopped_one());
         assert_eq!(rig.det.alerts().len(), 1);
-        // Terugspoelen: de meettijd springt een half uur terug.
+        // Rewinding: the measurement time jumps back half an hour.
         rig.now += STEP_MS;
         let s = state("Started", "Race", "1", "2026-08-23T14:30:00.000Z", &stopped_one());
         assert!(rig.det.update(&s, rig.now).is_empty());
@@ -1741,7 +1741,7 @@ mod tests {
         let mut rig = Rig::race();
         rig.ticks(4, &stopped_one());
         assert_eq!(rig.det.alerts().len(), 1);
-        // 8 seconden verder (bijvoorbeeld versneld afspelen): geen reset, melding blijft.
+        // 8 seconds further on (for example fast playback): no reset, the alert stays.
         let start = rig.n;
         rig.now += STEP_MS;
         let s = state("Started", "Race", "1", &iso(start + 32), &stopped_one());
@@ -1769,7 +1769,7 @@ mod tests {
         assert_eq!(utc_seconds("1970-01-02T00:00:01Z"), Some(86_401.0));
         assert_eq!(utc_seconds("2026-08-23T15:33:47"), Some(1_787_499_227.0));
         assert_eq!(utc_seconds("2026-08-23T15:33:47.250Z"), Some(1_787_499_227.25));
-        // Verschil over middernacht en maandgrens.
+        // Difference across midnight and the end of a month.
         let a = utc_seconds("2026-02-28T23:59:59").unwrap();
         let b = utc_seconds("2026-03-01T00:00:01").unwrap();
         assert_eq!(b - a, 2.0);
@@ -1788,24 +1788,24 @@ mod tests {
         }
     }
 
-    /// Eén seconde: vier metingen en één keer de posities.
+    /// One second: four measurements and the positions once.
     fn second(rig: &mut Rig, cars: &[Car], places: &[(&str, i32, i32)]) -> Vec<CrashAlert> {
         rig.det.note_positions(&at_positions(&iso(rig.n + 1), places));
         rig.ticks(4, cars)
     }
 
-    /// Een auto met een snelheid en toerental die per meting verschillen, zoals tijdens het rijden.
+    /// A car with a speed and revs that differ in each measurement, as when driving.
     fn driving(num: &'static str, n: u32) -> Car {
         Car { rpm: 9_000.0 + f64::from(n % 7) * 100.0, ..car(num, 200.0 + f64::from(n % 5)) }
     }
 
-    /// Bearman, Japan 2026 (OpenF1): vanaf 05:47:50 staat de auto stil, maar tot 05:48:25
-    /// blijft de telemetrie hangen op 93 km/u en 9843 toeren.
+    /// Bearman, Japan 2026 (OpenF1): from 05:47:50 the car stands still, but until 05:48:25
+    /// the telemetry stays frozen at 93 km/h and 9843 rpm.
     fn hanging_crash() -> (Rig, Vec<u32>) {
         hanging_crash_with(|_, _| {})
     }
 
-    /// Hetzelfde, met iets dat elke seconde kan gebeuren (een vlag).
+    /// The same, with something that can happen every second (a flag).
     fn hanging_crash_with(event: impl Fn(&mut Rig, u32)) -> (Rig, Vec<u32>) {
         let mut rig = Rig::race();
         let mut reported = Vec::new();
@@ -1829,9 +1829,9 @@ mod tests {
     fn a_crash_with_hanging_telemetry_is_reported_from_the_position() {
         let (mut rig, reported) = hanging_crash();
         assert!((6..=9).contains(&reported[0]), "{reported:?}");
-        // De melding blijft staan: 93 km/u is geen wegrijden.
+        // The alert stays: 93 km/h is not driving off.
         assert_eq!(reported.len() as u32, 21 - reported[0]);
-        // Als de telemetrie alsnog op 0 springt, komt er geen tweede melding.
+        // If the telemetry jumps to 0 after all, there is no second alert.
         for s in 0..40 {
             let cars = [Car { rpm: 0.0, ..car("1", 0.0) }, driving("44", s)];
             second(&mut rig, &cars, &[("1", -11936, 2475), ("44", s as i32 * 600, 0)]);
@@ -1846,7 +1846,7 @@ mod tests {
 
     #[test]
     fn a_yellow_flag_confirms_a_hanging_crash_at_once() {
-        // Zoals bij Bearman: de vlag komt vier seconden na de klap.
+        // As with Bearman: the flag comes four seconds after the impact.
         let (_, reported) = hanging_crash_with(|rig, s| {
             if s == 5 {
                 let message = yellow(rig);
@@ -1854,10 +1854,10 @@ mod tests {
             }
         });
         assert_eq!(reported[0], 5);
-        // Ook als alleen de baanstatus verandert.
+        // Also if only the track status changes.
         let (_, reported) = hanging_crash_with(|rig, s| if s == 4 { rig.track = "2" });
         assert_eq!(reported[0], 4);
-        // Kwam de vlag al eerder, dan is een korte stilstand genoeg.
+        // If the flag came earlier, a short standstill is enough.
         let (_, reported) = hanging_crash_with(|rig, s| {
             if s == 1 {
                 let message = yellow(rig);
@@ -1869,7 +1869,7 @@ mod tests {
 
     #[test]
     fn a_position_that_drifts_after_a_crash_still_counts_as_standing_still() {
-        // Sainz, Oostenrijk 2026: 188 km/u bleef staan en de positie dreef 2,3 m/s weg.
+        // Sainz, Austria 2026: 188 km/h stayed put and the position drifted away at 2.3 m/s.
         let mut rig = Rig::race();
         for s in 0..4u32 {
             let cars = [driving("1", s), driving("44", s)];
@@ -1900,7 +1900,8 @@ mod tests {
 
     #[test]
     fn three_cars_that_drop_out_together_under_yellow_are_no_crash() {
-        // Groot-Brittannië 2026: drie auto's vielen tegelijk drie seconden weg, vlak bij een gele vlag.
+        // Great Britain 2026: three cars dropped out at once for three seconds, close to a yellow
+        // flag.
         let mut rig = Rig::race();
         for s in 0..16u32 {
             if s == 9 {
@@ -1924,14 +1925,14 @@ mod tests {
     fn a_hanging_position_or_hanging_telemetry_alone_is_no_crash() {
         let mut rig = Rig::race();
         for s in 0..30 {
-            // 1: de positie hangt maar de telemetrie leeft. 44: andersom.
+            // 1: the position is frozen but the telemetry is live. 44: the other way round.
             let cars = [driving("1", s), car("44", 250.0)];
             let places = [("1", 100, 100), ("44", s as i32 * 600, 0)];
             assert!(second(&mut rig, &cars, &places).is_empty());
         }
     }
 
-    /// Gasly, Australië 2026: elke paar ronden viel het hele signaal een paar seconden weg.
+    /// Gasly, Australia 2026: every few laps the whole signal dropped out for a few seconds.
     #[test]
     fn a_signal_that_drops_out_for_a_few_seconds_is_no_crash() {
         let mut rig = Rig::race();
@@ -1964,7 +1965,7 @@ mod tests {
         jump_forward(&mut rig, 120);
         for s in 0..20 {
             let cars = [Car { rpm: 9_843.0, ..car("1", 93.0) }, driving("44", s)];
-            // De eerste posities na de sprong komen pas na de eerste metingen.
+            // The first positions after the jump only come after the first measurements.
             assert!(second(&mut rig, &cars, &[("1", -11936, 2475), ("44", s as i32 * 600, 0)]).is_empty());
         }
     }

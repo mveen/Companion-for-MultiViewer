@@ -1,18 +1,18 @@
-//! De regisseur: zet de onboard van een andere coureur op het regisseurscherm.
+//! The Director: puts another driver's onboard on the Director's screen.
 //!
-//! MultiViewer kan de coureur van een open speler niet veranderen. Wisselen gaat dus zo:
-//! een nieuwe onboard openen op precies dezelfde plek maar verborgen achter de oude (die
-//! ligt even bovenop), gedempt, wachten tot hij speelt, met MultiViewer's sync gelijkzetten
-//! met het hoofdbeeld en controleren dat dat lukte (een nieuwe speler begint vaak bij het
-//! begin van de uitzending), weer laten spelen, geluid overnemen, naar voren halen en dan de
-//! oude sluiten. Het laden zie je zo niet: de oude onboard blijft in beeld tot de nieuwe klaar
-//! is. Komt hij niet gelijk te staan, dan gaat de wissel niet door: liever geen wissel dan het
-//! begin van de uitzending in beeld.
+//! MultiViewer cannot change the driver of an open player. So switching works like this:
+//! open a new onboard in exactly the same place but hidden behind the old one (which is
+//! briefly on top), muted, wait until it plays, sync it with the main picture using
+//! MultiViewer's sync and check that this worked (a new player often starts at the
+//! beginning of the broadcast), let it play again, take over the sound, bring it to the front
+//! and then close the old one. That way you do not see the loading: the old onboard stays on
+//! screen until the new one is ready. If it does not get in sync, the switch does not go
+//! ahead: better no switch than the beginning of the broadcast on screen.
 //!
-//! MultiViewer opent een nieuw venster altijd op het zichtbare bureaublad. Staat de onboard op
-//! een ander bureaublad, dan wisselt de regisseur niet tot je terug bent (`desktops.rs`).
+//! MultiViewer always opens a new window on the visible desktop. If the onboard is on
+//! another desktop, the Director does not switch until you are back (`desktops.rs`).
 //!
-//! Welke coureur er komt, beslist het regisseurvenster (`src/lib/director.ts`).
+//! Which driver comes up is decided by the Director window (`src/lib/director.ts`).
 
 use crate::common::http_client;
 use crate::desktops::{self, SystemWindow};
@@ -29,20 +29,20 @@ const PLAYERS: &str = "{ players { id type fullscreen alwaysOnTop maintainAspect
      state { paused muted volume live currentTime interpolatedCurrentTime } \
      driverData { tla } streamData { contentId title } } }";
 
-/// Zo lang wachten we hooguit tot de nieuwe speler in de lijst staat.
+/// How long we wait at most until the new player is in the list.
 const APPEAR_MAX: Duration = Duration::from_secs(10);
-/// Zo lang wachten we hooguit tot hij echt speelt.
+/// How long we wait at most until it is really playing.
 const PLAY_MAX: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(150);
-/// Zo lang na een wissel zet de gewone synchronisatie niet alles opnieuw gelijk.
+/// For this long after a switch the normal synchronisation does not sync everything again.
 const QUIET_SYNC: Duration = Duration::from_secs(30);
-/// Na een sync zo lang wachten voordat we kijken of hij aankwam.
+/// How long to wait after a sync before we check whether it arrived.
 const AFTER_SYNC: Duration = Duration::from_millis(1500);
-/// Zo vaak proberen we de nieuwe onboard gelijk te zetten.
+/// How often we try to sync the new onboard.
 const SYNC_TRIES: u32 = 3;
-/// Binnen zoveel seconden van het hoofdbeeld telt de nieuwe onboard als gelijk.
+/// Within this many seconds of the main picture the new onboard counts as in sync.
 const LINED_UP_S: f64 = 5.0;
-/// Zo lang liggen nieuw en oud even op elkaar, zodat het nieuwe beeld al getekend is.
+/// How long new and old briefly overlap, so that the new picture has already been drawn.
 const REVEAL_PAUSE: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -105,7 +105,7 @@ pub fn parse_players(body: &Value) -> Vec<MvPlayer> {
         .collect()
 }
 
-/// Het regisseurscherm: de gekozen onboard, anders de eerste open onboard.
+/// The Director's screen: the chosen onboard, otherwise the first open onboard.
 pub fn pick_screen<'a>(players: &'a [MvPlayer], chosen: Option<&str>) -> Option<&'a MvPlayer> {
     chosen
         .and_then(|id| players.iter().find(|p| p.onboard && p.id == id))
@@ -116,8 +116,8 @@ fn normalise(title: &str) -> String {
     title.trim().to_uppercase()
 }
 
-/// Het scherm waar de onboard gelijk mee moet lopen: het scherm dat Companion volgt,
-/// anders de internationale feed, anders het eerste scherm dat geen onboard is.
+/// The screen the onboard has to be in sync with: the screen Companion follows,
+/// otherwise the international feed, otherwise the first screen that is not an onboard.
 pub fn pick_lead<'a>(players: &'a [MvPlayer], lead_title: &str) -> Option<&'a MvPlayer> {
     let wanted = normalise(lead_title);
     let others = || players.iter().filter(|p| !p.onboard);
@@ -127,7 +127,7 @@ pub fn pick_lead<'a>(players: &'a [MvPlayer], lead_title: &str) -> Option<&'a Mv
         .or_else(|| others().next())
 }
 
-/// Wat MultiViewer nodig heeft om een onboard van `tla` op de plek van `old` te openen.
+/// What MultiViewer needs to open an onboard of `tla` in the place of `old`.
 pub fn create_input(old: &MvPlayer, content_id: &str, tla: &str) -> Value {
     let mut input = json!({
         "contentId": content_id,
@@ -144,15 +144,15 @@ pub fn create_input(old: &MvPlayer, content_id: &str, tla: &str) -> Value {
     input
 }
 
-/// Is deze onboard nu te zien, of staat hij op een ander bureaublad (of geminimaliseerd)?
-/// Bij twijfel (plek onbekend, schermvullend) telt hij als zichtbaar.
+/// Can this onboard be seen now, or is it on another desktop (or minimised)?
+/// When in doubt (place unknown, full screen) it counts as visible.
 pub fn is_on_screen(player: &MvPlayer, windows: &[SystemWindow]) -> bool {
     let num = |k: &str| player.bounds.get(k).and_then(Value::as_f64);
     let (Some(x), Some(y), Some(w), Some(h)) = (num("x"), num("y"), num("width"), num("height")) else { return true };
     player.fullscreen || desktops::on_screen(windows, &Rect::new(x, y, w, h)).unwrap_or(true)
 }
 
-/// Een coureurscode zoals F1 die gebruikt: drie letters.
+/// A driver code as F1 uses it: three letters.
 pub fn valid_tla(tla: &str) -> bool {
     tla.len() == 3 && tla.chars().all(|c| c.is_ascii_uppercase())
 }
@@ -162,9 +162,9 @@ pub fn valid_tla(tla: &str) -> bool {
 pub struct Screen {
     pub id: String,
     pub tla: String,
-    /// Dit is het regisseurscherm.
+    /// This is the Director's screen.
     pub director: bool,
-    /// Staat op een bureaublad dat nu te zien is.
+    /// Is on a desktop that can be seen now.
     pub on_screen: bool,
 }
 
@@ -172,9 +172,9 @@ pub struct Screen {
 #[serde(rename_all = "camelCase")]
 pub struct Cut {
     pub tla: String,
-    /// Hoe lang de wissel duurde, in milliseconden.
+    /// How long the switch took, in milliseconds.
     pub ms: u64,
-    /// Seconden dat de nieuwe speler werd bijgespoeld (0 = niet nodig of live).
+    /// Seconds the new player was seeked to catch up (0 = not needed or live).
     pub seeked: f64,
 }
 
@@ -204,12 +204,12 @@ impl Director {
         }
     }
 
-    /// Met kortere wachttijden, en los van wat er op deze computer open staat (voor tests).
+    /// With shorter waiting times, and independent of what is open on this computer (for tests).
     pub fn with_limits(url: String, appear_max: Duration, play_max: Duration) -> Self {
         Director { appear_max, play_max, after_sync: Duration::from_millis(200), windows: Vec::new, ..Director::new(url) }
     }
 
-    /// Met een nagebootste lijst vensters (voor tests).
+    /// With a simulated list of windows (for tests).
     pub fn with_windows(self, windows: fn() -> Vec<SystemWindow>) -> Self {
         Director { windows, ..self }
     }
@@ -236,7 +236,7 @@ impl Director {
         *self.screen.lock().unwrap_or_else(|e| e.into_inner()) = id;
     }
 
-    /// De open onboards, met welke het regisseurscherm is.
+    /// The open onboards, with which one is the Director's screen.
     pub async fn screens(&self) -> Result<Vec<Screen>, String> {
         let players = self.players().await?;
         let chosen = self.chosen();
@@ -249,12 +249,12 @@ impl Director {
             .collect())
     }
 
-    /// Maakt deze onboard het regisseurscherm.
+    /// Makes this onboard the Director's screen.
     pub fn choose(&self, id: String) {
         self.set_chosen(Some(id));
     }
 
-    /// Zet de onboard van `tla` op het regisseurscherm.
+    /// Puts the onboard of `tla` on the Director's screen.
     pub async fn cut(&self, syncer: &Syncer, tla: &str) -> Result<Cut, String> {
         if !valid_tla(tla) {
             return Err(format!("unknown driver: {tla}"));
@@ -280,9 +280,9 @@ impl Director {
             .ok_or("noContent")?;
         let lead = pick_lead(&before, &syncer.status().lead).cloned();
 
-        // De gewone synchronisatie zou over 8 s alle schermen opnieuw gelijkzetten: dat doen we zelf.
+        // The normal synchronisation would sync all screens again in 8 s: we do that ourselves.
         syncer.quiet_for(QUIET_SYNC);
-        // De nieuwe onboard laadt verborgen achter de oude: die moet daarvoor even bovenop liggen.
+        // The new onboard loads hidden behind the old one, which has to be on top briefly for this.
         if !old.always_on_top {
             let _ = self.set_on_top(&old.id, true).await;
         }
@@ -303,8 +303,8 @@ impl Director {
         };
         let sync_lead = lead.as_ref().filter(|_| !fresh.live);
         if !playing {
-            // Speelt hij niet zolang hij bedekt is, dan moet hij naar voren. Eerst nog zeggen
-            // waar hij moet zijn, zodat het begin van de uitzending niet in beeld komt.
+            // If it does not play while it is covered, it has to come to the front. First tell it
+            // where it has to be, so that the beginning of the broadcast does not come on screen.
             if let Some(lead) = sync_lead {
                 self.sync(&lead.id).await;
             }
@@ -318,24 +318,24 @@ impl Director {
         if let Some(lead) = sync_lead {
             match self.line_up(&fresh.id, lead).await {
                 Some(by) => seeked = by,
-                // Nooit een onboard laten zien die ergens anders in de uitzending zit.
+                // Never show an onboard that is somewhere else in the broadcast.
                 None => return self.abandon(&old, Some(fresh.id.clone()), "notSynced".to_string()).await,
             }
-            // Na het spoelen eerst weer echt laten spelen: anders zie je nog even het oude beeld.
+            // After seeking, first let it really play again: else you briefly see the old picture.
             let _ = self.wait_moving(&fresh.id, self.play_max / 3).await;
         }
-        // Geluid zoals de oude onboard had, zodat er niet ineens een motor door de kamer brult.
+        // Sound as the old onboard had it, so that an engine does not suddenly roar through the room.
         let _ = self.set_muted(&fresh.id, old.muted).await;
         if let Some(volume) = old.volume {
             let _ = self
                 .post("mutation($id: ID!, $v: Float!) { playerSetVolume(id: $id, volume: $v) }", json!({ "id": fresh.id, "v": volume }))
                 .await;
         }
-        // Nu pas in beeld: bovenop de oude, dan de oude weg.
+        // Only now on screen: on top of the old one, then the old one goes.
         let _ = self.set_on_top(&fresh.id, true).await;
         tokio::time::sleep(REVEAL_PAUSE).await;
         if !self.close(&old.id).await {
-            // De oude gaat niet dicht: liever de oude houden dan twee onboards open laten staan.
+            // The old one does not close: better to keep the old one than to leave two onboards open.
             return self.abandon(&old, Some(fresh.id.clone()), "notClosed".to_string()).await;
         }
         if !old.always_on_top {
@@ -354,7 +354,7 @@ impl Director {
         self.post("mutation($id: ID!, $m: Boolean) { playerSetMuted(id: $id, muted: $m) }", json!({ "id": id, "m": muted })).await
     }
 
-    /// Mislukt: de half geopende speler weer sluiten, de oude blijft staan zoals hij was.
+    /// Failed: close the half-opened player again, the old one stays as it was.
     async fn abandon(&self, old: &MvPlayer, id: Option<String>, why: String) -> Result<Cut, String> {
         if let Some(id) = id {
             let _ = self.delete(&id).await;
@@ -363,14 +363,14 @@ impl Director {
         Err(why)
     }
 
-    /// Na een mislukte wissel: de oude onboard zoals hij was.
+    /// After a failed switch: the old onboard as it was.
     async fn restore_old(&self, old: &MvPlayer) {
         if !old.always_on_top {
             let _ = self.set_on_top(&old.id, false).await;
         }
     }
 
-    /// Hoe ver de speler `id` voor (of achter) het hoofdbeeld loopt, in seconden.
+    /// How far player `id` is ahead of (or behind) the main picture, in seconds.
     async fn ahead(&self, id: &str, lead: &str) -> Option<f64> {
         let now = self.players().await.ok()?;
         let a = now.iter().find(|p| p.id == id)?.time?;
@@ -383,11 +383,11 @@ impl Director {
         tokio::time::sleep(self.after_sync).await;
     }
 
-    /// Zet de nieuwe onboard gelijk met het hoofdbeeld: met MultiViewer's eigen sync, en
-    /// gecontroleerd. Een nieuwe speler begint vaak bij het begin van de uitzending en negeert
-    /// soms de eerste sync. Lukt het met sync niet, dan spoelen we hem zelf naar de tijd van het
-    /// hoofdbeeld en syncen nog eens. Geeft terug hoeveel seconden er zelf gespoeld is, of
-    /// niets als hij niet gelijk kwam te staan.
+    /// Syncs the new onboard with the main picture: with MultiViewer's own sync, and
+    /// checked. A new player often starts at the beginning of the broadcast and sometimes ignores
+    /// the first sync. If sync does not work, we seek it to the time of the main picture
+    /// ourselves and sync once more. Returns how many seconds we seeked ourselves, or
+    /// nothing if it did not get in sync.
     async fn line_up(&self, id: &str, lead: &MvPlayer) -> Option<f64> {
         let mut seeked = 0.0;
         for attempt in 1..=SYNC_TRIES {
@@ -413,8 +413,8 @@ impl Director {
         self.post("mutation($id: ID!) { playerDelete(id: $id) }", json!({ "id": id })).await
     }
 
-    /// Sluit een speler, zo nodig met een tweede poging. Is hij al weg (de gebruiker sloot
-    /// hem), dan is dat ook goed.
+    /// Closes a player, with a second attempt if needed. If it is already gone (the user closed
+    /// it), that is fine too.
     async fn close(&self, id: &str) -> bool {
         for _ in 0..2 {
             if self.delete(id).await.is_ok() {
@@ -427,10 +427,10 @@ impl Director {
         false
     }
 
-    /// Wacht tot de nieuwe onboard van `tla` er is (meteen gedempt) en zijn beeld loopt. Andere
-    /// nieuwe schermen zijn van de gebruiker: daar blijven we af. Loopt het na
-    /// een derde van de wachttijd nog niet, dan geven we hem terug met `false`: misschien laadt
-    /// MultiViewer een bedekt venster niet. Bij een fout: de id (als die er al was) en de reden.
+    /// Waits until the new onboard of `tla` is there (muted at once) and its picture is running.
+    /// Other new screens belong to the user: we leave those alone. If it is not running yet after
+    /// a third of the waiting time, we return it with `false`: perhaps MultiViewer does not load
+    /// a covered window. On an error: the id (if it was already there) and the reason.
     async fn wait_until_playing(&self, known: &[String], tla: &str) -> Result<(MvPlayer, bool), (Option<String>, String)> {
         let start = Instant::now();
         let fresh = loop {
@@ -450,8 +450,8 @@ impl Director {
         }
     }
 
-    /// Wacht tot het beeld van speler `id` loopt: de tijd loopt twee metingen achter elkaar
-    /// door. Live, of als alles op pauze staat, is een bekende tijd genoeg.
+    /// Waits until the picture of player `id` is running: the time moves on two measurements in a
+    /// row. Live, or if everything is paused, a known time is enough.
     async fn wait_moving(&self, id: &str, max: Duration) -> Option<MvPlayer> {
         let start = Instant::now();
         let mut last: Option<f64> = None;
@@ -473,9 +473,9 @@ impl Director {
     }
 }
 
-/// Loopt de nieuwe onboard gelijk met het hoofdbeeld? Onboards en hoofdbeeld van dezelfde
-/// sessie lopen na een sync binnen een paar seconden van elkaar; een nieuwe speler bij het
-/// begin van de uitzending staat er een uur of meer naast.
+/// Is the new onboard in sync with the main picture? Onboards and main picture of the same
+/// session run within a few seconds of each other after a sync; a new player at the
+/// beginning of the broadcast is an hour or more off.
 pub fn lined_up(ahead: Option<f64>) -> bool {
     ahead.is_some_and(|a| a.abs() <= LINED_UP_S)
 }
@@ -516,7 +516,7 @@ mod tests {
         let players = parse_players(&body());
         assert_eq!(pick_screen(&players, None).unwrap().tla, "VER");
         assert_eq!(pick_screen(&players, Some("9")).unwrap().tla, "NOR");
-        // Gekozen scherm is dicht, of is geen onboard: de eerste onboard.
+        // Chosen screen is closed, or is not an onboard: the first onboard.
         assert_eq!(pick_screen(&players, Some("42")).unwrap().tla, "VER");
         assert_eq!(pick_screen(&players, Some("1")).unwrap().tla, "VER");
         assert!(pick_screen(&players[..1], None).is_none());
@@ -539,7 +539,7 @@ mod tests {
         assert_eq!(input["contentId"], "1000001067");
         assert_eq!(input["bounds"], json!({ "x": 1280, "y": 0, "width": 640, "height": 360 }));
         assert_eq!(input["alwaysOnTop"], true);
-        // Zonder bekende plek laat MultiViewer zelf kiezen.
+        // Without a known place MultiViewer chooses itself.
         assert!(create_input(&players[2], "1", "LEC").get("bounds").is_none());
     }
 

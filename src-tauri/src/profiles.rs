@@ -1,30 +1,30 @@
-//! Setups: een naam die de gebruiker kiest ("Laptop + beamer"), met welke
-//! overlay-vensters open staan, hun plek en grootte, de schermen van dat moment en
-//! optioneel de soort sessie waarvoor de setup vanzelf opent. Pure logica zonder
-//! Tauri, dus met `cargo test` te controleren. Het venstergedeelte staat in `profile_windows.rs`.
+//! Setups: a name chosen by the user ("Laptop + beamer"), with which
+//! overlay windows are open, their position and size, the screens at that moment and
+//! optionally the kind of session for which the setup opens by itself. Pure logic without
+//! Tauri, so it can be checked with `cargo test`. The window part is in `profile_windows.rs`.
 
 use crate::geometry::{self, Rect};
 use crate::windows;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// De soorten sessie waarvoor een setup vanzelf kan openen.
+/// The kinds of session for which a setup can open by itself.
 pub const KINDS: [&str; 3] = ["practice", "qualifying", "race"];
 
-/// Langste naam die we bewaren (tekens).
+/// Longest name we save (characters).
 pub const NAME_MAX: usize = 60;
 
-/// De vensters die open staan, met hun plek en grootte in logische punten.
+/// The windows that are open, with their position and size in logical points.
 pub type Layout = BTreeMap<String, Rect>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Setup {
     pub name: String,
-    /// `practice`, `qualifying`, `race` of niets.
+    /// `practice`, `qualifying`, `race` or nothing.
     #[serde(default)]
     pub session: Option<String>,
     pub windows: Layout,
-    /// De schermen bij het bewaren, om te zien of deze setup bij de huidige schermen past.
+    /// The screens at the time of saving, to see whether this setup fits the current screens.
     #[serde(default)]
     pub screens: Vec<Rect>,
 }
@@ -35,7 +35,7 @@ pub fn is_kind(kind: &str) -> bool {
     KINDS.contains(&kind)
 }
 
-/// Een naam zonder spaties eromheen en niet te lang. `None` als er niets overblijft.
+/// A name without spaces around it and not too long. `None` if nothing is left.
 pub fn clean_name(name: &str) -> Option<String> {
     let name: String = name.trim().chars().filter(|c| !c.is_control()).take(NAME_MAX).collect();
     let name = name.trim().to_string();
@@ -50,8 +50,8 @@ pub fn find<'a>(setups: &'a [Setup], name: &str) -> Option<&'a Setup> {
     setups.iter().find(|s| same_name(&s.name, name))
 }
 
-/// Bewaart een setup. Bestaat de naam al (hoofdletters tellen niet), dan wordt die
-/// vervangen op dezelfde plek in de lijst; anders komt hij achteraan.
+/// Saves a setup. If the name already exists (capitals do not count), that one is
+/// replaced in the same place in the list; otherwise it is added at the end.
 pub fn upsert(setups: &mut Setups, setup: Setup) {
     match setups.iter_mut().find(|s| same_name(&s.name, &setup.name)) {
         Some(existing) => *existing = setup,
@@ -65,7 +65,7 @@ pub fn remove(setups: &mut Setups, name: &str) -> bool {
     setups.len() != before
 }
 
-/// Zijn dit dezelfde schermen? Volgorde telt niet; een paar punten verschil wel goed.
+/// Are these the same screens? Order does not count; a few points of difference are fine.
 pub fn same_screens(a: &[Rect], b: &[Rect]) -> bool {
     const TOLERANCE: f64 = 2.0;
     let close = |p: &Rect, q: &Rect| {
@@ -77,8 +77,8 @@ pub fn same_screens(a: &[Rect], b: &[Rect]) -> bool {
     !a.is_empty() && a.len() == b.len() && a.iter().all(|p| b.iter().any(|q| close(p, q)))
 }
 
-/// Leest het bewaarde bestand. Rommel geeft geen setups; kapotte setups, onbekende
-/// vensters, onbekende sessies en dubbele namen worden overgeslagen.
+/// Reads the saved file. Rubbish gives no setups; broken setups, unknown
+/// windows, unknown sessions and duplicate names are skipped.
 pub fn parse(text: &str) -> Setups {
     let Ok(list) = serde_json::from_str::<Vec<serde_json::Value>>(text) else {
         return Setups::new();
@@ -122,15 +122,15 @@ pub fn serialize(setups: &Setups) -> String {
     serde_json::to_string_pretty(setups).unwrap_or_else(|_| "[]".to_string())
 }
 
-/// Wat het configuratievenster van een setup laat zien.
+/// What the settings window shows of a setup.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub name: String,
     pub session: Option<String>,
-    /// De vensters, in de vaste volgorde.
+    /// The windows, in the fixed order.
     pub windows: Vec<String>,
-    /// Bewaard met dezelfde schermen als nu.
+    /// Saved with the same screens as now.
     pub screens_match: bool,
 }
 
@@ -150,20 +150,20 @@ pub fn summary(setups: &[Setup], screens: &[Rect]) -> Vec<Summary> {
         .collect()
 }
 
-/// Wat er met een venster gebeurt als je een profiel opent.
+/// What happens to a window when you open a profile.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Step {
-    /// Tonen op deze plek.
+    /// Show at this position.
     Show(Rect),
-    /// Tonen, maar de bewaarde plek valt niet (meer) op een scherm: op het
-    /// actieve scherm op de standaardplek zetten.
+    /// Show, but the saved position is not (or no longer) on a screen: put it on the
+    /// active screen at the default position.
     ShowOnActiveScreen,
-    /// Dit venster hoort niet bij het profiel: sluiten.
+    /// This window does not belong to the profile: close it.
     Hide,
 }
 
-/// Per overlay-venster wat er moet gebeuren, in de vaste volgorde van `OVERLAYS`.
-/// Een plek telt alleen als die grotendeels op een van de schermen valt.
+/// Per overlay window what has to happen, in the fixed order of `OVERLAYS`.
+/// A position only counts if it is mostly on one of the screens.
 pub fn plan(layout: &Layout, monitors: &[Rect]) -> Vec<(&'static str, Step)> {
     windows::OVERLAYS
         .iter()
@@ -183,17 +183,17 @@ pub fn plan(layout: &Layout, monitors: &[Rect]) -> Vec<(&'static str, Step)> {
         .collect()
 }
 
-/// Welke soort sessie MultiViewer laat zien, en welke sessie precies (`id`), zodat
-/// het configuratievenster een profiel één keer per sessie opent en niet bij elke meting.
+/// Which kind of session MultiViewer shows, and exactly which session (`id`), so that
+/// the settings window opens a profile once per session and not at every measurement.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SessionType {
-    /// `practice`, `qualifying` of `race` (zoals `KINDS`).
+    /// `practice`, `qualifying` or `race` (like `KINDS`).
     pub kind: &'static str,
     pub id: String,
 }
 
-/// Leest de soort sessie uit `SessionInfo.Type`. Een sprint is een race en de
-/// sprintkwalificatie een kwalificatie. Onbekend of ontbrekend geeft `None`.
+/// Reads the kind of session from `SessionInfo.Type`. A sprint is a race and
+/// sprint qualifying is a qualifying session. Unknown or missing gives `None`.
 pub fn session_type(state: &serde_json::Value) -> Option<SessionType> {
     let info = state.get("SessionInfo")?;
     let kind = match info.get("Type").and_then(serde_json::Value::as_str)? {
@@ -269,7 +269,7 @@ mod tests {
         let text = r#"[{"name":"TV","session":"party","windows":{"quali":{"x":1,"y":2,"w":600,"h":380},"other":{"x":0,"y":0,"w":9,"h":9}},"screens":"x"},
                        {"name":"tv","windows":{"pits":{"x":1,"y":2,"w":600,"h":380}}}]"#;
         let setups = parse(text);
-        assert_eq!(setups.len(), 1, "dubbele naam overgeslagen");
+        assert_eq!(setups.len(), 1, "duplicate name skipped");
         assert_eq!(setups[0].session, None);
         assert_eq!(setups[0].windows.len(), 1);
         assert!(setups[0].screens.is_empty());

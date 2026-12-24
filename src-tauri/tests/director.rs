@@ -1,4 +1,4 @@
-//! De regisseur wisselt een onboard tegen een nagebootste MultiViewer.
+//! The Director switches an onboard against a fake MultiViewer.
 
 use companion_for_multiviewer_lib::desktops::SystemWindow;
 use companion_for_multiviewer_lib::director::Director;
@@ -16,7 +16,7 @@ struct P {
     onboard: bool,
     tla: String,
     title: String,
-    /// Beeldtijd = sinds het begin van de mock + `ahead`.
+    /// Video time = since the start of the mock + `ahead`.
     ahead: f64,
     born: Instant,
     muted: bool,
@@ -29,21 +29,21 @@ struct Mock {
     started: Instant,
     players: Vec<P>,
     next: u32,
-    /// Zo lang na `playerCreate` verschijnt de nieuwe speler.
+    /// This long after `playerCreate` the new player appears.
     appear_after: Option<Duration>,
-    /// Zo lang na verschijnen heeft hij nog geen beeldtijd.
+    /// This long after appearing it has no video time yet.
     load: Duration,
-    /// Na laden staat het beeld van een nieuwe speler zoveel voor of achter.
+    /// After loading, the video of a new player is this much ahead or behind.
     new_ahead: f64,
     pending: Vec<(Instant, P)>,
     log: Vec<String>,
-    /// Zoveel syncs negeert een nieuwe speler (zoals MultiViewer soms doet).
+    /// A new player ignores this many syncs (as MultiViewer sometimes does).
     ignore_syncs: u32,
-    /// Een bedekt venster (niet bovenop) laadt niet.
+    /// A covered window (not on top) does not load.
     covered_stalls: bool,
-    /// Zoveel keer mislukt het sluiten van een speler.
+    /// Closing a player fails this many times.
     refuse_deletes: u32,
-    /// Spoelen doet niets.
+    /// Seeking does nothing.
     ignore_seeks: bool,
 }
 
@@ -136,7 +136,7 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                 let v = &body["variables"];
                 let answer = {
                     let mut m = mock.lock().unwrap();
-                    // Spelers die inmiddels zijn verschenen.
+                    // Players that have appeared by now.
                     let now = Instant::now();
                     let (ready, waiting): (Vec<_>, Vec<_>) = m.pending.drain(..).partition(|(at, _)| *at <= now);
                     m.pending = waiting;
@@ -196,7 +196,7 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                         let stalls = m.covered_stalls;
                         if let Some(p) = m.players.iter_mut().find(|p| p.id == id) {
                             p.on_top = on;
-                            // Een speler die het laden inhaalt, begint pas nu.
+                            // A player that is catching up on loading only starts now.
                             if stalls && on {
                                 p.born = Instant::now();
                             }
@@ -243,7 +243,7 @@ fn log(mock: &Arc<Mutex<Mock>>) -> Vec<String> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cut_loads_the_new_onboard_hidden_lines_it_up_with_sync_and_then_shows_it() {
     let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
-    // Een nieuwe onboard begint bij het begin van de uitzending.
+    // A new onboard starts at the beginning of the broadcast.
     mock.lock().unwrap().new_ahead = -3600.0;
     let cut = director.cut(&syncer, "LEC").await.unwrap();
     assert_eq!(cut.tla, "LEC");
@@ -258,7 +258,7 @@ async fn a_cut_loads_the_new_onboard_hidden_lines_it_up_with_sync_and_then_shows
         assert!(m.players[1].on_top && m.players[1].muted);
     }
 
-    // De volgende wissel gaat weer naar hetzelfde scherm (nu speler 10).
+    // The next switch goes to the same screen again (now player 10).
     director.cut(&syncer, "NOR").await.unwrap();
     assert_eq!(log(&mock).last().unwrap(), "delete 10");
     let screens = director.screens().await.unwrap();
@@ -334,11 +334,11 @@ async fn the_chosen_screen_is_switched_and_other_onboards_stay() {
     director.cut(&syncer, "PIA").await.unwrap();
     let tlas: Vec<String> = mock.lock().unwrap().players.iter().map(|p| p.tla.clone()).collect();
     assert_eq!(tlas, ["", "VER", "PIA"]);
-    // Een coureur die al op een ander scherm staat, komt er niet nog eens bij.
+    // A driver who is already on another screen is not added again.
     assert_eq!(director.cut(&syncer, "VER").await.unwrap_err(), "shown");
 }
 
-/// De onboard uit `onboard()` staat op een bureaublad dat niet te zien is.
+/// The onboard from `onboard()` is on a desktop that is not showing.
 fn on_another_desktop() -> Vec<SystemWindow> {
     vec![SystemWindow { rect: Rect::new(1280.0, 0.0, 640.0, 360.0), on_screen: false }]
 }
@@ -377,7 +377,7 @@ async fn when_the_new_onboard_does_not_come_the_old_one_stays() {
     assert_eq!(director.cut(&syncer, "LEC").await.unwrap_err(), "notOpened");
     assert_eq!(log(&mock), ["create LEC"]);
 
-    // Verschijnt hij wel maar speelt hij niet: de half geopende weer dicht, de oude blijft.
+    // If it does appear but does not play: the half-opened one closes again, the old one stays.
     let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
     mock.lock().unwrap().load = Duration::from_secs(60);
     assert_eq!(director.cut(&syncer, "LEC").await.unwrap_err(), "notPlaying");
@@ -405,12 +405,12 @@ async fn a_screen_the_user_opens_during_a_cut_is_left_alone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn two_onboards_never_stay_open_when_the_old_one_does_not_close() {
     let ids = |mock: &Arc<Mutex<Mock>>| -> Vec<String> { mock.lock().unwrap().players.iter().map(|p| p.id.clone()).collect() };
-    // Eén keer mislukt: de tweede poging lukt.
+    // Failed once: the second attempt works.
     let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
     mock.lock().unwrap().refuse_deletes = 1;
     director.cut(&syncer, "LEC").await.unwrap();
     assert_eq!(ids(&mock), ["1", "10"]);
-    // Blijft het mislukken, dan gaat de nieuwe weer dicht.
+    // If it keeps failing, the new one closes again.
     let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER")]).await;
     mock.lock().unwrap().refuse_deletes = 2;
     assert_eq!(director.cut(&syncer, "LEC").await.unwrap_err(), "notClosed");

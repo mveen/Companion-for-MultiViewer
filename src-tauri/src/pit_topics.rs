@@ -1,4 +1,4 @@
-//! De losse pitstoponderdelen van MultiViewer.
+//! MultiViewer's separate pit stop topics.
 
 use crate::multiviewer::{Link, MultiViewer};
 use serde_json::Value;
@@ -6,11 +6,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// Pitstoptijden van F1 zelf. Niet elke versie van MultiViewer kent deze
-/// onderdelen; een onbekend onderdeel geeft een fout, dus vragen we ze apart.
+/// Pit stop times from F1 itself. Not every version of MultiViewer knows these topics; an
+/// unknown topic gives an error, so we ask for them separately.
 const PIT_TOPICS: [&str; 2] = ["PitLaneTimeCollection", "PitStopSeries"];
 const PIT_TOPICS_EVERY: Duration = Duration::from_secs(2);
-/// Na een fout pas na deze tijd opnieuw vragen.
+/// After an error, only ask again after this time.
 const PIT_TOPICS_RETRY: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
@@ -21,8 +21,8 @@ struct State {
     in_flight: bool,
 }
 
-/// Haalt de losse pitstoponderdelen op, hoogstens elke twee seconden. Op de achtergrond:
-/// een traag antwoord mag de crashmeldingen en de rest van de meting niet ophouden.
+/// Fetches the separate pit stop topics, at most once every two seconds. In the background: a
+/// slow answer must not hold up the crash alerts and the rest of the measurement.
 #[derive(Default)]
 pub struct PitTopics(Arc<Mutex<State>>);
 
@@ -67,7 +67,7 @@ impl PitTopics {
         });
     }
 
-    /// Voegt de laatst bekende waarden toe aan de toestand.
+    /// Adds the last known values to the state.
     pub fn merge_into(&self, state: &mut Value) {
         if let Some(object) = state.as_object_mut() {
             for (topic, value) in &lock(&self.0).values {
@@ -77,7 +77,7 @@ impl PitTopics {
     }
 }
 
-/// Eén onderdeel; `None` als MultiViewer het kent maar er niets in staat.
+/// One topic; `None` if MultiViewer knows it but there is nothing in it.
 async fn ask(link: &Link, topic: &str) -> Result<Option<Value>, ()> {
     match link.ask(&format!("{{ f1LiveTimingState {{ {topic} }} }}")).await {
         Ok(mut body) if body.get("errors").is_none() => Ok(body

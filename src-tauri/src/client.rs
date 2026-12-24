@@ -1,8 +1,8 @@
-//! Eén centrale verbinding met MultiViewer. Alle vensters krijgen hun gegevens
-//! via events van hier; ze doen zelf geen netwerkverzoeken.
+//! One central connection to MultiViewer. All windows get their data through events from
+//! here; they make no network requests themselves.
 //!
-//! Dit bestand kent Tauri niet: events gaan via `EventSink`. Daardoor kan de
-//! hele verbindingslogica met een gewone `cargo test` worden gecontroleerd.
+//! This file does not know Tauri: events go through `EventSink`. This means the whole
+//! connection logic can be checked with an ordinary `cargo test`.
 
 use crate::circuits::{self, Circuits};
 use crate::contract::{self, Issue};
@@ -19,26 +19,26 @@ use tokio::sync::Notify;
 pub use crate::publish::{EventSink, Shared, SharedState};
 
 const DEFAULT_URL: &str = "http://127.0.0.1:10101/api/graphql";
-/// Elke 250 ms. De crashdetectie telt nieuwe `CarData`-metingen, niet deze verzoeken.
+/// Every 250 ms. The crash detection counts new `CarData` measurements, not these requests.
 pub const POLL_INTERVAL: Duration = Duration::from_millis(250);
-/// Antwoordt MultiViewer traag, dan krijgt het tussen twee vragen toch dit deel van de
-/// tussenpoos rust (een vijfde).
+/// If MultiViewer answers slowly, it still gets this part of the interval as rest between two
+/// requests (one fifth).
 const MIN_PAUSE: u32 = 5;
-/// Zo lang moeten fouten aanhouden voordat een bestaande verbinding als verbroken geldt.
-/// Eén haperend antwoord mag de crashmeldingen en de herstartbewaker niet wissen.
+/// Errors must last this long before an existing connection counts as lost. One faltering
+/// answer must not wipe the crash alerts and the restart guard.
 const OUTAGE_GRACE: Duration = Duration::from_secs(3);
-/// Zonder zichtbare overlay: zo vaak vragen we MultiViewer nog (verbindingsstatus,
-/// soort sessie voor het automatisch openen, rijderslijst in de instellingen).
+/// Without a visible overlay: we still ask MultiViewer this often (connection status, kind of
+/// session for opening automatically, driver list in the settings).
 pub const IDLE_INTERVAL: Duration = Duration::from_secs(2);
 
-/// Wie de gegevens nu nodig heeft.
+/// Who needs the data now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Need {
-    /// Er is een overlay zichtbaar.
+    /// An overlay is visible.
     pub overlay: bool,
-    /// De lampen volgen de baanstatus, ook zonder overlay: wel vaak vragen.
+    /// The lights follow the track status, even without an overlay: so do ask often.
     pub lights: bool,
-    /// De lampen melden ook crashes: dan is ook `CarData` nodig.
+    /// The lights also report crashes: then `CarData` is needed too.
     pub crashes: bool,
 }
 
@@ -56,18 +56,18 @@ impl Need {
     }
 }
 
-/// Of er een overlay zichtbaar is of de lampen meedoen. Zo niet, dan vraagt Companion
-/// MultiViewer veel minder vaak en zonder `CarData`, om de accu te sparen.
+/// Whether an overlay is visible or the lights take part. If not, Companion asks MultiViewer
+/// much less often and without `CarData`, to save the battery.
 pub struct Demand {
-    /// Kijkt wie er nu iets nodig heeft.
+    /// Checks who needs something now.
     pub need: Box<dyn Fn() -> Need + Send + Sync>,
-    /// Een seintje als er een overlay open gaat: dan meteen weer op volle snelheid.
+    /// A signal when an overlay opens: then back to full speed immediately.
     pub wake: Arc<Notify>,
-    /// Tussenpoos als niemand iets nodig heeft.
+    /// Interval when nobody needs anything.
     pub idle_interval: Duration,
 }
 
-/// Wat alleen de echte app meegeeft: de beeldtijd van de leider en of er een overlay open is.
+/// What only the real app passes in: the leader's video time and whether an overlay is open.
 #[derive(Default)]
 struct Extras {
     hint: Option<TrackHint>,
@@ -75,18 +75,18 @@ struct Extras {
 }
 
 impl Demand {
-    /// Zo vaak kijken we opnieuw, ook zonder seintje (vangnet).
+    /// We check again this often, even without a signal (safety net).
     const RECHECK: Duration = Duration::from_secs(2);
 }
 
-/// Start de verbinding met het adres uit `COMPANION_MV_URL`, of het standaardadres.
-/// `hint` geeft de baantijd volgens de leidende speler (zie `sync::TrackHint`).
-/// `demand` zegt of er een overlay zichtbaar is (zie `Demand`).
+/// Starts the connection with the address from `COMPANION_MV_URL`, or the default address.
+/// `hint` gives the track time according to the leading player (see `sync::TrackHint`).
+/// `demand` says whether an overlay is visible (see `Demand`).
 pub async fn run<S: EventSink>(sink: S, shared: SharedState, hint: TrackHint, demand: Demand) {
     poll(sink, shared, url(), POLL_INTERVAL, CrashConfig::default(), circuits::base_url(), Extras { hint: Some(hint), demand: Some(demand) }).await
 }
 
-/// Zoals `run_with_config`, maar vraagt minder als `demand` geen zichtbare overlay ziet (voor tests).
+/// Like `run_with_config`, but asks less if `demand` sees no visible overlay (for tests).
 pub async fn run_with_demand<S: EventSink>(
     sink: S,
     shared: SharedState,
@@ -98,7 +98,7 @@ pub async fn run_with_demand<S: EventSink>(
     poll(sink, shared, url, poll_interval, crash_config, circuits::base_url(), Extras { hint: None, demand: Some(demand) }).await
 }
 
-/// Adres van MultiViewer: `COMPANION_MV_URL` of het standaardadres.
+/// Address of MultiViewer: `COMPANION_MV_URL` or the default address.
 pub fn url() -> String {
     std::env::var("COMPANION_MV_URL").unwrap_or_else(|_| DEFAULT_URL.to_string())
 }
@@ -112,7 +112,7 @@ pub async fn run_with_url<S: EventSink>(
     run_with_config(sink, shared, url, poll_interval, CrashConfig::default()).await
 }
 
-/// Zoals `run_with_url`, met eigen instellingen voor de crashdetectie (voor tests).
+/// Like `run_with_url`, with its own settings for the crash detection (for tests).
 pub async fn run_with_config<S: EventSink>(
     sink: S,
     shared: SharedState,
@@ -123,7 +123,7 @@ pub async fn run_with_config<S: EventSink>(
     run_with_circuits(sink, shared, url, poll_interval, crash_config, circuits::base_url()).await
 }
 
-/// Zoals `run_with_config`, met een eigen adres voor de baandata (voor tests).
+/// Like `run_with_config`, with its own address for the circuit data (for tests).
 pub async fn run_with_circuits<S: EventSink>(
     sink: S,
     shared: SharedState,
@@ -135,7 +135,7 @@ pub async fn run_with_circuits<S: EventSink>(
     poll(sink, shared, url, poll_interval, crash_config, circuit_url, Extras::default()).await
 }
 
-/// De lus: steeds een meting ophalen, `Session` bijwerken en wachten.
+/// The loop: keep fetching a measurement, update `Session` and wait.
 async fn poll<S: EventSink>(
     sink: S,
     shared: SharedState,
@@ -151,7 +151,7 @@ async fn poll<S: EventSink>(
     let mut session = Session::new(crash_config, Circuits::new(circuit_url), hint);
     let mut outage = Outage::default();
     let mut contract_watch = contract::Watch::default();
-    // Zonder `demand` (tests) altijd op volle snelheid.
+    // Without `demand` (tests) always at full speed.
     let mut need = Need::overlay(true);
     let mut checked: Option<Instant> = None;
 
@@ -179,17 +179,18 @@ async fn poll<S: EventSink>(
                     Some(snapshot) => session.update(state, snapshot, &out, &mv, need.overlay, need.cars()).await,
                     None => session.lost(&state, &out),
                 }
-                // Elke `interval` een meting: de tijd die het antwoord kostte telt mee.
+                // One measurement every `interval`: the time that the answer took is
+                // included.
                 interval.saturating_sub(started.elapsed()).max(interval / MIN_PAUSE)
             }
-            // Even niets veranderen en snel opnieuw proberen.
+            // Change nothing for now and try again quickly.
             Err(_) if outage.is_short() && out.was_reached() => interval,
             Err(reason) => {
                 out.remaining(None);
                 session.reset(Reset::Gap);
                 out.crashes(Vec::new());
                 contract_watch.reset();
-                // MultiViewer antwoordt wel, maar weigert de vraag: het schema is veranderd.
+                // MultiViewer does answer, but refuses the query: the schema has changed.
                 let refused = reason.starts_with("GraphQL");
                 out.data_issues(if refused { vec![Issue::Query] } else { Vec::new() });
                 if out.connection(ConnectionState::Disconnected { reason: reason.clone() }) {
@@ -199,7 +200,7 @@ async fn poll<S: EventSink>(
             }
         };
         match &demand {
-            // Gaat er een overlay open, dan niet uitslapen maar meteen opnieuw kijken.
+            // If an overlay opens, do not sleep on but look again immediately.
             Some(d) => {
                 if tokio::time::timeout(wait, d.wake.notified()).await.is_ok() {
                     checked = None;
@@ -210,7 +211,7 @@ async fn poll<S: EventSink>(
     }
 }
 
-/// Een reeks mislukte metingen.
+/// A series of failed measurements.
 #[derive(Default)]
 struct Outage {
     since: Option<Instant>,
@@ -218,12 +219,12 @@ struct Outage {
 }
 
 impl Outage {
-    /// Duurt de storing nog zo kort dat we niets melden? De eerste vraag start de klok.
+    /// Is the outage still so short that we report nothing? The first call starts the clock.
     fn is_short(&mut self) -> bool {
         self.since.get_or_insert_with(Instant::now).elapsed() < OUTAGE_GRACE
     }
 
-    /// Steeds iets langer wachten.
+    /// Wait a little longer each time.
     fn next_wait(&mut self) -> Duration {
         let wait = backoff(self.failures);
         self.failures = self.failures.saturating_add(1);

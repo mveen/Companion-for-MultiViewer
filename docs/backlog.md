@@ -32,7 +32,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | S2 | 1 | No code scanning | Switch on CodeQL for TypeScript, Rust and Actions; free for public repositories. It does not read Svelte files |
 | S3 | 1 | Packages are only updated when someone thinks of it | Choose Renovate (open source) or Dependabot; group updates, and wait a few days after a release |
 | S4 | 1 | `main` can be changed without checks | A rule for `main`: only through a pull request, with green checks, no force push |
-| S5 | 2 | GitHub Actions of others are pinned to a version that can be moved, not to a fixed commit | Pin them, and let S3 keep them current |
 | S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone.rs`, `hue.rs` and the updater |
 | S7 | 2 | The phone connection is not encrypted | Investigate encryption inside the page, or an app per phone |
 | S8 | 3 | Users cannot check that a download was built from this code | List the packages per release (SBOM) and publish checksums |
@@ -43,7 +42,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
 | Q1 | 1 | A mistake in the Mac-only code shows only when building on the Mac | The check is ready (`mac.yml`) and starts working by itself once the repository is public. Start it by hand once before that |
-| Q2 | 1 | Comments in the Rust core, some tools and the workflows are in Dutch | Translate them in one pull request that changes no code |
 | Q3 | 2 | No automatic layout of the code: `cargo fmt` would change most Rust files | Agree on settings, apply once in a separate pull request, then check |
 | Q4 | 2 | No rules check for TypeScript and Svelte besides the types | Try ESLint with the Svelte rules; keep only rules that find real mistakes |
 | Q5 | 2 | Nobody knows which code is never tested | Measure coverage once, and look only at the gaps in the core |
@@ -52,7 +50,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | Q8 | 3 | Large files: `crash.rs`, `model.rs`, `sync.rs`, `pits.rs` | Split when they need work anyway |
 | Q9 | 3 | Rust and TypeScript describe the same data separately | Investigate generating the types |
 | Q10 | 3 | Svelte is not on the newest version; that one warns about older notation | Convert the notation, then update |
-| Q11 | 3 | Leftovers: template logos in `static/`, the unused colour `--c-hidden-line` | Remove |
 
 ## Operations
 
@@ -86,7 +83,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 The code and the downloads come together in this repository. In this order, because installed apps look for updates in
 the downloads repository:
 
-1. [ ] Translate the comments (Q2).
+1. [x] Translate the comments.
 2. [ ] Point the updater, `tools/release.mjs`, the README, the feature page and the About view to this repository, in one
    pull request.
 3. [ ] The maintainer reads the README, [How it was built](how-it-was-built.md) and [LICENSE](../LICENSE) once more. The whole

@@ -1,11 +1,11 @@
-//! Rondetijden uit het archief van OpenF1 (api.openf1.org, open source), voor replays.
-//! MultiViewer geeft alleen de laatste rondetijd; spring je vooruit, dan ontbreken de
-//! ronden ertussen. OpenF1 heeft ze, gratis vanaf ongeveer 30 minuten na de sessie.
-//! We vragen het alleen bij een replay en alleen als er ronden ontbreken: hooguit
-//! vier verzoeken per sessie (OpenF1 staat er 3 per seconde toe).
+//! Lap times from the OpenF1 archive (api.openf1.org, open source), for replays. MultiViewer
+//! only gives the last lap time; if you jump forward, the laps in between are missing. OpenF1
+//! has them, free from about 30 minutes after the session. We only ask for them in a replay
+//! and only if laps are missing: usually three requests per session, at most five if OpenF1
+//! knows it under another number (it allows 3 per second).
 //!
-//! Wat we sturen: alleen het sessienummer (of jaar, baan en sessienaam). Geen
-//! gegevens over de gebruiker.
+//! What we send: only the session number (or year, circuit and session name). No data about
+//! the user.
 
 use crate::laps::{LapRecord, Source};
 use serde_json::Value;
@@ -14,12 +14,12 @@ use std::time::Duration;
 
 pub const DEFAULT_URL: &str = "https://api.openf1.org/v1";
 pub const TIMEOUT: Duration = Duration::from_secs(15);
-/// Tussen twee verzoeken (OpenF1: hooguit 3 per seconde).
+/// Between two requests (OpenF1: at most 3 per second).
 const SPACING: Duration = Duration::from_millis(400);
-/// Zo lang na het geplande einde van de sessie verwachten we het archief.
+/// We expect the archive this long after the planned end of the session.
 const READY_AFTER_END_MS: i64 = 60 * 60 * 1000;
 
-/// Een sessie in OpenF1-termen.
+/// A session in OpenF1 terms.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionRef {
     pub key: Option<u64>,
@@ -46,8 +46,8 @@ pub fn session_ref(state: &Value) -> Option<SessionRef> {
     })
 }
 
-/// Is de sessie al een uur voorbij (gepland einde)? Dan is het een replay en staat
-/// ze in het archief. Tijdens een live sessie vragen we OpenF1 dus nooit.
+/// Has the session been over for an hour (planned end)? Then it is a replay and it is in the
+/// archive. So we never ask for the laps of a session that is live.
 pub fn archive_ready(state: &Value, now_ms: i64) -> bool {
     let info = state.get("SessionInfo");
     let end = info.and_then(|i| i.get("EndDate")).and_then(Value::as_str);
@@ -58,7 +58,7 @@ pub fn archive_ready(state: &Value, now_ms: i64) -> bool {
     }
 }
 
-/// "2026-08-23T17:00:00" plaatselijke tijd met verschuiving "02:00:00" → ms sinds 1970 (UTC).
+/// "2026-08-23T17:00:00" local time with offset "02:00:00" → ms since 1970 (UTC).
 pub(crate) fn local_to_utc_ms(local: &str, offset: &str) -> Option<i64> {
     let (date, time) = local.split_once('T')?;
     let mut d = date.split('-').map(|p| p.parse::<i64>());
@@ -76,7 +76,7 @@ pub(crate) fn local_to_utc_ms(local: &str, offset: &str) -> Option<i64> {
     Some((local_s - sign * (oh * 3600 + om * 60)) * 1000)
 }
 
-/// Dagen sinds 1970-01-01 (algoritme van Howard Hinnant).
+/// Days since 1970-01-01 (Howard Hinnant's algorithm).
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
@@ -87,7 +87,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Ronden onder Safety Car, VSC of rode vlag, uit `/race_control`.
+/// Laps under Safety Car, VSC or red flag, from `/race_control`.
 pub fn neutral_laps(rows: &Value) -> BTreeSet<u32> {
     let mut laps = BTreeSet::new();
     let mut from: Option<u32> = None;
@@ -95,7 +95,7 @@ pub fn neutral_laps(rows: &Value) -> BTreeSet<u32> {
         let Some(lap) = r.get("lap_number").and_then(Value::as_u64).map(|l| l as u32) else { continue };
         let m = r.get("message").and_then(Value::as_str).unwrap_or("").to_uppercase();
         let flag = r.get("flag").and_then(Value::as_str).unwrap_or("");
-        // Oudere seizoenen schrijven "VIRTUAL SAFETY CAR DEPLOYED", 2026 "VSC DEPLOYED".
+        // Older seasons write "VIRTUAL SAFETY CAR DEPLOYED", 2026 "VSC DEPLOYED".
         if m.contains("SAFETY CAR DEPLOYED") || m.contains("VSC DEPLOYED") || flag == "RED" {
             from.get_or_insert(lap);
         }
@@ -120,7 +120,7 @@ struct ArchiveStint {
     age_at_start: Option<u32>,
 }
 
-/// Maakt rondes voor het rondegeheugen uit `/laps`, `/stints` en `/race_control`.
+/// Makes laps for the lap memory from `/laps`, `/stints` and `/race_control`.
 pub fn records(laps: &Value, stint_rows: &Value, control: &Value) -> Vec<(String, LapRecord)> {
     let neutral = neutral_laps(control);
     let mut stints: BTreeMap<String, Vec<ArchiveStint>> = BTreeMap::new();
@@ -153,7 +153,7 @@ pub fn records(laps: &Value, stint_rows: &Value, control: &Value) -> Vec<(String
         let (driver, lap) = (driver.to_string(), lap as u32);
         let list = stints.get(&driver);
         let stint = list.and_then(|v| v.iter().find(|s| s.start <= lap && s.end.is_none_or(|e| lap <= e)));
-        // Laatste ronde van een stint waarna er nog een komt: de inronde.
+        // Last lap of a stint that is followed by another one: the in lap.
         let pit_in = stint.is_some_and(|s| s.end == Some(lap) && list.is_some_and(|v| v.iter().any(|o| o.number > s.number)));
         let sector = |k: &str| l.get(k).and_then(Value::as_f64).filter(|v| *v > 0.0);
         out.push((
@@ -182,7 +182,7 @@ pub fn records(laps: &Value, stint_rows: &Value, control: &Value) -> Vec<(String
 async fn get(http: &reqwest::Client, url: &str) -> Result<Value, String> {
     let response = http.get(url).send().await.map_err(|e| e.to_string())?;
     let status = response.status();
-    // OpenF1 antwoordt 404 als er (nog) niets is.
+    // OpenF1 answers 404 if there is nothing (yet).
     if status == reqwest::StatusCode::NOT_FOUND {
         return Ok(Value::Array(Vec::new()));
     }
@@ -197,8 +197,8 @@ fn is_empty(v: &Value) -> bool {
     v.as_array().is_none_or(Vec::is_empty)
 }
 
-/// Alle race control-berichten van een sessie (voor spoilervrij springen, timeline.rs).
-/// Werkt het sessienummer van MultiViewer niet, dan zoeken we op jaar, baan en naam.
+/// All race control messages of a session (for spoiler-free jumping, timeline.rs). If
+/// MultiViewer's session number does not work, we search by year, circuit and name.
 pub async fn race_control(http: &reqwest::Client, base: &str, session: &SessionRef) -> Result<Value, String> {
     let base = base.trim_end_matches('/');
     let mut rows = Value::Array(Vec::new());
@@ -221,7 +221,7 @@ pub async fn race_control(http: &reqwest::Client, base: &str, session: &SessionR
     Ok(rows)
 }
 
-/// Haalt de ronden van een sessie op. `Ok(vec![])`: (nog) niets in het archief.
+/// Fetches the laps of a session. `Ok(vec![])`: nothing in the archive (yet).
 pub async fn fetch(http: &reqwest::Client, base: &str, session: &SessionRef) -> Result<Vec<(String, LapRecord)>, String> {
     let base = base.trim_end_matches('/');
     let mut key = session.key;
@@ -229,7 +229,7 @@ pub async fn fetch(http: &reqwest::Client, base: &str, session: &SessionRef) -> 
     if let Some(k) = key {
         laps = get(http, &format!("{base}/laps?session_key={k}")).await?;
     }
-    // Ander nummer bij OpenF1: zoek de sessie op jaar, baan en naam.
+    // Different number at OpenF1: look up the session by year, circuit and name.
     if is_empty(&laps)
         && let (Some(year), Some(circuit)) = (session.year, session.circuit_key)
         && !session.name.is_empty()
@@ -290,12 +290,12 @@ mod tests {
         assert_eq!(get(2).new, Some(true));
         assert_eq!(get(2).tyre_age, Some(2));
         assert!(get(2).clean());
-        assert!(get(3).pit_in, "laatste ronde van stint 1");
+        assert!(get(3).pit_in, "last lap of stint 1");
         assert!(get(4).pit_out);
         assert_eq!(get(4).stint, Some(1));
         assert_eq!(get(4).new, Some(false));
         assert_eq!(get(4).tyre_age, Some(4));
-        assert!(!get(5).pit_in, "laatste stint: geen inronde");
+        assert!(!get(5).pit_in, "last stint: no in lap");
         assert!(get(5).neutralised);
     }
 

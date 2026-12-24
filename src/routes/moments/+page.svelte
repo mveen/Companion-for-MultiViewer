@@ -117,7 +117,7 @@
 
   function jump(m: Moment) {
     current = m.id;
-    // De melding gaat mee voor het logboek (jumps.log).
+    // The message is sent along for the log (jumps.log).
     const label = { text: line(m), lap: m.lap, tag: m.tag };
     void run("jump_to", { at: m.at, before: settings.value.jumpSeconds, label });
   }
