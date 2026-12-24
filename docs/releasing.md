@@ -29,11 +29,12 @@ Then, for every version:
    git switch main && git pull --ff-only && npm install && npm run release
    ```
 
-   `npm run release -- --dry-run` does everything except uploading.
+   `npm run release -- --dry-run` does everything except uploading, and leaves all files of the release in
+   `src-tauri/target/release/bundle/upload`.
 4. Install the new version through the bar in the app, and check the build number.
 
-The command builds the app, signs the update and puts the `.dmg`, the update archive and `latest.json`
-in a [new release](https://github.com/mveen/Companion-for-MultiViewer/releases) of this repository. The
+The command builds the app, signs the update and puts the `.dmg`, the update archive, `latest.json`, the
+[list of packages and the signed checksums](#checksums-and-the-list-of-packages) in a [new release](https://github.com/mveen/Companion-for-MultiViewer/releases) of this repository. The
 app reads `latest.json` from the newest release. A release stays a draft until every file is
 uploaded, so an interrupted upload never reaches users.
 
@@ -43,6 +44,47 @@ apps installed before then only look there. So the command publishes in both, un
 archived. New apps look here first, and in the old place when there is nothing here yet. If one of the two
 uploads fails, run the command again: it only does what is missing. While this repository is private the
 command stops, because nobody could download from it.
+
+## Publish a test version
+
+For changes you want tried by a few people first. From `main`, like a normal version:
+
+```
+git switch main && git pull --ff-only && npm install && npm run release -- --test
+```
+
+- It becomes a **pre-release** with the tag `test-v0.1.<build>`. GitHub never counts that as the newest, so the
+  download link, the normal update check and the old repository stay on the normal version.
+- Only apps with **Also get test versions** on (at the bottom of the settings window) are offered it. A tester
+  who does not have the app yet can take the `.dmg` from the page of the release.
+- Those apps read one fixed address: `latest.json` in the pre-release
+  [`test-channel`](https://github.com/mveen/Companion-for-MultiViewer/releases/tag/test-channel). The command makes it
+  the first time and renews the file every time. **Never delete it**, and do not delete the newest test version
+  either: that file points to it. Older test versions may go.
+- They look at the normal address as well and offer the highest version, so testers get the next normal version
+  by themselves. Someone who switches test versions off keeps the build they have until a normal one is higher.
+- When a test version is good, publish normally. That can be the same build; testers who have it are not asked
+  to install it again. “What’s new” covers everything since the last **normal** version, for both kinds.
+- If something fails halfway, run the same command again: it only does what is missing.
+- **A test version is broken:** fix it and publish the next one. Until then, stop offering it with
+  `gh release delete-asset test-channel latest.json --repo mveen/Companion-for-MultiViewer --yes`.
+
+The updates of test versions are signed with the same key, and checked in the same way.
+
+## Checksums and the list of packages
+
+Every release, test versions too, has three files to check it with:
+
+- `SHA256SUMS.txt`: the checksum of every other file.
+- `SHA256SUMS.txt.minisig`: its signature, made with the key for updates. The command checks it with the public key
+  in the app before it uploads anything.
+- `sbom.cdx.json`: the npm packages and Rust crates in the app, in CycloneDX form, from the same list as the About
+  view. It also holds the commit, and the versions of Rust and Node that built it.
+
+[SECURITY.md](../SECURITY.md#check-a-download) tells users how to check a download and what that does not prove. The
+two repositories each get their own list, because `latest.json` differs. The
+[daily check](testing.md#the-daily-check) compares the newest normal release with its list. It knows from
+`latest.json` whether a version should have one, so it says nothing about versions from before this existed.
 
 ## Version numbers
 

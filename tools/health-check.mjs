@@ -8,7 +8,8 @@
 //
 // What it checks:
 //  - the outside services answer in the form the app reads: one small request each;
-//  - the published version can be downloaded, and latest.json fits it;
+//  - the published version can be downloaded, latest.json fits it, and every file has the
+//    checksum that was signed with the key for updates;
 //  - whether MultiViewer has a newer version than the one last tried with Companion
 //    (tools/data/multiviewer-version.json).
 //
@@ -25,12 +26,16 @@ import { fileURLToPath } from "node:url";
 import { circuitByKey } from "../src/lib/radar/circuits.ts";
 import { ageMinutes, latestObserved, MANIFEST_URL, parseManifest, readList } from "../src/lib/radar/frames.ts";
 import { outlookUrl, parseOutlook } from "../src/lib/radar/outlook.ts";
+import { CHECKSUMS, CHECKSUMS_SIGNATURE, checkSignature, parseChecksums, sha256, signedVersion } from "./checksums.mjs";
 import { FIXED_DMG, PLATFORM } from "./release.mjs";
+import { SBOM } from "./sbom.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, ROOT), "utf8"));
 
 const TIMEOUT_S = 20;
+/** For a whole file of several megabytes. */
+const DOWNLOAD_TIMEOUT_S = 120;
 const RETRY_AFTER_MS = 5_000;
 const USER_AGENT = "health-check/1.0";
 export const LABEL = "health-check";
@@ -169,6 +174,28 @@ export function judgeDownload(name, status, bytes) {
   return bytes !== null && bytes < MIN_DOWNLOAD_BYTES ? [`${name} is only ${bytes} bytes.`] : [];
 }
 
+/**
+ * The signed list of checksums of a release. A good list also has to name every file that
+ * matters, or a changed file could go unnoticed by leaving it out.
+ */
+export function judgeChecksums({ list, signature, pubkey, version, needed }) {
+  const comment = checkSignature(Buffer.from(list), signature, pubkey);
+  if (comment === null) return ["The signature of the checksums does not fit the key for updates."];
+  if (signedVersion(comment) !== version) return ["The checksums were signed for another version."];
+  const sums = parseChecksums(list);
+  if (!sums) return ["The list of checksums has another form."];
+  return needed.filter((name) => !sums.has(name)).map((name) => `${name} has no checksum.`);
+}
+
+/** Compares every file in the list with what is downloaded now. `get` gives its bytes. */
+export async function wrongFiles(sums, get) {
+  const wrong = [];
+  for (const [name, sum] of sums) {
+    if (sha256(await get(name)) !== sum) wrong.push(`${name} has another checksum than the one that was signed.`);
+  }
+  return wrong;
+}
+
 // ---- The kinds of problem: one issue each, with a fixed title ----
 
 const service = (name, use, code) => ({
@@ -209,11 +236,11 @@ export const ISSUES = {
 /** A problem we can describe ourselves; its message may be shown. */
 class Unexpected extends Error {}
 
-async function ask(url, options = {}) {
+async function ask(url, { seconds = TIMEOUT_S, ...options } = {}) {
   return fetch(url, {
     ...options,
     headers: { "user-agent": USER_AGENT },
-    signal: AbortSignal.timeout(TIMEOUT_S * 1000),
+    signal: AbortSignal.timeout(seconds * 1000),
   });
 }
 
@@ -251,8 +278,24 @@ export async function firstFeed(urls, get = ask) {
   return urls.at(-1);
 }
 
+/** The checksums of the release at `folder`, an address that ends with a slash. */
+export async function checkChecksums({ folder, feed, pubkey }, get = ask) {
+  const download = async (name) => {
+    const answer = await get(folder + name, { seconds: DOWNLOAD_TIMEOUT_S });
+    if (!answer.ok) throw new Unexpected(`${name} cannot be downloaded (HTTP ${answer.status}).`);
+    return Buffer.from(await answer.arrayBuffer());
+  };
+  const list = String(await download(CHECKSUMS));
+  const signature = String(await download(CHECKSUMS_SIGNATURE));
+  const needed = [FIXED_DMG, updateUrl(feed)?.split("/").pop(), "latest.json", SBOM].filter(Boolean);
+  const problems = judgeChecksums({ list, signature, pubkey, version: feed.version, needed });
+  // An unsigned list says nothing about the files.
+  return problems.length ? problems : wrongFiles(parseChecksums(list), download);
+}
+
 async function checkDownload() {
-  const feedUrl = await firstFeed(readJson("src-tauri/tauri.conf.json").plugins.updater.endpoints);
+  const { endpoints, pubkey } = readJson("src-tauri/tauri.conf.json").plugins.updater;
+  const feedUrl = await firstFeed(endpoints);
   const redirect = await ask(feedUrl, { method: "HEAD", redirect: "manual" });
   const feed = await askJson(feedUrl);
   const problems = judgeFeed(feed, tagFromRedirect(redirect.headers.get("location")));
@@ -265,6 +308,8 @@ async function checkDownload() {
     const bytes = answer.headers.get("content-length");
     problems.push(...judgeDownload(name, answer.status, bytes === null ? null : Number(bytes)));
   }
+  // Versions from before the checksums existed do not name them.
+  if (problems.length === 0 && feed.checksums) problems.push(...(await checkChecksums({ folder: feedUrl.replace(/[^/]+$/, ""), feed, pubkey })));
   return [verdict("download", problems)];
 }
 

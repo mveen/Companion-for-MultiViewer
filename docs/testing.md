@@ -57,7 +57,8 @@ and not whether a picture is right.
 ## The daily check
 
 `tools/health-check.mjs` asks every outside service one small question and looks for the fields the app
-reads. It also checks that the newest version can be downloaded and fits its `latest.json`, and whether
+reads. It also checks that the newest version can be downloaded, fits its `latest.json` and has the checksums that
+were signed for it (so GitHub counts one more download a day), and whether
 MultiViewer has a newer version than the one in `tools/data/multiviewer-version.json`. By hand:
 
 ```

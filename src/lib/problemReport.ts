@@ -73,6 +73,7 @@ const SETTINGS: { [K in keyof Settings]: (value: Settings[K]) => string } = {
   appearance: oneOf(APPEARANCES),
   autoProfile: onOff,
   checkUpdates: onOff,
+  testVersions: onOff,
   directorTriggers: (v) => changed<Triggers>(v, DEFAULT_SETTINGS.directorTriggers, onOff),
   shortcuts: (v) => changed(v, DEFAULT_SETTINGS.shortcuts, (key) => (key ? "changed" : "off")),
   skipLeadIn: number,

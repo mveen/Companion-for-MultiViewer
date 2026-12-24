@@ -8,9 +8,10 @@
   "permissions": [
     "core:default",
     "core:window:allow-set-focus",
-    "updater:default",
+    "updater:allow-download-and-install",
     "allow-current-state",
     "allow-away-status",
+    "allow-look-for-update",
     "allow-restart-app",
     "allow-set-shortcuts",
     "allow-set-menu-texts",

@@ -111,3 +111,31 @@ were not tried.
 into pictures on an own server.
 **Consequence.** One commercial service remains, for five circuits. The first to look at again is LibreWXR: a
 country it adds needs only a small change in the app.
+
+## 13. A fixed address for test versions, and checksums signed with our own key (December 2026)
+
+**Situation.** Test versions went to testers by hand, and nobody could check a first download.
+**Decision.** Test versions are GitHub pre-releases. One of them, `test-channel`, never changes its address and says
+which is the newest; an app that wants test versions reads both that and the normal address and takes the
+highest version. Checksums and the list of packages are made on the maintainer’s Mac and signed with the key for
+updates.
+**Not chosen.** The GitHub API to find the newest pre-release: a limit on questions per address, and one more
+host. Version numbers with `-beta`: the build number already says which is newer. Going back to an older version
+by itself: settings may have changed form. Attestation by GitHub, which does prove what a download was built from:
+then GitHub has to build it, against [decision 7](#7-publishing-by-hand-december-2026).
+**Consequence.** A user has to trust the maintainer that a download was built from the published code.
+
+## 14. Encryption by ring, not aws-lc-rs (December 2026)
+
+**Situation.** rustls, which encrypts the connections, advises against its `ring` part: that cannot agree on a key
+that a future quantum computer cannot break. The alternative is `aws-lc-rs`. It was tried on Linux, in the whole app.
+**Measured.** The app grew from 14.1 to 16.3 MB. Building its C code took 3.4 minutes against 20 seconds for `ring`, on
+a busy computer with four cores. The connection with the Hue Bridge and its 12 tests worked, and so did `npm run
+mac-check`. According to its build script an Apple silicon Mac needs nothing extra besides the compiler that is
+already used; that was not tried on a Mac.
+**Decision.** Keep `ring`. What goes over the internet is public timing data, weather and downloads that are signed
+separately: nothing that is worth recording now to read in many years.
+**What else counted.** Tauri’s updater switches `ring` on by itself. Without it, that part of the updater has to be
+switched off and set up by hand, and a connection that is made before that stops the app.
+**Consequence.** The `#[allow(deprecated)]` in `hue.rs` stays. Look again when Tauri’s updater offers the choice, or
+when `ring` is no longer maintained.

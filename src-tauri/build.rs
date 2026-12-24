@@ -6,6 +6,7 @@ const COMMANDS: &[&str] = &[
     "current_state",
     "away_status",
     "toggle_away",
+    "look_for_update",
     "restart_app",
     "set_shortcuts",
     "set_menu_texts",

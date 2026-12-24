@@ -24,7 +24,8 @@ What Companion stores and which connections it makes is in [PRIVACY.md](../PRIVA
 Download [Companion-for-MultiViewer.dmg](https://github.com/mveen/Companion-for-MultiViewer/releases/latest/download/Companion-for-MultiViewer.dmg)
 (always the newest version; all versions are on
 [the downloads page](https://github.com/mveen/Companion-for-MultiViewer/releases)),
-open it and drag **Companion for MultiViewer** to **Applications**.
+open it and drag **Companion for MultiViewer** to **Applications**. If you like, first
+[check that the download is the real one](../SECURITY.md#check-a-download).
 
 ### First start
 
@@ -42,6 +43,14 @@ at the bottom of the settings window; **Check for Updates…** in the app menu
 always works). A new version is only downloaded and installed when you press
 **Install and restart**, and only when it is signed with the project's own key.
 Updates installed this way do not need the **Open Anyway** step again.
+
+**Also get test versions**, next to it, is off by default. Switch it on to try changes before
+everyone gets them; they may have faults, and we like to hear about those through **Report a problem**.
+The bar says when something is a test version. You keep getting normal versions too: the app
+offers whichever is newest. Switch it off to stop. You then keep the version you have until a
+newer normal version is out. To go back sooner, export your settings, download the normal version
+from the [downloads page](https://github.com/mveen/Companion-for-MultiViewer/releases/latest) and
+drag it to **Applications** again.
 
 ## Windows
 
