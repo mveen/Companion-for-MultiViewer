@@ -105,6 +105,7 @@ Every pull request goes past this list and changes what no longer fits. A new do
 | [how-it-was-built.md](how-it-was-built.md) | The way of working, who does what, or an outside review |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | What we ask of others |
 | [CLAUDE.md](../CLAUDE.md) | An agreement or a place in the code that is easy to miss |
+| [The feature page](../website/index.html) | A window or main feature comes, goes or looks different, or a connection **(test)**. It goes live at the merge, so [publish](releasing.md#the-feature-page) soon after |
 | [battle-backtest.md](../tools/battle-backtest.md) | The rules of the battle radar |
 
 **After a merge**, read these documents on `main` once more: pull requests that were merged together can contradict each

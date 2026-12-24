@@ -2,7 +2,7 @@
 // links between files, the privacy page, the picture of the colours and the core's files.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CONNECTIONS, STORED } from "./about";
+import { CONNECTIONS, STORED, type ConnectionKey } from "./about";
 import { current, PICTURE } from "../../tools/palette.mjs";
 
 const root = new URL("../../", import.meta.url);
@@ -43,6 +43,24 @@ describe("the documentation matches the code", () => {
     const text = read("PRIVACY.md");
     for (const host of CONNECTIONS.flatMap((c) => c.hosts)) expect(text).toContain(`\`${host}\``);
     for (const { name } of STORED) expect(text).toContain(`\`${name}\``);
+  });
+
+  it("the feature page names every connection", () => {
+    // What the row of each connection is called on the page.
+    const names: Record<ConnectionKey, string> = {
+      multiviewer: "MultiViewer, on your Mac",
+      circuits: "MultiViewer’s public API",
+      openf1: "OpenF1",
+      updates: "GitHub",
+      librewxr: "LibreWXR",
+      openmeteo: "Open-Meteo",
+      openfreemap: "OpenFreeMap",
+      rainviewer: "RainViewer",
+      hue: "Philips Hue Bridge",
+      phone: "Your phone",
+    };
+    const rows = [...read("website/index.html").matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1]);
+    expect(rows.sort()).toEqual(CONNECTIONS.map((c) => names[c.key]).sort());
   });
 
   it("the picture of the colours is up to date (npm run palette)", () => {

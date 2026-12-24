@@ -68,7 +68,7 @@ The app needs no administrator rights and no Accessibility or Input Monitoring p
 - The **page for the phone comes over HTTP**; everything after that is encrypted. Someone who only listens in learns
   that a phone is connected and when something happens. Someone who can **change** the traffic, such as whoever controls
   the router, could replace the page and get the key. Use Phone on a network you trust. In doubt: **Unpair all phones**.
-- Versions up to 0.1.402 sent the phone’s key without encryption. If you used Phone on a network with strangers then,
+- Versions before 0.1.430 sent the phone’s key without encryption. If you used Phone on a network with strangers then,
   **Unpair all phones** once.
 - All paired phones share one key. Someone who recorded the traffic and gets the key later can read that recording:
   timing data and button presses.

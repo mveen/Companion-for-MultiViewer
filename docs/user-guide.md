@@ -45,7 +45,7 @@ restart**, and only when it is signed with the project's own key.
 
 - **Race control message**: each new message from race control, shown briefly over the video.
 - **Sector overview**: session time left, track status and flags per marshal sector, as blocks or on the shape of the
-  circuit with your drivers or all cars on it. A larger window shows more racing numbers. You can turn the circuit. Where
+  circuit with your drivers or all cars on it. A larger window shows more racing numbers. You can turn the circuit; a compass shows where north is. Where
   race control numbers the sectors differently (Suzuka and Abu Dhabi), the map names the sectors with a flag.
 - **Crash detection**: invisible until a car stops on track, then flashes the driver's name. With **Reduce motion** on
   in macOS it stays red instead.
