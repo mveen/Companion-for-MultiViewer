@@ -30,6 +30,8 @@ enum Mode {
     NoStats(Value),
     /// The separate question for the pit lane times takes long; the rest gets this body at once.
     SlowPits(Value),
+    /// The separate question for the car positions takes this long; the rest gets this body at once.
+    SlowPositions(Value, Duration),
     /// HTTP error code.
     Status(u16),
     /// Drop the connection at once (MultiViewer not reachable).
@@ -85,6 +87,11 @@ async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
                 {
                     tokio::time::sleep(Duration::from_secs(2)).await;
                 }
+                if let Mode::SlowPositions(_, wait) = &mode
+                    && String::from_utf8_lossy(&buf).contains("{ Position }")
+                {
+                    tokio::time::sleep(*wait).await;
+                }
                 let (status, body) = match mode {
                     Mode::NoClock(_) if asked_clock => {
                         (200, json!({"errors": [{"message": "no clock"}], "data": null}).to_string())
@@ -100,7 +107,7 @@ async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
                         (200, json!({"errors": [{"message": "unknown field"}], "data": null}).to_string())
                     }
                     Mode::NoStats(v) => (200, v.to_string()),
-                    Mode::Body(v) | Mode::SlowPits(v) => (200, v.to_string()),
+                    Mode::Body(v) | Mode::SlowPits(v) | Mode::SlowPositions(v, _) => (200, v.to_string()),
                     Mode::Status(code) => (code, String::from("{}")),
                     Mode::Close => unreachable!(),
                 };
@@ -937,5 +944,23 @@ async fn slow_pit_lane_times_do_not_hold_up_the_rest() {
     *mode.lock().unwrap() = Mode::SlowPits(state_with("5", vec!["FIRST"]));
     wait_until("red flag", || shared.lock().unwrap().snapshot.as_ref().map(|s| s.track) == Some(TrackState::Red)).await;
     assert!(asked.elapsed() < Duration::from_secs(1), "after {:?}", asked.elapsed());
+    task.abort();
+}
+
+/// The car positions too: a slow answer costs a measurement at most a fraction of a second.
+#[tokio::test(flavor = "multi_thread")]
+async fn slow_car_positions_do_not_hold_up_the_rest() {
+    let slow = |track| Mode::SlowPositions(state_with(track, vec!["FIRST"]), Duration::from_secs(2));
+    let mode: SharedMode = Arc::new(Mutex::new(slow("1")));
+    let (url, log) = start_logged_server(mode.clone()).await;
+    let shared = SharedState::default();
+    let task = tokio::spawn(run_with_url(Recorder::default(), shared.clone(), url, Duration::from_millis(40)));
+    let questions = || log.lock().unwrap().iter().filter(|(_, r)| r.contains("{ Position }")).count();
+    wait_until("question for the positions", || questions() > 0).await;
+    let asked = Instant::now();
+    *mode.lock().unwrap() = slow("5");
+    wait_until("red flag", || shared.lock().unwrap().snapshot.as_ref().map(|s| s.track) == Some(TrackState::Red)).await;
+    assert!(asked.elapsed() < Duration::from_secs(1), "after {:?}", asked.elapsed());
+    assert_eq!(questions(), 1, "one question at a time");
     task.abort();
 }

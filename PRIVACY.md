@@ -41,7 +41,7 @@ Everything stays on your Mac, in these folders. To remove it all, quit Companion
 | File | What |
 | --- | --- |
 | `window-positions.json` | Where each window is and how big |
-| `window-setups.json` | Your named setups |
+| `window-setups.json` | Your named setups; a damaged file is kept as `window-setups.damaged.json` |
 | `always-on-top.json` | Which windows stay on top |
 | `zoom.json`, `config-window.json` | Zoom and size of the settings window |
 | `hue-bridge.json` | Address and key of your Hue Bridge; only your user account can read it |

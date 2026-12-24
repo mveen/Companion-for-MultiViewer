@@ -23,6 +23,8 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// Between the start of two questions. OpenF1 allows 3 per second; this leaves room for one that
 /// takes longer to get there than the next.
 const SPACING: Duration = Duration::from_millis(500);
+/// A question that fails for a passing reason is asked once more after this time.
+const SECOND_TRY: Duration = Duration::from_secs(2);
 /// We expect the archive this long after the planned end of the session.
 const READY_AFTER_END_MS: i64 = 60 * 60 * 1000;
 
@@ -203,6 +205,18 @@ impl Turns {
     }
 }
 
+struct Failure {
+    reason: String,
+    /// Can be over in a moment; a refusal is not.
+    passing: bool,
+}
+
+impl Failure {
+    fn connection(e: reqwest::Error) -> Failure {
+        Failure { reason: e.to_string(), passing: true }
+    }
+}
+
 /// The one way to OpenF1. Copies share their turns. Waiting happens in the task that asks, so
 /// always ask in the background and never in the polling loop.
 #[derive(Clone)]
@@ -211,6 +225,7 @@ pub struct OpenF1 {
     base: String,
     timeout: Duration,
     spacing: Duration,
+    second_try: Option<Duration>,
     turns: Arc<Turns>,
 }
 
@@ -232,13 +247,20 @@ impl OpenF1 {
             base: base.trim_end_matches('/').to_string(),
             timeout: TIMEOUT,
             spacing: SPACING,
+            second_try: Some(SECOND_TRY),
             turns: Arc::default(),
         }
     }
 
-    /// The same turns, but giving up on an answer sooner or later.
-    pub fn with_timeout(self, timeout: Duration) -> OpenF1 {
-        OpenF1 { timeout, ..self }
+    /// For when someone is waiting for the answer: the same turns, but giving up after `timeout`
+    /// and without a second try.
+    pub fn impatient(self, timeout: Duration) -> OpenF1 {
+        OpenF1 { timeout, second_try: None, ..self }
+    }
+
+    /// A shorter wait before the second try (tests).
+    pub fn with_second_try(self, wait: Duration) -> OpenF1 {
+        OpenF1 { second_try: Some(wait), ..self }
     }
 
     /// Less time between two questions, so that a test does not have to wait.
@@ -246,20 +268,33 @@ impl OpenF1 {
         OpenF1 { spacing, ..self }
     }
 
-    /// Asks one question, such as `laps?session_key=1`, when it is its turn.
+    /// Asks one question, such as `laps?session_key=1`, when it is its turn. One hiccup must not
+    /// cost the minutes that the callers wait after an error.
     pub(crate) async fn get(&self, question: &str) -> Result<Value, String> {
+        match (self.ask(question).await, self.second_try) {
+            (Err(e), Some(wait)) if e.passing => {
+                tokio::time::sleep(wait).await;
+                self.ask(question).await
+            }
+            (answer, _) => answer,
+        }
+        .map_err(|e| e.reason)
+    }
+
+    async fn ask(&self, question: &str) -> Result<Value, Failure> {
         tokio::time::sleep(self.turns.take(Instant::now(), self.spacing)).await;
         let request = self.http.get(format!("{}/{question}", self.base)).timeout(self.timeout);
-        let response = request.send().await.map_err(|e| e.to_string())?;
+        let response = request.send().await.map_err(Failure::connection)?;
         let status = response.status();
         // OpenF1 answers 404 if there is nothing (yet).
         if status == reqwest::StatusCode::NOT_FOUND {
             return Ok(Value::Array(Vec::new()));
         }
         if !status.is_success() {
-            return Err(format!("HTTP {status}"));
+            let passing = status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS;
+            return Err(Failure { reason: format!("HTTP {status}"), passing });
         }
-        let body: Value = response.json().await.map_err(|e| e.to_string())?;
+        let body: Value = response.json().await.map_err(Failure::connection)?;
         Ok(if body.is_array() { body } else { Value::Array(Vec::new()) })
     }
 }

@@ -20,7 +20,7 @@ fn config_file(app: &AppHandle) -> Option<PathBuf> {
 /// At start: read the saved setups.
 pub fn restore(app: &AppHandle) {
     let setups = config_file(app)
-        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|path| crate::storage::read_or_set_aside(&path, profiles::is_list))
         .map(|text| profiles::parse(&text))
         .unwrap_or_default();
     *lock(&app.state::<SavedSetups>()) = setups;

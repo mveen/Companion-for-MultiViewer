@@ -224,7 +224,7 @@ impl Syncer {
             return Ok(archive.clone());
         }
         let openf1 = self.openf1.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let archive = timeline::fetch(&openf1.with_timeout(timeline::TIMEOUT), wanted).await?;
+        let archive = timeline::fetch(&openf1.impatient(timeline::TIMEOUT), wanted).await?;
         if archive.status.iter().any(|s| s.session.as_deref() == Some("Finished")) {
             *self.archive.lock().unwrap_or_else(|e| e.into_inner()) = Some((wanted.clone(), archive.clone()));
         }

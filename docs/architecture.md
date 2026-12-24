@@ -132,12 +132,16 @@ such as `placement.rs` and `phone_task.rs`, connect the rules to real windows.
 | What | What Companion does |
 | --- | --- |
 | One slow or failed answer from MultiViewer | Nothing changes for 3 seconds; crash alerts stay |
+| Slow car positions | The rest does not wait for them |
+| MultiViewer answers, but the data stands still for 10 seconds during a session | The settings window says so, and the windows show **Old data** |
 | MultiViewer closed | Says so, waits longer between attempts, continues by itself |
 | MultiViewer changed its API | Falls back to a simpler question, and names what is missing |
+| One failed answer from OpenF1 | Asked once more after 2 seconds, unless you are waiting for it |
 | OpenF1 or the circuit data unreachable | The window works with less, for example blocks instead of the map |
 | Several windows need OpenF1 at once | All questions wait for the same turns in `openf1.rs`, half a second apart, without holding up the measurements |
 | Importing settings fails halfway | Everything is written next to the real files first, then swapped by renaming; the old files and the stored choices of the windows come back |
 | The app stops while saving | Files are written to a temporary file first, so the old one stays whole |
+| The file with your setups is damaged | It is kept apart, so that saving a new setup does not wipe it |
 | Companion itself crashes | Place and reason go to `crash.log` on your Mac |
 
 ## Security and rights

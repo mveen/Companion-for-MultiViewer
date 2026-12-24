@@ -23,6 +23,7 @@ Updated on 24 December 2026. **Priority:** 1 = now, 2 = next, 3 = when it fits.
 | Q1 | 3 | GitHub sometimes has no Mac free at night, so the tests on a Mac can lag behind | See how often it happens; `npm run verify` on a Mac does the same |
 | Q7 | 2 | How often crash alerts are missed or false is unknown | Collect recordings of crashes and quiet laps, and count |
 | Q13 | 3 | Nobody notices when a link to the internet in the documentation breaks | Let a monthly check open an issue |
+| Q14 | 2 | **Old data** was only tried with a fake MultiViewer; a real one may stand still at moments we do not know | Watch a live session and a replay, also with a pause and a red flag |
 
 ## Operations
 

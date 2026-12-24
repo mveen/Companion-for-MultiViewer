@@ -35,7 +35,7 @@ const FIELD_EVERY: Duration = Duration::from_millis(440);
 /// Why (part of) the memory starts again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reset {
-    /// Measurements are missing: only the crash detection starts again.
+    /// Measurements are missing: only the crash detection, with the positions, starts again.
     Gap,
     /// MultiViewer no longer shows a session.
     NoSession,
@@ -94,6 +94,7 @@ impl Session {
     /// The only place where the memory starts again.
     pub fn reset(&mut self, why: Reset) {
         self.detector.reset();
+        self.positions.reset();
         if why == Reset::Gap {
             return;
         }
@@ -158,11 +159,11 @@ impl Session {
             out.set("sessionType", |s| &mut s.session_type, Some(session));
         }
         // Only if someone uses them.
-        let positions = if cars { self.positions.fetch(mv).await } else { None };
-        if let Some(positions) = &positions {
-            self.detector.note_positions(positions);
+        if cars && let Some(positions) = self.positions.fetch(mv).await {
+            self.detector.note_positions(&positions);
         }
-        out.set("positions", |s| &mut s.positions, positions.filter(|_| positions::wanted()));
+        let on_map = self.positions.latest().filter(|_| cars && positions::wanted()).cloned();
+        out.set("positions", |s| &mut s.positions, on_map);
         out.remaining(session_remaining(&state, epoch_ms()));
         // Without `CarData` no crash detection.
         let now_ms = self.started_at.elapsed().as_millis() as u64;

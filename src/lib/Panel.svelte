@@ -4,6 +4,7 @@
   // usable while locked; there only the title bar unlocks and moves. Once
   // unlocked, every window can be dragged from anywhere.
   import { onMount, type Snippet } from "svelte";
+  import { i18n } from "./i18n/i18n.svelte";
   import { live } from "./live.svelte";
   import { createPlacing } from "./placing.svelte";
   import PlacementFrame from "./PlacementFrame.svelte";
@@ -69,6 +70,7 @@
     <header data-tauri-drag-region>
       <div class="title">
         <h1>{name}</h1>
+        {#if live.stalled}<b class="badge outline">{i18n.t("panel.stalled")}</b>{/if}
         {#if badge}<b class={["badge", { outline: badge.outline }]}>{badge.text}</b>{/if}
       </div>
       <span>{right}</span>

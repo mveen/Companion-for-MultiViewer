@@ -10,6 +10,21 @@ pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     write(path, text, |temp: &Path| fs::File::create(temp))
 }
 
+/// Reads a file that the user cannot make again in a moment. If it is damaged, it moves to
+/// `<name>.damaged.json`, so that the next time we save does not wipe it.
+pub fn read_or_set_aside(path: &Path, usable: impl Fn(&str) -> bool) -> Option<String> {
+    let bytes = fs::read(path).ok()?;
+    if let Some(text) = String::from_utf8(bytes).ok().filter(|text| usable(text)) {
+        return Some(text);
+    }
+    let aside = path.with_extension("damaged.json");
+    match fs::rename(path, &aside) {
+        Ok(()) => eprintln!("[companion] {} is damaged; kept as {}", path.display(), aside.display()),
+        Err(e) => eprintln!("[companion] {} is damaged and could not be set aside: {e}", path.display()),
+    }
+    None
+}
+
 /// Like `write_atomic`, but only readable by your user: for a key.
 pub fn write_private(path: &Path, text: &str) -> io::Result<()> {
     write(path, text, |temp: &Path| {
@@ -79,6 +94,23 @@ mod tests {
         fs::create_dir(path.with_extension("tmp")).unwrap();
         assert!(write_atomic(&path, "new").is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_apart_and_a_good_one_stays() {
+        let dir = folder("damaged");
+        let path = dir.join("list.txt");
+        let usable = |text: &str| text.starts_with('[');
+        assert_eq!(read_or_set_aside(&path, usable), None);
+        write_atomic(&path, "[1]").unwrap();
+        assert_eq!(read_or_set_aside(&path, usable).as_deref(), Some("[1]"));
+        for damaged in [&b"{ half"[..], &[b'[', 0xff]] {
+            fs::write(&path, damaged).unwrap();
+            assert_eq!(read_or_set_aside(&path, usable), None);
+            assert!(!path.exists());
+            assert_eq!(fs::read(path.with_extension("damaged.json")).unwrap(), damaged);
+        }
         fs::remove_dir_all(dir).unwrap();
     }
 }

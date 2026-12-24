@@ -41,6 +41,8 @@ class Live {
   sessionType = $state.raw<SessionType | null>(null);
   /** What MultiViewer no longer delivers as expected (raw; see configView.readDataIssues). */
   dataIssues = $state.raw<DataIssue[]>([]);
+  /** The session goes on, but the data no longer changes: what the windows show may be old. */
+  readonly stalled = $derived(this.dataIssues.includes("stalled"));
   #raceControlHandlers = new Set<(message: DisplayMessage) => void>();
   /** Cars that seem to have crashed and are still on screen (oldest first). */
   crashes = $state<CrashAlert[]>([]);

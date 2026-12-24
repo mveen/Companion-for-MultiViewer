@@ -15,8 +15,19 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 /// What the phone shows; the windows get it under these names too.
-const EVENTS: [&str; 10] =
-    ["connection", "snapshot", "remaining", "circuit", "field", "moments", "pits", "tyres", "sync", "away"];
+const EVENTS: [&str; 11] = [
+    "connection",
+    "dataIssues",
+    "snapshot",
+    "remaining",
+    "circuit",
+    "field",
+    "moments",
+    "pits",
+    "tyres",
+    "sync",
+    "away",
+];
 /// Comes from a window and rarely changes: also keep track of it when the phone is off,
 /// because it is not sent again.
 const KEPT: [&str; 3] = ["settings-changed", "locale-changed", "director-state"];

@@ -67,7 +67,7 @@ export type CrashAlert = {
  * A part that is missing or has an unexpected form. The names go to the settings window
  * unchanged (translation keys).
  */
-export type DataIssue = "query" | "trackStatus" | "sessionStatus" | "sessionInfo" | "drivers" | "timing" | "carData" | "raceControl" | "timingStats" | "clock";
+export type DataIssue = "query" | "trackStatus" | "sessionStatus" | "sessionInfo" | "drivers" | "timing" | "carData" | "raceControl" | "timingStats" | "clock" | "stalled";
 
 export type DirectorCut = {
   tla: string,
