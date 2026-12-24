@@ -89,7 +89,7 @@ flowchart LR
 | Steering MultiViewer | `sync`, `director`, `desktops`, `shortcuts`, `away` |
 | Windows and menus | `windows`, `placement`, `geometry`, `on_top`, `window_menu`, `app_menu`, `zoom`, `profiles`, `profile_windows` |
 | Own network | `phone` and `phone_task`, `hue`, `lights` and `lights_task` |
-| Files and logs | `storage`, `backup`, `lap_log`, `panic_log` |
+| Files and logs | `storage`, `backup`, `lap_log`, `panic_log`, `problem_report` |
 | Start and shared helpers | `main`, `lib`, `common` |
 
 | Part | Files in `src` |

@@ -16,6 +16,8 @@ export const APP_ID: string = tauriConf.identifier;
 export const SOURCE_URL = "https://github.com/mveen/Companion-for-MultiViewer";
 /** Public page with every published version (made by tools/release.mjs). */
 export const DOWNLOADS_URL = "https://github.com/mveen/Companion-for-MultiViewer/releases";
+/** The form to report a problem; anyone can read what is in it. */
+export const PROBLEM_FORM_URL = "https://github.com/mveen/Companion-for-MultiViewer/issues/new?template=problem.yml";
 
 /** The Content Security Policy every window runs under, exactly as built into the app. */
 export const CSP: string = tauriConf.app.security.csp;
