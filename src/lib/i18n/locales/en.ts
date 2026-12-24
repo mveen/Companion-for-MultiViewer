@@ -812,7 +812,7 @@ export const en = {
   "report.leftOut": "Never in it: keys, addresses, your name, folders on your Mac, the names of your setups or anything else you typed. The form is public, so read the report before you share it.",
   "report.make": "Make the report",
   "report.again": "Make it again",
-  "report.preview": "The report (in English, for whoever helps you)",
+  "report.preview": "The report",
   "report.copy": "Copy the report",
   "report.copied": "Copied. Paste it into the form.",
   "report.copyFailed": "Copying did not work, but the report is selected: press Cmd+C.",
