@@ -1,0 +1,15 @@
+name: Suggest an idea
+description: Something you would like to see
+labels: [enhancement]
+body:
+  - type: textarea
+    id: moment
+    attributes:
+      label: At which moment did you miss something?
+      description: What were you watching, and what did you want to know or do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea, if you have one

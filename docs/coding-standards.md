@@ -1,0 +1,72 @@
+# Coding standards
+
+The agreements for code in this repository. Rules marked **(test)** are checked automatically; the rest
+is up to whoever writes and reviews. [CLAUDE.md](../CLAUDE.md) holds the short version that the AI reads
+at the start of every task.
+
+## In general
+
+- **Keep it small.** Solve today’s problem. No options, layers or packages for later.
+- **Decide in one place, show in another.** Calculations and rules go in plain Rust or TypeScript
+  files without Tauri, Svelte or network, with a test. Pages and thin connecting files only use them.
+- **Pass in time, data and addresses** instead of reading them inside, so a test can choose them.
+- **Data from outside is never trusted.** MultiViewer, OpenF1, a settings file or a phone can send
+  something missing, damaged or enormous. Read it carefully, and carry on without it.
+- **Fail visibly but gently.** Tell the user in plain words what does not work; keep the rest running.
+- **A number with a meaning gets a name** and a comment with where it comes from.
+
+## Language
+
+- Names, comments, commits and pull requests are in **British English**. Part of the comments, mainly in
+  the Rust core, is still in Dutch; those are being translated (see the [backlog](backlog.md)).
+- A comment says **why**, or what surprised us; not what the code already says.
+- Each file starts with a few lines on what it is for and what it does not do.
+- Use the same words as the app: *window*, *setup*, *settings window*, *step away*.
+
+## Texts in the app
+
+- Every text exists in English, Dutch, German, French and Spanish, with the same keys **(test)**.
+- Never write a text straight into a page **(test)**.
+- English is British. Address the user as *du* in German, *vous* in French, *tú* in Spanish.
+- 24-hour clock, international dates, and a decimal point in every language, as in F1 timing.
+- Official race control messages stay in English.
+
+## Rust
+
+- Edition 2024. `cargo clippy` must pass without a single warning **(test)**.
+- No `unwrap` or `expect` on anything that comes from outside. In the released app a panic closes
+  everything.
+- `unsafe` only for calls to macOS that have no other way, as small as possible, with the reason.
+- Write settings through `storage.rs`, and keys with `write_private`.
+- Mac-only code is behind `#[cfg(target_os = "macos")]`. It is only compiled on a Mac, so mention it in
+  the pull request.
+- Network requests have a time limit and never hold up the polling loop.
+
+## TypeScript and Svelte
+
+- Strict TypeScript; `npm run check` must pass **(test)**. No `any` to silence an error.
+- Svelte 5 with runes (`$state`, `$derived`, `$props`).
+- Shared state is in a `.svelte.ts` file; pure logic in a `.ts` file with a `.test.ts` next to it.
+- Colours used in more than one place have a name in `theme.css` or `config.css`; see the
+  [design system](design-system.md).
+- The phone page runs in a normal browser: no `invoke` there, only `link.act`.
+
+## Fixed steps
+
+- **A new window** starts in `src/lib/windows.ts`; `npm test` then names every place that is missing
+  **(test)**.
+- **A new command** goes in `lib.rs`, `build.rs` and a file in `capabilities/`, only for the windows
+  that use it **(test)**.
+- **A new connection or stored file** also goes in `src/lib/about.ts`, the texts of the About view and
+  [PRIVACY.md](../PRIVACY.md) **(test)**.
+- **A new package** needs a reason in the pull request. Prefer what is already there, open source and
+  maintained. The licence must fit the MIT licence; the app lists every package by itself.
+
+## Git and pull requests
+
+- One subject per pull request, from a branch, into `main`. Nobody pushes to `main` directly.
+- The title says what the user notices, in British English: it becomes “What’s new” in the app.
+- The description says what changed, why, what was tested and **what was not**.
+- All checks are green before merging. Never switch off a test to get there.
+- The maintainer merges, and tries visible changes on a Mac.
+- Change the documentation in the same pull request, and correct what is outdated around it.
