@@ -78,4 +78,13 @@ you trust.
 **Decision.** Bring both together in this repository and keep the whole history, including every pull
 request.
 **Not chosen.** A clean start without history, which would hide how the app was made.
-**Consequence.** Older descriptions are partly in Dutch, and early mistakes are visible too.
+**Consequence.** Older descriptions are partly in Dutch, and early mistakes are visible too. Installed apps
+still look in the old repository: it gets one more version and is then archived, never deleted.
+
+## 11. Dependabot for package updates (December 2026)
+
+**Situation.** Packages were updated when someone thought of it.
+**Decision.** Dependabot: one grouped pull request a week per kind of package, only for versions of a week old.
+**Not chosen.** Renovate: also open source and with more options, but its hosted version is one more
+company with write access to the code.
+**Consequence.** The maintainer still merges every update, after the automatic checks.

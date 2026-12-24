@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 // @ts-expect-error Node type definitions are not installed
 import { join } from "node:path";
-import { assetName, ensureRepository, isPublished, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, PLATFORM, prTitle, releaseBody } from "../../tools/release.mjs";
+import { assetName, isPublished, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, OLD_REPO, PLATFORM, prTitle, releaseBody, targets } from "../../tools/release.mjs";
 import tauriConf from "../../src-tauri/tauri.conf.json";
 
 describe("publishing a version", () => {
@@ -16,13 +16,13 @@ describe("publishing a version", () => {
 
   it("links to the files of a release", () => {
     expect(downloadUrl("v0.1.180", "a b.dmg")).toBe(
-      "https://github.com/mveen/companion-for-multiviewer-releases/releases/download/v0.1.180/a%20b.dmg",
+      "https://github.com/mveen/Companion-for-MultiViewer/releases/download/v0.1.180/a%20b.dmg",
     );
   });
 
   it("puts latest.json exactly where the app looks for it", () => {
-    expect(tauriConf.plugins.updater.endpoints).toEqual([feedUrl()]);
-    expect(feedUrl()).toBe("https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/latest.json");
+    expect(tauriConf.plugins.updater.endpoints).toEqual([feedUrl(), feedUrl(undefined, undefined, OLD_REPO)]);
+    expect(feedUrl()).toBe("https://github.com/mveen/Companion-for-MultiViewer/releases/latest/download/latest.json");
   });
 
   it("writes latest.json in the format of Tauri's updater", () => {
@@ -50,6 +50,14 @@ describe("publishing a version", () => {
       "Merge branch 'main' into x\n",
     ].join("\u0000");
     expect(notesFromMerges(log)).toBe("- Knockout board: show the sector (#72)\n- About view (#71)\n- Fix a typo");
+  });
+
+  it("leaves package updates by Dependabot out of the release notes", () => {
+    const log = [
+      "Merge pull request #150 from mveen/dependabot/npm_and_yarn/npm-1a2b\n\nBump the npm group\n",
+      "Merge pull request #149 from mveen/branch-a\n\nAbout view\n",
+    ].join("\u0000");
+    expect(notesFromMerges(log)).toBe("- About view (#149)");
   });
 
   it("uses the current pull request title from GitHub when there is one", () => {
@@ -80,7 +88,7 @@ describe("publishing a version", () => {
     expect(body).toContain("Build 180.");
     expect(body).toContain("Companion-for-MultiViewer_0.1.180_aarch64.dmg");
     expect(body).toContain("Companion-for-MultiViewer.dmg");
-    expect(fixedDmgUrl()).toBe("https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg");
+    expect(fixedDmgUrl()).toBe("https://github.com/mveen/Companion-for-MultiViewer/releases/latest/download/Companion-for-MultiViewer.dmg");
     expect(body).toContain("Open Anyway");
     expect(body).not.toMatch(/\n{3}/);
   });
@@ -90,12 +98,15 @@ describe("uploading to GitHub", () => {
   type Call = string[];
 
   /** A fake GitHub CLI that remembers every command. */
-  function fakeGh(state: { repo: boolean; releases: { id: number; tag_name: string; draft: boolean }[] }) {
+  function fakeGh(state: { private?: boolean; archived?: boolean; releases: { id: number; tag_name: string; draft: boolean }[] }) {
     const calls: Call[] = [];
-    setGh((args: string[], opts?: { allowFail?: boolean }) => {
+    setGh((args: string[]) => {
       calls.push(args);
-      if (args[0] === "repo" && args[1] === "view") return state.repo ? "{}" : opts?.allowFail ? null : "";
-      if (args[0] === "api" && args.length === 2) return JSON.stringify(state.releases);
+      if (args[0] === "api" && args.length === 2) {
+        if (args[1].includes("/releases")) return JSON.stringify(state.releases);
+        const old = args[1].endsWith(OLD_REPO);
+        return JSON.stringify({ private: !old && !!state.private, archived: old && !!state.archived });
+      }
       return "";
     });
     return calls;
@@ -110,28 +121,37 @@ describe("uploading to GitHub", () => {
     return { dmg: path("a.dmg", "dmg"), archive: path("a.app.tar.gz", "tar"), feedFile: path("latest.json", "{}") };
   }
 
-  it("makes the public repository only when it is missing", () => {
-    let calls = fakeGh({ repo: true, releases: [] });
-    ensureRepository();
-    expect(calls).toHaveLength(1);
+  it("also publishes in the old repository until that is archived", () => {
+    fakeGh({ releases: [] });
+    expect(targets()).toEqual(["Companion-for-MultiViewer", "companion-for-multiviewer-releases"]);
+    fakeGh({ archived: true, releases: [] });
+    expect(targets()).toEqual(["Companion-for-MultiViewer"]);
+  });
 
-    calls = fakeGh({ repo: false, releases: [] });
-    ensureRepository();
-    expect(calls[1].slice(0, 4)).toEqual(["repo", "create", "mveen/companion-for-multiviewer-releases", "--public"]);
-    expect(calls[1]).toContain("--add-readme");
+  it("does not publish where nobody can download", () => {
+    fakeGh({ private: true, releases: [] });
+    expect(() => targets()).toThrow(/still private/);
+  });
+
+  it("gives the old repository its own release, without a commit it does not have", () => {
+    const calls = fakeGh({ releases: [] });
+    publishRelease({ repo: OLD_REPO, version: "0.1.180", tag: "v0.1.180", notes: "", ...files() });
+    expect(calls[0]).toEqual(["api", "repos/mveen/companion-for-multiviewer-releases/releases?per_page=100"]);
+    expect(calls[1][calls[1].indexOf("--repo") + 1]).toBe("mveen/companion-for-multiviewer-releases");
+    expect(calls[1]).not.toContain("--target");
   });
 
   it("counts only a finished release as published", () => {
-    fakeGh({ repo: true, releases: [{ id: 1, tag_name: "v0.1.178", draft: true }] });
+    fakeGh({ releases: [{ id: 1, tag_name: "v0.1.178", draft: true }] });
     expect(isPublished("v0.1.178")).toBe(false);
-    fakeGh({ repo: true, releases: [{ id: 1, tag_name: "v0.1.178", draft: false }] });
+    fakeGh({ releases: [{ id: 1, tag_name: "v0.1.178", draft: false }] });
     expect(isPublished("v0.1.178")).toBe(true);
   });
 
   it("replaces a half-finished draft, uploads every file to a draft, then publishes it as the newest", () => {
-    const calls = fakeGh({ repo: true, releases: [{ id: 9, tag_name: "v0.1.180", draft: true }, { id: 8, tag_name: "v0.1.170", draft: false }] });
-    publishRelease({ version: "0.1.180", tag: "v0.1.180", notes: "- x", ...files() });
-    expect(calls[1]).toEqual(["api", "-X", "DELETE", "repos/mveen/companion-for-multiviewer-releases/releases/9"]);
+    const calls = fakeGh({ releases: [{ id: 9, tag_name: "v0.1.180", draft: true }, { id: 8, tag_name: "v0.1.170", draft: false }] });
+    publishRelease({ version: "0.1.180", tag: "v0.1.180", notes: "- x", commit: "abc", ...files() });
+    expect(calls[1]).toEqual(["api", "-X", "DELETE", "repos/mveen/Companion-for-MultiViewer/releases/9"]);
     const create = calls[2];
     expect(create.slice(0, 2)).toEqual(["release", "create"]);
     expect(create[2]).toBe("v0.1.180");
@@ -144,7 +164,8 @@ describe("uploading to GitHub", () => {
     ]);
     expect(create[create.indexOf("--notes-file") + 1]).toMatch(/notes\.md$/);
     expect(create).toContain("--draft");
-    expect(calls[3]).toEqual(["release", "edit", "v0.1.180", "--repo", "mveen/companion-for-multiviewer-releases", "--draft=false", "--latest"]);
+    expect(create[create.indexOf("--target") + 1]).toBe("abc");
+    expect(calls[3]).toEqual(["release", "edit", "v0.1.180", "--repo", "mveen/Companion-for-MultiViewer", "--draft=false", "--latest"]);
     expect(calls).toHaveLength(4);
   });
 });

@@ -33,10 +33,16 @@ Then, for every version:
 4. Install the new version through the bar in the app, and check the build number.
 
 The command builds the app, signs the update and puts the `.dmg`, the update archive and `latest.json`
-in a new release of
-[companion-for-multiviewer-releases](https://github.com/mveen/companion-for-multiviewer-releases). The
-app reads `latest.json` from the newest release there. A release stays a draft until every file is
+in a [new release](https://github.com/mveen/Companion-for-MultiViewer/releases) of this repository. The
+app reads `latest.json` from the newest release. A release stays a draft until every file is
 uploaded, so an interrupted upload never reaches users.
+
+Until December 2026 the downloads were in
+[companion-for-multiviewer-releases](https://github.com/mveen/companion-for-multiviewer-releases), and
+apps installed before then only look there. So the command publishes in both, until the old one is
+archived. New apps look here first, and in the old place when there is nothing here yet. If one of the two
+uploads fails, run the command again: it only does what is missing. While this repository is private the
+command stops, because nobody could download from it.
 
 ## Version numbers
 
@@ -65,6 +71,6 @@ The version is `0.1.<build>`, where the build number is the number of commits on
 
 ## The feature page
 
-The page with all windows is in [`website/`](../website). For now it is published from the downloads
-repository; the [backlog](backlog.md#going-public) says how that moves here. Change it only together
+The page with all windows is in [`website/`](../website). A change on `main` is published by
+[`pages.yml`](../.github/workflows/pages.yml), once GitHub Pages is switched on. Change it only together
 with a release, or it promises what the download does not have yet.

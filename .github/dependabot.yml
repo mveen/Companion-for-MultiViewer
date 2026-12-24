@@ -1,0 +1,29 @@
+# Every Monday at most one pull request per kind of package, with all small updates together. Large
+# (major) updates come one by one. A version must be a week old: broken or malicious versions
+# are usually found within days. Updates that solve a known vulnerability do not wait.
+# tools/release.mjs leaves these pull requests out of "What's new".
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "07:00", timezone: Europe/Amsterdam }
+    cooldown: { default-days: 7 }
+    groups:
+      npm: { update-types: [minor, patch] }
+    ignore:
+      # The newest Svelte warns about notation we still use; see Q10 in docs/backlog.md.
+      - dependency-name: svelte
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule: { interval: weekly, day: monday, time: "07:00", timezone: Europe/Amsterdam }
+    cooldown: { default-days: 7 }
+    groups:
+      rust: { update-types: [minor, patch] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "07:00", timezone: Europe/Amsterdam }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }

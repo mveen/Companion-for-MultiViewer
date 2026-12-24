@@ -245,8 +245,14 @@ async function checkOpenF1() {
   return [verdict("openf1", judgeLap(await response.json()))];
 }
 
+/** Like the updater in the app: the first address that has something. */
+export async function firstFeed(urls, get = ask) {
+  for (const url of urls.slice(0, -1)) if ((await get(url, { method: "HEAD" })).ok) return url;
+  return urls.at(-1);
+}
+
 async function checkDownload() {
-  const feedUrl = readJson("src-tauri/tauri.conf.json").plugins.updater.endpoints[0];
+  const feedUrl = await firstFeed(readJson("src-tauri/tauri.conf.json").plugins.updater.endpoints);
   const redirect = await ask(feedUrl, { method: "HEAD", redirect: "manual" });
   const feed = await askJson(feedUrl);
   const problems = judgeFeed(feed, tagFromRedirect(redirect.headers.get("location")));

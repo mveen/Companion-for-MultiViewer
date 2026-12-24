@@ -1,0 +1,41 @@
+# Publishes the feature page (the folder `website`) with GitHub Pages.
+# Works once Pages is on: Settings > Pages > Source: GitHub Actions. Until then it is skipped.
+name: Feature page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - website/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+# One at a time; the newest waits for the one that is running.
+concurrency:
+  group: pages
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish the feature page
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write # proves to Pages that the page comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: website
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
