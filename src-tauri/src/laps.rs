@@ -13,6 +13,7 @@
 
 use crate::model::TrackState;
 use crate::quali::lap_seconds;
+use crate::reading::{flag, items, number, text};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -110,18 +111,7 @@ pub struct Stint {
 
 /// All stints of a driver, in order. A list or an object with digits as keys.
 pub fn stints(state: &Value, car: &str) -> Vec<Stint> {
-    let raw = state.pointer(&format!("/TimingAppData/Lines/{car}/Stints"));
-    let items: Vec<&Value> = match raw {
-        Some(Value::Array(items)) => items.iter().collect(),
-        Some(Value::Object(map)) => {
-            let mut v: Vec<(u32, &Value)> =
-                map.iter().filter_map(|(k, v)| k.parse::<u32>().ok().map(|i| (i, v))).collect();
-            v.sort_by_key(|(i, _)| *i);
-            v.into_iter().map(|(_, v)| v).collect()
-        }
-        _ => Vec::new(),
-    };
-    items
+    items(state.pointer(&format!("/TimingAppData/Lines/{car}/Stints")))
         .into_iter()
         .map(|s| Stint {
             compound: text(s.get("Compound")).trim().to_uppercase(),
@@ -347,26 +337,6 @@ pub fn session_id(state: &Value) -> Option<String> {
         Some(Value::Number(n)) => Some(n.to_string()),
         Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
         _ => None,
-    }
-}
-
-fn text(value: Option<&Value>) -> &str {
-    value.and_then(Value::as_str).unwrap_or("")
-}
-
-fn number(value: Option<&Value>) -> Option<u32> {
-    match value? {
-        Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
-    }
-}
-
-fn flag(value: Option<&Value>) -> bool {
-    match value {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s == "true",
-        _ => false,
     }
 }
 

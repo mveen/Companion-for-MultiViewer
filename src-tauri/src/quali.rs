@@ -6,6 +6,7 @@
 //! without a cut-off line (`practice`).
 //! Without Tauri and the network, so it can be checked with `cargo test`.
 
+use crate::reading::{flag, item, number, text};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -72,36 +73,6 @@ pub struct Quali {
     pub paused: bool,
     /// Free practice: no parts and no knockout board, only for Potential.
     pub practice: bool,
-}
-
-fn text(value: Option<&Value>) -> &str {
-    value.and_then(Value::as_str).unwrap_or("")
-}
-
-fn number(value: Option<&Value>) -> Option<u32> {
-    match value? {
-        Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
-    }
-}
-
-fn flag(value: Option<&Value>) -> bool {
-    match value {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s == "true",
-        _ => false,
-    }
-}
-
-/// Element `i` of a list, or of an object with digits as keys (partial updates of the F1 feed
-/// sometimes come through that way).
-fn item(value: Option<&Value>, i: usize) -> Option<&Value> {
-    match value? {
-        Value::Array(items) => items.get(i),
-        Value::Object(map) => map.get(&i.to_string()),
-        _ => None,
-    }
 }
 
 /// "1:27.702" or "27.702" → seconds. Empty or nonsense → `None`.

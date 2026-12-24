@@ -1,6 +1,7 @@
 //! How much time a stop costs: measured per clean stop, and the median of all of them.
 
 use super::{CarPit, PitLog, Stage};
+use crate::common::median;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -14,15 +15,6 @@ pub struct PitLoss {
     /// Median of the clean stops; `None` as long as there are too few.
     pub seconds: Option<f64>,
     pub stops: usize,
-}
-
-fn median(mut values: Vec<f64>) -> Option<f64> {
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_by(|a, b| a.total_cmp(b));
-    let n = values.len();
-    Some(if n % 2 == 1 { values[n / 2] } else { (values[n / 2 - 1] + values[n / 2]) / 2.0 })
 }
 
 impl PitLog {
@@ -59,7 +51,7 @@ impl PitLog {
         let values: Vec<f64> = self.stops.iter().filter_map(|s| s.loss).collect();
         let stops = values.len();
         PitLoss {
-            seconds: if stops >= LOSS_MIN_STOPS { median(values).map(|m| (m * 10.0).round() / 10.0) } else { None },
+            seconds: if stops >= LOSS_MIN_STOPS { median(&values).map(|m| (m * 10.0).round() / 10.0) } else { None },
             stops,
         }
     }

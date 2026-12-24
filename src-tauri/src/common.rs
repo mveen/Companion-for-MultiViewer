@@ -9,7 +9,32 @@ pub fn epoch_ms() -> u64 {
 
 /// A connection that gives up after `timeout`.
 pub fn http_client(timeout: Duration) -> reqwest::Client {
+    use rustls::crypto::{CryptoProvider, ring};
+    if CryptoProvider::get_default().is_none() {
+        // Fails only if another thread was just first, and then there is one too.
+        #[allow(deprecated)] // As in hue.rs.
+        let _ = ring::default_provider().install_default();
+    }
     reqwest::Client::builder().timeout(timeout).build().expect("could not create the http client")
+}
+
+/// The name of a screen, to compare: capitals and extra spaces do not count.
+pub fn normalise(title: &str) -> String {
+    title.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase()
+}
+
+/// Rounds to thousandths, as in F1 timing.
+pub fn round3(v: f64) -> f64 {
+    (v * 1000.0).round() / 1000.0
+}
+
+/// The middle value, or halfway between the middle two.
+pub fn median(values: &[f64]) -> Option<f64> {
+    let mut v = values.to_vec();
+    v.sort_by(|a, b| a.total_cmp(b));
+    let mid = v.len() / 2;
+    let upper = *v.get(mid)?;
+    Some(if v.len().is_multiple_of(2) { (v[mid - 1] + upper) / 2.0 } else { upper })
 }
 
 /// Time as seconds since 1970, from `2026-08-23T15:33:47(.123)(Z)`.
@@ -45,6 +70,18 @@ pub fn utc_seconds(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_median_is_the_middle_value() {
+        assert_eq!(median(&[]), None);
+        assert_eq!(median(&[3.0, 1.0, 9.0]), Some(3.0));
+        assert_eq!(median(&[4.0, 1.0, 9.0, 2.0]), Some(3.0));
+    }
+
+    #[test]
+    fn screen_names_are_the_same_apart_from_capitals_and_spaces() {
+        assert_eq!(normalise(" Lando  Norris "), "LANDO NORRIS");
+    }
 
     #[test]
     fn times_are_parsed_to_seconds() {

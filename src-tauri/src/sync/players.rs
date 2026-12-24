@@ -2,6 +2,7 @@
 
 use super::log::chrono_like_now;
 use super::{SyncState, Syncer};
+use crate::common::normalise;
 use crate::graphql::{self, CLOCK, OLD_CLOCK};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -18,10 +19,6 @@ pub(super) struct Player {
     pub(super) live: bool,
     /// Video time in seconds.
     pub(super) time: Option<f64>,
-}
-
-fn normalise(title: &str) -> String {
-    title.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase()
 }
 
 pub(super) fn parse_players(body: &Value) -> Vec<Player> {

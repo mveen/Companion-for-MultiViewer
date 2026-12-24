@@ -71,7 +71,6 @@ export const en = {
   "raceControl.example": "Example race control message",
   "raceControl.exampleSub": "Shown for a few seconds over the video",
   "window.sectors": "Sector overview",
-  "crash.title": "Possible crash",
   "crash.stopped": "Stopped on track",
   "crash.example": "Example DRIVER",
 
@@ -135,7 +134,6 @@ export const en = {
   "config.showLap": "Show lap number",
   "config.overlayWindows": "Overlay windows",
   "config.arrangeTitle": "Arrange windows",
-  "config.arrange": "Arrange",
   "config.arrangeDone": "Done",
   "config.arrangeHint": "Drag to move, drag edges to resize. Esc or Done locks them again.",
   "config.arrangeNote": "Click a locked window to unlock it (Moments: click its title bar). Right-click a window for Reload and Always on top.",
@@ -515,7 +513,6 @@ export const en = {
   "pits.chooseDriver": "Choose a driver in the settings window",
   "pits.inPitNow": "In the pits right now",
   "pits.noGap": "Gap to the leader not known",
-  "pits.estimate": "Estimate with {s} s pit loss",
   "pits.neutralNow": "Safety Car or VSC: a stop costs less now",
   "pits.tab.strategy": "Strategy",
   "strategy.hint": "Gap to the leader. Click a driver to see where he would rejoin; drag the dashed box between two cars to see what it takes.",

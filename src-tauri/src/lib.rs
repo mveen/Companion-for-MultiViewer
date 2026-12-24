@@ -34,6 +34,7 @@ pub mod profile_windows;
 pub mod profiles;
 pub mod publish;
 pub mod quali;
+pub mod reading;
 pub mod session;
 pub mod shortcuts;
 pub mod storage;

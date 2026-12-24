@@ -21,7 +21,8 @@ pub use duels::{DUEL_MAX_GAP, DUEL_RESPONSE_LAPS, Duel, DuelDriver, DuelLap, Due
 pub use loss::PitLoss;
 pub use reading::leader_gap;
 
-use reading::{flag, number, official_times, session_key, stints, text};
+use crate::reading::{flag, items, number, text};
+use reading::{official_times, session_key};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -185,7 +186,7 @@ impl PitLog {
             let out = flag(line.get("Retired")) || flag(line.get("Stopped"));
             let gap = leader_gap(text(line.get("GapToLeader")), position);
             leader_gaps.push(LeaderGap { number: num.clone(), gap });
-            let car_stints = stints(apps.and_then(|a| a.get(num)));
+            let car_stints = items(apps.and_then(|a| a.get(num)).and_then(|a| a.get("Stints")));
             let last = car_stints.last();
             let compound = last.map(|s| text(s.get("Compound")).to_uppercase()).unwrap_or_default();
             let age = last.and_then(|s| number(s.get("TotalLaps")));

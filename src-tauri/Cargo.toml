@@ -22,8 +22,9 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# MultiViewer locally (http) and the circuit data of MultiViewer itself (https, via rustls).
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# MultiViewer locally (http) and the circuit data of MultiViewer itself (https, via rustls). The same
+# version and encryption (ring, chosen in common.rs) as the updater, so that both are in the app once.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 tokio = { version = "1", features = ["time", "rt", "sync", "macros", "net"] }
 # Philips Hue (lights): the Bridge has its own certificate that no browser knows. rustls
 # (which reqwest already uses) checks here that it is the same certificate every time; ring

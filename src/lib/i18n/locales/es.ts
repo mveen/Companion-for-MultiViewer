@@ -71,7 +71,6 @@ export const es: Record<MessageKey, string> = {
   "raceControl.example": "Ejemplo de mensaje de dirección de carrera",
   "raceControl.exampleSub": "Visible unos segundos sobre el vídeo",
   "window.sectors": "Vista de sectores",
-  "crash.title": "Posible accidente",
   "crash.stopped": "Parado en pista",
   "crash.example": "Ejemplo PILOTO",
 
@@ -135,7 +134,6 @@ export const es: Record<MessageKey, string> = {
   "config.showLap": "Mostrar número de vuelta",
   "config.overlayWindows": "Ventanas superpuestas",
   "config.arrangeTitle": "Colocar ventanas",
-  "config.arrange": "Colocar",
   "config.arrangeDone": "Listo",
   "config.arrangeHint": "Arrastra para mover, arrastra los bordes para el tamaño. Esc o Listo las fija de nuevo.",
   "config.arrangeNote": "Haz clic en una ventana fijada para soltarla (Momentos: haz clic en su barra de título). Clic derecho en una ventana para Recargar y Siempre visible.",
@@ -515,7 +513,6 @@ export const es: Record<MessageKey, string> = {
   "pits.chooseDriver": "Elige un piloto en la ventana de ajustes",
   "pits.inPitNow": "En boxes ahora mismo",
   "pits.noGap": "Diferencia con el líder desconocida",
-  "pits.estimate": "Estimación con {s} s de pérdida",
   "pits.neutralNow": "Safety Car o VSC: parar cuesta menos ahora",
   "pits.tab.strategy": "Estrategia",
   "strategy.hint": "Diferencia con el líder. Haz clic en un piloto para ver dónde volvería; arrastra el recuadro discontinuo entre dos coches para ver qué haría falta.",
