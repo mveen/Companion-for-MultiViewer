@@ -64,6 +64,7 @@ export const es: Record<MessageKey, string> = {
   "menu.bar.window": "Ventana",
   "menu.bar.minimise": "Minimizar",
   "menu.bar.closeWindow": "Cerrar ventana",
+  "menu.bar.bringBack": "Recuperar ventanas perdidas",
 
   "window.racecontrol": "Mensaje de dirección de carrera",
   "window.crash": "Detección de accidentes",
@@ -185,6 +186,8 @@ export const es: Record<MessageKey, string> = {
   "config.setup.autoUnmarked": "Ahora: {session}. Ninguna configuración está marcada para ella: elige «Se abre sola en: {session}» en Guardar como…",
   "config.setup.autoOtherScreens": "Ahora: {session}. Sus configuraciones se guardaron con otras pantallas: guarda una con las pantallas conectadas ahora",
   "config.moveThis": "Mover esta ventana",
+  "config.bringHere": "Traer aquí",
+  "config.bringHere.hint": "Coloca la ventana en esta pantalla y este escritorio",
   "config.moveHidden": "Muestra primero la ventana para moverla.",
   "config.arrangeEmpty": "Muestra primero una ventana y luego podrás colocarla.",
   "config.textMode.follow": "Crece con la ventana",

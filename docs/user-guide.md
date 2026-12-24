@@ -498,9 +498,11 @@ differs in a few ways:
   Live Timing, live or in a replay.
 - **The bar says that MultiViewer sends data Companion does not recognise.** MultiViewer was
   probably updated. Choose **Check for Updates…** in the app menu.
-- **A window has disappeared.** Switch it off and on in the settings window: it opens in placement
-  mode, with a yellow frame. A window on a screen that is no longer connected comes back on one
-  that is.
+- **A window has disappeared.** Choose the window in the settings window and press **Bring here**: it
+  comes to the screen and desktop where your mouse is, with a yellow frame, so you can put it where you
+  want. **Window > Bring Back Lost Windows** in the menu bar does this for every open window that is not
+  on any screen, including the settings window. A window whose screen is no longer connected also comes back
+  by itself when you show or move it.
 - **A shortcut does nothing.** **Shortcuts** in the settings window says whether another app
   already uses the key.
 - **The phone page does not open.** See [the list under Phone](#phone-as-a-remote-and-third-screen).

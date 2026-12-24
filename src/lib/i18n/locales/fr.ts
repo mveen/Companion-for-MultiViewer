@@ -64,6 +64,7 @@ export const fr: Record<MessageKey, string> = {
   "menu.bar.window": "Fenêtre",
   "menu.bar.minimise": "Placer dans le Dock",
   "menu.bar.closeWindow": "Fermer la fenêtre",
+  "menu.bar.bringBack": "Récupérer les fenêtres perdues",
 
   "window.racecontrol": "Message de la direction de course",
   "window.crash": "Détection d’accident",
@@ -185,6 +186,8 @@ export const fr: Record<MessageKey, string> = {
   "config.setup.autoUnmarked": "En cours : {session}. Aucune configuration n’est prévue : choisissez « Toute seule pour : {session} » sous Enregistrer sous…",
   "config.setup.autoOtherScreens": "En cours : {session}. Les configurations prévues ont été enregistrées avec d’autres écrans : enregistrez-en une avec les écrans branchés en ce moment",
   "config.moveThis": "Déplacer cette fenêtre",
+  "config.bringHere": "Ramener ici",
+  "config.bringHere.hint": "Place la fenêtre sur cet écran et ce bureau",
   "config.moveHidden": "Affichez d’abord la fenêtre pour la déplacer.",
   "config.arrangeEmpty": "Affichez d’abord une fenêtre, vous pourrez ensuite la disposer.",
   "config.textMode.follow": "Suit la fenêtre",

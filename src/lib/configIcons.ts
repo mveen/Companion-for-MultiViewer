@@ -26,6 +26,7 @@ import text from "@tabler/icons/outline/text-size.svg?raw";
 import info from "@tabler/icons/outline/info-circle.svg?raw";
 import check from "@tabler/icons/outline/circle-check.svg?raw";
 import move from "@tabler/icons/outline/arrows-move.svg?raw";
+import bringHere from "@tabler/icons/outline/focus-centered.svg?raw";
 import updates from "@tabler/icons/outline/cloud-download.svg?raw";
 import exportSettings from "@tabler/icons/outline/download.svg?raw";
 import importSettings from "@tabler/icons/outline/upload.svg?raw";
@@ -64,6 +65,7 @@ export const STATUS_ICONS = { ok: iconPath(check), off: iconPath(info), warn: ic
 
 /** The small "move this window" button beside a driver window. */
 export const MOVE_ICON = iconPath(move);
+export const BRING_ICON = iconPath(bringHere);
 
 /** The links at the bottom of the window (set B, chosen 14 Dec 2026). */
 export const FOOTER_ICONS = {

@@ -98,6 +98,19 @@ fn active_work_area(app: &AppHandle) -> Option<Rect> {
         .find(|area| area.overlap_area(&monitor) > 0.0)
 }
 
+/// Where a window can come into view: the active screen, or otherwise the main one.
+fn area_in_view(app: &AppHandle) -> Option<Rect> {
+    active_work_area(app)
+        .or_else(|| active_monitor(app))
+        .or_else(|| {
+            let main = app.primary_monitor().ok().flatten()?;
+            let (at, size) = (main.position(), main.size());
+            let pixels = Rect::new(at.x as f64, at.y as f64, size.width as f64, size.height as f64);
+            Some(geometry::to_logical(pixels, main.scale_factor()))
+        })
+        .or_else(|| monitor_rects(app).first().copied())
+}
+
 fn config_size_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join("config-window.json"))
 }
@@ -130,7 +143,7 @@ fn saved_config_size(app: &AppHandle) -> Option<(f64, f64)> {
 pub fn show_config(app: &AppHandle) {
     let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
     let config = app.config().app.windows.iter().find(|w| w.label == windows::CONFIG);
-    let area = active_work_area(app).or_else(|| active_monitor(app));
+    let area = area_in_view(app);
     if let (Some(area), Some(config)) = (area, config) {
         let min_w = config.min_width.unwrap_or(MIN_WIDTH);
         let min_h = config.min_height.unwrap_or(MIN_HEIGHT);
@@ -160,6 +173,93 @@ pub(crate) fn move_to_active_monitor(app: &AppHandle, window: &WebviewWindow) {
     if let Err(e) = apply(window, geometry::placed_on(monitor, offset)) {
         eprintln!("[companion] could not move window {}: {e}", window.label());
     }
+}
+
+/// Is this place (mostly) not on any screen? Without known screens we cannot say, and leave it.
+fn is_lost(app: &AppHandle, rect: &Rect) -> bool {
+    let screens = monitor_rects(app);
+    !screens.is_empty() && !geometry::visible_enough(rect, &screens)
+}
+
+/// Is the window itself (mostly) not on any screen? For example because its screen was
+/// disconnected while the window was closed: macOS only moves windows that are open.
+pub(crate) fn window_is_lost(app: &AppHandle, window: &WebviewWindow) -> bool {
+    current_rect(window).is_ok_and(|rect| is_lost(app, &rect))
+}
+
+/// A place on the active screen for a window of this size, as free as possible of the settings
+/// window and of `others`.
+fn place_in_view(app: &AppHandle, label: &str, size: Rect, others: &[Rect]) -> Option<Rect> {
+    let area = area_in_view(app)?;
+    let config = app.config().app.windows.iter().find(|w| w.label == label)?;
+    let mut covers = others.to_vec();
+    if let Some(settings) = app.get_webview_window(windows::CONFIG)
+        && settings.is_visible().unwrap_or(false)
+        && let Ok(rect) = current_rect(&settings)
+    {
+        covers.push(rect);
+    }
+    let offset = Rect::new(config.x.unwrap_or(0.0), config.y.unwrap_or(0.0), size.w, size.h);
+    Some(geometry::in_view(area, offset, &covers))
+}
+
+/// Puts a window that is not on any screen on the active one. Only when it is lost: a place the
+/// user chose stays. What was saved also stays, until the user locks the window.
+fn rescue(app: &AppHandle, window: &WebviewWindow) {
+    if !window_is_lost(app, window) {
+        return;
+    }
+    let Some(rect) = current_rect(window).ok().and_then(|r| place_in_view(app, window.label(), r, &[])) else {
+        return;
+    };
+    if let Err(e) = apply(window, rect) {
+        eprintln!("[companion] could not bring window {} back: {e}", window.label());
+    }
+}
+
+/// Puts a window on the active screen and desktop, wherever it was, in placement mode. Gives the
+/// place it got.
+pub(crate) fn bring_here(app: &AppHandle, label: &str, others: &[Rect]) -> Result<Rect, String> {
+    ensure_window(app, label)?;
+    let window = app.get_webview_window(label).ok_or_else(|| format!("window not found: {label}"))?;
+    let rect =
+        place_in_view(app, label, current_rect(&window)?, others).ok_or_else(|| "no screen found".to_string())?;
+    // Only a window that opens comes along to the active desktop.
+    window.hide().map_err(|e| e.to_string())?;
+    let result = move_and_remember(app, label, rect);
+    // Whatever goes wrong: the window is shown again.
+    begin_placing(app, label)?;
+    result.map(|()| rect)
+}
+
+/// Brings back every open window that is not on any screen, and shows the settings window.
+pub fn bring_back_lost(app: &AppHandle) {
+    let mut placed = Vec::new();
+    show_config_in_view(app);
+    for label in windows::OVERLAYS {
+        let Some(window) = app.get_webview_window(label) else { continue };
+        if !window.is_visible().unwrap_or(false) || !window_is_lost(app, &window) {
+            continue;
+        }
+        match bring_here(app, label, &placed) {
+            Ok(rect) => placed.push(rect),
+            Err(e) => eprintln!("[companion] could not bring window {label} back: {e}"),
+        }
+    }
+}
+
+/// Brings the settings window to the front, and onto a screen if it is not on one.
+pub fn show_config_in_view(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
+    let _ = window.unminimize();
+    if window_is_lost(app, &window) {
+        show_config(app);
+        return;
+    }
+    if let Err(e) = window.show() {
+        eprintln!("[companion] could not show the configuration window: {e}");
+    }
+    let _ = window.set_focus();
 }
 
 /// At start: puts the windows back where the user placed them earlier.
@@ -273,8 +373,10 @@ fn announce(app: &AppHandle, window: &WebviewWindow, label: &str, placing: bool)
 
 /// All overlay windows have `"create": false` in `tauri.conf.json` and are only created
 /// when you open them: that saves start-up time, memory and energy for those who do not use them.
+/// A window that is not on any screen is put on the active one, however it is opened.
 pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
-    if app.get_webview_window(label).is_some() {
+    if let Some(window) = app.get_webview_window(label) {
+        rescue(app, &window);
         return Ok(());
     }
     let config = app
@@ -289,6 +391,10 @@ pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let saved = lock(&app.state::<SavedGeometry>()).get(label).copied();
     match saved {
+        // The screens can have changed since the start, when `restore` looked at them.
+        Some(rect) if is_lost(app, &rect) => {
+            apply(&window, place_in_view(app, label, rect, &[]).unwrap_or(rect))?;
+        }
         Some(rect) => apply(&window, rect)?,
         None => move_to_active_monitor(app, &window),
     }
@@ -329,6 +435,9 @@ pub fn set_placing(
         return Err(format!("this window cannot be placed: {label}"));
     }
     if placing {
+        if let Some(window) = app.get_webview_window(&label) {
+            rescue(&app, &window);
+        }
         return begin_placing(&app, &label);
     }
     let window = app.get_webview_window(&label).ok_or_else(|| format!("window not found: {label}"))?;

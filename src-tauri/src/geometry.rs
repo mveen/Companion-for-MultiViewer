@@ -99,6 +99,21 @@ pub fn placed_on(monitor: Rect, offset: Rect) -> Rect {
     Rect::new(monitor.x + offset.x.min(monitor.w - w).max(0.0), monitor.y + offset.y.min(monitor.h - h).max(0.0), w, h)
 }
 
+/// Where a window that has to come back into view goes: at its default position on this screen, or
+/// in the corner where the least of it disappears behind `covers` (the settings window, which lies
+/// on top of the others, and windows that were just put down). It always fits on the screen.
+pub fn in_view(area: Rect, offset: Rect, covers: &[Rect]) -> Rect {
+    let hidden = |spot: &Rect| covers.iter().map(|c| spot.overlap_area(c)).sum::<f64>();
+    let mut best = placed_on(area, offset);
+    for (x, y) in [(0.0, 0.0), (area.w, 0.0), (0.0, area.h), (area.w, area.h)] {
+        let corner = placed_on(area, Rect::new(x, y, offset.w, offset.h));
+        if hidden(&corner) < hidden(&best) {
+            best = corner;
+        }
+    }
+    best
+}
+
 /// The window made at least `w` x `h` in size, moved if necessary so that it stays on
 /// the screen it is mostly on now. It never becomes larger than
 /// that screen.
@@ -203,6 +218,22 @@ mod tests {
         assert_eq!(grown(big, 360.0, 300.0, &screens), big);
         // Not on any screen: only the size changes.
         assert_eq!(grown(low, 360.0, 300.0, &[]).h, 300.0);
+    }
+
+    #[test]
+    fn a_window_that_comes_back_is_not_hidden_behind_the_settings() {
+        let offset = Rect::new(40.0, 190.0, 300.0, 200.0);
+        // Nothing in the way: the default position.
+        assert_eq!(in_view(LAPTOP, offset, &[]), offset);
+        let settings = Rect::new(206.0, 0.0, 1100.0, 982.0);
+        let first = in_view(LAPTOP, offset, &[settings]);
+        assert!(visible_enough(&first, &[LAPTOP]));
+        assert!(first.overlap_area(&settings) < offset.overlap_area(&settings));
+        // The next one does not land on top of the first.
+        let second = in_view(LAPTOP, offset, &[settings, first]);
+        assert_eq!(second.overlap_area(&first), 0.0);
+        // Larger than the screen, as on a disconnected large one: it is made to fit.
+        assert_eq!(in_view(LAPTOP, Rect::new(40.0, 40.0, 3000.0, 1400.0), &[settings]), LAPTOP);
     }
 
     #[test]
