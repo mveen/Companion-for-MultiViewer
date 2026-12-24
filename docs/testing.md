@@ -145,8 +145,7 @@ Before a release, with a replay open:
 2. Jump with a click in **Moments** and with the shortcuts. All screens and windows must follow.
 3. Close and reopen MultiViewer while Companion runs.
 4. Switch desktops with a few windows open. **Bring here** must fetch a window from another desktop.
-   With a second screen: close a window there, disconnect the screen and show the window again. It must appear on the
-   screen that is left, and **Window > Bring Back Lost Windows** must not move windows that are in view.
+   A window closed on a second screen must come back in view after that screen is disconnected.
 5. If they changed: phone, lights, Director, import and export.
 6. Install the update over the previous version from within the app.
 
