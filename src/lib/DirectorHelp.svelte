@@ -49,7 +49,7 @@
             <span class="name" id={`dh-${t}`}>{triggerText(t, settings.value.battle.nowGap)}</span>
             <small>{i18n.t(`director.help.${t}` as MessageKey)}</small>
           </div>
-          {#if whenText(t)}<span class="when" class:urgent={whenText(t) === i18n.t("director.help.urgent")}>{whenText(t)}</span>{:else}<span></span>{/if}
+          {#if whenText(t)}<span class={["when", { urgent: whenText(t) === i18n.t("director.help.urgent") }]}>{whenText(t)}</span>{:else}<span></span>{/if}
           <Switch on={settings.value.directorTriggers[t]} labelledby={`dh-${t}`} onclick={() => toggle(t)} />
         </li>
       {/each}

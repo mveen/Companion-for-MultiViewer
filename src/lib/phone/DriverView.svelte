@@ -69,7 +69,7 @@
 </label>
 
 {#if car}
-  {#if status}<p class="badge" class:bad={car.stopped || car.out}>{status}</p>{/if}
+  {#if status}<p class={["badge", { bad: car.stopped || car.out }]}>{status}</p>{/if}
   {#each penalties as penalty, i (i)}
     <p class="badge bad"><b>{penaltyText(penalty)}</b> {i18n.t("driver.notServed")}</p>
   {/each}

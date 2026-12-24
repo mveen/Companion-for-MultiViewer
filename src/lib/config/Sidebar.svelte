@@ -53,11 +53,11 @@
 <nav class="side" aria-label={i18n.t("config.nav")}>
   <ul>
     {#each GENERAL_PAGES as name (name)}
-      <li class="item" class:selected={page === name}>
+      <li class={["item", { selected: page === name }]}>
         <button class="pick" id="page-{name}" aria-current={page === name ? "page" : undefined} onclick={() => onselect(name)}>
           <span class="tile-icon"><Icon d={PAGE_ICONS[name]} size={22} /></span>
           <span class="name">{i18n.t(`config.page.${name}`)}</span>
-          <span class="now" class:warn={now[name].warn}>{#if now[name].warn}<span class="dot"></span>{/if}<span class="now-text">{now[name].text}</span>{#if now[name].warn}<span class="unseen">, {i18n.t("config.attention")}</span>{/if}</span>
+          <span class={["now", { warn: now[name].warn }]}>{#if now[name].warn}<span class="dot"></span>{/if}<span class="now-text">{now[name].text}</span>{#if now[name].warn}<span class="unseen">, {i18n.t("config.attention")}</span>{/if}</span>
         </button>
       </li>
     {/each}
@@ -79,9 +79,9 @@
     <h3 id="group-{group}">{i18n.t(`config.group.${group}`)}</h3>
     <ul aria-labelledby="group-{group}">
       {#each names as name (name)}
-        {@const label = i18n.t(`config.window.${name}`)}
-        {@const note = attention(name)}
-        <li class="item window" id="tile-{name}" class:selected={page === name} class:closed={!isOpen(name)}>
+        {const label = $derived(i18n.t(`config.window.${name}`))}
+        {const note = $derived(attention(name))}
+        <li class={["item window", { selected: page === name, closed: !isOpen(name) }]} id="tile-{name}">
           <button class="pick" aria-current={page === name ? "page" : undefined} aria-label={i18n.t("config.details", { name: label })} aria-describedby={note ? `note-${name}` : undefined} onclick={() => onselect(name)}>
             <span class="tile-icon"><Icon d={TILE_ICONS[name]} size={22} /></span>
             <span class="name">{label}</span>

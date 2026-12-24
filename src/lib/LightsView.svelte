@@ -67,7 +67,7 @@
       </div>
       <Switch on={now.enabled} labelledby="lv-title" disabled={(!bridge || !now.base) && !now.enabled} onclick={() => lights.update({ enabled: !now.enabled })} />
     </div>
-    <p class="say" class:ok={line.tone === "ok"} class:warn={line.tone === "warn"} role="status">
+    <p class={["say", { ok: line.tone === "ok", warn: line.tone === "warn" }]} role="status">
       <span class="dot"></span>
       <span>{i18n.t(line.key, { situation: line.situation ? i18n.t(situationKey(line.situation)) : "" })}</span>
     </p>
@@ -117,7 +117,7 @@
             <option value="" disabled>{i18n.t("lights.choose")}</option>
             {#if now.group && lights.rooms && !room}<option value={now.group} disabled>{i18n.t("lights.goneChoice")}</option>{/if}
             {#each [false, true] as zone (zone)}
-              {@const group = lights.rooms?.filter((r) => r.zone === zone) ?? []}
+              {const group = $derived(lights.rooms?.filter((r) => r.zone === zone) ?? [])}
               {#if group.length}
                 <optgroup label={i18n.t(zone ? "lights.zones" : "lights.rooms")}>
                   {#each group as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
@@ -146,7 +146,7 @@
           </select>
         </div>
         {#if now.base?.kind === "colour"}
-          {@const fixed = now.base}
+          {const fixed = $derived(now.base)}
           {@render colourOf("lv-base-name", fixed.colour, (colour) => lights.update({ base: { ...fixed, colour } }))}
           <Stepper id="lv-base-name lv-col-brightness" value={fixed.brightness} min={BRIGHTNESS_MIN} max={BRIGHTNESS_MAX} step={BRIGHTNESS_STEP} unit="%" set={(brightness) => lights.update({ base: { ...fixed, brightness } })} />
           <span id="lv-base-name" hidden>{i18n.t("lights.fixed")}</span>
@@ -172,9 +172,9 @@
           </thead>
           <tbody>
             {#each SITUATIONS as s (s)}
-              {@const rule = now.rules[s]}
-              {@const id = `lv-${s}`}
-              <tr class:dim={!rule.on}>
+              {const rule = $derived(now.rules[s])}
+              {const id = $derived(`lv-${s}`)}
+              <tr class={{ dim: !rule.on }}>
                 <td class="on"><Switch on={rule.on} labelledby={id} onclick={() => change(s, { on: !rule.on })} /></td>
                 <th scope="row" {id}>{i18n.t(situationKey(s))}</th>
                 <td class="tint">{@render colourOf(id, rule.colour, (colour) => change(s, { colour }))}</td>

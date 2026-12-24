@@ -147,12 +147,12 @@
 <Panel label="moments" name={i18n.t("window.moments")} min={MIN} scale={[34, 20]} interactive>
   <nav data-no-unlock>
     {#each MOMENT_FILTERS as f (f)}
-      <button class:on={filter === f} aria-pressed={filter === f} onclick={() => choose(f)}>{i18n.t(`moments.${f}`)}</button>
+      <button class={{ on: filter === f }} aria-pressed={filter === f} onclick={() => choose(f)}>{i18n.t(`moments.${f}`)}</button>
     {/each}
     {#if hasMissed}
-      <button class="missed" class:on={filter === "missed"} aria-pressed={filter === "missed"} onclick={() => choose("missed")}>{i18n.t("moments.missed")}</button>
+      <button class={["missed", { on: filter === "missed" }]} aria-pressed={filter === "missed"} onclick={() => choose("missed")}>{i18n.t("moments.missed")}</button>
     {/if}
-    <button class="away" class:active={away.state === "away"} disabled={toggling} title={awayHint} onclick={toggleAway}>
+    <button class={["away", { active: away.state === "away" }]} disabled={toggling} title={awayHint} onclick={toggleAway}>
       {away.state === "away" ? i18n.t("moments.imBack") : i18n.t("moments.stepAway")}{#if awayKey}<kbd>{awayKey}</kbd>{/if}
     </button>
   </nav>
@@ -175,7 +175,7 @@
     <ol data-no-unlock>
       {#each missed as r (r.id)}
         <li>
-          <button class="row" class:current={current === r.id} disabled={!canJump || busy} title={i18n.t("moments.jump")} onclick={() => jumpRow(r)}>
+          <button class={["row", { current: current === r.id }]} disabled={!canJump || busy} title={i18n.t("moments.jump")} onclick={() => jumpRow(r)}>
             <span class="time">{rowTime(r)}</span>
             <span class="tag {r.tag}">{i18n.t(`tag.${r.tag}`)}</span>
             <span class="text">
@@ -192,7 +192,7 @@
     <ol data-no-unlock>
       {#each rows as m (m.id)}
         <li>
-          <button class="row" class:current={current === m.id} disabled={!canJump || busy} title={i18n.t("moments.jump")} onclick={() => jump(m)}>
+          <button class={["row", { current: current === m.id }]} disabled={!canJump || busy} title={i18n.t("moments.jump")} onclick={() => jump(m)}>
             <span class="time">{time(m)}</span>
             <span class="tag {m.tag}">{i18n.t(`tag.${m.tag}`)}</span>
             <span class="text">
@@ -207,7 +207,7 @@
     </ol>
   {/if}
   <footer data-no-unlock>
-    <span class:warn={failed}>{status}</span>
+    <span class={{ warn: failed }}>{status}</span>
     {#if sync?.canReturn}
       <button disabled={!canJump || busy} onclick={back}>{i18n.t("moments.back")}</button>
     {/if}

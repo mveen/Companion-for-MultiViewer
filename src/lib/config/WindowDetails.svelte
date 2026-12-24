@@ -60,13 +60,13 @@
     {#if name === "driver"}
       <TextMode kind={name} {onshared} />
       {#each settings.value.drivers as number, slot (slot)}
-        {@const label = `driver${slot + 1}` as const}
+        {const label = $derived(`driver${slot + 1}` as const)}
         <div class="row">
           <span id="s-{label}" class="slot">{i18n.t("config.driverSlot", { n: slot + 1 })}</span>
           <div class="inline">
             <DriverSelect value={number} labelledby={`s-${label}`} none={i18n.t("config.noDriver")} onchange={(n) => setDriver(slot, n)} />
             {#if core.visible[label]}
-              <button class="ghost icon" class:active={core.placing.includes(label)} aria-label={`${i18n.t("config.move")}: ${i18n.t("config.window.driver")} ${slot + 1}`} title={i18n.t("config.move")} onclick={() => core.place(label)}><Icon d={MOVE_ICON} size={18} /></button>
+              <button class={["ghost icon", { active: core.placing.includes(label) }]} aria-label={`${i18n.t("config.move")}: ${i18n.t("config.window.driver")} ${slot + 1}`} title={i18n.t("config.move")} onclick={() => core.place(label)}><Icon d={MOVE_ICON} size={18} /></button>
             {/if}
             <Switch
               on={core.visible[label] === true}
@@ -82,7 +82,7 @@
       <div class="row">
         {#if core.visible[name]}
           <span class="muted">{i18n.t("config.arrangeHint")}</span>
-          <button class="ghost" class:active={core.placing.includes(name)} onclick={() => core.place(name)}>{i18n.t("config.moveThis")}</button>
+          <button class={["ghost", { active: core.placing.includes(name) }]} onclick={() => core.place(name)}>{i18n.t("config.moveThis")}</button>
         {:else}
           <span class="muted">{i18n.t("config.moveHidden")}</span>
         {/if}

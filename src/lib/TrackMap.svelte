@@ -71,7 +71,7 @@
       {#if s.flag !== "clear"}
         <rect class="plate" x={s.label.x - text * 0.95} y={s.label.y - text * 0.8} width={text * 1.9} height={text * 1.6} rx="2" />
       {/if}
-      <text class="num" class:on={s.flag !== "clear"} x={s.label.x} y={s.label.y}>{s.sector}</text>
+      <text class={["num", { on: s.flag !== "clear" }]} x={s.label.x} y={s.label.y}>{s.sector}</text>
     {/if}
   {/each}
   <g class="compass" style="transform: translate({layout.compass.x}px, {layout.compass.y}px); font-size: {layout.compass.radius * 0.95}px">
@@ -83,16 +83,16 @@
     <text x={layout.compass.letter.x} y={layout.compass.letter.y}>N</text>
   </g>
   {#each cars as car (car.number)}
-    <g class="car" class:pit={car.inPit} data-car={car.tla} style={move(car.x, car.y)}>
+    <g class={["car", { pit: car.inPit }]} data-car={car.tla} style={move(car.x, car.y)}>
       {#if car.label}
         <line class="leader" x2={car.label.x} y2={car.label.y} />
       {/if}
       {#if car.numbered}
-        {@const plate = plateSize(car.number, numberText(text))}
-        <rect class="plate-car" class:marked={car.marked} x={-plate.w} y={-plate.h} width={plate.w * 2} height={plate.h * 2} rx={plate.h * 0.6} style:fill={car.colour || null} />
+        {const plate = $derived(plateSize(car.number, numberText(text)))}
+        <rect class={["plate-car", { marked: car.marked }]} x={-plate.w} y={-plate.h} width={plate.w * 2} height={plate.h * 2} rx={plate.h * 0.6} style:fill={car.colour || null} />
         <text class="number {inkOn(car.colour)}">{car.number}</text>
       {:else}
-        <circle class:marked={car.marked} r={layout.track * (car.marked ? 0.95 : 0.6)} style:fill={car.colour || null} />
+        <circle class={{ marked: car.marked }} r={layout.track * (car.marked ? 0.95 : 0.6)} style:fill={car.colour || null} />
       {/if}
       {#if car.label}
         <g class="name" style={move(car.label.x, car.label.y)}>

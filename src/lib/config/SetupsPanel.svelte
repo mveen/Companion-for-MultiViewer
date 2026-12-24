@@ -44,7 +44,7 @@
     </div>
     <div class="group">
       <button class="primary" disabled={core.busy || !setups.current} onclick={() => setups.open(setups.chosen)}>{i18n.t("config.setup.open")}</button>
-      <button class="ghost" bind:this={saveButton} class:active={setups.mode === "save" || setups.justSaved !== ""} disabled={core.busy} title={core.shownCount === 0 ? i18n.t("config.setup.saveFirst") : undefined} onclick={() => setups.startSaving()}>
+      <button class={["ghost", { active: setups.mode === "save" || setups.justSaved !== "" }]} bind:this={saveButton} disabled={core.busy} title={core.shownCount === 0 ? i18n.t("config.setup.saveFirst") : undefined} onclick={() => setups.startSaving()}>
         {setups.justSaved ? `✓ ${i18n.t("config.setup.saved")}` : i18n.t("config.setup.saveAs")}
       </button>
       <button class="ghost icon" disabled={core.busy || !setups.current} aria-label={i18n.t("config.setup.delete")} title={i18n.t("config.setup.delete")} onclick={() => (setups.mode = "delete")}>
@@ -92,7 +92,7 @@
   </div>
   <!-- What goes well, or what it waits for, is in the bar at the top. -->
   {#if setups.needsAttention}
-    {@const session = "kind" in setups.auto ? i18n.t(`config.profile.${setups.auto.kind}`) : ""}
+    {const session = $derived("kind" in setups.auto ? i18n.t(`config.profile.${setups.auto.kind}`) : "")}
     <p class="say warn" role="status">
       <span class="dot"></span>
       <span>

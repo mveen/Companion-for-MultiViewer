@@ -200,7 +200,7 @@
 <Panel label="pits" name={i18n.t("window.pits")} min={MIN} right={lapText} scale={[46, 20]} interactive>
   <nav data-no-unlock>
     {#each shownTabs as t (t)}
-      <button class:on={current === t} class:sc={t === "safetyCar"} aria-pressed={current === t} onclick={() => choose(t)}>{i18n.t(`pits.tab.${t}`)}</button>
+      <button class={{ on: current === t, sc: t === "safetyCar" }} aria-pressed={current === t} onclick={() => choose(t)}>{i18n.t(`pits.tab.${t}`)}</button>
     {/each}
   </nav>
 
@@ -223,7 +223,7 @@
         </thead>
         <tbody>
           {#each scRows as r (r.number)}
-            <tr class:mine={settings.value.drivers.includes(r.number)}>
+            <tr class={{ mine: settings.value.drivers.includes(r.number) }}>
               <td>P{r.position}</td>
               <td><b class="name" style="color: {colour(r.colour)}">{name(r)}</b></td>
               <td>
@@ -267,8 +267,8 @@
           </thead>
           <tbody>
             {#each stops as s, i (s.id)}
-              {@const note = notes.get(s.id)}
-              <tr class:newest={i === 0}>
+              {const note = $derived(notes.get(s.id))}
+              <tr class={{ newest: i === 0 }}>
                 <td class="muted">{s.lap}</td>
                 <td><b class="name" style="color: {colour(s.colour)}">{s.name || s.tla || s.number}</b></td>
                 <td class="lane {note?.kind === 'fastest' ? 'good' : note?.kind === 'slow' ? 'bad' : ''}">
@@ -318,7 +318,7 @@
           </div>
           <div class="pair">
             {#each [duel.attacker, duel.defender] as d, i (d.number)}
-              <div class:right={i === 1}>
+              <div class={{ right: i === 1 }}>
                 <b class="name" style="color: {colour(d.colour)}">{d.name || name(d)}</b>
                 <small>
                   {d.lap === null ? i18n.t("pits.notPitted") : i18n.t("pits.pitted", { lap: d.lap })}
@@ -332,7 +332,7 @@
             {#each shownLaps(duel) as l (l.lap)}
               <div class="lapRow">
                 <span class="muted">{i18n.t("pits.lapShort", { lap: l.lap })}</span>
-                <span class="bar" class:ahead={l.gap > 0} style="width: {Math.max(0.3, (Math.abs(l.gap) / biggest) * 7)}em"></span>
+                <span class={["bar", { ahead: l.gap > 0 }]} style="width: {Math.max(0.3, (Math.abs(l.gap) / biggest) * 7)}em"></span>
                 <b>{l.gap > 0 ? "+" : l.gap < 0 ? "−" : ""}{seconds(Math.abs(l.gap))} s</b>
                 <span class="muted">{lapNote(duel, l.lap)}</span>
               </div>

@@ -4,8 +4,7 @@
 </script>
 
 <button
-  class="switch"
-  class:on
+  class={["switch", { on }]}
   role="switch"
   aria-checked={on}
   aria-label={labelledby ? undefined : label}

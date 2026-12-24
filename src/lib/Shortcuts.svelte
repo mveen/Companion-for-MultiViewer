@@ -121,7 +121,7 @@
     <p class="hint">{i18n.t("shortcuts.menuHint")}</p>
     <div class="announce" role="status">
       {#if last}
-        <p class="say" class:ok={last.tone === "ok"} class:warn={last.tone === "warn"}>
+        <p class={["say", { ok: last.tone === "ok", warn: last.tone === "warn" }]}>
           <span class="dot"></span><span>{last.text}</span>
         </p>
       {/if}
@@ -130,24 +130,22 @@
 
   <section class="card list">
     {#each SHORTCUT_ACTIONS as action (action)}
-      {@const keys = settings.value.shortcuts[action]}
-      {@const st = stateText(action)}
-      {@const name = nameOf(action)}
-      <div class="item" class:recording={recording === action}>
+      {const keys = $derived(settings.value.shortcuts[action])}
+      {const st = $derived(stateText(action))}
+      {const name = $derived(nameOf(action))}
+      <div class={["item", { recording: recording === action }]}>
         <div class="what">
           <span class="name" id="sc-{action}">{name}</span>
           <span class="hint">{i18n.t(`shortcuts.action.${action}.hint` as MessageKey)}</span>
           {#if recording === action}
             <span class="hint attention" role="status">{problem || i18n.t("shortcuts.recordingHint")}</span>
           {:else}
-            <span class="say small" class:ok={st.tone === "ok"} class:warn={st.tone === "warn"}><span class="dot"></span><span>{st.text}</span></span>
+            <span class={["say small", { ok: st.tone === "ok", warn: st.tone === "warn" }]}><span class="dot"></span><span>{st.text}</span></span>
           {/if}
         </div>
         <div class="keys">
           <button
-            class="key"
-            class:active={recording === action}
-            class:off={!keys}
+            class={["key", { active: recording === action, off: !keys }]}
             aria-label="{i18n.t("shortcuts.change", { name })}: {recording === action ? i18n.t("shortcuts.recording") : shortcutLabel(keys) || i18n.t("shortcuts.off")}"
             onclick={() => (recording === action ? stopRecording() : startRecording(action))}
           >

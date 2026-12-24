@@ -39,7 +39,7 @@
   {#if phase}<p class="muted">{i18n.t("strategy.neutralLoss", { s: seconds(loss) })}</p>{/if}
   <ul>
     {#each rows as r (r.car.number)}
-      <li class:me={r.car.number === session.number}>
+      <li class={{ me: r.car.number === session.number }}>
         <span>P{r.car.position}</span>
         <b style="color: {colour(r.car.colour)}">{r.car.tla || r.car.number}</b>
         {#if r.rejoin}
