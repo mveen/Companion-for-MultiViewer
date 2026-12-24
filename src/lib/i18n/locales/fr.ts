@@ -806,6 +806,18 @@ export const fr: Record<MessageKey, string> = {
   "about.summary.local": "Tout ce que Companion conserve reste sur votre Mac. Rien n’est envoyé ni synchronisé.",
   "about.summary.location": "Votre position n’est jamais utilisée ni envoyée. Le radar de pluie n’envoie que la position du circuit.",
 
+  "report.title": "Signaler un problème",
+  "report.intro": "Quelque chose ne fonctionne pas ? Companion peut réunir ce qui aide à trouver la cause : les versions de Companion et de macOS, les fenêtres ouvertes, les réglages que vous avez modifiés et la dernière partie des journaux.",
+  "report.leftOut": "Jamais dedans : les clés, les adresses, votre nom, les dossiers de votre Mac, les noms de vos configurations ou tout autre texte que vous avez saisi. Le formulaire est public : relisez le rapport avant de le partager.",
+  "report.make": "Créer le rapport",
+  "report.again": "Le recréer",
+  "report.preview": "Le rapport (en anglais, pour la personne qui vous aide)",
+  "report.copy": "Copier le rapport",
+  "report.copied": "Copié. Collez-le dans le formulaire.",
+  "report.copyFailed": "La copie n’a pas fonctionné, mais le rapport est sélectionné : appuyez sur Cmd+C.",
+  "report.nothingSent": "Companion n’envoie rien. Le rapport ne va que là où vous le collez.",
+  "report.form": "Le formulaire",
+
   "about.conn.title": "Connexions",
   "about.conn.intro": "Voici la liste complète. Les fenêtres de l’app ne peuvent joindre aucune autre adresse : la politique de sécurité plus bas l’empêche.",
   "about.conn.ip": "Comme pour tout site web, un serveur auquel vous vous connectez par internet voit votre adresse IP. Companion n’ajoute ni nom, ni compte, ni identifiant d’appareil, ni cookies, ni pistage.",

@@ -75,8 +75,14 @@ the logs are left out. Timing data is kept in memory only, except for the long r
 
 ## If you report something
 
-A report on GitHub is public. Logs and recordings hold times and timing data, no names or
-addresses, but have a look before you attach them.
+A report on GitHub is public. **Report a problem**, under **About Companion**, makes a text to paste
+there: versions, language, open windows, the state of the connections, changed settings and the last
+part of the logs. It is made from a list of what may be in it, so your keys, addresses, name, folders, setup
+names and other texts you typed are left out. The app shows the whole text first, copies it only
+when you say so, and sends or stores nothing.
+
+The log files themselves can also hold titles of your screens, network addresses in an error, and
+folder names. Have a look before you attach them, or a recording.
 
 ## Changes
 

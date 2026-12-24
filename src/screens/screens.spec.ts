@@ -534,6 +534,53 @@ describe("the configuration window", () => {
     await check(opened);
   });
 
+  it.concurrent("shows the problem report in full, and copies exactly that", async ({ expect }) => {
+    const log = '=== 2026-12-10 16:27:43 UTC (computer) step +10 s\n  ERROR: no route to 192.168.1.20 for /Users/jan\n  screens: "Holiday of Jan"\n';
+    const report = { macOs: "26.1 (25B78)", processor: "aarch64", logs: { crash: "", jumps: log, laptimer: "" } };
+    const setups_state = [{ name: "Beamer of Jan", session: "race", windows: ["pits"], screensMatch: true }];
+    for (const locale of SUPPORTED_LOCALES) {
+      const opened = await open("config", locale, race, null, {}, { ...answers, setups_state, lights_status: hue, problem_report_data: report });
+      const { page, context } = opened;
+      // The smallest size of the settings window.
+      await page.setViewportSize({ width: 420, height: 420 });
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.locator("footer .link").last().click();
+      const part = page.locator("#about-report");
+      expect(await part.locator("pre").count()).toBe(0);
+      const before = await page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "problem_report_data").length);
+      expect(before, "reads the logs only when asked").toBe(0);
+      // The heading must not end up under the bar, which takes several lines here.
+      await page.locator(".about nav button").nth(1).click();
+      const under = () => page.evaluate(() => document.querySelector("#about-report h2")!.getBoundingClientRect().top - document.querySelector(".about .bar")!.getBoundingClientRect().bottom);
+      await expect.poll(async () => Math.abs((await under()) - 25) < 12, { message: `${locale} heading` }).toBe(true);
+      await part.getByRole("button").click();
+      const shown = (await part.locator("pre").textContent())!;
+      for (const text of ["26.1 (25B78)", "Session: race", "Setups: 1", "Hue Bridge: paired", "step +10 s"]) expect(shown).toContain(text);
+      expect(shown).not.toMatch(/Jan|192\.168/i);
+      await part.getByRole("button").first().click();
+      await expect.poll(() => part.getByRole("status").innerText()).toContain("✓");
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), locale).toBe(true);
+      await check(opened);
+    }
+  });
+
+  it.concurrent("selects the problem report when copying is refused", async ({ expect }) => {
+    // No answer from the core either: the rest of the report is still there.
+    const opened = await openConfig({ problem_report_data: null });
+    const { page } = opened;
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { value: undefined });
+      document.execCommand = () => false;
+    });
+    await page.locator("footer .link").last().click();
+    await page.getByRole("button", { name: "Make the report" }).click();
+    await page.getByRole("button", { name: "Copy the report" }).click();
+    await page.getByText("press Cmd+C").waitFor();
+    expect(await page.evaluate(() => getSelection()!.toString())).toContain("(could not be read)");
+    await check(opened);
+  });
+
   it.concurrent("changes the menu bar along with the language", async ({ expect }) => {
     const opened = await openConfig();
     const { page } = opened;

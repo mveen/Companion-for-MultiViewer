@@ -61,7 +61,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | U2 | 2 | The crash alert flashes even if macOS is set to reduce motion | Show it without flashing then |
 | U3 | 2 | German, French and Spanish were not read by native speakers | Ask users for corrections, per language |
 | U4 | 2 | The phone page was never tried on a real iPhone | Find a tester |
-| U5 | 2 | Reporting a problem takes work: collecting the version, logs and settings | A button that copies this, without private keys |
 | U6 | 3 | Loose colours and too many text sizes, some under 11 px | Bring them in line with the [design system](design-system.md) |
 
 ## Data and terms

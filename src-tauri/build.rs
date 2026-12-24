@@ -47,6 +47,7 @@ const COMMANDS: &[&str] = &[
     "phone_status",
     "phone_enable",
     "phone_unpair",
+    "problem_report_data",
 ];
 
 fn main() {
