@@ -35,7 +35,8 @@ miss. The rest is in the documentation:
   `git switch main && git pull --ff-only && npm install`.
 - Prefer open source and European services. New connections or stored data also go in
   the About texts (`src/lib/about.ts`) and `PRIVACY.md`.
-- Correct outdated documentation around your change too. After changing a colour: `npm run palette`.
+- Documentation is good enough, not complete: as short as possible, and no story of how it went. Correct what is outdated
+  around your change too. After changing a colour: `npm run palette`.
 - All windows work the same way: opened in placement mode, locked with Done or Esc.
 
 ## After a merge

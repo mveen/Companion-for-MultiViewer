@@ -60,16 +60,13 @@ What they mean in the overlay windows:
 Rules:
 
 - **Never colour alone.** Green or red always comes with a word, a sign or a position, because about one
-  in twelve men sees red and green differently. Examples: the faster sector in the crossover window is green
-  and underlined, a tyre has its letter, a double yellow has two lines. Check a new window with the colour
-  blindness simulation of Chrome (DevTools, Rendering, *Emulate vision deficiencies*).
+  in twelve men sees red and green differently. Check a new window with the simulation in Chrome (DevTools, Rendering).
 - Flag colours are measured from the TV graphics, not the official FIA values.
 - Team colours come from the data. Use `readableColour` in `rcm.ts`, which lightens dark ones.
 - A colour used in more than one place gets a name in the theme (a test checks this). A colour with its own meaning gets its own
   name, even when the value is the same: `--flag-red` and `--f1-red`.
-- Text has a contrast of at least 4.5:1; large text and signs at least 3:1 (WCAG 2.2 AA). On a panel,
-  `--text` has 16.9:1, `--text-soft` 11.2:1 and `--text-muted` 6.1:1. A race control message lies over the
-  picture on `--message-bg`: words and team colours keep 4.5:1 there, even over white (a test checks this).
+- Text has a contrast of at least 4.5:1; large text and signs at least 3:1 (WCAG 2.2 AA), also for a race control message
+  over a white picture (a test checks this).
 - What no longer counts, such as a driver who is knocked out, is all in `--text-muted`. Never fade text with
   `opacity`: that takes the contrast away.
 
@@ -85,11 +82,9 @@ Rules:
   | **Grows with the window** | Windows on the picture: race control, sectors, crash | The size follows the width and height |
   | **Fixed** | Lists and tables | One shared size, 14 px unless the user changes it (10 to 32); a small window scrolls |
 
-- In an overlay, use `1em` for content, `var(--size-small)` (0.85em) for supporting text and
-  `var(--size-label)` (0.75em) for labels. With a fixed size those two never get smaller than 11 px, unless
-  the user chooses a smaller size; in a window that grows, they follow the window. Larger: `1.15em` for a name,
-  `1.3em` for an answer, `1.6em` and `2em` for the one big thing in a window. The crash alert and the race
-  control message have sizes of their own. A test checks this list and the 11 px.
+- In an overlay, use `1em` for content, `var(--size-small)` for supporting text and `var(--size-label)` for labels. With a
+  fixed size those two stay at least 11 px. Larger: `1.15em` for a name, `1.3em` for an answer, `1.6em` and `2em` for
+  the one big thing in a window. A test checks this list.
 - In the settings window: 14 px for text, 13 px for explanations, 12 px for notes and 18 px for the title of a page.
 - Title bars and column headings of overlays are in capitals; everything else is in sentence case.
 
@@ -169,14 +164,8 @@ Every window has an answer to each of these:
 - When a view opens or closes, the keyboard goes along: to the new view, and back to the button it came from.
 - Avoid flashing. Only the crash alert flashes, twice a second for 2.5 seconds; the limit is three times a
   second (WCAG 2.3.1). The Hue lights fade.
-- With **Reduce motion** in macOS nothing flashes, slides or glides. What must be noticed stays noticeable: the
-  crash alert is then steady red with a white edge for as long as it is shown. Every `@keyframes` needs such a
-  calm version; transitions are switched off in `theme.css`.
-
-## Not in order yet
-
-A window that grows with its size has text under 11 px when it is made very small. Nobody has checked the app
-with VoiceOver on a real Mac yet. What else is not good enough is in the [backlog](backlog.md).
+- With **Reduce motion** in macOS nothing flashes, slides or glides, but what must be noticed stays noticeable. Every
+  `@keyframes` needs such a calm version.
 
 ## A new window, in short
 

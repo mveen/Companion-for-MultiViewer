@@ -26,11 +26,9 @@ tracking.
 | **Philips Hue Bridge** | in your own network | Lights that follow the flags | Only if you set up the lights | The key from pairing, and the colour or scene |
 | **Your phone** | port 10133, in your own network | Remote control and third screen | Only if you switch on Phone | To the phone: timing data and window settings. From it: button presses |
 
-Everything on the internet goes over HTTPS. The Hue Bridge is reached over HTTPS too. The page for
-your phone itself comes over HTTP, because a browser does not accept a home-made certificate without
-warnings. Everything after that is encrypted by the page, with the key from the QR code, which is never
-sent. Someone who only listens in on your network learns nothing useful; someone who can change its
-traffic could still replace the page while it loads. So use it on a network you trust.
+Everything on the internet and the Hue Bridge goes over HTTPS. The page for your phone comes over HTTP, and encrypts
+everything after that with the key from the QR code. Someone who can change the traffic on your network could still
+replace that page, so use it on a network you trust.
 
 Your own location is never used or sent.
 
@@ -77,14 +75,9 @@ the logs are left out. Timing data is kept in memory only, except for the long r
 
 ## If you report something
 
-A report on GitHub is public. **Report a problem**, under **About Companion**, makes a text to paste
-there: versions, language, open windows, the state of the connections, changed settings and the last
-part of the logs. It is made from a list of what may be in it, so your keys, addresses, name, folders, setup
-names and other texts you typed are left out. The app shows the whole text first, copies it only
-when you say so, and sends or stores nothing.
-
-The log files themselves can also hold titles of your screens, network addresses in an error, and
-folder names. Have a look before you attach them, or a recording.
+A report on GitHub is public. **Report a problem**, under **About Companion**, makes a text to paste there, without keys,
+addresses, names, folders or anything you typed. You see the whole text first, and the app sends nothing. The log files
+themselves can hold such things, so have a look before you attach them.
 
 ## Changes
 

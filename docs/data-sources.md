@@ -28,20 +28,17 @@ sell, you need other sources.
 
 The first two can be made again with `tools/pit-loss-history.mjs` and `tools/pit-loss-openf1.mjs`.
 
-**To use only the MIT code, delete the folder `src/lib/openf1`.** Everything still builds and works: a stop
-under the Virtual Safety Car is then estimated with the share from the settings, as at circuits where
-nothing was measured.
+**To use only the MIT code, delete the folder `src/lib/openf1`.** Everything still builds and works;
+a stop under the Virtual Safety Car is then always an estimate.
 
 ## Recordings in the tests
 
-The three recordings in `src-tauri/tests/fixtures` are made up by `tools/made-up-recordings.mjs`: the circuit,
-drivers, times and positions do not exist, only the form is that of MultiViewer. They are under the MIT licence.
-The fake MultiViewer and the screen tests do use names of real drivers, with made-up times.
+The recordings in `src-tauri/tests/fixtures` are made up by `tools/made-up-recordings.mjs`, under the MIT licence. The fake
+MultiViewer and the screen tests use names of real drivers, with made-up times.
 
-**Until 24 December 2026 these were short recordings of three real sessions of 2026.** Those are still in the
-history of this repository, which is [kept whole on purpose](decisions.md#10-one-public-repository-with-its-full-history-december-2026).
-The MIT licence does not cover them. If you hold rights to this data and object,
-[open an issue](../CONTRIBUTING.md#report-a-problem).
+Until 24 December 2026 there were short recordings of three real sessions, which are still in the
+[history](decisions.md#10-one-public-repository-with-its-full-history-december-2026). The MIT licence does not cover
+them. If you hold rights to this data and object, [open an issue](../CONTRIBUTING.md#report-a-problem).
 
 ## Fonts, icons and packages
 
