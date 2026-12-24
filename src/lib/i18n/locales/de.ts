@@ -778,6 +778,7 @@ export const de: Record<MessageKey, string> = {
   "backup.exportFailed": "Die Einstellungen konnten nicht exportiert werden: {reason}",
   "backup.importFailed": "Die Einstellungen konnten nicht importiert werden. Es wurde nichts geändert. ({reason})",
   "backup.refused.notBackup": "„{name}“ ist keine Einstellungsdatei von Companion. Es wurde nichts geändert.",
+  "backup.halfRestored": "Die Einstellungen konnten nicht importiert werden, und einige der alten ließen sich nicht wiederherstellen. Prüfe deine Fenster und Setups, und beende und starte Companion neu.",
   "backup.refused.unreadable": "Diese Datei ist keine Einstellungsdatei von Companion. Es wurde nichts geändert.",
   "backup.refused.newer": "„{name}“ stammt von einer neueren Version von Companion. Aktualisiere Companion zuerst. Es wurde nichts geändert.",
   "backup.refused.damaged": "„{name}“ ist beschädigt. Es wurde nichts geändert.",

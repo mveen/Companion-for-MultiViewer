@@ -391,7 +391,8 @@ The settings window also has:
   are connected now.
 - **Export settings** and **Import settings** (at the bottom): all settings, window
   positions and setups in one file, as a backup or to move to another Mac. Importing
-  asks for confirmation first. Logs are not included.
+  asks for confirmation first. If something goes wrong, your old settings stay. Logs are
+  not included.
 - **Shortcuts** (at the bottom): change, switch off or reset each keyboard shortcut,
   and how many seconds before the restart a skip lands.
 - A notice when MultiViewer sends data that Companion does not recognise, for

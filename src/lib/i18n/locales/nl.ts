@@ -777,6 +777,7 @@ export const nl: Record<MessageKey, string> = {
   "backup.exportFailed": "De instellingen konden niet worden geëxporteerd: {reason}",
   "backup.importFailed": "De instellingen konden niet worden geïmporteerd. Er is niets veranderd. ({reason})",
   "backup.refused.notBackup": "“{name}” is geen instellingenbestand van Companion. Er is niets veranderd.",
+  "backup.halfRestored": "De instellingen konden niet worden geïmporteerd, en een deel van de oude kon niet worden teruggezet. Controleer je vensters en setups, en sluit Companion af en start opnieuw.",
   "backup.refused.unreadable": "Dat bestand is geen instellingenbestand van Companion. Er is niets veranderd.",
   "backup.refused.newer": "“{name}” is gemaakt door een nieuwere versie van Companion. Werk Companion eerst bij. Er is niets veranderd.",
   "backup.refused.damaged": "“{name}” is beschadigd. Er is niets veranderd.",

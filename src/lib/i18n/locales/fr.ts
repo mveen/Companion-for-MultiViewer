@@ -778,6 +778,7 @@ export const fr: Record<MessageKey, string> = {
   "backup.exportFailed": "Les réglages n’ont pas pu être exportés : {reason}",
   "backup.importFailed": "Les réglages n’ont pas pu être importés. Rien n’a été modifié. ({reason})",
   "backup.refused.notBackup": "« {name} » n’est pas un fichier de réglages de Companion. Rien n’a été modifié.",
+  "backup.halfRestored": "Les réglages n’ont pas pu être importés, et une partie des anciens n’a pas pu être rétablie. Vérifiez vos fenêtres et configurations, puis quittez et relancez Companion.",
   "backup.refused.unreadable": "Ce fichier n’est pas un fichier de réglages de Companion. Rien n’a été modifié.",
   "backup.refused.newer": "« {name} » vient d’une version plus récente de Companion. Mettez d’abord Companion à jour. Rien n’a été modifié.",
   "backup.refused.damaged": "« {name} » est endommagé. Rien n’a été modifié.",

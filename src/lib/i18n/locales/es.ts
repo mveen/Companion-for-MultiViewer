@@ -778,6 +778,7 @@ export const es: Record<MessageKey, string> = {
   "backup.exportFailed": "No se pudieron exportar los ajustes: {reason}",
   "backup.importFailed": "No se pudieron importar los ajustes. No se ha cambiado nada. ({reason})",
   "backup.refused.notBackup": "«{name}» no es un archivo de ajustes de Companion. No se ha cambiado nada.",
+  "backup.halfRestored": "No se pudieron importar los ajustes y parte de los anteriores no se pudo restaurar. Revisa tus ventanas y configuraciones, y cierra y vuelve a abrir Companion.",
   "backup.refused.unreadable": "Ese archivo no es un archivo de ajustes de Companion. No se ha cambiado nada.",
   "backup.refused.newer": "«{name}» se creó con una versión más reciente de Companion. Actualiza primero Companion. No se ha cambiado nada.",
   "backup.refused.damaged": "«{name}» está dañado. No se ha cambiado nada.",

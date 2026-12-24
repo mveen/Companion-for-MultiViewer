@@ -778,6 +778,7 @@ export const en = {
   "backup.exportFailed": "The settings could not be exported: {reason}",
   "backup.importFailed": "The settings could not be imported. Nothing was changed. ({reason})",
   "backup.refused.notBackup": "“{name}” is not a Companion settings file. Nothing was changed.",
+  "backup.halfRestored": "The settings could not be imported, and some of the old ones could not be put back. Check your windows and setups, and quit and start Companion again.",
   "backup.refused.unreadable": "That file is not a Companion settings file. Nothing was changed.",
   "backup.refused.newer": "“{name}” was made by a newer version of Companion. Update Companion first. Nothing was changed.",
   "backup.refused.damaged": "“{name}” is damaged. Nothing was changed.",
