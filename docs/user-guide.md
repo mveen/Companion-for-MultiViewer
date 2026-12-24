@@ -21,9 +21,9 @@ What Companion stores and which connections it makes is in [PRIVACY.md](../PRIVA
 
 ## Install
 
-Download [Companion-for-MultiViewer.dmg](https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg)
+Download [Companion-for-MultiViewer.dmg](https://github.com/mveen/Companion-for-MultiViewer/releases/latest/download/Companion-for-MultiViewer.dmg)
 (always the newest version; all versions are on
-[the downloads page](https://github.com/mveen/companion-for-multiviewer-releases/releases)),
+[the downloads page](https://github.com/mveen/Companion-for-MultiViewer/releases)),
 open it and drag **Companion for MultiViewer** to **Applications**.
 
 ### First start

@@ -15,7 +15,7 @@ import visibilityCapability from "../../src-tauri/capabilities/visibility.json";
 export const APP_ID: string = tauriConf.identifier;
 export const SOURCE_URL = "https://github.com/mveen/Companion-for-MultiViewer";
 /** Public page with every published version (made by tools/release.mjs). */
-export const DOWNLOADS_URL = "https://github.com/mveen/companion-for-multiviewer-releases/releases";
+export const DOWNLOADS_URL = "https://github.com/mveen/Companion-for-MultiViewer/releases";
 
 /** The Content Security Policy every window runs under, exactly as built into the app. */
 export const CSP: string = tauriConf.app.security.csp;

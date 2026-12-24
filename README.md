@@ -7,13 +7,13 @@ Fifteen small live windows on top of <a href="https://multiviewer.app/">MultiVie
 overtaken, where a pit stop would put them, and what just happened in sector 7.</p>
 
 <p align="center">
-  <a href="https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg"><b>Download for Mac, free</b></a>
+  <a href="https://github.com/mveen/Companion-for-MultiViewer/releases/latest/download/Companion-for-MultiViewer.dmg"><b>Download for Mac, free</b></a>
   &nbsp;·&nbsp;
-  <a href="https://mveen.github.io/companion-for-multiviewer-releases/">Feature page</a>
+  <a href="https://mveen.github.io/Companion-for-MultiViewer/">Feature page</a>
   &nbsp;·&nbsp;
   <a href="docs/user-guide.md">User guide</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/mveen/companion-for-multiviewer-releases/releases">All versions</a>
+  <a href="https://github.com/mveen/Companion-for-MultiViewer/releases">All versions</a>
 </p>
 
 <p align="center">Mac with Apple Silicon · live or replay · no account, no adverts, no tracking<br>
@@ -102,7 +102,7 @@ sample data.
 
 ## Install
 
-1. [Download the app](https://github.com/mveen/companion-for-multiviewer-releases/releases/latest/download/Companion-for-MultiViewer.dmg),
+1. [Download the app](https://github.com/mveen/Companion-for-MultiViewer/releases/latest/download/Companion-for-MultiViewer.dmg),
    open the file and drag **Companion for MultiViewer** to **Applications**.
 2. Open the app once and close the warning with **Done**.
 3. Go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway** and confirm.

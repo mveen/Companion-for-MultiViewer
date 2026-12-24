@@ -7,6 +7,7 @@ import {
   attempt, CIRCUITS_URL, closedForLiveSession, explain, isNewer, ISSUES, issueBody, issueChanges, judgeCircuit, judgeDownload,
   judgeFeed, judgeLap, judgeMapStyle, judgeMultiViewer, judgeOutlook, judgeRadar, judgeRainViewer, LABEL, MAP_STYLE_URL,
   OPENF1_URL, parseVersion, RAINVIEWER_URL, runChecks, summary, tagFromRedirect, updateIssues,
+  firstFeed,
 } from "../../tools/health-check.mjs";
 import known from "../../tools/data/multiviewer-version.json";
 import { REAL_MANIFEST_URL } from "./radar/rainviewer";
@@ -213,5 +214,14 @@ describe("the issues", () => {
   it("shows every result in the summary", () => {
     expect(summary([result("map", "problem")])).toContain("| OpenFreeMap | **Problem** | Something. |");
     expect(issueBody(result("map", "problem"))).toContain("src/lib/radar/basemap.ts");
+  });
+});
+
+describe("the address of the updates", () => {
+  const answers = (good: string[]) => async (url: string) => ({ ok: good.includes(url) }) as Response;
+
+  it("is the first one that has a version, like in the app", async () => {
+    expect(await firstFeed(["new", "old"], answers(["new", "old"]))).toBe("new");
+    expect(await firstFeed(["new", "old"], answers(["old"]))).toBe("old");
   });
 });
