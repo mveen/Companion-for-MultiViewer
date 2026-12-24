@@ -1,6 +1,6 @@
 //! Saving, opening and removing setups. The rules are in `profiles.rs`.
 
-use crate::profiles::{self, Layout, Setup, Setups, Step, Summary};
+use crate::profiles::{self, Layout, Setups, Step, Summary};
 use crate::{placement, windows};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -48,8 +48,6 @@ pub fn setups_state(app: AppHandle) -> Vec<Summary> {
 /// `noWindows`; without a name: error `noName`.
 #[tauri::command]
 pub fn save_setup(app: AppHandle, name: String, session: Option<String>) -> Result<(), String> {
-    let name = profiles::clean_name(&name).ok_or_else(|| "noName".to_string())?;
-    let session = session.filter(|k| profiles::is_kind(k));
     let mut layout = Layout::new();
     for label in windows::OVERLAYS {
         let Some(window) = app.get_webview_window(label) else { continue };
@@ -58,12 +56,8 @@ pub fn save_setup(app: AppHandle, name: String, session: Option<String>) -> Resu
         }
         layout.insert(label.to_string(), placement::current_rect(&window)?);
     }
-    if layout.is_empty() {
-        return Err("noWindows".to_string());
-    }
     let screens = placement::monitor_rects(&app);
-    let mut setups = lock(&app.state::<SavedSetups>()).clone();
-    profiles::upsert(&mut setups, Setup { name, session, windows: layout, screens });
+    let setups = profiles::saved(&lock(&app.state::<SavedSetups>()), &name, session, layout, screens)?;
     store(&app, setups)
 }
 

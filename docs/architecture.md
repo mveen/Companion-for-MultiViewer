@@ -87,11 +87,11 @@ flowchart LR
 | The session and its calculations | `session`, `model`, `timing`, `laps`, `quali`, `pits`, `tyres`, `passes`, `crash`, `positions`, `weekend` |
 | Other data | `circuits`, `openf1`, `lap_archive`, `weekend_fetch`, `timeline`, `pit_topics` |
 | Steering MultiViewer | `sync`, `director`, `desktops`, `shortcuts`, `away` |
-| Windows and menus | `windows`, `placement`, `geometry`, `on_top`, `window_menu`, `app_menu`, `zoom`, `profiles`, `profile_windows` |
+| Windows and menus | `windows`, `placement`, `places`, `geometry`, `on_top`, `window_menu`, `app_menu`, `zoom`, `profiles`, `profile_windows` |
 | Own network | `phone`, `phone_seal` (its encryption) and `phone_task`, `hue`, `lights` and `lights_task` |
 | Files and logs | `storage`, `backup`, `lap_log`, `panic_log`, `problem_report` |
 | Updates | `updates` |
-| Start and shared helpers | `main`, `lib`, `common` |
+| Start and shared helpers | `main`, `lib`, `common`, `reading` (single values from MultiViewer) |
 | Only in the tests | `ts_types` (makes `lib/coreTypes.ts`) |
 
 `model`, `crash`, `pits` and `sync` are folders with one file per subject. The top of their `mod.rs` says what
@@ -114,7 +114,7 @@ is where; the rest of the app uses the names from `mod.rs`.
 Files that decide something do not know Tauri, and most do not know the network either. Time, data and
 the receiver of events are passed in (`EventSink`, `Host`). So the rules can be tested in milliseconds
 on any computer, and the whole polling loop runs in a test against a fake MultiViewer. Only thin files,
-such as `placement.rs` and `phone_task.rs`, connect the rules to real windows.
+such as `placement.rs` (its rules are in `places.rs`) and `phone_task.rs`, connect the rules to real windows.
 
 ## Steering MultiViewer
 

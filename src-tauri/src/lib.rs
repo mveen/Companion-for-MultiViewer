@@ -28,6 +28,7 @@ pub mod phone_task;
 pub mod pit_topics;
 pub mod pits;
 pub mod placement;
+pub mod places;
 pub mod positions;
 pub mod problem_report;
 pub mod profile_windows;
