@@ -23,16 +23,25 @@ sell, you need other sources.
 | File | From | Terms |
 | --- | --- | --- |
 | `src/lib/pitLossHistory.ts`, the usual pit loss | [TracingInsights RaceData](https://github.com/TracingInsights/RaceData) | CC0 1.0, public domain |
-| `tools/data/vsc-pit-loss.json`, and the `vsc` values in the file above | Calculated from OpenF1 | Treat as CC BY-NC-SA 4.0, like the source |
+| `src/lib/openf1/`, the pit loss under the Virtual Safety Car | Calculated from [OpenF1](https://openf1.org/) | CC BY-NC-SA 4.0, like the source |
+| `tools/battle-backtest.md`, results of a test (not in the app) | Calculated from OpenF1 | CC BY-NC-SA 4.0, like the source |
 
-Both can be made again with `tools/pit-loss-history.mjs` and `tools/pit-loss-openf1.mjs`.
+The first two can be made again with `tools/pit-loss-history.mjs` and `tools/pit-loss-openf1.mjs`.
+
+**To use only the MIT code, delete the folder `src/lib/openf1`.** Everything still builds and works: a stop
+under the Virtual Safety Car is then estimated with the share from the settings, as at circuits where
+nothing was measured.
 
 ## Recordings in the tests
 
-`src-tauri/tests/fixtures` holds three recordings of sessions in 2026, each of thirteen measurements.
-They show in what form MultiViewer delivers its data, so a test can notice a change. They are not a data
-set to reuse, and the MIT licence does not cover them. If you hold rights to this data and object,
-[open an issue](../CONTRIBUTING.md#report-a-problem) and they will be removed.
+The three recordings in `src-tauri/tests/fixtures` are made up by `tools/made-up-recordings.mjs`: the circuit,
+drivers, times and positions do not exist, only the form is that of MultiViewer. They are under the MIT licence.
+The fake MultiViewer and the screen tests do use names of real drivers, with made-up times.
+
+**Until 24 December 2026 these were short recordings of three real sessions of 2026.** Those are still in the
+history of this repository, which is [kept whole on purpose](decisions.md#10-one-public-repository-with-its-full-history-december-2026).
+The MIT licence does not cover them. If you hold rights to this data and object,
+[open an issue](../CONTRIBUTING.md#report-a-problem).
 
 ## Fonts, icons and packages
 

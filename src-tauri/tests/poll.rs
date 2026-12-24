@@ -514,7 +514,7 @@ async fn unreachable_circuit_data_does_not_disturb_the_rest() {
 async fn the_shape_of_the_circuit_and_the_cars_on_it_reach_the_window_that_asks() {
     let mut body = state_on_circuit(55, "2025-08-29T12:30:00", vec![]);
     body["data"]["f1LiveTimingState"]["Position"] = json!({ "Position": [
-        { "Timestamp": "2025-08-31T14:12:25.584Z", "Entries": { "16": { "Status": "OnTrack", "X": 1537, "Y": 2714, "Z": 5 } } }
+        { "Timestamp": "2025-08-31T14:10:00.500Z", "Entries": { "16": { "Status": "OnTrack", "X": 1500, "Y": 2700, "Z": 5 } } }
     ] });
     let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(body)));
     let url = start_server(mode.clone()).await;
@@ -541,7 +541,7 @@ async fn the_shape_of_the_circuit_and_the_cars_on_it_reach_the_window_that_asks(
 
     positions::set_wanted(true);
     wait_until("car positions", || shared.lock().unwrap().positions.is_some()).await;
-    assert_eq!(recorder.last("positions").unwrap()["cars"], json!([{ "number": "16", "x": 1537, "y": 2714 }]));
+    assert_eq!(recorder.last("positions").unwrap()["cars"], json!([{ "number": "16", "x": 1500, "y": 2700 }]));
     positions::set_wanted(false);
     wait_until("no more positions", || shared.lock().unwrap().positions.is_none()).await;
     task.abort();
@@ -664,9 +664,9 @@ async fn session_time_is_sent_and_removed_when_multiviewer_disappears() {
         "f1LiveTimingState": {
             "TrackStatus": {"Status": "1", "Message": "AllClear"},
             "SessionStatus": {"Status": "Started"},
-            "ExtrapolatedClock": {"Utc": "2026-08-23T13:33:00.994Z", "Remaining": "01:58:00", "Extrapolating": true}
+            "ExtrapolatedClock": {"Utc": "2026-08-23T13:30:00.500Z", "Remaining": "01:58:00", "Extrapolating": true}
         },
-        "liveTimingClock": {"paused": true, "systemTime": "1796301945615", "trackTime": "1787492411190"}
+        "liveTimingClock": {"paused": true, "systemTime": "1796301945615", "trackTime": "1787492230696"}
     }});
     let mode: SharedMode = Arc::new(Mutex::new(Mode::Body(body)));
     let url = start_server(mode.clone()).await;
@@ -700,7 +700,7 @@ async fn an_older_multiviewer_still_gives_the_clock_under_its_old_name() {
             "SessionStatus": {"Status": "Started"},
             "ExtrapolatedClock": {"Utc": "2026-08-23T13:33:00Z", "Remaining": "01:58:00", "Extrapolating": true}
         },
-        "liveTimingClock": {"paused": true, "systemTime": "1796301945615", "trackTime": "1787492411190"}
+        "liveTimingClock": {"paused": true, "systemTime": "1796301945615", "trackTime": "1787492230696"}
     }});
     let url = start_server(Arc::new(Mutex::new(Mode::OldClock(body)))).await;
     let shared = SharedState::default();

@@ -7,8 +7,8 @@ export type Segment = { text: string; colour?: string; tone?: Tone };
 
 /**
  * Removes the "FIA STEWARDS:" prefix and breaks the message at the first " - ".
- *   "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:04:50)"
- *   -> ["DRIVE THROUGH PENALTY FOR CAR 43 (COL)", "YELLOW FLAG INFRINGEMENT (15:04:50)"]
+ *   "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:10:00)"
+ *   -> ["DRIVE THROUGH PENALTY FOR CAR 43 (COL)", "YELLOW FLAG INFRINGEMENT (15:10:00)"]
  * A message without " - " stays on one line.
  */
 export function splitMessage(text: string): string[] {

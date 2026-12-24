@@ -763,23 +763,23 @@ mod tests {
         );
     }
 
-    // Real messages, as MultiViewer returned them.
-    fn real_messages() -> Value {
+    // Messages in the form in which MultiViewer gives them; the moments are made up.
+    fn sample_messages() -> Value {
         json!({ "RaceControlMessages": { "Messages": [
-            { "Utc": "2026-08-23T12:12:06", "Lap": 1, "Category": "Other",
+            { "Utc": "2026-08-23T12:10:00", "Lap": 1, "Category": "Other",
               "Message": "AWNINGS MAY BE USED", "SubCategory": "AwningsAllowed" },
-            { "Utc": "2026-08-23T12:30:20", "Lap": 1, "Category": "Flag", "Flag": "YELLOW",
+            { "Utc": "2026-08-23T12:20:00", "Lap": 1, "Category": "Flag", "Flag": "YELLOW",
               "Scope": "Sector", "Sector": 14, "Message": "YELLOW IN TRACK SECTOR 14" },
-            { "Utc": "2026-08-23T12:30:39", "Lap": 1, "Category": "Flag", "Flag": "DOUBLE YELLOW",
+            { "Utc": "2026-08-23T12:20:20", "Lap": 1, "Category": "Flag", "Flag": "DOUBLE YELLOW",
               "Scope": "Sector", "Sector": 7, "Message": "DOUBLE YELLOW IN TRACK SECTOR 7" }
         ] } })
     }
 
     #[test]
     fn latest_message_is_the_last_of_the_list() {
-        let m = latest_message(&real_messages()).expect("message");
+        let m = latest_message(&sample_messages()).expect("message");
         assert_eq!(m.message, "DOUBLE YELLOW IN TRACK SECTOR 7");
-        assert_eq!(m.utc, "2026-08-23T12:30:39");
+        assert_eq!(m.utc, "2026-08-23T12:20:20");
         assert_eq!(m.lap, Some(1));
         assert_eq!(m.category, "Flag");
         assert_eq!(m.flag.as_deref(), Some("DOUBLE YELLOW"));
@@ -843,11 +843,11 @@ mod tests {
 
     #[test]
     fn message_serializes_for_the_frontend() {
-        let m = latest_message(&real_messages()).expect("message");
+        let m = latest_message(&sample_messages()).expect("message");
         assert_eq!(
             serde_json::to_value(&m).unwrap(),
             json!({
-                "utc": "2026-08-23T12:30:39", "lap": 1, "category": "Flag", "subCategory": null,
+                "utc": "2026-08-23T12:20:20", "lap": 1, "category": "Flag", "subCategory": null,
                 "message": "DOUBLE YELLOW IN TRACK SECTOR 7",
                 "flag": "DOUBLE YELLOW", "scope": "Sector", "sector": 7
             })
@@ -990,15 +990,15 @@ mod tests {
     }
 
     #[test]
-    fn overview_matches_the_real_messages_sample() {
-        let o = sector_overview(&real_messages());
+    fn overview_matches_the_sample_messages() {
+        let o = sector_overview(&sample_messages());
         assert_eq!(flagged(&o), vec![(7, SectorFlag::DoubleYellow), (14, SectorFlag::Yellow)]);
         assert_eq!(o.highest, 14);
     }
 
     #[test]
     fn overview_serializes_for_the_frontend() {
-        let o = sector_overview(&real_messages());
+        let o = sector_overview(&sample_messages());
         assert_eq!(
             serde_json::to_value(&o).unwrap(),
             json!({ "highest": 14, "total": null, "flagged": [
@@ -1013,7 +1013,7 @@ mod tests {
 
     #[test]
     fn messages_are_returned_oldest_first() {
-        let all = messages(&real_messages());
+        let all = messages(&sample_messages());
         assert_eq!(all.len(), 3);
         assert_eq!(all[0].message, "AWNINGS MAY BE USED");
         assert_eq!(all[2].message, "DOUBLE YELLOW IN TRACK SECTOR 7");
@@ -1023,7 +1023,7 @@ mod tests {
 
     fn msg(category: &str, sub: Option<&str>, flag: Option<&str>, text: &str) -> RaceControlMessage {
         RaceControlMessage {
-            utc: "2026-08-23T12:30:39".into(),
+            utc: "2026-08-23T12:20:20".into(),
             lap: Some(1),
             category: category.into(),
             sub_category: sub.map(str::to_string),
@@ -1095,7 +1095,7 @@ mod tests {
     #[test]
     fn a_served_penalty_is_shown_as_served_whatever_its_category() {
         for text in [
-            "FIA STEWARDS: PENALTY SERVED - 5 SECOND TIME PENALTY FOR CAR 23 (ALB) (14:50:05)",
+            "FIA STEWARDS: PENALTY SERVED - 5 SECOND TIME PENALTY FOR CAR 23 (ALB) (14:40:00)",
             "FIA STEWARDS: PENALTY SERVED - DRIVE THROUGH PENALTY FOR CAR 23 (ALB)",
         ] {
             for sub in
@@ -1183,7 +1183,7 @@ mod tests {
                 "Other",
                 Some("SomethingNew"),
                 None,
-                "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:04:50)"
+                "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:10:00)"
             )),
             Some(MessageKind::DriveThroughPenalty)
         );
@@ -1219,7 +1219,7 @@ mod tests {
         assert!(drivers_in("CAR 43 (COL)", None).is_empty());
         assert!(drivers_in("CAR 43 (COL)", Some(&json!(null))).is_empty());
         assert!(drivers_in("CAR 43 (COL)", Some(&json!([1, 2]))).is_empty());
-        assert!(drivers_in("TIME 1:29.772 (LAP)", Some(&list)).is_empty());
+        assert!(drivers_in("TIME 1:31.500 (LAP)", Some(&list)).is_empty());
     }
 
     #[test]
@@ -1246,7 +1246,7 @@ mod tests {
                 { "Utc": "t1", "Lap": 1, "Category": "Flag", "Flag": "YELLOW", "Scope": "Sector", "Sector": 7,
                   "Message": "YELLOW IN TRACK SECTOR 7" },
                 { "Utc": "t2", "Lap": 2, "Category": "Other", "SubCategory": "LapTimeDeleted",
-                  "Message": "CAR 43 (COL) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:41:36" },
+                  "Message": "CAR 43 (COL) TIME 1:31.500 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:30:00" },
                 { "Utc": "t3", "Lap": 2, "Category": "Flag", "Flag": "CLEAR", "Scope": "Sector", "Sector": 7,
                   "Message": "CLEAR IN TRACK SECTOR 7" }
             ] }
@@ -1270,7 +1270,7 @@ mod tests {
             serde_json::to_value(&all[0]).unwrap(),
             json!({
                 "utc": "t2", "lap": 2,
-                "message": "CAR 43 (COL) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:41:36",
+                "message": "CAR 43 (COL) TIME 1:31.500 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:30:00",
                 "kind": "lapTimeDeleted",
                 "drivers": [{ "number": "43", "tla": "COL", "colour": "#2293D1" }]
             })
@@ -1385,7 +1385,7 @@ mod tests {
     }
 
     #[test]
-    fn overtake_and_pit_lane_messages_from_a_real_replay() {
+    fn overtake_and_pit_lane_messages() {
         use MessageKind::*;
         let kind = |v: Value| classify(&parse_message_item(&v).unwrap());
         for (item, expected) in [
@@ -1418,11 +1418,11 @@ mod tests {
         }
     }
 
-    /// Values as MultiViewer gave them in the replay of Zandvoort 2026.
+    /// A clock as MultiViewer gives it in a replay, with made-up moments.
     fn clock_state(extrapolating: bool, paused: bool) -> Value {
         json!({
-            "ExtrapolatedClock": {"Utc": "2026-08-23T13:33:00.994Z", "Remaining": "01:58:00", "Extrapolating": extrapolating},
-            "liveTimingClock": {"paused": paused, "systemTime": "1796301945615", "trackTime": "1787492411190"}
+            "ExtrapolatedClock": {"Utc": "2026-08-23T13:30:00.500Z", "Remaining": "01:58:00", "Extrapolating": extrapolating},
+            "liveTimingClock": {"paused": paused, "systemTime": "1796301945615", "trackTime": "1787492230696"}
         })
     }
 

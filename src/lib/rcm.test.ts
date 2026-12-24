@@ -5,15 +5,15 @@ describe("splitMessage", () => {
   it("removes FIA STEWARDS and breaks at the dash", () => {
     expect(
       splitMessage(
-        "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:04:50)",
+        "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 43 (COL) - YELLOW FLAG INFRINGEMENT (15:10:00)",
       ),
-    ).toEqual(["DRIVE THROUGH PENALTY FOR CAR 43 (COL)", "YELLOW FLAG INFRINGEMENT (15:04:50)"]);
+    ).toEqual(["DRIVE THROUGH PENALTY FOR CAR 43 (COL)", "YELLOW FLAG INFRINGEMENT (15:10:00)"]);
   });
 
   it("breaks messages that have no prefix", () => {
-    expect(splitMessage("CAR 41 (LIN) TIME 1:29.772 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:41:36")).toEqual([
-      "CAR 41 (LIN) TIME 1:29.772 DELETED",
-      "TRACK LIMITS AT TURN 3 LAP 6 15:41:36",
+    expect(splitMessage("CAR 41 (LIN) TIME 1:31.500 DELETED - TRACK LIMITS AT TURN 3 LAP 6 15:30:00")).toEqual([
+      "CAR 41 (LIN) TIME 1:31.500 DELETED",
+      "TRACK LIMITS AT TURN 3 LAP 6 15:30:00",
     ]);
   });
 
@@ -52,8 +52,8 @@ describe("segments", () => {
   });
 
   it("colours DELETED red", () => {
-    const parts = segments("CAR 41 (LIN) TIME 1:29.772 DELETED", []);
-    expect(parts.map((p) => p.text).join("")).toBe("CAR 41 (LIN) TIME 1:29.772 DELETED");
+    const parts = segments("CAR 41 (LIN) TIME 1:31.500 DELETED", []);
+    expect(parts.map((p) => p.text).join("")).toBe("CAR 41 (LIN) TIME 1:31.500 DELETED");
     expect(parts.find((p) => p.tone === "red")?.text).toBe("DELETED");
   });
 
@@ -70,7 +70,7 @@ describe("segments", () => {
   it("shows a served penalty in green, without a red penalty", () => {
     const tones = (line: string) => segments(line, [], true).filter((s) => s.tone).map((s) => `${s.text}:${s.tone}`);
     expect(tones("PENALTY SERVED")).toEqual(["PENALTY SERVED:green"]);
-    expect(tones("5 SECOND TIME PENALTY FOR CAR 23 (ALB) (14:50:05)")).toEqual([]);
+    expect(tones("5 SECOND TIME PENALTY FOR CAR 23 (ALB) (14:40:00)")).toEqual([]);
   });
 
   it("only matches whole words and only the first occurrence", () => {

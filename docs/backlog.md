@@ -65,9 +65,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| D2 | 2 | Small recordings with F1 timing data are in the tests | Replace them with made-up data in the same form |
-| D3 | 3 | Values measured with OpenF1 have a stricter licence than the code | Keep them apart, or measure them during races |
-| D4 | 3 | RainViewer is commercial and not open source | Look again for an open radar for its five circuits |
+| D4 | 3 | RainViewer is commercial and not open source; on 24 December 2026 [no open radar fitted](decisions.md#12-rainviewer-stays-for-five-circuits-december-2026) its five circuits | Look again when LibreWXR covers one of them |
 
 ## Going public
 
