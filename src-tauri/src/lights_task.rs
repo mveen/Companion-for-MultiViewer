@@ -109,6 +109,8 @@ impl State {
 pub struct Lights {
     state: Arc<Mutex<State>>,
     wake: Arc<Notify>,
+    /// Held while a command is on its way: only after that is known what has to be put back.
+    sending: Arc<tokio::sync::Mutex<()>>,
     started: Arc<std::sync::OnceLock<Instant>>,
 }
 
@@ -170,6 +172,7 @@ impl Lights {
 
     /// Forgets the Bridge, after the light has been put back.
     pub async fn forget(&self) -> Result<(), String> {
+        let _sending = self.sending.lock().await;
         self.put_back().await;
         let mut state = self.lock();
         state.use_bridge(None);
@@ -198,7 +201,7 @@ impl Lights {
         self.wake.notify_one();
     }
 
-    /// Puts the light back if Companion had changed it.
+    /// Puts the light back if Companion had changed it. Hold `sending`.
     async fn put_back(&self) {
         let (link, back) = {
             let mut state = self.lock();
@@ -213,7 +216,11 @@ impl Lights {
     /// On quitting: your room must not stay red.
     pub async fn close(&self) {
         self.lock().closing = true;
-        let _ = tokio::time::timeout(EXIT_WAIT, self.put_back()).await;
+        let _ = tokio::time::timeout(EXIT_WAIT, async {
+            let _sending = self.sending.lock().await;
+            self.put_back().await;
+        })
+        .await;
     }
 
     /// The loop. `changed` hears it when the status changes.
@@ -239,6 +246,7 @@ impl Lights {
             }
             // Never hold `shared` and our own state at the same time.
             let seen = Seen::read(&shared.lock().unwrap_or_else(|e| e.into_inner()));
+            let sending = self.sending.lock().await;
             let Some((link, job)) = self.next(seen, Instant::now() >= quiet_until) else { continue };
             let result = match &job {
                 Job::Check => link.check().await,
@@ -251,6 +259,7 @@ impl Lights {
                     self.done(job);
                 }
                 Err(e) => {
+                    drop(sending);
                     self.lock().error = Some(e);
                     quiet_until = Instant::now() + retry;
                     retry = (retry * 2).min(pace.retry_max);

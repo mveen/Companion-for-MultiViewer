@@ -153,7 +153,7 @@ pub struct Shortcuts {
     lead_in: std::sync::atomic::AtomicU32,
     last: Mutex<HashMap<Action, Instant>>,
     /// Overlays hidden with the shortcut, to be able to put them back.
-    hidden: Mutex<Vec<String>>,
+    hidden: Mutex<Hidden>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -299,6 +299,26 @@ pub async fn perform(app: &AppHandle, action: Action) -> Result<Option<&'static 
     result
 }
 
+/// The overlays that the shortcut has hidden.
+#[derive(Default)]
+struct Hidden(Vec<String>);
+
+impl Hidden {
+    fn add(&mut self, label: &str) {
+        self.forget(label);
+        self.0.push(label.to_string());
+    }
+
+    fn forget(&mut self, label: &str) {
+        self.0.retain(|l| l != label);
+    }
+}
+
+/// Opened or closed in another way: then the shortcut no longer has to put it back.
+pub(crate) fn forget_hidden(app: &AppHandle, label: &str) {
+    lock(&app.state::<Shortcuts>().hidden).forget(label);
+}
+
 /// Hides all visible overlays, or puts the overlays hidden with the shortcut back,
 /// in their place and without placement mode.
 fn toggle_overlays(app: &AppHandle) -> Result<&'static str, String> {
@@ -311,18 +331,23 @@ fn toggle_overlays(app: &AppHandle) -> Result<&'static str, String> {
     if !shown.is_empty() {
         for label in &shown {
             crate::overlay_visible(app.clone(), label.clone(), false)?;
+            lock(&state.hidden).add(label);
         }
-        *lock(&state.hidden) = shown;
         return Ok("hidden");
     }
-    let hidden = std::mem::take(&mut *lock(&state.hidden));
+    let hidden = lock(&state.hidden).0.clone();
     if hidden.is_empty() {
         return Err("noOverlays".to_string());
     }
+    // One window that does not open must not hold up the others.
+    let mut result = Ok("shown");
     for label in &hidden {
-        crate::show_overlay_quietly(app, label)?;
+        match crate::show_overlay_quietly(app, label) {
+            Ok(()) => lock(&state.hidden).forget(label),
+            Err(e) => result = Err(e),
+        }
     }
-    Ok("shown")
+    result
 }
 
 /// Marks "stepping away", or closes that period. The time is the track time shown:
@@ -429,5 +454,18 @@ mod tests {
             assert_eq!(serde_json::to_value(a).unwrap(), a.key(), "the windows know it under the same name");
         }
         assert_eq!(Action::from_key("nope"), None);
+    }
+
+    #[test]
+    fn hiding_again_keeps_what_was_hidden_before() {
+        let mut hidden = Hidden::default();
+        for label in ["battles", "pits", "radar"] {
+            hidden.add(label);
+        }
+        // Opened by hand, and hidden with the shortcut again; another one closed by hand.
+        hidden.forget("pits");
+        hidden.add("pits");
+        hidden.forget("radar");
+        assert_eq!(hidden.0, ["battles", "pits"]);
     }
 }

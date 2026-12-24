@@ -33,8 +33,8 @@ GitHub Actions runs all of it for every pull request, on Linux, so **a pull requ
 ## Starting the real app
 
 `npm run app-check` starts the app on a screen in memory with a fake MultiViewer. It fails when the app stops, loses the
-race, leaves a window empty, or when a press on the phone does not arrive. It needs `xvfb`, `x11-utils` and port
-10133, so quit Companion first. It says nothing about macOS itself.
+race, leaves a window empty, forgets a place on a screen that is not connected, or when a press on the phone does not
+arrive. It needs `xvfb`, `x11-utils` and port 10133, so quit Companion first. It says nothing about macOS itself.
 
 ## The daily check
 

@@ -98,8 +98,10 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 pub fn neutral_laps(rows: &Value) -> BTreeSet<u32> {
     let mut laps = BTreeSet::new();
     let mut from: Option<u32> = None;
+    let mut last = 0;
     for r in rows.as_array().into_iter().flatten() {
         let Some(lap) = r.get("lap_number").and_then(Value::as_u64).map(|l| l as u32) else { continue };
+        last = last.max(lap);
         let m = r.get("message").and_then(Value::as_str).unwrap_or("").to_uppercase();
         let flag = r.get("flag").and_then(Value::as_str).unwrap_or("");
         // Older seasons write "VIRTUAL SAFETY CAR DEPLOYED", 2026 "VSC DEPLOYED".
@@ -115,6 +117,10 @@ pub fn neutral_laps(rows: &Value) -> BTreeSet<u32> {
         if ends && let Some(start) = from.take() {
             laps.extend(start..=lap);
         }
+    }
+    // Still going on at the end: the race finished that way.
+    if let Some(start) = from {
+        laps.extend(start..=last);
     }
     laps
 }
@@ -416,5 +422,14 @@ mod tests {
         let s = session_ref(&state).unwrap();
         assert_eq!(s, SessionRef { key: Some(11353), year: Some(2026), circuit_key: Some(55), name: "Race".into() });
         assert!(session_ref(&json!({ "SessionInfo": { "Name": "Race" } })).is_none());
+    }
+
+    #[test]
+    fn a_race_that_ends_behind_the_safety_car_is_neutral_to_the_flag() {
+        let rows = json!([
+            { "lap_number": 50, "message": "SAFETY CAR DEPLOYED", "flag": null },
+            { "lap_number": 53, "message": "CHEQUERED FLAG", "flag": "CHEQUERED" }
+        ]);
+        assert_eq!(neutral_laps(&rows).into_iter().collect::<Vec<u32>>(), [50, 51, 52, 53]);
     }
 }
