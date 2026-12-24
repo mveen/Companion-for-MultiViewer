@@ -152,7 +152,7 @@ flowchart LR
 To build it yourself on a Mac with [Node.js](https://nodejs.org/) 24 and [Rust](https://rustup.rs/):
 
 ```
-npm install
+npm ci
 npm run dmg
 ```
 
