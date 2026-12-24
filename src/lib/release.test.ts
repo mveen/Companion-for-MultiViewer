@@ -5,7 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 // @ts-expect-error Node type definitions are not installed
 import { join } from "node:path";
-import { assetName, collectFiles, isPublished, pointTestChannel, remaining, tagOf, testChannelVersion, testFeedUrl, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, OLD_REPO, PLATFORM, prTitle, releaseBody, targets } from "../../tools/release.mjs";
+import { assetName, checksByHand, collectFiles, isPublished, pointTestChannel, remaining, tagOf, testChannelVersion, testFeedUrl, publishRelease, setGh, downloadUrl, feedUrl, fixedDmgUrl, latestJson, notesFromMerges, OLD_REPO, PLATFORM, prTitle, releaseBody, targets } from "../../tools/release.mjs";
 import { CHECKSUMS } from "../../tools/checksums.mjs";
 import tauriConf from "../../src-tauri/tauri.conf.json";
 
@@ -13,6 +13,13 @@ describe("publishing a version", () => {
   it("names the files without spaces", () => {
     expect(assetName("0.1.180", "dmg")).toBe("Companion-for-MultiViewer_0.1.180_aarch64.dmg");
     expect(assetName("0.1.180", "update")).toBe("Companion-for-MultiViewer_0.1.180_aarch64.app.tar.gz");
+  });
+
+  it("asks about the checks by hand that are in the documentation", () => {
+    const list = checksByHand(readFileSync(new URL("../../docs/testing.md", import.meta.url), "utf8"));
+    expect(list.length).toBeGreaterThan(3);
+    expect(list[0]).toMatch(/^1\. Open every window/);
+    expect(list.join()).not.toContain("**");
   });
 
   it("links to the files of a release", () => {

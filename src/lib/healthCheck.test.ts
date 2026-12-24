@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   attempt, CIRCUITS_URL, closedForLiveSession, explain, isNewer, ISSUES, issueBody, issueChanges, judgeCircuit, judgeDownload,
-  judgeFeed, judgeLap, judgeMapStyle, judgeMultiViewer, judgeOutlook, judgeRadar, judgeRainViewer, LABEL, MAP_STYLE_URL,
+  isGone, judgeFeed, judgeLap, judgeSeason, linksIn, judgeMapStyle, judgeMultiViewer, judgeOutlook, judgeRadar, judgeRainViewer, LABEL, MAP_STYLE_URL,
   OPENF1_URL, parseVersion, RAINVIEWER_URL, runChecks, summary, tagFromRedirect, updateIssues,
   firstFeed,
 } from "../../tools/health-check.mjs";
@@ -133,6 +133,29 @@ describe("a new version of MultiViewer", () => {
     expect(statuses({ version: "2.18.1" })).toEqual(["ok", "new"]);
     expect(statuses({ version: "2.18.1 @someone" })).toEqual(["problem", "unknown"]);
     expect(statuses(null)).toEqual(["problem", "unknown"]);
+  });
+});
+
+describe("the links in the documentation", () => {
+  it("finds them in text and pictures, not in examples", () => {
+    const text = 'See [a](https://a.example/x#top) and <img src="https://b.example/">, not [c](c.md).\n```\n[d](https://d.example)\n```';
+    expect(linksIn(text)).toEqual(["https://a.example/x", "https://b.example/"]);
+  });
+
+  it("only a page that is really gone counts", () => {
+    expect([{ status: 404 }, { status: 410 }, { code: "ENOTFOUND" }].every(isGone)).toBe(true);
+    expect([{ status: 200 }, { status: 403 }, { status: 429 }, { status: 503 }, { code: "ECONNRESET" }, {}].some(isGone)).toBe(false);
+  });
+});
+
+describe("the checks before the season", () => {
+  const status = (date: string, season: number) => judgeSeason(new Date(date), { season })[0].status;
+
+  it("are due from February, until the year is filled in", () => {
+    expect(status("2027-01-31T12:00:00Z", 2026)).toBe("ok");
+    expect(status("2027-02-01T06:17:00Z", 2026)).toBe("new");
+    expect(status("2027-09-01T06:17:00Z", 2026)).toBe("new");
+    expect(status("2027-02-02T06:17:00Z", 2027)).toBe("ok");
   });
 });
 
