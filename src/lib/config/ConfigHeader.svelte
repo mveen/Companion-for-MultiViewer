@@ -98,7 +98,7 @@
     color: var(--c-soft);
     cursor: pointer;
   }
-  /* "Always on top" van dit venster zelf, als schakelaar naast uiterlijk en taal. */
+  /* "Always on top" for this window itself, as a switch next to the appearance and the language. */
   .on-top {
     flex: none;
     display: flex;

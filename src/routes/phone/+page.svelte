@@ -7,6 +7,7 @@
   import "@fontsource/lexend/latin-500.css";
   import "@fontsource/lexend/latin-700.css";
   import { onMount } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
   import Icon from "../../lib/config/Icon.svelte";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
@@ -50,7 +51,7 @@
     if (pager) at = Math.round((pager.scrollLeft / Math.max(1, pager.scrollWidth)) * PAGES);
   }
   function show(page: number) {
-    pager?.scrollTo({ left: (pager.scrollWidth / PAGES) * page, behavior: "smooth" });
+    pager?.scrollTo({ left: (pager.scrollWidth / PAGES) * page, behavior: prefersReducedMotion.current ? "auto" : "smooth" });
   }
   function cameBack() {
     more = false;

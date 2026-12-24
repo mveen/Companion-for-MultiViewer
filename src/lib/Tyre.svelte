@@ -18,6 +18,6 @@
     border-radius: 50%;
     font-style: normal;
     font-weight: 700;
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
 </style>

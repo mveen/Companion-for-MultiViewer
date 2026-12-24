@@ -331,4 +331,21 @@ describe("the page on the phone", () => {
       await fits(page);
     });
   });
+
+  it("does not move with Reduce motion on, and has no text under 11 px", async () => {
+    await withPhone(replay(race.shared), PORTRAIT, async (page) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await text(page, "Hamilton");
+      await page.locator("nav button").last().click();
+      // At once, instead of sliding past the pages in between.
+      expect(await page.locator(".pager").evaluate((e) => Math.round((e.scrollLeft / e.scrollWidth) * 4))).toBe(3);
+      await button(page, "More buttons").click();
+      await page.locator(".more").waitFor();
+      expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+      const small = await page.evaluate(() =>
+        [...document.querySelectorAll("main *")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11).map((e) => e.textContent),
+      );
+      expect(small).toEqual([]);
+    });
+  });
 });

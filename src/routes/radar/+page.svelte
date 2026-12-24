@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { onMount, untrack } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
   import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
@@ -153,8 +154,13 @@
     return () => clearInterval(timer);
   });
 
-  // Animation: stands still while the window is closed.
+  // Animation: stands still while the window is closed. With "Reduce motion" on it stays at the
+  // newest measurement; the outlook below the map tells what is coming.
   $effect(() => {
+    if (prefersReducedMotion.current) {
+      index = Math.max(0, latestObserved(frames));
+      return;
+    }
     if (!open || frames.length < 2) return;
     const current = Math.min(index, frames.length - 1);
     const timer = setTimeout(() => (index = (current + 1) % frames.length), holdMs(current, frames));
@@ -337,7 +343,7 @@
     flex: none;
     padding: 3px 8px;
     border-radius: var(--corner);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
   }
@@ -384,10 +390,10 @@
   }
   text {
     fill: rgba(255, 255, 255, 0.75);
-    stroke: rgba(0, 0, 0, 0.8);
+    stroke: var(--shade);
     stroke-width: 3;
     paint-order: stroke;
-    font-size: 10px;
+    font-size: 11px;
     text-anchor: middle;
   }
   .time {
@@ -487,7 +493,7 @@
     display: flex;
     justify-content: space-between;
     margin-top: 2px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
     color: var(--text-muted);
@@ -496,7 +502,7 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    font-size: 10px;
+    font-size: 11px;
     text-transform: uppercase;
     color: var(--text-muted);
     white-space: nowrap;
@@ -507,13 +513,16 @@
     height: 7px;
   }
   .legend .live {
+    min-width: 0;
     margin-left: auto;
     padding-left: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* Credits are a licence condition: they wrap in a small window, never get cut off. */
   .credit {
     line-height: 1.25;
-    font-size: 9px;
+    font-size: 11px;
     color: var(--text-muted);
   }
 </style>

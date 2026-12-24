@@ -12,6 +12,7 @@ import { cameBack, crashed, flags, onCircuit, practised, quali, race, safetyCar,
 import { SUPPORTED_LOCALES } from "../lib/i18n/core";
 import type { Field } from "../lib/race";
 import { MAP_WINDOW } from "../lib/trackMap";
+import { minSize, type WindowName } from "../lib/windows";
 import { installFakeCore, type FakeCore, type FakeWindow } from "./fakeCore";
 
 type Screen = {
@@ -706,6 +707,154 @@ describe("the configuration window", () => {
     expect(await page.locator("main").innerText()).toContain("no MultiViewer screen is open");
     expect(await sent(page, () => menu("import-settings"))).toContainEqual(["open_backup", { filter: "Companion settings" }]);
     await page.locator("#tile-tyres").waitFor();
+    await check(opened);
+  });
+});
+
+/** Sizes under 11 px of text that can be seen, as "9.8 px: Slippery". */
+const tooSmall = (page: Page) =>
+  page.evaluate(() => {
+    const found = new Set<string>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent!.trim();
+      const parent = node.parentElement!;
+      if (!text || !parent.checkVisibility({ visibilityProperty: true })) continue;
+      const px = parseFloat(getComputedStyle(parent).fontSize);
+      if (px < 10.99) found.add(`${px.toFixed(1)} px: ${text}`);
+    }
+    return [...found];
+  });
+
+/** Opens a window with its data, also when it only reacts to something new. */
+async function openWithData(name: string, locale = "en"): Promise<Opened> {
+  const screen = SCREENS[name];
+  const opened = await open(name, locale, screen.data, screen.away);
+  const send = ({ name, payload }: { name: string; payload: unknown }) => (window as unknown as FakeWindow).__emit(name, payload);
+  while (screen.event && !(await opened.page.evaluate(send, screen.event))) await opened.page.waitForTimeout(50);
+  for (const text of screen.shows) await opened.page.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 5000 });
+  return opened;
+}
+
+describe("text of at least 11 px", () => {
+  // Where the user made the text grow with the window, a small window has smaller text: only their usual size counts.
+  const GROWS = ["racecontrol", "sectors"];
+
+  it.concurrent.each(Object.keys(SCREENS).filter((name) => name !== "config"))("in %s", async (name) => {
+    const opened = await openWithData(name);
+    const { page } = opened;
+    expect(await tooSmall(page)).toEqual([]);
+    if (!GROWS.includes(name)) {
+      await page.setViewportSize(minSize(name as WindowName));
+      await page.waitForTimeout(200);
+      expect(await tooSmall(page)).toEqual([]);
+    }
+    if (name === "pits") {
+      for (const tab of ["Undercut", "Strategy"]) {
+        await page.getByRole("button", { name: tab }).click();
+        expect(await tooSmall(page)).toEqual([]);
+        await page.setViewportSize({ width: 760, height: 500 });
+        await page.waitForTimeout(200);
+        expect(await tooSmall(page)).toEqual([]);
+      }
+    }
+    await check(opened);
+  });
+});
+
+describe("with Reduce motion on", () => {
+  /** What moves by itself. The ring of "What I missed" may: it fills in steps, and its end closes the line. */
+  const moving = (page: Page) =>
+    page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => !(a.effect as KeyframeEffect).getTiming().easing?.startsWith("steps") && !getComputedStyle((a.effect as KeyframeEffect).target!).animationTimingFunction.startsWith("steps"))
+        .map((a) => (a as CSSAnimation).animationName ?? a.constructor.name),
+    );
+
+  it.concurrent.each(Object.keys(SCREENS))("nothing moves in %s", async (name) => {
+    const opened = await openWithData(name);
+    const { page } = opened;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForTimeout(100);
+    expect(await moving(page)).toEqual([]);
+    const slides = await page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => parseFloat(getComputedStyle(e).transitionDuration) > 0).length);
+    expect(slides).toBe(0);
+    await check(opened);
+  });
+
+  it.concurrent("the crash alert is as red as when it flashes, all the time", async () => {
+    const opened = await openWithData("crash");
+    const { page } = opened;
+    const alert = page.locator(".flash");
+    expect(await alert.evaluate((e) => getComputedStyle(e).animationName)).not.toBe("none");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const wait of [0, 300, 300]) {
+      await page.waitForTimeout(wait);
+      expect(await alert.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(229, 9, 10)");
+    }
+    await check(opened);
+  });
+});
+
+it("flashes at most three times a second, also without Reduce motion", async () => {
+  const opened = await openWithData("crash");
+  const timing = await opened.page.locator(".flash").evaluate((e) => {
+    const { duration, iterations } = (e.getAnimations()[0].effect as KeyframeEffect).getTiming();
+    return { perSecond: 1000 / Number(duration), seconds: (Number(duration) * iterations!) / 1000 };
+  });
+  expect(timing.perSecond).toBeLessThanOrEqual(3);
+  expect(timing.seconds).toBeLessThanOrEqual(5);
+  await check(opened);
+});
+
+describe("the settings window with the keyboard", () => {
+  const focused = (page: Page) => page.evaluate(() => document.activeElement?.id || document.activeElement?.className || "");
+
+  it.concurrent("goes on where you were after another view", async ({ expect }) => {
+    const opened = await open("config", "en", race);
+    const { page } = opened;
+    for (const id of ["open-about", "open-shortcuts"]) {
+      await page.locator(`#${id}`).focus();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("group");
+      await page.locator(".back").press("Enter");
+      await expect.poll(() => focused(page)).toBe(id);
+    }
+    await check(opened);
+  });
+
+  it.concurrent("goes along to the page and back in a narrow window", async ({ expect }) => {
+    const opened = await open("config", "en", race);
+    const { page } = opened;
+    await page.setViewportSize({ width: 420, height: 800 });
+    await page.locator("#page-text").press("Enter");
+    await expect.poll(() => focused(page)).toContain("to-list");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => focused(page)).toBe("page-text");
+    await check(opened);
+  });
+
+  it.concurrent("shows where you are on every stop, and every control has a name", async () => {
+    const opened = await open("config", "en", race);
+    const { page } = opened;
+    await page.locator("#tile-racecontrol").waitFor();
+    const stops: { name: string; ring: boolean }[] = [];
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press("Tab");
+      const stop = await page.evaluate(() => {
+        const e = document.activeElement as HTMLElement;
+        if (e === document.body) return null;
+        const label = e.getAttribute("aria-labelledby")?.split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+        // The language list lies invisibly over the flag; the box around it has the ring.
+        const ring = [e, e.closest(".language")].some((x) => x && getComputedStyle(x).outlineStyle !== "none");
+        return { name: (label || e.getAttribute("aria-label") || e.textContent || "").trim(), ring };
+      });
+      if (!stop) break;
+      stops.push(stop);
+    }
+    expect(stops.length).toBeGreaterThan(30);
+    expect(stops.filter((s) => !s.name || !s.ring)).toEqual([]);
     await check(opened);
   });
 });

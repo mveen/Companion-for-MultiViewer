@@ -164,12 +164,13 @@
           <button
             class="chip"
             class:sel={selected?.car.number === s.car.number}
+            aria-pressed={selected?.car.number === s.car.number}
             style="left: {s.gap === null ? lappedX : x(s.gap)}px; top: {(1.2 + s.lane * LANE) * em}px; border-bottom-color: {colour(s.car.colour)}"
             onclick={() => choose(s.car.number)}
             title={s.car.name || s.car.tla}
           >
             {#if s.gap === null}<small>{i18n.t("strategy.lapped")}</small>{/if}
-            {s.car.tla || s.car.number}
+            <span>{s.car.tla || s.car.number}</span>
           </button>
         {/each}
         {#if selected && projected !== null && ghostGap !== null}
@@ -198,7 +199,7 @@
             onpointerdown={down}
             onkeydown={key}
           >
-            {selected.car.tla || selected.car.number}
+            <span>{selected.car.tla || selected.car.number}</span>
           </button>
         {/if}
       </div>
@@ -305,9 +306,9 @@
           <tr class:sel={selected?.car.number === r.car.number} onclick={() => choose(r.car.number)}>
             <td class="num muted">{r.car.position}</td>
             <td>
-              <b class="name" style="color: {colour(r.car.colour)}">
+              <button class="pick name" aria-pressed={selected?.car.number === r.car.number} style="color: {colour(r.car.colour)}">
                 {wide ? r.car.name || r.car.tla || r.car.number : r.car.tla || r.car.number}
-              </b>
+              </button>
             </td>
             <td>
               <span class="tyre">
@@ -366,12 +367,12 @@
   .hint {
     margin: 0 0 0.3em;
     color: var(--text-muted);
-    font-size: 0.8em;
+    font-size: var(--size-label);
   }
   .axis {
     position: relative;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
   }
   .axis span {
     position: absolute;
@@ -400,12 +401,12 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    background: rgba(91, 229, 132, 0.1);
+    background: color-mix(in srgb, var(--good) 10%, transparent);
     border-left: 1px solid var(--good);
     border-right: 1px solid var(--good);
   }
   .slot.bad {
-    background: rgba(229, 9, 10, 0.12);
+    background: color-mix(in srgb, var(--flag-red) 12%, transparent);
     border-color: var(--flag-red);
   }
   button {
@@ -430,23 +431,25 @@
     z-index: 1;
     padding: 0;
     border: 0;
-    border-bottom: 0.2em solid;
+    border-bottom: 0.16em solid;
     border-radius: var(--corner);
     background: var(--panel-raised);
     font-family: var(--font-display);
     font-weight: 700;
-    font-size: 0.8em;
-    width: 4.25em;
-    height: 2.5em;
+  }
+  /* The size of the chip itself is in em of the window, as the script counts. */
+  .chip span,
+  .ghost span {
+    font-size: var(--size-label);
   }
   .chip small {
     position: absolute;
-    top: -1.4em;
+    top: -1.2em;
     left: 50%;
     transform: translateX(-50%);
     font-family: var(--font-ui);
     font-weight: 400;
-    font-size: 0.8em;
+    font-size: var(--size-label);
     color: var(--text-muted);
   }
   .chip.sel {
@@ -456,20 +459,17 @@
     z-index: 2;
     padding: 0;
     border: 2px dashed var(--alert-yellow);
-    background: rgba(240, 214, 42, 0.08);
+    background: color-mix(in srgb, var(--alert-yellow) 8%, transparent);
     color: var(--alert-yellow);
     font-family: var(--font-display);
     font-weight: 700;
-    font-size: 0.8em;
-    width: 4.25em;
-    height: 2.5em;
     cursor: grab;
     touch-action: none;
   }
   .ghost.moved {
     border-color: var(--text);
     color: var(--text);
-    background: rgba(255, 255, 255, 0.08);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
   }
   .real {
     width: 3.4em;
@@ -512,7 +512,7 @@
   }
   h2 {
     margin: 0 0 0.1em;
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 500;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -529,7 +529,7 @@
     border: 1px solid var(--hairline);
     border-radius: var(--corner);
     background: transparent;
-    font-size: 0.8em;
+    font-size: var(--size-small);
   }
   table {
     width: 100%;
@@ -540,7 +540,7 @@
   th {
     padding: 0.4em 0.5em 0.2em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 500;
     text-align: left;
     text-transform: uppercase;
@@ -563,6 +563,13 @@
     width: 2em;
     text-align: right;
   }
+  /* Looks like the name it is; the click itself is handled by the row. */
+  .pick {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+  }
   .name {
     font-family: var(--font-display);
     font-weight: 700;
@@ -574,14 +581,14 @@
     gap: 0.35em;
   }
   .between {
-    font-size: 0.9em;
+    font-size: var(--size-small);
   }
   .badge {
     display: inline-block;
     padding: 0.1em 0.5em;
     border: 1px solid;
     border-radius: var(--corner);
-    font-size: 0.8em;
+    font-size: var(--size-label);
     font-weight: 700;
   }
   .badge.traffic {
@@ -598,7 +605,7 @@
   .badge.free {
     background: var(--flag-green);
     border-color: var(--flag-green);
-    color: var(--text);
+    color: var(--ink);
   }
   .muted {
     color: var(--text-muted);
@@ -623,6 +630,6 @@
     gap: 0.3em;
     padding: 0.5em 0 0.2em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
   }
 </style>

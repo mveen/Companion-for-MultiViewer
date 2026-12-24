@@ -11,6 +11,11 @@ body {
   overflow: hidden;
 }
 
+/* Without this the browser makes it 0.83em, also inside text that is small already. */
+small {
+  font-size: var(--size-small);
+}
+
 /* The placing frame (PlacementFrame) is positioned inside the window's main element. */
 main {
   position: relative;

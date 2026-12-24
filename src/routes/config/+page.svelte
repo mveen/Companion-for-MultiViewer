@@ -7,7 +7,7 @@
   import "@fontsource/lexend/600.css";
   import "../../lib/config/config.css";
   import { invoke } from "@tauri-apps/api/core";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import About from "../../lib/About.svelte";
   import { backup } from "../../lib/config/backup.svelte";
   import ConfigFooter from "../../lib/config/ConfigFooter.svelte";
@@ -57,16 +57,36 @@
   // The menu bar is made by the app itself: give it its texts, again when the language changes.
   $effect(() => void invoke("set_menu_texts", { texts: menuTexts(i18n.t) }).catch(() => {}));
 
+  /** The button that opened another view: coming back, the keyboard goes on from there. */
+  let openedFrom = "";
+
   function showView(next: View) {
+    if (view === "settings") openedFrom = document.activeElement?.id ?? "";
     view = next;
     window.scrollTo({ top: 0 });
+    if (next === "settings" && openedFrom) void focus(`#${openedFrom}`);
   }
+
+  /** After the page has changed; without this the keyboard would start at the top again. */
+  async function focus(selector: string) {
+    await tick();
+    document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  }
+
+  const narrow = () => window.matchMedia("(max-width: 760px)").matches;
 
   function select(next: SettingsPage) {
     page = next;
     pageOpen = true;
     // The new page starts at its top, also when you scrolled down the list for it.
-    if (window.matchMedia("(max-width: 760px)").matches) window.scrollTo({ top: 0 });
+    if (!narrow()) return;
+    window.scrollTo({ top: 0 });
+    void focus(".to-list");
+  }
+
+  function toList() {
+    pageOpen = false;
+    void focus(isGeneral(page) ? `#page-${page}` : `#tile-${page} .pick`);
   }
 
   const driverSwitchTitle = $derived(settings.value.drivers.some((n) => n) ? "" : i18n.t("config.driver.pickFirst"));
@@ -136,12 +156,12 @@
     <div class="cfg settings">
       <StatusBar />
       {#if core.error}<p class="error" role="alert">{core.error}</p>{/if}
-      {#if backup.notice}<p class="notice" role="status">✓ {backup.notice}</p>{/if}
+      <div class="announce" role="status">{#if backup.notice}<p class="notice">✓ {backup.notice}</p>{/if}</div>
       <div class="layout" class:page-open={pageOpen} class:general={isGeneral(page)}>
         <div class="list"><Sidebar {page} onselect={select} {filter} onfilter={(f) => (chosenFilter = f)} {toggleDrivers} {driverSwitchTitle} /></div>
         <div class="all-windows"><WindowsBar {filter} /></div>
         <div class="page-area">
-          <button class="ghost to-list" onclick={() => (pageOpen = false)}>‹ {i18n.t("config.toList")}</button>
+          <button class="ghost to-list" onclick={toList}>‹ {i18n.t("config.toList")}</button>
           {#if page === "setup"}
             <SetupsPanel />
           {:else if page === "sync"}

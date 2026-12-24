@@ -165,7 +165,7 @@
       {@const v = value(n)}
       <span class="seccell" title={who(n)}>
         <span class="label">S{n + 1}</span>
-        <b class="{v === null ? 'muted' : toneOf(n)}">{v === null ? "–" : signed ? signedTenths(v) : v.toFixed(1)}</b>
+        <b class:faster={!signed && toneOf(n) === "good"} class="{v === null ? 'muted' : toneOf(n)}">{v === null ? "–" : signed ? signedTenths(v) : v.toFixed(1)}</b>
       </span>
     {/each}
   </span>
@@ -233,7 +233,7 @@
                 <td class="driver"><b class="name" style="color: {colour(row.car.colour)}">{row.car.name || row.car.tla || row.car.number}</b></td>
                 <td>{#if row.car.compound}<Tyre compound={row.car.compound} />{/if}</td>
                 {#each row.sectors as cell, i (i)}
-                  <td class="num sec {tone(cell.vs)}" class:muted={cell.time === null}>
+                  <td class="num sec {tone(cell.vs)}" class:faster={tone(cell.vs) === "good"} class:muted={cell.time === null}>
                     {cell.time !== null ? cell.time.toFixed(1) : cell.pit && !row.car.inPit ? i18n.t("crossover.pitSector") : ""}
                   </td>
                 {/each}
@@ -280,13 +280,13 @@
   }
   .label {
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     text-transform: uppercase;
     white-space: nowrap;
   }
   .big {
     font-family: var(--font-display);
-    font-size: 1.45em;
+    font-size: 1.3em;
     font-variant-numeric: tabular-nums;
   }
   .who {
@@ -294,7 +294,7 @@
     align-items: center;
     gap: 0.35em;
     color: var(--text-soft);
-    font-size: 0.8em;
+    font-size: var(--size-small);
   }
   /* Three equal columns that shrink with the card instead of running out of it. */
   .secrow {
@@ -302,7 +302,7 @@
     grid-template-columns: repeat(3, minmax(0, 4.2em));
     gap: 0.4em;
     margin-top: 0.35em;
-    font-size: 0.9em;
+    font-size: var(--size-small);
   }
   .seccell {
     display: flex;
@@ -323,14 +323,14 @@
     gap: 0.35em;
     margin: 0;
     padding: 0.5em 0.9em;
-    font-size: 0.9em;
+    font-size: var(--size-small);
   }
   /* In em, so it follows the text size. */
   .fit {
     container-type: inline-size;
   }
   .sec {
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   /* A narrower window drops the lap first, then the sectors: the difference and the advice matter most. */
   @container (max-width: 46em) {
@@ -351,16 +351,16 @@
     font-variant-numeric: tabular-nums;
   }
   th {
-    padding: 0.5em 0.5em 0.2em;
+    padding: 0.5em 0.4em 0.2em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 500;
     text-align: left;
     text-transform: uppercase;
     white-space: nowrap;
   }
   td {
-    padding: 0.35em 0.5em;
+    padding: 0.35em 0.4em;
     border-top: 1px solid var(--hairline);
     white-space: nowrap;
   }
@@ -400,6 +400,11 @@
   .warn {
     color: var(--alert-yellow);
   }
+  /* Not only green: without the colour a faster sector is still told apart. */
+  .faster {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
   .chips {
     display: flex;
     gap: 0.35em;
@@ -407,7 +412,7 @@
   .chip {
     padding: 0.15em 0.5em;
     border-radius: var(--corner);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 700;
     text-transform: uppercase;
   }
@@ -429,7 +434,7 @@
     padding: 0.4em 0.9em;
     border-top: 1px solid var(--hairline);
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     white-space: normal;
   }
   .rain {

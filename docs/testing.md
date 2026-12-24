@@ -128,7 +128,8 @@ Before a release, with a replay open:
 ## What is not covered
 
 There is no automatic test of the real Mac app or a live broadcast, no comparison of pictures and no
-automatic accessibility check. See the [backlog](backlog.md).
+minimum for coverage. Accessibility is only checked in part: text sizes, reduced motion, flashing and the
+keyboard in the settings window, but not contrast, colour blindness or a screen reader. See the [backlog](backlog.md).
 
 **Measured on 24 December 2026:** the Rust tests run 85% of the lines of the core; Vitest runs 75% of the
 TypeScript in `src/lib`. There is no minimum: a percentage says which code never runs, not whether a test

@@ -101,7 +101,7 @@
       {/each}
       {#if teamList.length > 0}<span class="sep"></span>{/if}
       {#each teamList as t (t.team)}
-        <button class="team" class:on={t.numbers.every((n) => selected.includes(n))} style="--team: {colour(t.colour)}" onclick={() => pickTeam(t.numbers)} title={i18n.t("longruns.teamTitle")}>{t.team}</button>
+        <button class="team" class:on={t.numbers.every((n) => selected.includes(n))} aria-pressed={t.numbers.every((n) => selected.includes(n))} style="--team: {colour(t.colour)}" onclick={() => pickTeam(t.numbers)} title={i18n.t("longruns.teamTitle")}>{t.team}</button>
       {/each}
     </nav>
 
@@ -125,7 +125,7 @@
     {:else}
       <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
         {#if scale && width > 0 && height > 0}
-          <svg {width} {height} aria-label={i18n.t("longruns.chartLabel")}>
+          <svg {width} {height} role="img" aria-label={i18n.t("longruns.chartLabel")}>
             {#each scale.ticksY as t (t)}
               <line class="grid" x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} />
               <text class="axis" x={PAD.left - 6} y={y(t) + 4} text-anchor="end">{axisTime(t)}</text>
@@ -162,7 +162,7 @@
               <th>{i18n.t("longruns.driver")}</th>
               <th>{i18n.t("longruns.tyre")}</th>
               <th class="n">{i18n.t("longruns.laps")}</th>
-              <th>{i18n.t("longruns.session")}</th>
+              <th class="session">{i18n.t("longruns.session")}</th>
               <th class="n">{i18n.t("longruns.average")}</th>
               <th class="n">{i18n.t("longruns.wear")}</th>
               <th class="n">{i18n.t("longruns.gap")}</th>
@@ -173,12 +173,12 @@
               {@const on = selected.includes(r.driver.number)}
               <tr class:on onclick={() => pick(r.driver.number)} style="--team: {colour(r.driver.colour)}" title={i18n.t(on ? "longruns.rowRemove" : "longruns.rowAdd")}>
                 <td class="n muted">{i + 1}</td>
-                <td><b class="name" style="color: {colour(r.driver.colour)}">{r.driver.tla || r.driver.number}</b></td>
+                <td><button class="pick name" aria-pressed={on} style="color: {colour(r.driver.colour)}">{r.driver.tla || r.driver.number}</button></td>
                 <td>
                   <span class="tyre"><Tyre compound={r.run.compound} />{#if r.run.new === false}<small class="muted">{i18n.t("longruns.used")}</small>{/if}</span>
                 </td>
                 <td class="n">{r.run.count}</td>
-                <td class="muted">{shortSession(r.run.session)}</td>
+                <td class="muted session">{shortSession(r.run.session)}</td>
                 <td class="n"><b>{lapTime(r.run.average)}</b></td>
                 <td class="n">{wearText(r.run.wear)}</td>
                 <td class="n muted">{gapText(r.gap)}</td>
@@ -222,7 +222,7 @@
     border: 1px solid var(--hairline);
     border-radius: var(--corner);
     background: transparent;
-    font-size: 0.8em;
+    font-size: var(--size-small);
   }
   nav button.on {
     border-color: var(--control-on);
@@ -247,7 +247,7 @@
     padding: 0.3em 0.6em;
     border-left: 3px solid var(--flag-green);
     background: var(--panel-raised);
-    font-size: 0.8em;
+    font-size: var(--size-small);
     font-variant-numeric: tabular-nums;
   }
   .running > b {
@@ -262,7 +262,7 @@
   }
   .chart {
     flex: 1 1 40%;
-    min-height: 6em;
+    min-height: 5em;
     margin: 0 0.4em;
   }
   svg {
@@ -274,7 +274,7 @@
   }
   .axis {
     fill: var(--text-muted);
-    font-size: 0.72em;
+    font-size: var(--size-label);
     font-variant-numeric: tabular-nums;
   }
   polyline.dashed {
@@ -295,10 +295,10 @@
     opacity: 0.8;
   }
   .up {
-    font-size: 0.7em;
+    font-size: var(--size-label);
   }
   .label {
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 700;
   }
   .scroll {
@@ -306,6 +306,13 @@
     min-height: 4em;
     overflow: auto;
     cursor: default;
+    container-type: inline-size;
+  }
+  /* A narrower window drops the session first; it is also in the line at the bottom. */
+  @container (max-width: 38em) {
+    .session {
+      display: none;
+    }
   }
   table {
     width: 100%;
@@ -315,17 +322,17 @@
   th {
     position: sticky;
     top: 0;
-    padding: 0.4em 0.5em 0.2em;
+    padding: 0.4em 0.4em 0.2em;
     background: var(--panel);
     color: var(--text-muted);
-    font-size: 0.72em;
+    font-size: var(--size-label);
     font-weight: 500;
     text-align: left;
     text-transform: uppercase;
     white-space: nowrap;
   }
   td {
-    padding: 0.28em 0.5em;
+    padding: 0.28em 0.4em;
     border-top: 1px solid var(--hairline);
     white-space: nowrap;
     vertical-align: middle;
@@ -346,6 +353,13 @@
   tr.on td:first-child {
     box-shadow: inset 3px 0 0 var(--team);
   }
+  /* Looks like the name it is; the click itself is handled by the row. */
+  .pick {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+  }
   .name {
     font-family: var(--font-display);
     font-weight: 700;
@@ -362,13 +376,13 @@
   .sessions {
     padding: 0 0.9em;
     color: var(--text-muted);
-    font-size: 0.8em;
+    font-size: var(--size-label);
   }
   footer {
     flex: none;
     padding: 0.4em 0.9em;
     color: var(--text-muted);
-    font-size: 0.72em;
+    font-size: var(--size-label);
     white-space: normal;
   }
 </style>

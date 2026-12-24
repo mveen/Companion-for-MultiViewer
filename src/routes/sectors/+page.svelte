@@ -75,7 +75,7 @@
   $effect(tellRoom);
   // Flags in sectors whose place is unknown: their numbers go in the header.
   const elsewhere = $derived(shape ? unplacedFlags(shape, rows) : []);
-  const mapText = $derived(follows ? Math.max(9, Math.min(width / 42, mapHeight / 26)) : settings.value.textSize);
+  const mapText = $derived(follows ? Math.max(11, Math.min(width / 42, mapHeight / 26)) : settings.value.textSize);
   // The core only asks MultiViewer where the cars are while this window shows them.
   let open = $state(false);
   const wantsCars = $derived(open && shape !== null && settings.value.sectorsDrivers !== "none");
@@ -184,17 +184,30 @@
     text-overflow: ellipsis;
     color: var(--flag-yellow);
   }
+  /* Gives way before the track status does. */
   .slip {
-    flex: none;
+    flex: 0 1000 auto;
+    min-width: 1em;
     display: flex;
     align-items: center;
     gap: 0.4em;
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   .slip i {
+    flex: none;
     width: 1em;
     height: 1em;
     background: repeating-linear-gradient(90deg, var(--flag-yellow) 0 0.2em, var(--flag-red) 0.2em 0.4em);
+  }
+  .slip-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Under this width there is no room for more than the text the window gives. */
+  @container (min-width: 241px) {
+    header {
+      font-size: max(11px, calc(var(--head) * 0.4));
+    }
   }
   /* In a narrow window only the striped flag square stays. */
   @container (max-width: 240px) {

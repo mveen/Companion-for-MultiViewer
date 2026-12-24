@@ -240,7 +240,7 @@
     border: 1px solid var(--hairline);
     border-radius: var(--corner);
     background: transparent;
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   nav button.on {
     border-color: var(--control-on);
@@ -274,14 +274,14 @@
     margin: 0 0.8em 0.5em;
     padding: 0.4em 0.6em;
     background: var(--panel-raised);
-    font-size: 0.85em;
+    font-size: var(--size-small);
     line-height: 1.6;
     cursor: default;
   }
   .places .label {
     display: block;
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--size-small);
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
@@ -333,7 +333,7 @@
   }
   .time {
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--size-small);
     white-space: nowrap;
   }
   .tag {
@@ -342,7 +342,7 @@
     border-radius: var(--corner);
     background: var(--panel-raised);
     border: 1px solid var(--hairline);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 700;
     text-transform: uppercase;
     white-space: nowrap;
@@ -380,7 +380,7 @@
   }
   .play {
     color: var(--text-muted);
-    font-size: 0.8em;
+    font-size: var(--size-label);
   }
   footer {
     flex: none;
@@ -393,7 +393,7 @@
     border-top: 1px solid var(--hairline);
     background: var(--panel-raised);
     color: var(--text-muted);
-    font-size: 0.85em;
+    font-size: var(--size-small);
     cursor: default;
   }
   footer button {

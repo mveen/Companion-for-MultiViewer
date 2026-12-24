@@ -37,10 +37,10 @@
     pointer-events: none;
     position: absolute;
     inset: 0;
-    border: 3px solid #ffd400;
+    border: 3px solid var(--placing);
     border-radius: 10px;
     background: rgba(20, 20, 20, 0.55);
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.8);
+    box-shadow: inset 0 0 0 1px var(--shade);
   }
   /* The Done button always stays visible; the hint is shortened when there is little room. */
   .panel {
@@ -73,7 +73,7 @@
     padding: 3px 10px;
     border: 0;
     border-radius: 6px;
-    background: #2a9d4b;
+    background: #238542;
     color: var(--text);
     font: inherit;
     font-weight: 700;
@@ -116,7 +116,7 @@
   .handle.sw {
     width: 24px;
     height: 24px;
-    background: #ffd400;
+    background: var(--placing);
     border: 2px solid #000;
     box-sizing: border-box;
   }

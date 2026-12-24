@@ -99,7 +99,7 @@
   th {
     padding: 0.5em 0.5em 0.2em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 500;
     text-align: left;
     text-transform: uppercase;
@@ -141,6 +141,6 @@
     margin-top: auto;
     padding: 0.4em 0.9em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
   }
 </style>

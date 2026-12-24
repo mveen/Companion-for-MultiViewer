@@ -4,6 +4,7 @@
   // The facts come from about.ts (checked against the code by about.test.ts) and
   // from licences.json, which every build makes anew (tools/licences.mjs).
   import { onMount } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
   import {
     CAPABILITIES,
     CONNECTIONS,
@@ -93,7 +94,7 @@
   ];
 
   function jump(id: string) {
-    document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    document.getElementById(id)?.scrollIntoView({ block: "start", behavior: prefersReducedMotion.current ? "auto" : "smooth" });
   }
 
   const keyOf = (p: LicencedPackage) => `${p.source}:${p.name}@${p.version}`;
@@ -145,7 +146,7 @@
   {/if}
 {/snippet}
 
-<div class="about" bind:this={scroller} tabindex="-1" style:--bar="{barHeight}px">
+<div class="about" bind:this={scroller} tabindex="-1" role="group" aria-labelledby="about-title" style:--bar="{barHeight}px">
   <div class="bar" bind:offsetHeight={barHeight}>
     <button class="back" onclick={onback}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -492,7 +493,7 @@
     display: inline-block;
     margin-top: 4px;
     padding: 1px 6px;
-    font-size: 11px;
+    font-size: 12px;
     background: var(--c-sel);
     border: 1px solid var(--c-line);
     border-radius: 2px;
@@ -544,7 +545,7 @@
     border: 1px solid var(--c-line);
     border-radius: 2px;
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 11px;
+    font-size: 12px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     color: var(--c-soft);

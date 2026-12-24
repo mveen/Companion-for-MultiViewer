@@ -119,7 +119,7 @@
     padding: 0.4em 0.5em 0.2em;
     background: var(--panel);
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     font-weight: 500;
     text-align: left;
     text-transform: uppercase;
@@ -174,6 +174,8 @@
     opacity: 0.6;
   }
   circle.hot {
+    /* Larger too: the colour alone does not tell it apart. */
+    r: 3px;
     fill: var(--alert-yellow);
   }
   .trend.steady {
@@ -187,7 +189,7 @@
   }
   .trend.cliff {
     color: var(--text-soft);
-    font-size: 0.85em;
+    font-size: var(--size-small);
   }
   .tag {
     display: inline-block;
@@ -197,10 +199,9 @@
     background: var(--alert-yellow);
     color: var(--ink);
     font-weight: 700;
-    font-size: 1.05em;
   }
   .rule {
-    font-size: 0.85em;
+    font-size: var(--size-small);
     color: var(--text-muted);
   }
   .rule.done {
@@ -211,7 +212,7 @@
     margin-top: auto;
     padding: 0.4em 0.9em;
     color: var(--text-muted);
-    font-size: 0.75em;
+    font-size: var(--size-label);
     white-space: normal;
   }
 </style>

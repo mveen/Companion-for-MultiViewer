@@ -68,7 +68,7 @@
     container-type: size;
     padding: 4px;
     /* Looks transparent, but is just solid enough to catch a click anywhere. */
-    background: rgba(0, 0, 0, 0.004);
+    background: var(--see-through);
     color: var(--text);
     font-family: var(--font-ui);
     overflow: hidden;
@@ -107,14 +107,20 @@
     text-overflow: ellipsis;
   }
   .label {
-    font-size: 0.42em;
+    font-size: max(11px, 0.42em);
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--alert-yellow);
   }
+  /* In a small window the line may be longer than the window in some languages. */
+  @container (max-width: 300px) {
+    .label {
+      white-space: normal;
+    }
+  }
   .first {
-    font-size: 0.5em;
+    font-size: max(11px, 0.5em);
     font-weight: 400;
     color: var(--text);
   }
@@ -132,6 +138,20 @@
   .flash .first,
   .flash .last {
     animation: alert-text 0.5s linear 5;
+  }
+  /* Reduce motion: no flashing, but the same red with a white edge for as long as it shows. */
+  @media (prefers-reduced-motion: reduce) {
+    .flash {
+      animation: none;
+      background: var(--f1-red);
+      box-shadow: inset 0 0 0 0.08em var(--text);
+    }
+    .flash .label,
+    .flash .first,
+    .flash .last {
+      animation: none;
+      color: var(--text);
+    }
   }
   @keyframes alert {
     0%,

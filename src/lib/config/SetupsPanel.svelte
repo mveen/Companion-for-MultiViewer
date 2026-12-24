@@ -7,6 +7,14 @@
   import { setups } from "./setups.svelte";
   import Switch from "./Switch.svelte";
 
+  let saveButton = $state<HTMLButtonElement>();
+  let line = "none";
+  // The line for saving or deleting closes with the button in it: take the keyboard back to the panel.
+  $effect(() => {
+    if (line !== "none" && setups.mode === "none" && document.activeElement === document.body) saveButton?.focus();
+    line = setups.mode;
+  });
+
   function setupLabel(s: SetupSummary): string {
     const parts = [s.name];
     if (s.session) parts.push(i18n.t(`config.profile.${s.session}`));
@@ -22,6 +30,7 @@
 </script>
 
 <section class="panel page setups" aria-labelledby="setup-title">
+  <span class="unseen" role="status">{setups.justSaved ? i18n.t("config.setup.saved") : ""}</span>
   <h2 id="setup-title">{i18n.t("config.setup")}</h2>
   <p class="intro">{i18n.t("config.setup.hint")}</p>
   <div class="setup-row">
@@ -35,7 +44,7 @@
     </div>
     <div class="group">
       <button class="primary" disabled={core.busy || !setups.current} onclick={() => setups.open(setups.chosen)}>{i18n.t("config.setup.open")}</button>
-      <button class="ghost" class:active={setups.mode === "save" || setups.justSaved !== ""} disabled={core.busy} title={core.shownCount === 0 ? i18n.t("config.setup.saveFirst") : undefined} onclick={() => setups.startSaving()}>
+      <button class="ghost" bind:this={saveButton} class:active={setups.mode === "save" || setups.justSaved !== ""} disabled={core.busy} title={core.shownCount === 0 ? i18n.t("config.setup.saveFirst") : undefined} onclick={() => setups.startSaving()}>
         {setups.justSaved ? `✓ ${i18n.t("config.setup.saved")}` : i18n.t("config.setup.saveAs")}
       </button>
       <button class="ghost icon" disabled={core.busy || !setups.current} aria-label={i18n.t("config.setup.delete")} title={i18n.t("config.setup.delete")} onclick={() => (setups.mode = "delete")}>

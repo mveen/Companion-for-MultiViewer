@@ -57,11 +57,12 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| U1 | 2 | No check with a screen reader or on colour blindness | Check the settings window with VoiceOver, and every window in a colour blindness simulation |
-| U2 | 2 | The crash alert flashes even if macOS is set to reduce motion | Show it without flashing then |
+| U1 | 2 | The settings window was never tried with VoiceOver on a Mac | Try it; the names and announcements are there |
 | U3 | 2 | German, French and Spanish were not read by native speakers | Ask users for corrections, per language |
 | U4 | 2 | The phone page was never tried on a real iPhone | Find a tester |
-| U6 | 3 | Loose colours and too many text sizes, some under 11 px | Bring them in line with the [design system](design-system.md) |
+| U6 | 3 | A few texts still have little contrast: race control over a white picture, and knocked-out rows in Potential | Choose colours together with the maintainer |
+| U7 | 3 | On the circuit map, cars without a name differ only by team colour | Try numbers or shapes on a real race |
+| U8 | 3 | “now” in the rain radar is always in English | Use a translated text |
 
 ## Data and terms
 

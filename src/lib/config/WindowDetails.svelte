@@ -56,7 +56,7 @@
     </div>
   </section>
 
-  <section class="panel options" aria-labelledby="d-title">
+  <section class="panel options">
     {#if name === "driver"}
       <TextMode kind={name} {onshared} />
       {#each settings.value.drivers as number, slot (slot)}

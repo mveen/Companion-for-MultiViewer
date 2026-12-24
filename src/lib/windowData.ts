@@ -8,10 +8,11 @@ export function waitingKey(connection: Connection | null, hasData: boolean) {
   return hasData ? null : ("panel.waitingData" as const);
 }
 
+/** Named in theme.css. */
 export const TYRE_COLOURS: Record<string, string> = {
-  SOFT: "#e5090a",
-  MEDIUM: "#f0d62a",
-  HARD: "#ffffff",
-  INTERMEDIATE: "#00a651",
-  WET: "#1e73be",
+  SOFT: "var(--tyre-soft)",
+  MEDIUM: "var(--tyre-medium)",
+  HARD: "var(--tyre-hard)",
+  INTERMEDIATE: "var(--tyre-intermediate)",
+  WET: "var(--tyre-wet)",
 };

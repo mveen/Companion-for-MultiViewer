@@ -25,6 +25,8 @@
 
   /* Accents */
   --f1-red: #e5090a;
+  /* Red as text: a touch lighter than F1 red, so it stays readable on a dark panel */
+  --red-text: #ff3b3b;
   --message-blue: #1e3a70;
   /* Race control bar: background equal to the F1 TV timing table rows (colour and see-through level) */
   --message-bg: rgba(27, 28, 39, 0.85);
@@ -32,6 +34,8 @@
   /* Better and worse: gained or lost time, places, tyres */
   --good: #5be584;
   --bad: #ff8a7a;
+  /* My driver: closing in on the car ahead, or faster than in practice */
+  --closing: #4fd08a;
   /* The same as a label, with doubt in between: background and text */
   --good-bg: #1f5e37;
   --good-soft: #b8f5c9;
@@ -52,8 +56,35 @@
   --flag-blue: #1e73be;
   --ink: #1b1c27;
 
+  /* Tyres, always with their letter */
+  --tyre-soft: #e5090a;
+  --tyre-medium: #f0d62a;
+  --tyre-hard: #ffffff;
+  --tyre-intermediate: #00a651;
+  --tyre-wet: #1e73be;
+
   /* Rain intensity on the radar window */
   --rain-purple: #b138dd;
 
+  /* The frame around a window you are placing */
+  --placing: #ffd400;
+  /* A dark edge that keeps light lines and text readable on any picture */
+  --shade: rgba(0, 0, 0, 0.8);
+  /* Looks transparent, but is just solid enough to catch a click anywhere */
+  --see-through: rgba(0, 0, 0, 0.004);
+
   --corner: 2px;
+
+  /* Supporting text and labels, in relation to the text around them, but never under 11 px */
+  --size-small: min(1em, max(11px, 0.85em));
+  --size-label: min(1em, max(11px, 0.75em));
+}
+
+/* With "Reduce motion" on in macOS nothing slides or fades. Animations each say for themselves what they do then. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
 }

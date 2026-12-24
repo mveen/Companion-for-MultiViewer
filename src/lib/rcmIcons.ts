@@ -75,18 +75,18 @@ export type IconId =
 export type IconTone = "red" | "orange" | "green" | "white";
 
 export const TONE_COLOUR: Record<IconTone, string> = {
-  red: "#e5090a",
-  orange: "#f0d62a",
-  green: "#00a651",
-  white: "#ffffff",
+  red: "var(--flag-red)",
+  orange: "var(--flag-yellow)",
+  green: "var(--flag-green)",
+  white: "var(--text)",
 };
 
 /** The square on the right of a message bar: F1 TV colour per tone, with its ink. */
 export const TILE_COLOUR: Record<IconTone, { background: string; ink: string }> = {
-  red: { background: "#e5090a", ink: "#ffffff" },
-  orange: { background: "#f0d62a", ink: "#1b1c27" },
-  green: { background: "#00a651", ink: "#1b1c27" },
-  white: { background: "#e8e8f0", ink: "#1b1c27" },
+  red: { background: "var(--flag-red)", ink: "var(--text)" },
+  orange: { background: "var(--flag-yellow)", ink: "var(--ink)" },
+  green: { background: "var(--flag-green)", ink: "var(--ink)" },
+  white: { background: "#e8e8f0", ink: "var(--ink)" },
 };
 
 // Cut-outs take the tile colour, so they stay visible when the shape itself is dark.
