@@ -14,7 +14,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | Every change | Secrets in the code | GitHub refuses a push with a known kind of key | Keep |
 | Daily | Do the outside services still answer in the form we expect: OpenF1, circuit data, radar, forecast, map? | [Automatic](testing.md#the-daily-check), with an issue when it fails twice | Keep |
 | Daily | Is there a new version of MultiViewer? Its old player disappears on 1 February 2027 | Automatic issue, then `mv-check` on the Mac | Keep |
-| Daily | Can the newest version be downloaded, and does `latest.json` fit it? | Automatic, with an issue when it fails twice | Keep |
+| Daily | Can the newest version be downloaded, and do `latest.json` and the signed checksums fit it? | Automatic, with an issue when it fails twice | Keep |
 | Weekly | Known vulnerabilities in packages | Automatic, on Monday | Keep |
 | Weekly | Updates of packages and GitHub Actions | Automatic pull requests on Monday, merged by hand | Keep |
 | Weekly | Suspicious patterns in the code | Clippy and ESLint with every change; CodeQL every week, which does not read Svelte files | Keep |
@@ -32,7 +32,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone.rs`, `hue.rs` and the updater |
 | S7 | 2 | The phone connection is not encrypted | Investigate encryption inside the page, or an app per phone |
 | S10 | 3 | rustls advises against its ring encryption, because that has no post-quantum protection | Try `aws-lc-rs` for the connections to the internet; check the size of the app and the build on the Mac |
-| S8 | 3 | Users cannot check that a download was built from this code | List the packages per release (SBOM) and publish checksums |
+| S8 | 3 | Users can check that a download [comes from the maintainer](../SECURITY.md#check-a-download), but not that it was built from this code: two builds are never the same | See which differences are left when the time of the build and folder names are fixed |
 | S9 | 3 | Not notarised by Apple | Needs a paid account; reconsider if many people use the app |
 
 ## Quality
@@ -52,7 +52,7 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
 | O4 | 2 | One person, one Mac and one key can publish | Describe who could take over, and test the backup of the key |
-| O5 | 3 | Test versions reach testers by hand | A separate channel for test versions |
+| O6 | 3 | The [test channel](releasing.md#publish-a-test-version) was never used for real, only with a fake GitHub | Publish one test version, and install it from an app with **Also get test versions** on |
 
 ## Users
 

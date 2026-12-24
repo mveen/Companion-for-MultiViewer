@@ -88,3 +88,16 @@ still look in the old repository: it gets one more version and is then archived,
 **Not chosen.** Renovate: also open source and with more options, but its hosted version is one more
 company with write access to the code.
 **Consequence.** The maintainer still merges every update, after the automatic checks.
+
+## 12. A fixed address for test versions, and checksums signed with our own key (December 2026)
+
+**Situation.** Test versions went to testers by hand, and nobody could check a first download.
+**Decision.** Test versions are GitHub pre-releases. One of them, `test-channel`, never changes its address and says
+which is the newest; an app that wants test versions reads both that and the normal address and takes the
+highest version. Checksums and the list of packages are made on the maintainer’s Mac and signed with the key for
+updates.
+**Not chosen.** The GitHub API to find the newest pre-release: a limit on questions per address, and one more
+host. Version numbers with `-beta`: the build number already says which is newer. Going back to an older version
+by itself: settings may have changed form. Attestation by GitHub, which does prove what a download was built from:
+then GitHub has to build it, against [decision 7](#7-publishing-by-hand-december-2026).
+**Consequence.** A user has to trust the maintainer that a download was built from the published code.
