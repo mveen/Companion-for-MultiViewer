@@ -44,25 +44,6 @@ export function parseSaved(text: string | null): Saved {
   };
 }
 
-/** Cuts a stream of text into lines of JSON; a piece can end halfway a line. */
-export class Lines {
-  #rest = "";
-
-  push(text: string): { event: string; payload: unknown }[] {
-    const lines = (this.#rest + text).split("\n");
-    this.#rest = lines.pop() ?? "";
-    return lines.flatMap((line) => {
-      if (!line) return [];
-      try {
-        const { event, payload } = JSON.parse(line) as { event?: unknown; payload?: unknown };
-        return typeof event === "string" ? [{ event, payload }] : [];
-      } catch {
-        return [];
-      }
-    });
-  }
-}
-
 export function parseDirector(raw: unknown): DirectorState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;

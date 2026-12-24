@@ -23,6 +23,7 @@ pub mod openf1;
 pub mod panic_log;
 pub mod passes;
 pub mod phone;
+pub mod phone_seal;
 pub mod phone_task;
 pub mod pit_topics;
 pub mod pits;

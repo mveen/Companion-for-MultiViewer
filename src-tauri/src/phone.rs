@@ -6,10 +6,11 @@
 //! - only devices with a private address, and only over the real network (not a VPN);
 //! - the `Host` header must be our own address, so that a website posing as us
 //!   (DNS rebinding) gets nothing;
-//! - data and commands require the key from the QR code, in a header that another
-//!   website cannot send along;
+//! - data and commands are encrypted with the key from the QR code, which itself is never
+//!   sent (`phone_seal`). Only the page itself is open: it holds nothing;
 //! - only the commands from `Act`. MultiViewer itself stays out of reach.
 
+use crate::phone_seal::{self, Id, RANDOM, Sealer, Sessions, Stream};
 use http_body_util::{BodyExt, Channel, Full, Limited, combinators::BoxBody};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{self, HeaderValue};
@@ -23,7 +24,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, watch};
 
@@ -33,12 +34,13 @@ pub const PORT: u16 = 10133;
 pub const PAGE: &str = "/phone";
 /// A browser opens about six; this is enough for a few phones.
 const MAX_CONNECTIONS: usize = 32;
-/// A command is a few characters; we do not read more.
+/// A command is a few characters, filled up to 512 bytes; we do not read more.
 const MAX_BODY: usize = 2048;
-const HEADER_WAIT: Duration = Duration::from_secs(10);
+/// For the headers, and again for what comes after them.
+const READ_WAIT: Duration = Duration::from_secs(10);
 /// New data to a phone at most this often: enough for the eye, easy on the battery.
 const PACE: Duration = Duration::from_millis(500);
-/// Without news an empty line, so that the phone notices that the connection is still there.
+/// Without news an empty message, so that the phone notices that the connection is still there.
 const HEARTBEAT: Duration = Duration::from_secs(5);
 
 /// Everything a phone may have done.
@@ -60,6 +62,12 @@ pub enum Act {
         on: bool,
     },
     DirectorNext,
+}
+
+/// A command as the phone sends it, next to the clock that `phone_seal` checks.
+#[derive(Deserialize)]
+struct Press {
+    act: Act,
 }
 
 pub type Answer = Pin<Box<dyn Future<Output = Result<Option<String>, String>> + Send>>;
@@ -115,26 +123,29 @@ impl Board {
         self.changed.send_replace(count);
     }
 
-    /// Everything newer than `seen`, as lines; and the new sequence number.
+    /// Everything newer than `seen`, as a list in JSON; and the new sequence number.
     fn since(&self, seen: u64) -> (String, u64) {
         let latest = self.lock();
         let mut news: Vec<_> = latest.events.iter().filter(|(_, (n, _))| *n > seen).collect();
         news.sort_by_key(|(_, (n, _))| *n);
-        let mut text = String::new();
-        for (event, (_, json)) in news {
-            text.push_str(&format!("{{\"event\":\"{event}\",\"payload\":{json}}}\n"));
-        }
-        (text, latest.count)
+        let news: Vec<_> =
+            news.iter().map(|(event, (_, json))| format!("{{\"event\":\"{event}\",\"payload\":{json}}}")).collect();
+        (format!("[{}]", news.join(",")), latest.count)
     }
 }
 
 // ---- The key ----
 
+fn random() -> Option<[u8; RANDOM]> {
+    use ring::rand::SecureRandom;
+    let mut bytes = [0; RANDOM];
+    ring::rand::SystemRandom::new().fill(&mut bytes).ok()?;
+    Some(bytes)
+}
+
 /// 256 bits of randomness, as 64 hexadecimal characters.
 pub fn new_key() -> Result<String, String> {
-    use ring::rand::SecureRandom;
-    let mut bytes = [0u8; 32];
-    ring::rand::SystemRandom::new().fill(&mut bytes).map_err(|_| "no random numbers".to_string())?;
+    let bytes = random().ok_or("no random numbers")?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
@@ -142,11 +153,9 @@ pub fn is_key(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Compares without giving away through timing how much of it was right.
-fn same_key(given: &str, key: &str) -> bool {
-    let digest = |s: &str| ring::digest::digest(&ring::digest::SHA256, s.as_bytes());
-    let (a, b) = (digest(given), digest(key));
-    is_key(key) && a.as_ref().iter().zip(b.as_ref()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+fn key_bytes(text: &str) -> Option<Vec<u8>> {
+    let pairs = is_key(text).then(|| text.as_bytes().chunks(2))?;
+    pairs.map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()).collect()
 }
 
 // ---- The network ----
@@ -223,24 +232,25 @@ type Body = BoxBody<Bytes, Infallible>;
 struct Server<H> {
     host: Arc<H>,
     board: Board,
-    key: String,
+    sessions: Mutex<Sessions>,
     phones: AtomicUsize,
     stop: watch::Receiver<bool>,
 }
 
-/// Counts a watching phone until the connection is gone.
-struct Watching<H: Host>(Arc<Server<H>>);
+/// Counts a watching phone until the connection is gone; then its session ends too.
+struct Watching<H: Host>(Arc<Server<H>>, Id);
 
 impl<H: Host> Watching<H> {
-    fn new(server: Arc<Server<H>>) -> Self {
+    fn new(server: Arc<Server<H>>, id: Id) -> Self {
         let count = server.phones.fetch_add(1, Ordering::SeqCst) + 1;
         server.host.phones(count);
-        Watching(server)
+        Watching(server, id)
     }
 }
 
 impl<H: Host> Drop for Watching<H> {
     fn drop(&mut self) {
+        self.0.sessions().close(&self.1);
         let count = self.0.phones.fetch_sub(1, Ordering::SeqCst) - 1;
         self.0.host.phones(count);
     }
@@ -257,6 +267,28 @@ fn answer(status: StatusCode, kind: &str, body: Bytes) -> Response<Body> {
         response.headers_mut().insert(header::CONTENT_TYPE, kind);
     }
     response
+}
+
+/// Always the same, whatever was wrong with it: who has the key knows more already.
+fn refused() -> Response<Body> {
+    plain(StatusCode::FORBIDDEN, "refused")
+}
+
+fn bytes(body: Bytes) -> Response<Body> {
+    answer(StatusCode::OK, "application/octet-stream", body)
+}
+
+fn stream(body: Channel<Bytes, Infallible>) -> Response<Body> {
+    let mut response = Response::new(body.boxed());
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+    response
+}
+
+/// One message in the stream: its length, and the news with our clock, encrypted.
+fn message(events: &Sealer, number: u64, clock: u64, news: &str) -> Option<Bytes> {
+    let sealed = events.seal(number, &format!("{{\"clock\":{clock},\"news\":{news}}}"))?;
+    let length = u32::try_from(sealed.len()).ok()?;
+    Some([&length.to_be_bytes()[..], &sealed].concat().into())
 }
 
 /// The page may only load itself and only talk to us. The one small script that SvelteKit
@@ -291,13 +323,8 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 impl<H: Host> Server<H> {
-    fn knows(&self, request: &Request<Incoming>) -> bool {
-        request
-            .headers()
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .is_some_and(|given| same_key(given, &self.key))
+    fn sessions(&self) -> MutexGuard<'_, Sessions> {
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn page(&self) -> Response<Body> {
@@ -333,23 +360,32 @@ impl<H: Host> Server<H> {
         }
     }
 
-    /// The data: first everything, then what changes, one JSON line per kind.
-    fn events(self: &Arc<Self>) -> Response<Body> {
+    /// A phone wants to start: our random part, if it knows the key.
+    fn hello(&self, body: &[u8]) -> Response<Body> {
+        let Some(ours) = random() else { return refused() };
+        match self.sessions().hello(body, ours, Instant::now()) {
+            Some(()) => bytes(Bytes::copy_from_slice(&ours)),
+            None => plain(StatusCode::UNAUTHORIZED, "not paired"),
+        }
+    }
+
+    /// The data: first everything, then what changes.
+    fn events(self: &Arc<Self>, body: &[u8]) -> Response<Body> {
+        let Some(Stream { id, born, events }) = self.sessions().open(body, Instant::now()) else { return refused() };
         let (mut out, body) = Channel::<Bytes, Infallible>::new(1);
-        let watching = Watching::new(self.clone());
+        let watching = Watching::new(self.clone(), id);
         let mut stop = self.stop.clone();
         let send = async move {
             let board = &watching.0.board;
             let mut changed = board.changed.subscribe();
             let mut seen = 0;
-            loop {
+            for number in 0.. {
                 changed.borrow_and_update();
-                let (mut text, now) = board.since(seen);
+                let (news, now) = board.since(seen);
                 seen = now;
-                if text.is_empty() {
-                    text.push('\n');
-                }
-                if out.send_data(text.into()).await.is_err() {
+                let clock = phone_seal::clock_at(born, Instant::now());
+                let Some(message) = message(&events, number, clock, &news) else { return };
+                if out.send_data(message).await.is_err() {
                     return;
                 }
                 tokio::time::sleep(PACE).await;
@@ -364,25 +400,42 @@ impl<H: Host> Server<H> {
                 () = send => {}
             }
         });
-        let mut response = Response::new(body.boxed());
-        response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-ndjson"));
-        response
+        stream(body)
     }
 
-    async fn act(&self, request: Request<Incoming>) -> Response<Body> {
-        let Ok(body) = Limited::new(request.into_body(), MAX_BODY).collect().await else {
-            return plain(StatusCode::PAYLOAD_TOO_LARGE, "too large");
-        };
-        let Ok(act) = serde_json::from_slice::<Act>(&body.to_bytes()) else {
-            return plain(StatusCode::BAD_REQUEST, "unknown action");
-        };
+    /// A button. The start of the answer says that it arrived, so that the phone can send the
+    /// next one; the result follows when it is done, which can take a while.
+    fn act(&self, body: &[u8]) -> Response<Body> {
+        let Some(pressed) = self.sessions().press(body, Instant::now()) else { return refused() };
+        let Ok(Press { act }) = serde_json::from_slice(&pressed.text) else { return refused() };
+        let doing = self.host.act(act);
+        let (mut out, body) = Channel::<Bytes, Infallible>::new(1);
         // Separate from the connection: if that drops, pausing or jumping does not get stuck halfway.
-        let result = tokio::spawn(self.host.act(act)).await.unwrap_or_else(|e| Err(e.to_string()));
-        let value = match result {
-            Ok(detail) => serde_json::json!({ "ok": true, "detail": detail }),
-            Err(error) => serde_json::json!({ "ok": false, "error": error }),
+        tokio::spawn(async move {
+            let value = match doing.await {
+                Ok(detail) => serde_json::json!({ "ok": true, "detail": detail }),
+                Err(error) => serde_json::json!({ "ok": false, "error": error }),
+            };
+            if let Some(sealed) = pressed.answer.seal(pressed.number, &value.to_string()) {
+                let _ = out.send_data(sealed.into()).await;
+            }
+        });
+        stream(body)
+    }
+
+    /// What a phone sends: small, and all of it at once.
+    async fn asked(self: &Arc<Self>, path: &str, request: Request<Incoming>) -> Response<Body> {
+        let body = Limited::new(request.into_body(), MAX_BODY).collect();
+        let body = match tokio::time::timeout(READ_WAIT, body).await {
+            Ok(Ok(body)) => body.to_bytes(),
+            Ok(Err(_)) => return plain(StatusCode::PAYLOAD_TOO_LARGE, "too large"),
+            Err(_) => return plain(StatusCode::REQUEST_TIMEOUT, "too slow"),
         };
-        answer(StatusCode::OK, "application/json", value.to_string().into())
+        match path {
+            "/api/hello" => self.hello(&body),
+            "/api/events" => self.events(&body),
+            _ => self.act(&body),
+        }
     }
 
     async fn respond(self: Arc<Self>, request: Request<Incoming>, local: SocketAddr) -> Response<Body> {
@@ -398,11 +451,9 @@ impl<H: Host> Server<H> {
                     response
                 }
                 (&Method::GET, PAGE) => self.page(),
-                (_, "/api/events" | "/api/do") if !self.knows(&request) => {
-                    plain(StatusCode::UNAUTHORIZED, "not paired")
-                }
-                (&Method::GET, "/api/events") => self.events(),
-                (&Method::POST, "/api/do") => self.act(request).await,
+                (&Method::POST, "/api/hello" | "/api/events" | "/api/do") => self.asked(&path, request).await,
+                // A page from before the encryption, still open on a phone, asks for these with
+                // the key in a header. Never 401: that would make it forget the key.
                 (&Method::GET, path) => self.file(path),
                 _ => plain(StatusCode::METHOD_NOT_ALLOWED, "not allowed"),
             }
@@ -425,7 +476,11 @@ pub async fn serve<H: Host>(
     key: String,
     mut stop: watch::Receiver<bool>,
 ) {
-    let server = Arc::new(Server { host, board, key, phones: AtomicUsize::new(0), stop: stop.clone() });
+    let Some(sessions) = key_bytes(&key).and_then(Sessions::new) else {
+        return eprintln!("[companion] phone: no valid key");
+    };
+    let sessions = Mutex::new(sessions);
+    let server = Arc::new(Server { host, board, sessions, phones: AtomicUsize::new(0), stop: stop.clone() });
     let room = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
         let (stream, peer) = tokio::select! {
@@ -454,7 +509,7 @@ pub async fn serve<H: Host>(
             });
             let connection = hyper::server::conn::http1::Builder::new()
                 .timer(TokioTimer::new())
-                .header_read_timeout(HEADER_WAIT)
+                .header_read_timeout(READ_WAIT)
                 .serve_connection(TokioIo::new(stream), service);
             tokio::select! {
                 _ = ending.changed() => {}
@@ -500,14 +555,14 @@ mod tests {
     }
 
     #[test]
-    fn keys_are_random_and_compared_whole() {
+    fn keys_are_random_and_read_whole() {
         let (a, b) = (new_key().unwrap(), new_key().unwrap());
         assert!(is_key(&a) && a != b);
-        assert!(same_key(&a, &a));
-        assert!(!same_key(&b, &a));
-        assert!(!same_key(&a[..63], &a));
-        // Without a valid key nobody gets in, not even with an empty one.
-        assert!(!same_key("", ""));
+        assert_eq!(key_bytes(&"0fa0".repeat(16)), Some([15, 160].repeat(16)));
+        // Without a valid key the server does not even start.
+        for bad in ["", &a[..63], &"é".repeat(32), &"+1".repeat(32)] {
+            assert_eq!(key_bytes(bad), None);
+        }
     }
 
     #[test]
@@ -516,12 +571,12 @@ mod tests {
         board.note("a", "1");
         board.note("b", "1");
         let (all, seen) = board.since(0);
-        assert_eq!(all, "{\"event\":\"a\",\"payload\":1}\n{\"event\":\"b\",\"payload\":1}\n");
+        assert_eq!(all, "[{\"event\":\"a\",\"payload\":1},{\"event\":\"b\",\"payload\":1}]");
         board.note("b", "1");
-        assert_eq!(board.since(seen), (String::new(), seen));
+        assert_eq!(board.since(seen), ("[]".to_string(), seen));
         board.note("a", "2");
         board.note("a", "3");
-        assert_eq!(board.since(seen).0, "{\"event\":\"a\",\"payload\":3}\n");
+        assert_eq!(board.since(seen).0, "[{\"event\":\"a\",\"payload\":3}]");
     }
 
     #[test]
