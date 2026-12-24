@@ -47,7 +47,7 @@ describe("colours", () => {
   });
 
   it("have the name they are called by", () => {
-    const known = new Set(FILES.flatMap(([, text]) => [...text.matchAll(/(--[\w-]+)["']?\s*:/g)].map((m) => m[1])));
+    const known = new Set(FILES.flatMap(([, text]) => [...text.matchAll(/(--[\w-]+)["']?\s*:|style:(--[\w-]+)/g)].map((m) => m[1] ?? m[2])));
     // Set by a component on its own elements (style="--team: …" and style:--x).
     const used = FILES.flatMap(([name, text]) => [...text.matchAll(/var\((--[\w-]+)/g)].map((m) => `${name}: ${m[1]}`));
     expect(used.filter((u) => !known.has(u.split(": ")[1]))).toEqual([]);
