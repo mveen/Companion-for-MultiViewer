@@ -5,13 +5,16 @@
 //   node tools/health-check.mjs                  # prints a summary; exit code 1 when something is wrong
 //   node tools/health-check.mjs --second-try 10  # looks again after 10 minutes at what failed
 //   node tools/health-check.mjs --issues         # also opens and closes GitHub issues (needs `gh`)
+//   node tools/health-check.mjs --links          # looks at the links as well, on any day
 //
 // What it checks:
 //  - the outside services answer in the form the app reads: one small request each;
 //  - the published version can be downloaded, latest.json fits it, and every file has the
 //    checksum that was signed with the key for updates;
 //  - whether MultiViewer has a newer version than the one last tried with Companion
-//    (tools/data/multiviewer-version.json).
+//    (tools/data/multiviewer-version.json);
+//  - on the first of the month: whether the links to the internet in the documentation still work;
+//  - from February: whether the checks before the new season were done (tools/data/season.json).
 //
 // With `--issues`, every kind of problem has one issue with a fixed title. It is opened when
 // that issue is not open yet, and closed when the check is good again. The exit code is then
@@ -20,7 +23,7 @@
 // Nothing an outside service writes ends up in an issue, except version numbers in a strict form.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { circuitByKey } from "../src/lib/radar/circuits.ts";
@@ -196,6 +199,27 @@ export async function wrongFiles(sums, get) {
   return wrong;
 }
 
+/** The addresses on the internet in a document, without code: that holds examples. */
+export function linksIn(text) {
+  const links = text.replace(/```[\s\S]*?```/g, "").matchAll(/(?:\]\(|(?:href|src)=")(https:\/\/[^\s)"]+)/g);
+  return [...links].map((m) => m[1].split("#")[0]);
+}
+
+/**
+ * Only an answer that says the page is gone, or a name that no longer exists, is a broken link.
+ * Anything else can be a website that is busy or does not like programs.
+ */
+export function isGone({ status, code }) {
+  return status === 404 || status === 410 || code === "ENOTFOUND";
+}
+
+/** The season's checks are due from 1 February, until `season.json` names this year. */
+export function judgeSeason(now, known) {
+  const year = now.getUTCFullYear();
+  const due = known.season < year && now.getUTCMonth() >= 1;
+  return [{ issue: "season", status: due ? "new" : "ok", details: due ? [`The season of ${year} starts soon.`] : [] }];
+}
+
 // ---- The kinds of problem: one issue each, with a fixed title ----
 
 const service = (name, use, code) => ({
@@ -227,6 +251,22 @@ export const ISSUES = {
       "4. Put the version you tried and the date in `tools/data/multiviewer-version.json`.",
       "",
       "There may be an even newer version by the time you read this; trying the newest is enough.",
+    ].join("\n"),
+  },
+  links: {
+    name: "Links in the documentation",
+    title: "Links in the documentation no longer work",
+    text: "Replace or remove them. The links are looked at again on the first of the month.",
+  },
+  season: {
+    name: "Checks before the season",
+    title: "Do the checks before the new season",
+    text: [
+      "1. Make the pit loss per circuit again with `node tools/pit-loss-history.mjs` and `node tools/pit-loss-openf1.mjs`.",
+      "2. New or changed circuits: `src/lib/radar/circuits.ts`.",
+      "3. Changed F1 rules, such as tyres, qualifying and sprints.",
+      "4. The terms of the sources in `docs/data-sources.md`.",
+      "5. Put the year in `tools/data/season.json`.",
     ].join("\n"),
   },
 };
@@ -327,6 +367,24 @@ export function judgeMultiViewer(release, known) {
   ];
 }
 
+async function checkLinks() {
+  const files = ["", "docs/", "tools/"].flatMap((dir) => readdirSync(new URL(dir, ROOT)).filter((f) => f.endsWith(".md")).map((f) => dir + f));
+  const found = new Map();
+  for (const file of files) for (const link of linksIn(readFileSync(new URL(file, ROOT), "utf8"))) if (!found.has(link)) found.set(link, file);
+  const gone = await Promise.all(
+    [...found].map(async ([link, file]) => {
+      const answer = await ask(link).then(
+        (r) => (r.body?.cancel(), { status: r.status }),
+        (e) => ({ code: e?.cause?.code }),
+      );
+      return isGone(answer) ? [`${link} in \`${file}\``] : [];
+    }),
+  );
+  return [verdict("links", gone.flat())];
+}
+
+const LINKS = { issues: ["links"], run: checkLinks };
+
 const CHECKS = [
   { issues: ["openf1"], run: checkOpenF1 },
   jsonCheck("circuits", CIRCUITS_URL + CIRCUIT, judgeCircuit),
@@ -339,6 +397,7 @@ const CHECKS = [
     issues: ["versions", "multiviewer"],
     run: async () => judgeMultiViewer(await askJson(MULTIVIEWER_URL), readJson("tools/data/multiviewer-version.json")),
   },
+  { issues: ["season"], run: async () => judgeSeason(new Date(), readJson("tools/data/season.json")) },
 ];
 
 /** What went wrong in our own words, never in those of the service. */
@@ -385,7 +444,7 @@ export async function runChecks(checks, { secondTryMs = 0, wait = sleep } = {}) 
 
 // ---- Telling ----
 
-const WORDS = { ok: "Good", problem: "**Problem**", new: "**New version**", unknown: "Not checked" };
+const WORDS = { ok: "Good", problem: "**Problem**", new: "**To do**", unknown: "Not checked" };
 
 export function summary(results) {
   const rows = results.map((r) => `| ${ISSUES[r.issue].name} | ${WORDS[r.status]} | ${r.details.join(" ")} |`);
@@ -426,7 +485,8 @@ async function main(args) {
   const at = args.indexOf("--second-try");
   const minutes = at < 0 ? 0 : Number(args[at + 1]);
   if (!isNumber(minutes)) throw new Error("--second-try needs a number of minutes");
-  const results = await runChecks(CHECKS, { secondTryMs: minutes * 60_000 });
+  const withLinks = args.includes("--links") || new Date().getUTCDate() === 1;
+  const results = await runChecks(withLinks ? [...CHECKS, LINKS] : CHECKS, { secondTryMs: minutes * 60_000 });
   const text = summary(results);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);

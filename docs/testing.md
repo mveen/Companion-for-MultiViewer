@@ -39,7 +39,8 @@ race, leaves a window empty, or when a press on the phone does not arrive. It ne
 
 `node tools/health-check.mjs` asks every outside service one small question, and checks the newest download. What still
 fails after ten minutes becomes an issue with the label `health-check`, which closes by itself when all is well again.
-For a new version of MultiViewer, the issue says what to do.
+For a new version of MultiViewer, and every February for the new season, the issue says what to do. On the first of the
+month it also looks for broken links in the documentation.
 
 ## Writing a test
 
@@ -77,7 +78,7 @@ contract test on it, and compare it with `node tools/compare-recordings.mjs <rea
 
 ## By hand, on a Mac
 
-Before a release, with a replay open:
+Before a release, with a replay open. `npm run release` shows this list and asks whether it was done:
 
 1. Open every window; place one, lock it, quit and start again. It must return to its place.
 2. Jump with a click in **Moments** and with the shortcuts. All screens and windows must follow.
@@ -85,7 +86,6 @@ Before a release, with a replay open:
 4. Switch desktops with a few windows open. **Bring here** must fetch a window from another desktop.
    A window closed on a second screen must come back in view after that screen is disconnected.
 5. If they changed: phone, lights, Director, import and export.
-6. Install the update over the previous version from within the app.
 
 ## Regular checks by hand
 
@@ -94,7 +94,6 @@ Before a release, with a replay open:
 | A new version of MultiViewer, and the first race weekend of a season | `mv-check`, and a short [real recording](#the-made-up-recordings-and-what-they-miss) of practice, qualifying and the race. MultiViewer’s old player disappears on 1 February 2027 |
 | Every two months | Are the scheduled checks still on, under **Actions**? GitHub stops them after 60 days without activity |
 | Every three months | Can the signing key still be restored from its [backup](releasing.md#the-key)? |
-| Before every season | Pit loss per circuit, new circuits, changed F1 rules and the terms of the [data sources](data-sources.md) |
 
 ## What is not covered
 

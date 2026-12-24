@@ -16,7 +16,7 @@ than before.
 Once, on a new Mac: `npm run release:setup`. On a replacement Mac, restore the old key first: a new key cannot update
 installed copies. Then, for every version:
 
-1. Do the [checks by hand](testing.md#by-hand-on-a-mac).
+1. Do the [checks by hand](testing.md#by-hand-on-a-mac). The command in step 3 asks for them.
 2. Read the titles of the pull requests merged since the previous version; they become “What’s new”. Correct unclear ones
    on GitHub, in British English.
 3. Publish:

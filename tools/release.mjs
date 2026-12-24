@@ -16,7 +16,8 @@
 // with "Also get test versions" on find it, through one fixed address (TEST_CHANNEL below).
 //
 // `npm run release -- --dry-run` does steps 1 and 2 and puts all files of the release in
-// one folder, without uploading anything. `--notes "text"` sets the release notes;
+// one folder, without uploading anything. `--checked` skips the question whether the checks by hand
+// in docs/testing.md were done. `--notes "text"` sets the release notes;
 // without them they list the pull requests merged since the previous normal version.
 //
 // Secrets never live in the repository. On the Mac they are in:
@@ -30,6 +31,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "./build.mjs";
 import { CHECKSUMS, CHECKSUMS_SIGNATURE, checkSignature, checksumList, fromTauri, minisignKey, signedVersion } from "./checksums.mjs";
@@ -163,6 +165,12 @@ export function releaseBody(version, notes, { test = false } = {}) {
   ]
     .join("\n")
     .replace(/\n{3,}/g, "\n\n");
+}
+
+/** The numbered list under "By hand, on a Mac" in docs/testing.md, without Markdown. */
+export function checksByHand(testing) {
+  const section = testing.split("\n## By hand, on a Mac\n")[1]?.split("\n## ")[0] ?? "";
+  return [...section.matchAll(/^\d+\. .+$/gm)].map((m) => m[0].replaceAll("**", ""));
 }
 
 // ---- Steps on the Mac ----
@@ -405,6 +413,17 @@ export function remaining(version, { test = false } = {}) {
   return { repos, channel };
 }
 
+/** Shows the checks by hand and stops unless they were done. */
+async function askForChecks() {
+  const list = checksByHand(readFileSync(join(ROOT, "docs", "testing.md"), "utf8"));
+  console.log(`\nDid you try this on the Mac, with a replay open?\n\n${list.join("\n")}\n`);
+  if (!process.stdin.isTTY) stop("Nobody can answer here. Do the checks, then add: -- --checked");
+  const line = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await line.question("Type yes to publish: ");
+  line.close();
+  if (!/^(y|yes|j|ja)$/i.test(answer.trim())) stop("Nothing is published. To try this version first: npm run dmg");
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
@@ -424,6 +443,8 @@ async function main() {
     console.log(done);
     return;
   }
+  // A test version is there to be tried by others.
+  if (!dryRun && !test && !args.includes("--checked")) await askForChecks();
 
   process.env.TAURI_SIGNING_PRIVATE_KEY = key;
   process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = password;
