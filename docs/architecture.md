@@ -33,7 +33,7 @@ flowchart TB
   end
   User --> C
   C <-->|timing, sync, seek| MV
-  Phone <-->|port 10133| C
+  Phone <-->|port 10133, encrypted| C
   C --> Hue
   C --> Circ
   C --> OF
@@ -88,7 +88,7 @@ flowchart LR
 | Other data | `circuits`, `openf1`, `lap_archive`, `weekend_fetch`, `timeline`, `pit_topics` |
 | Steering MultiViewer | `sync`, `director`, `desktops`, `shortcuts`, `away` |
 | Windows and menus | `windows`, `placement`, `geometry`, `on_top`, `window_menu`, `app_menu`, `zoom`, `profiles`, `profile_windows` |
-| Own network | `phone` and `phone_task`, `hue`, `lights` and `lights_task` |
+| Own network | `phone`, `phone_seal` (its encryption) and `phone_task`, `hue`, `lights` and `lights_task` |
 | Files and logs | `storage`, `backup`, `lap_log`, `panic_log`, `problem_report` |
 | Updates | `updates` |
 | Start and shared helpers | `main`, `lib`, `common` |

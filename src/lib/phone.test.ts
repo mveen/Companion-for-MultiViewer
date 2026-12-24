@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { en } from "./i18n/locales/en";
 import { NO_AWAY, type AwayStatus } from "./missed";
 import { isApplePhone } from "./phone/apple";
-import { errorKey, keyFrom, Lines, parseDirector, parseSaved } from "./phone/link";
+import { errorKey, keyFrom, parseDirector, parseSaved } from "./phone/link";
 import { missedSoFar } from "./phone/moments";
 import type { PitStop } from "./pits";
 import type { Moment } from "./race";
@@ -30,17 +30,6 @@ describe("the phone's connection", () => {
     const empty = { key: "", driver: "", awake: true };
     for (const text of [null, "", "{", "null", "3", '{"key":5,"driver":"HAM"}']) expect(parseSaved(text)).toEqual(empty);
     expect(parseSaved(JSON.stringify({ key: KEY, driver: "44", awake: false }))).toEqual({ key: KEY, driver: "44", awake: false });
-  });
-
-  it("puts lines together that arrive in pieces", () => {
-    const lines = new Lines();
-    expect(lines.push('{"event":"lap","pay')).toEqual([]);
-    expect(lines.push('load":1}\n\n{"event":"sync","payload":null}\n{"ev')).toEqual([
-      { event: "lap", payload: 1 },
-      { event: "sync", payload: null },
-    ]);
-    expect(lines.push("damaged\n")).toEqual([]);
-    expect(lines.push('{"event":"a"}\n')).toEqual([{ event: "a", payload: undefined }]);
   });
 
   it("has a text for every error", () => {

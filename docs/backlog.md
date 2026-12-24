@@ -29,8 +29,8 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone.rs`, `hue.rs` and the updater |
-| S7 | 2 | The phone connection is not encrypted | Investigate encryption inside the page, or an app per phone |
+| S6 | 2 | No independent review of the code | Ask for one once the code is public, starting with `phone_seal.rs`, `phone.rs`, `hue.rs` and the updater |
+| S7 | 3 | The phone page itself still loads over HTTP; someone who can change traffic on the network could replace it ([decision 15](decisions.md#15-encryption-inside-the-phone-page-december-2026)) | Look every year whether browsers offer something for devices at home |
 | S8 | 3 | Users can check that a download [comes from the maintainer](../SECURITY.md#check-a-download), but not that it was built from this code: two builds are never the same | See which differences are left when the time of the build and folder names are fixed |
 | S9 | 3 | Not notarised by Apple | Needs a paid account; reconsider if many people use the app |
 

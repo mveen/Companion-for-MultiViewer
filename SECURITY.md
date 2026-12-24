@@ -70,6 +70,7 @@ compare what is inside, such as the list of packages, but equal checksums are no
 | A tampered update | Updates are signed (minisign); the app refuses a wrong signature, and installs only when you say so. The same goes for test versions | `tools/release.mjs` |
 | A tampered first download | Every release has signed checksums, which you can [check](#check-a-download), and which are compared with the files every day | `tools/checksums.mjs`, `tools/health-check.mjs` |
 | Someone else on the network uses the phone page | Off by default. Only private addresses on a real network interface, a 256-bit key from the QR code, a check of the `Host` header against DNS rebinding, a fixed list of actions | `src-tauri/src/phone.rs` |
+| Someone listens in on the connection to the phone, or copies and repeats a button press | Everything after the page itself is encrypted with ChaCha20-Poly1305. The key is never sent; every connection gets new keys, and every message works once, in order and only shortly after it was made | `src-tauri/src/phone_seal.rs`, `src/lib/phone/seal.ts` |
 | A fake Hue Bridge | The certificate’s fingerprint is stored at pairing and must match from then on; only addresses in your own network | `src-tauri/src/hue.rs` |
 | Stolen keys | The Hue and phone keys are readable only by your user account and left out of exports | `src-tauri/src/storage.rs` |
 | A damaged or hostile settings file | Only known file names, valid JSON and at most 2 MB are restored, all or nothing | `src-tauri/src/backup.rs` |
@@ -83,8 +84,15 @@ The app needs no administrator rights and no Accessibility or Input Monitoring p
 - The app is **not notarised by Apple**, so macOS cannot vouch for the first download. Download it only
   from the links in the [README](README.md), and [check it](#check-a-download) if you want to be sure.
 - Nobody can **prove that a download was built from this code**: two builds are never the same byte for byte.
-- The connection to the **phone is not encrypted**. Someone who can listen in on your Wi-Fi could copy
-  the key and press the same buttons. **Unpair all phones** makes a new key.
+- The **page for the phone itself comes over HTTP**, because a browser does not accept a certificate made at
+  home. Someone who only listens in learns that a phone is connected, when something happens and roughly how much
+  data that is, but not the key, the data or which button you pressed. Someone who can **change** the traffic,
+  such as whoever controls the router, could replace the page while it loads and so get the key. Use Phone on a
+  network you trust. After doubt: **Unpair all phones**, clear the page’s data in the phone’s browser, and scan again.
+- Versions up to 0.1.402 did send the phone’s key without encryption. Did you use Phone on a network with
+  strangers then? **Unpair all phones** once.
+- All paired phones share one key, and there is no forward secrecy: someone who recorded the traffic and gets
+  hold of the key later can still read that recording. It holds timing data and button presses.
 - Companion trusts **MultiViewer’s local API**, which has no password. Any program on your Mac can use
   that API, with or without Companion.
 - **No independent security review** has been done. Reviews so far were by Claude, the AI that also

@@ -27,8 +27,10 @@ tracking.
 | **Your phone** | port 10133, in your own network | Remote control and third screen | Only if you switch on Phone | To the phone: timing data and window settings. From it: button presses |
 
 Everything on the internet goes over HTTPS. The Hue Bridge is reached over HTTPS too. The page for
-your phone is **not** encrypted (HTTP), because a browser does not accept a home-made certificate
-without warnings: use it on a network you trust.
+your phone itself comes over HTTP, because a browser does not accept a home-made certificate without
+warnings. Everything after that is encrypted by the page, with the key from the QR code, which is never
+sent. Someone who only listens in on your network learns nothing useful; someone who can change its
+traffic could still replace the page while it loads. So use it on a network you trust.
 
 Your own location is never used or sent.
 
