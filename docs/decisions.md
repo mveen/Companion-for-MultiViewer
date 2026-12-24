@@ -89,7 +89,7 @@ still look in the old repository: it gets one more version and is then archived,
 company with write access to the code.
 **Consequence.** The maintainer still merges every update, after the automatic checks.
 
-## 12. A fixed address for test versions, and checksums signed with our own key (December 2026)
+## 13. A fixed address for test versions, and checksums signed with our own key (December 2026)
 
 **Situation.** Test versions went to testers by hand, and nobody could check a first download.
 **Decision.** Test versions are GitHub pre-releases. One of them, `test-channel`, never changes its address and says
@@ -102,7 +102,7 @@ by itself: settings may have changed form. Attestation by GitHub, which does pro
 then GitHub has to build it, against [decision 7](#7-publishing-by-hand-december-2026).
 **Consequence.** A user has to trust the maintainer that a download was built from the published code.
 
-## 13. Encryption by ring, not aws-lc-rs (December 2026)
+## 14. Encryption by ring, not aws-lc-rs (December 2026)
 
 **Situation.** rustls, which encrypts the connections, advises against its `ring` part: that cannot agree on a key
 that a future quantum computer cannot break. The alternative is `aws-lc-rs`. It was tried on Linux, in the whole app.
