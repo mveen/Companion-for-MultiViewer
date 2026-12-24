@@ -32,7 +32,7 @@ miss. The rest is in the documentation:
 - Open pull requests as ready for review. The owner merges.
 - Tell the owner build numbers or dates, never commit hashes.
 - Build commands for the owner always start with
-  `git switch main && git pull --ff-only && npm ci`.
+  `npm run latest` (newest `main` and packages, also when npm changed `package-lock.json`).
 - Prefer open source and European services. New connections or stored data also go in
   the About texts (`src/lib/about.ts`) and `PRIVACY.md`.
 - Documentation is good enough, not complete: as short as possible, and no story of how it went. Correct what is outdated

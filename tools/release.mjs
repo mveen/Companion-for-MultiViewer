@@ -221,11 +221,11 @@ export function keychain(service) {
 }
 
 function checkRepository() {
-  if (git("rev-parse", "--abbrev-ref", "HEAD") !== "main") stop("Switch to main first: git checkout main");
+  if (git("rev-parse", "--abbrev-ref", "HEAD") !== "main") stop("Switch to main first: npm run latest");
   // Untracked files (such as recordings) do not end up in the app; changed files would.
   if (git("status", "--porcelain", "--untracked-files=no") !== "") stop("There are uncommitted changes. Commit or undo them first.");
   git("fetch", "origin", "main");
-  if (git("rev-parse", "HEAD") !== git("rev-parse", "origin/main")) stop("main is not the same as GitHub. Run: git pull");
+  if (git("rev-parse", "HEAD") !== git("rev-parse", "origin/main")) stop("main is not the same as GitHub. Run: npm run latest");
   if (buildNumber() === null) stop("The git history is incomplete. Run: git fetch --unshallow");
 }
 
