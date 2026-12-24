@@ -62,6 +62,18 @@ export default defineConfig(
     files: ["src/**/*.svelte", "src/**/*.svelte.ts"],
     languageOptions: { parserOptions: { parser: ts.parser } },
   },
+  {
+    // Notation that Svelte is phasing out. It warns about this itself from 5.62.
+    files: ["src/**/*.svelte"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: 'SvelteDirective[kind="Class"]', message: "Use `class={[\"name\", { on: condition }]}` instead of `class:`." },
+        { selector: 'SvelteDirective[kind="Action"]', message: "Use an attachment, `{@attach …}`, instead of `use:`." },
+        { selector: "SvelteConstTag", message: "Use `{const x = $derived(…)}` instead of `{@const}`." },
+      ],
+    },
+  },
 
   // Which names exist outside the file. For .ts files TypeScript checks that.
   { files: ["src/**/*.svelte"], languageOptions: { globals: globals.browser } },
