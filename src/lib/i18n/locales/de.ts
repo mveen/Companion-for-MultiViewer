@@ -205,6 +205,7 @@ export const de: Record<MessageKey, string> = {
   "radar.estimate": "Satellitenschätzung",
   "radar.estimateNote": "Kein Bodenradar hier: eine grobe Schätzung",
   "radar.latest": "Neuestes · {time}",
+  "radar.now": "jetzt",
   "radar.past": "−{n} min · {time}",
   "radar.forecast": "Prognose +{n} min · {time}",
   "radar.noSession": "Warten auf eine Session. Oder wähle eine Strecke im Einstellungsfenster.",

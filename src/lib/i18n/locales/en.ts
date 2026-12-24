@@ -205,6 +205,7 @@ export const en = {
   "radar.estimate": "Satellite estimate",
   "radar.estimateNote": "No ground radar here: a rough estimate",
   "radar.latest": "Latest · {time}",
+  "radar.now": "now",
   "radar.past": "−{n} min · {time}",
   "radar.forecast": "Forecast +{n} min · {time}",
   "radar.noSession": "Waiting for a session. Or pick a circuit in the settings window.",

@@ -204,6 +204,7 @@ export const nl: Record<MessageKey, string> = {
   "radar.estimate": "Satellietschatting",
   "radar.estimateNote": "Geen grondradar hier: een ruwe schatting",
   "radar.latest": "Laatste · {time}",
+  "radar.now": "nu",
   "radar.past": "−{n} min · {time}",
   "radar.forecast": "Verwachting +{n} min · {time}",
   "radar.noSession": "Wachten op een sessie. Of kies een circuit in het instellingenvenster.",

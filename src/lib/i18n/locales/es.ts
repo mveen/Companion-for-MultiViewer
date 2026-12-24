@@ -205,6 +205,7 @@ export const es: Record<MessageKey, string> = {
   "radar.estimate": "Estimación por satélite",
   "radar.estimateNote": "Aquí no hay radar terrestre: estimación aproximada",
   "radar.latest": "Última · {time}",
+  "radar.now": "ahora",
   "radar.past": "−{n} min · {time}",
   "radar.forecast": "Previsión +{n} min · {time}",
   "radar.noSession": "Esperando una sesión. O elige un circuito en la ventana de ajustes.",
