@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { driverName, driverRow } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
   import { buildPotential, type PotentialRow } from "../../lib/potential";
   import { lapTime, signed } from "../../lib/quali";
-  import { readableColour } from "../../lib/rcm";
   import { formatRemaining } from "../../lib/sectors";
   import { waitingKey } from "../../lib/windowData";
   import { minSize } from "../../lib/windows";
@@ -80,10 +80,10 @@
             {#if row.out && !potential.rows[i - 1]?.out}
               <tr class="divider"><td colspan="7">{i18n.t("potential.knockedOut")}</td></tr>
             {/if}
-            <tr class={{ out: row.out }}>
+            <tr class={{ out: row.out }} {...driverRow(row.car.number, row.car.colour)}>
               <td class="pos">{row.rank ?? "–"}</td>
               <td class="driver">
-                <b style="color: {row.car.colour && !row.out ? readableColour(row.car.colour) : 'inherit'}">{row.car.name}</b>
+                <b {...driverName(row.car.number, row.out ? "" : row.car.colour)}>{row.car.name}</b>
               </td>
               <td class={["ideal", { muted: row.ideal === null }]}>{row.ideal === null ? "–" : lapTime(row.ideal)}</td>
               <td class={["best", { muted: row.best === null }]}>{row.best === null ? i18n.t("quali.noTime") : lapTime(row.best)}</td>

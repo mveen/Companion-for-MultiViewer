@@ -9,6 +9,7 @@
   import { onMount } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import Icon from "../../lib/config/Icon.svelte";
+  import { clickWith } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import { fromHomeScreen, onApple } from "../../lib/phone/apple";
@@ -73,6 +74,7 @@
   onMount(() => {
     // Until the Mac says which language it uses.
     if (!localStorage.getItem("companion.locale")) i18n.setLocale(navigator.language);
+    clickWith((number) => void link.act({ do: "click", number }));
     const stop = link.start();
     return () => {
       stop();

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatClock } from "../../lib/i18n/format";
+  import { driverName, driverRow } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
@@ -111,7 +112,7 @@
         {#each board.running as r (r.number)}
           {const d = $derived(nameOf(r.number))}
           <span class="run">
-            <b style="color: {colour(d?.colour ?? '')}">{d?.tla || r.number}</b>
+            <b {...driverName(r.number, d?.colour)}>{d?.tla || r.number}</b>
             <Tyre compound={r.compound} />
             {i18n.t("longruns.runningLaps", { n: r.laps })} · {lapTime(r.average)}
           </span>
@@ -171,9 +172,9 @@
           <tbody>
             {#each rows as r, i (r.driver.number)}
               {const on = $derived(selected.includes(r.driver.number))}
-              <tr class={{ on }} onclick={() => pick(r.driver.number)} style="--team: {colour(r.driver.colour)}" title={i18n.t(on ? "longruns.rowRemove" : "longruns.rowAdd")}>
+              <tr class={{ on }} {...driverRow(r.driver.number, r.driver.colour)} onclick={() => pick(r.driver.number)} style="--team: {colour(r.driver.colour)}" title={i18n.t(on ? "longruns.rowRemove" : "longruns.rowAdd")}>
                 <td class="n muted">{i + 1}</td>
-                <td><button class="pick name" aria-pressed={on} style="color: {colour(r.driver.colour)}">{r.driver.tla || r.driver.number}</button></td>
+                <td><button class="pick name" aria-pressed={on} style="color: {live.clicked === r.driver.number ? 'var(--text)' : colour(r.driver.colour)}">{r.driver.tla || r.driver.number}</button></td>
                 <td>
                   <span class="tyre"><Tyre compound={r.run.compound} />{#if r.run.new === false}<small class="muted">{i18n.t("longruns.used")}</small>{/if}</span>
                 </td>

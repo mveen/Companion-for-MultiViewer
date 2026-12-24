@@ -1,0 +1,55 @@
+/* The driver you clicked, in every window and on the phone (driverName.ts). */
+[data-driver] {
+  cursor: pointer;
+}
+[data-driver]:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+[data-driver]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+/* In a row about someone else only his name is marked. */
+[data-clicked] {
+  box-shadow: 0 0.2em 0 -0.02em currentColor;
+}
+
+/* A row about him: a strip in the team colour that fades out, as on F1 TV. It goes above other marks
+   of a row, hence !important. The strip hangs on the first cell, because Safari repeats the
+   background of a table row in every cell. */
+[data-clicked-row] {
+  --strip: linear-gradient(90deg, color-mix(in srgb, var(--team) 50%, transparent), transparent);
+}
+/* My driver is about him as a whole. */
+h2[data-clicked] {
+  box-shadow: none;
+}
+[data-clicked-row] [data-clicked] {
+  box-shadow: none;
+  color: var(--text) !important;
+}
+table:has([data-clicked-row]) {
+  isolation: isolate;
+}
+tr[data-clicked-row] > td {
+  background: none !important;
+}
+tr[data-clicked-row] > td:first-child {
+  position: relative;
+  box-shadow: inset 5px 0 0 var(--team) !important;
+  color: var(--text);
+}
+tr[data-clicked-row] > td:first-child::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: min(26em, 90cqw);
+  background: var(--strip);
+  pointer-events: none;
+}
+li[data-clicked-row] {
+  background: var(--strip);
+  box-shadow: inset 5px 0 0 var(--team);
+}

@@ -232,6 +232,11 @@ function colourNames(text: string, drivers: Pick<DriverTag, "tla" | "colour">[])
 }
 
 /** A row cut into pieces for display, driver names in team colour. */
+/** The drivers a row is about. */
+export function rowDrivers(row: MissedRow): readonly { number: string; tla: string; colour: string }[] {
+  return row.kind === "pit" ? [row.stop] : row.moment.drivers;
+}
+
 export function rowSegments(row: MissedRow, t: Translate): Segment[] {
   const text = rowText(row, t);
   if (row.kind === "pit") return colourNames(text, [row.stop]);

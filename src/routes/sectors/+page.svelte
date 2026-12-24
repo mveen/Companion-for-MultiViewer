@@ -121,7 +121,7 @@
         positions={live.positions}
         field={live.field}
         drivers={settings.value.sectorsDrivers}
-        mine={settings.value.drivers}
+        mine={live.clicked ? [...settings.value.drivers, live.clicked] : settings.value.drivers}
       />
     </div>
   {:else}

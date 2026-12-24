@@ -163,7 +163,7 @@ impl Session {
         }
         self.update_circuit(&state, out);
         if let Some(session) = session_type(&state) {
-            out.set("sessionType", |s| &mut s.session_type, Some(session));
+            out.session_type(session);
         }
         // Only if someone uses them.
         if cars && let Some(positions) = self.positions.fetch(mv).await {

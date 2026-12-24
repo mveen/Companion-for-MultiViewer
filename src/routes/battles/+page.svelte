@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { driverName } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
   import { penaltiesOf } from "../../lib/penalties";
   import PenaltyTag from "../../lib/PenaltyTag.svelte";
   import { findBattles, isNeutralised, seconds, type Battle, type Field } from "../../lib/race";
-  import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
@@ -71,7 +71,7 @@
             <td class="cars">
               {#each b.cars as car, i (car.number)}
                 {#if i > 0}<span class="sep">‹</span>{/if}
-                <b style="color: {car.colour ? readableColour(car.colour) : 'inherit'}">{car.tla || car.number}</b><PenaltyTag seconds={penalties.get(car.number)} />
+                <b {...driverName(car.number, car.colour)}>{car.tla || car.number}</b><PenaltyTag seconds={penalties.get(car.number)} />
               {/each}
             </td>
             <td>{seconds(b.gap)}</td>

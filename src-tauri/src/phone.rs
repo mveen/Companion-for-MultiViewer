@@ -62,6 +62,10 @@ pub enum Act {
         on: bool,
     },
     DirectorNext,
+    /// A tap on a driver: he lights up in all windows (`clicked`).
+    Click {
+        number: String,
+    },
 }
 
 /// A command as the phone sends it, next to the clock that `phone_seal` checks.
@@ -591,6 +595,7 @@ mod tests {
         let read = |s: &str| serde_json::from_str::<Act>(s).ok();
         assert_eq!(read(r#"{"do":"pauseAll"}"#), Some(Act::PauseAll));
         assert_eq!(read(r#"{"do":"jump","at":5,"before":10}"#), Some(Act::Jump { at: 5, before: 10 }));
+        assert_eq!(read(r#"{"do":"click","number":"16"}"#), Some(Act::Click { number: "16".into() }));
         assert_eq!(read(r#"{"do":"directorHold","on":true}"#), Some(Act::DirectorHold { on: true }));
         for bad in
             [r#"{"do":"restart_app"}"#, r#"{"do":"jump","at":5}"#, r#"{"do":"jump","at":5,"before":-1}"#, "{}", "[]"]

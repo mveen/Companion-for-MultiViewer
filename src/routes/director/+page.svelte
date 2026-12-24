@@ -25,6 +25,7 @@
   import { triggerText } from "../../lib/directorText";
   import { listenAll } from "../../lib/events";
   import { formatClock } from "../../lib/i18n/format";
+  import { driverName } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import type { MessageKey } from "../../lib/i18n/locales/en";
   import { live } from "../../lib/live.svelte";
@@ -252,7 +253,7 @@
         {:else}
           {#each next as c (c.number)}
             <div class="row">
-              <b style="color: {tint(c.colour)}">{c.tla}</b>
+              <b {...driverName(c.number, c.colour)}>{c.tla}</b>
               <span>{reasonText(c.reason)}</span>
             </div>
           {/each}

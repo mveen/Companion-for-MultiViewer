@@ -1,6 +1,7 @@
 //! The app side of the phone (`phone`): turning it on and off, saving the pairing, and
 //! passing on what the windows get too.
 
+use crate::clicked;
 use crate::client::SharedState;
 use crate::phone::{self, Act, Answer, Board, Host};
 use crate::shortcuts::{self, Action};
@@ -15,7 +16,7 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 /// What the phone shows; the windows get it under these names too.
-const EVENTS: [&str; 11] = [
+const EVENTS: [&str; 12] = [
     "connection",
     "dataIssues",
     "snapshot",
@@ -25,6 +26,7 @@ const EVENTS: [&str; 11] = [
     "moments",
     "pits",
     "tyres",
+    "clicked",
     "sync",
     "away",
 ];
@@ -252,6 +254,10 @@ impl Host for AppHost {
                 let _ = app.emit("sync", syncer.status());
                 result.map(|()| None)
             }),
+            Act::Click { number } => {
+                let result = clicked::press(&app, &number).map(|_| None);
+                Box::pin(async move { result })
+            }
             // The Director decides in its own window; that listens to this.
             Act::DirectorHold { on } => director(&app, DirectorRemote::Hold(on)),
             Act::DirectorNext => director(&app, DirectorRemote::Next(true)),

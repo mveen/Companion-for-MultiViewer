@@ -10,6 +10,7 @@ import awayCapability from "../../src-tauri/capabilities/away.json";
 import directorCapability from "../../src-tauri/capabilities/director.json";
 import jumpsCapability from "../../src-tauri/capabilities/jumps.json";
 import positionsCapability from "../../src-tauri/capabilities/positions.json";
+import clicksCapability from "../../src-tauri/capabilities/clicks.json";
 import visibilityCapability from "../../src-tauri/capabilities/visibility.json";
 
 export const APP_ID: string = tauriConf.identifier;
@@ -144,7 +145,7 @@ export const CAPABILITIES: { config: Capability; overlays: Capability; extra: Ca
   config: configCapability,
   overlays: overlayCapability,
   /** What a few overlay windows may do on top of that. */
-  extra: [jumpsCapability, awayCapability, directorCapability, positionsCapability, visibilityCapability],
+  extra: [jumpsCapability, awayCapability, directorCapability, positionsCapability, visibilityCapability, clicksCapability],
 };
 
 // ---- The list of open-source packages (licences.json, made by tools/licences.mjs) ----

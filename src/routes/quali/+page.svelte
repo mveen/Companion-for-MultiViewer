@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { driverName, driverRow } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
   import { buildBoard, lapNow, lapTime, marginTone, runningTime, signed, type Row } from "../../lib/quali";
   import { onMount } from "svelte";
-  import { readableColour } from "../../lib/rcm";
   import { formatRemaining } from "../../lib/sectors";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
@@ -117,10 +117,10 @@
       <tbody>
         {#each board.rows as row, i (row.car.number)}
           {#if board.lineAfter === i}{@render cutoff(board.reference)}{/if}
-          <tr class={{ below: board.lineAfter !== null && i >= board.lineAfter }}>
+          <tr class={{ below: board.lineAfter !== null && i >= board.lineAfter }} {...driverRow(row.car.number, row.car.colour)}>
             <td class="pos">P{row.car.position}</td>
             <td class="driver">
-              <b style="color: {row.car.colour ? readableColour(row.car.colour) : 'inherit'}">{row.car.name}</b>
+              <b {...driverName(row.car.number, row.car.colour)}>{row.car.name}</b>
             </td>
             <td class={{ muted: row.car.best === null }}>{row.car.best === null ? i18n.t("quali.noTime") : lapTime(row.car.best)}</td>
             <td class="margin {tone(row)}">

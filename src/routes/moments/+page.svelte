@@ -1,11 +1,12 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { driverRow, clickedOf } from "../../lib/driverName";
   import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
   import { filterMoments, MOMENT_FILTERS, type Moment, type MomentFilter } from "../../lib/race";
-  import { missedRows, momentText, placeChanges, rowSegments, type MissedRow } from "../../lib/missed";
+  import { missedRows, momentText, placeChanges, rowDrivers, rowSegments, type MissedRow } from "../../lib/missed";
   import { shortcutLabel } from "../../lib/shortcuts";
   import { segments } from "../../lib/rcm";
   import { readableColour } from "../../lib/rcm";
@@ -174,7 +175,8 @@
   {:else if filter === "missed"}
     <ol data-no-unlock>
       {#each missed as r (r.id)}
-        <li>
+        {const lit = $derived(clickedOf(rowDrivers(r)))}
+        <li {...driverRow(lit?.number, lit?.colour)}>
           <button class={["row", { current: current === r.id }]} disabled={!canJump || busy} title={i18n.t("moments.jump")} onclick={() => jumpRow(r)}>
             <span class="time">{rowTime(r)}</span>
             <span class="tag {r.tag}">{i18n.t(`tag.${r.tag}`)}</span>
@@ -191,7 +193,8 @@
   {:else}
     <ol data-no-unlock>
       {#each rows as m (m.id)}
-        <li>
+        {const lit = $derived(clickedOf(m.drivers))}
+        <li {...driverRow(lit?.number, lit?.colour)}>
           <button class={["row", { current: current === m.id }]} disabled={!canJump || busy} title={i18n.t("moments.jump")} onclick={() => jump(m)}>
             <span class="time">{time(m)}</span>
             <span class="tag {m.tag}">{i18n.t(`tag.${m.tag}`)}</span>

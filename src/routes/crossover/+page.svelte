@@ -4,6 +4,7 @@
   import { onMount, untrack } from "svelte";
   import type { OverlayVisibility } from "../../lib/coreTypes";
   import { buildCrossover, type CrossRow, type Gamble, type Kind } from "../../lib/crossover";
+  import { driverName, driverRow } from "../../lib/driverName";
   import { formatClock } from "../../lib/i18n/format";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
@@ -13,7 +14,6 @@
   import { chosenCircuit } from "../../lib/radar/circuits";
   import { viewAt } from "../../lib/radar/outlook";
   import { createOutlookFeed, type OutlookState } from "../../lib/radar/outlookFeed";
-  import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
   import Tyre from "../../lib/Tyre.svelte";
   import { waitingKey } from "../../lib/windowData";
@@ -99,7 +99,6 @@
     };
   });
 
-  const colour = (c: string) => (c ? readableColour(c) : "inherit");
   const seconds = (s: number) => s.toFixed(1);
   /** "+1.4" or "−0.6": tenths are what matters lap to lap. */
   const signedTenths = (s: number) => (Number(s.toFixed(1)) < 0 ? `−${Math.abs(s).toFixed(1)}` : `+${Math.abs(s).toFixed(1)}`);
@@ -186,7 +185,7 @@
               >{best ? lapTenths(best.time) : "–"}</b
             >
             <span class="who">
-              {#if best}<Tyre compound={best.car.compound} /> {best.car.name || best.car.tla}{:else}{i18n.t("crossover.noLapYet")}{/if}
+              {#if best}<Tyre compound={best.car.compound} /> <span {...driverName(best.car.number)}>{best.car.name || best.car.tla}</span>{:else}{i18n.t("crossover.noLapYet")}{/if}
             </span>
             {@render sectorRow((n) => cross.sectorBest?.[i][n]?.time ?? null, (n) => sideTone(i, n), (n) => cross.sectorBest?.[i][n]?.car.name)}
           </div>
@@ -229,9 +228,9 @@
           </thead>
           <tbody>
             {#each cross.rows as row (row.car.number)}
-              <tr>
+              <tr {...driverRow(row.car.number, row.car.colour)}>
                 <td class="pos">{row.car.position}</td>
-                <td class="driver"><b class="name" style="color: {colour(row.car.colour)}">{row.car.name || row.car.tla || row.car.number}</b></td>
+                <td class="driver"><b class="name" {...driverName(row.car.number, row.car.colour)}>{row.car.name || row.car.tla || row.car.number}</b></td>
                 <td>{#if row.car.compound}<Tyre compound={row.car.compound} />{/if}</td>
                 {#each row.sectors as cell, i (i)}
                   <td class={["num sec", tone(cell.vs), { faster: tone(cell.vs) === "good", muted: cell.time === null }]}>

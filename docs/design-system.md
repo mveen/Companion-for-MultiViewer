@@ -113,6 +113,8 @@ Rules:
   **Done**. So even a window that is normally invisible can be found.
 - **Moving**: drag anywhere. **Locking**: Done, Esc or Enter. **Unlocking**: click the window; in a window
   with buttons, its title bar.
+- **Names of drivers** can be clicked in every window (`driverName.ts`), unless the whole row already does something. The
+  clicked driver gets a strip in his team colour (`clicked.css`), which goes above other marks of a row.
 - **Never out of reach**: a window that is not on any screen comes to the active one when you show or move it,
   and **Bring here** in the settings window fetches it from anywhere, also from another desktop.
 - Place and size are remembered per window, and per named setup.

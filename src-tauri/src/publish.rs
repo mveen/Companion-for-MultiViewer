@@ -54,6 +54,8 @@ pub struct Shared {
     pub session_type: Option<SessionType>,
     /// Parts that MultiViewer does not deliver as expected (any more); see `contract`.
     pub data_issues: Vec<Issue>,
+    /// Racing number of the driver you clicked (`clicked`), until the next session.
+    pub clicked: Option<String>,
 }
 
 pub type SharedState = Arc<Mutex<Shared>>;
@@ -115,6 +117,13 @@ impl<S: EventSink> Publisher<S> {
         self.set("remaining", |s| &mut s.remaining, remaining);
     }
 
+    /// The kind of session. Another session has other drivers, so nobody is clicked any more.
+    pub fn session_type(&self, session: SessionType) {
+        if self.set("sessionType", |s| &mut s.session_type, Some(session)) {
+            self.set("clicked", |s| &mut s.clicked, None);
+        }
+    }
+
     pub fn data_issues(&self, issues: Vec<Issue>) {
         let log = (!issues.is_empty()).then(|| format!("{issues:?}"));
         if self.set("dataIssues", |s| &mut s.data_issues, issues)
@@ -145,6 +154,7 @@ mod tests {
             keys,
             [
                 "circuit",
+                "clicked",
                 "connection",
                 "crashes",
                 "dataIssues",
@@ -176,6 +186,19 @@ mod tests {
         fn emit(&self, event: &str, payload: Value) {
             self.0.lock().unwrap().push((event.to_string(), payload));
         }
+    }
+
+    #[test]
+    fn the_clicked_driver_lasts_until_the_next_session() {
+        let out = Publisher::new(Events::default(), SharedState::default());
+        let clicked = || out.shared.lock().unwrap().clicked.clone();
+        let race = |id: &str| SessionType { kind: SetupKind::Race, id: id.into() };
+        out.session_type(race("1"));
+        out.set("clicked", |s| &mut s.clicked, Some("16".to_string()));
+        out.session_type(race("1"));
+        assert_eq!(clicked().as_deref(), Some("16"));
+        out.session_type(race("2"));
+        assert_eq!(clicked(), None);
     }
 
     #[test]

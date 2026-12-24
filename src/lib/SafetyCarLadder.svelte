@@ -3,6 +3,7 @@
   // where he would come out: his new place, and the cars just ahead and behind.
   // A wide window also has the "gap ladder": the bar is the gap in seconds, the yellow
   // zone is what a stop costs, and every car inside it would get past him.
+  import { driverName } from "./driverName";
   import { i18n } from "./i18n/i18n.svelte";
   import { seconds } from "./race";
   import { readableColour } from "./rcm";
@@ -69,7 +70,7 @@
       <div>
         <small>{i18n.t(`driver.${n.side}`)}</small>
         {#if n.car}
-          <span class="car"><b style="color: {colour(n.car.colour)}">{name(n.car)}</b> <span class="gap">{seconds(n.car.margin)} s</span></span>
+          <span class="car"><b {...driverName(n.car.number, n.car.colour)}>{name(n.car)}</b> <span class="gap">{seconds(n.car.margin)} s</span></span>
         {:else}
           <span class="none">{i18n.t("sc.nobody")}</span>
         {/if}

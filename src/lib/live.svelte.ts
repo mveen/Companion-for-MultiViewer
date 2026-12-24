@@ -25,6 +25,8 @@ class Live {
   trackShape = $state.raw<TrackShape | null>(null);
   /** Where the cars are, only while the sector overview asks for them (positions.rs). */
   positions = $state.raw<CarPositions | null>(null);
+  /** Racing number of the driver you clicked: he lights up in every window. */
+  clicked = $state<string | null>(null);
   field = $state.raw<Field | null>(null);
   moments = $state.raw<Moment[]>([]);
   /** During qualifying, and in practice for the Potential window (`practice`). */
@@ -103,6 +105,9 @@ class Live {
     dataIssues: (payload: DataIssue[]) => {
       this.dataIssues = payload;
     },
+    clicked: (payload: string | null) => {
+      this.clicked = payload;
+    },
     sync: (payload: SyncStatus) => {
       this.sync = payload;
     },
@@ -156,6 +161,7 @@ class Live {
       this.tyres ??= current.tyres;
       this.weekend ??= current.weekend;
       this.sessionType ??= current.sessionType;
+      this.clicked ??= current.clicked;
       this.sync ??= sync;
       if (this.away.state === "off") this.away = normalizeAway(away);
     })().catch((e) => console.error("could not follow the live data", e));

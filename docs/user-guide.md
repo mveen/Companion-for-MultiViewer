@@ -66,6 +66,13 @@ restart**, and only when it is signed with the project's own key.
   switch still pays off per driver, and who gambled first.
 - **Director**: puts one MultiViewer onboard on the most exciting moment by itself.
 
+### Click a driver
+
+Click a name and that driver lights up in every window: a strip in his team colour, or a line under his name in a row
+about others. **My driver** shows him too, until you click him again or press **✕ Clicked** there. If no My driver window
+is open, one opens for you to place. With more of them, the first one changes, unless one shows him already. In Moments and
+in the table of Long runs a click does something else, so there he only lights up.
+
 ### Pit stops
 
 - **Stops** lists every stop, newest first: lap, time in the pit lane, tyres, and the position before and after. A time
@@ -189,7 +196,7 @@ the key again to stop and return.
 
 ### Moving and locking
 
-Click a window to unlock it (in one with buttons, its title bar), then drag it or its edges; press Esc or Done to lock it
+Click a window to unlock it, but not on a name (in one with buttons, its title bar), then drag it or its edges; press Esc or Done to lock it
 again. A window also catches clicks where it is transparent.
 
 Right-click a window for **Reload** and **Always on top**, and in a My driver window for **Switch driver**. **Cmd+W** closes
@@ -250,7 +257,8 @@ without an app. It is off until you switch it on.
 
 The buttons at the bottom always stay: 10 seconds back, pause or play, 10 seconds forward, and **…** for the rest, such as
 skipping a red flag, the [Director](#director) and **Step away**. Swipe between your driver, the battles, where everyone
-rejoins, and the moments. Tap a moment to see it on all screens, or the driver's name to follow another one. On its side,
+rejoins, and the moments. Tap a moment to see it on all screens, or the driver's name to follow another one. Tap a name
+in the battles or the rejoin list to [light him up](#click-a-driver) in the windows. On its side,
 the phone shows two pages next to each other. Rewinding and jumping only work in a replay.
 
 If the page does not open:

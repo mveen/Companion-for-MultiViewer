@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { driverName, driverRow } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
@@ -6,7 +7,6 @@
   import { penaltiesOf } from "../../lib/penalties";
   import PenaltyTag from "../../lib/PenaltyTag.svelte";
   import { seconds } from "../../lib/race";
-  import { readableColour } from "../../lib/rcm";
   import { freeStops, neutralPhase, stopCost, type FreeStop } from "../../lib/safetyCar";
   import PitLossLine from "./PitLossLine.svelte";
   import { settings } from "../../lib/settings.svelte";
@@ -198,8 +198,6 @@
       ? i18n.t("driver.lap", { lap: field.lap, total: field.totalLaps })
       : "",
   );
-
-  const colour = (c: string) => (c ? readableColour(c) : "inherit");
 </script>
 
 <Panel label="pits" name={i18n.t("window.pits")} min={MIN} right={lapText} scale={[46, 20]} interactive>
@@ -228,9 +226,9 @@
         </thead>
         <tbody>
           {#each scRows as r (r.number)}
-            <tr class={{ mine: settings.value.drivers.includes(r.number) }}>
+            <tr class={{ mine: settings.value.drivers.includes(r.number) }} {...driverRow(r.number, r.colour)}>
               <td>P{r.position}</td>
-              <td><b class="name" style="color: {colour(r.colour)}">{name(r)}</b><PenaltyTag seconds={r.penalty} /></td>
+              <td><b class="name" {...driverName(r.number, r.colour)}>{name(r)}</b><PenaltyTag seconds={r.penalty} /></td>
               <td>
                 <span class="tyres">
                   {#if r.compound}<Tyre compound={r.compound} />{/if}
@@ -239,7 +237,7 @@
               </td>
               <td><b>{r.rejoin === null ? "–" : `P${r.rejoin}`}</b></td>
               <td>
-                {#if r.behind}<b style="color: {colour(r.behind.colour)}">{name(r.behind)}</b> <span class="muted">+{seconds(r.behind.margin)} s</span>{:else}<span class="muted">–</span>{/if}
+                {#if r.behind}<b {...driverName(r.behind.number, r.behind.colour)}>{name(r.behind)}</b> <span class="muted">+{seconds(r.behind.margin)} s</span>{:else}<span class="muted">–</span>{/if}
               </td>
               <td class="wide">
                 <span class="scv {r.verdict}">{verdictText(r)}</span>
@@ -273,9 +271,9 @@
           <tbody>
             {#each stops as s, i (s.id)}
               {const note = $derived(notes.get(s.id))}
-              <tr class={{ newest: i === 0 }}>
+              <tr class={{ newest: i === 0 }} {...driverRow(s.number, s.colour)}>
                 <td class="muted">{s.lap}</td>
-                <td><b class="name" style="color: {colour(s.colour)}">{s.name || s.tla || s.number}</b></td>
+                <td><b class="name" {...driverName(s.number, s.colour)}>{s.name || s.tla || s.number}</b></td>
                 <td class="lane {note?.kind === 'fastest' ? 'good' : note?.kind === 'slow' ? 'bad' : ''}">
                   {lane(s)}
                   {#if s.stationary !== null}<small>{i18n.t("pits.stationary", { s: seconds(s.stationary) })}</small>{/if}
@@ -324,7 +322,7 @@
           <div class="pair">
             {#each [duel.attacker, duel.defender] as d, i (d.number)}
               <div class={{ right: i === 1 }}>
-                <b class="name" style="color: {colour(d.colour)}">{d.name || name(d)}</b>
+                <b class="name" {...driverName(d.number, d.colour)}>{d.name || name(d)}</b>
                 <small>
                   {d.lap === null ? i18n.t("pits.notPitted") : i18n.t("pits.pitted", { lap: d.lap })}
                   {#if d.compound}· <Tyre compound={d.compound} />{/if}
@@ -357,11 +355,11 @@
         {#if projectionNote}
           <p class="empty">{projectionNote}</p>
         {:else if projection && me}
-          <b class="name big" style="color: {colour(me.colour)}">{me.tla || me.number}</b>
+          <b class="name big" {...driverName(me.number, me.colour)}>{me.tla || me.number}</b>
           <div class="rejoin"><span class="muted">{i18n.t("pits.rejoins")}</span> <b>P{projection.position}</b></div>
           <div>
             {#if projection.ahead}
-              <b style="color: {colour(projection.ahead.colour)}">{projection.ahead.tla}</b>
+              <b {...driverName(projection.ahead.number, projection.ahead.colour)}>{projection.ahead.tla}</b>
               {i18n.t("pits.carAhead", { s: seconds(projection.ahead.margin) })}
             {:else}
               <span class="muted">{i18n.t("pits.nobodyAhead")}</span>
@@ -369,7 +367,7 @@
           </div>
           <div>
             {#if projection.behind}
-              <b style="color: {colour(projection.behind.colour)}">{projection.behind.tla}</b>
+              <b {...driverName(projection.behind.number, projection.behind.colour)}>{projection.behind.tla}</b>
               {i18n.t("pits.carBehind", { s: seconds(projection.behind.margin) })}
             {:else}
               <span class="muted">{i18n.t("pits.nobodyBehind")}</span>
