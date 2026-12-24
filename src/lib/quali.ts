@@ -88,6 +88,8 @@ export function nowFor(car: QualiCar): Now {
       return { kind: "stopped" };
     case "unknown":
       return { kind: "none" };
+    case "lap":
+      break;
   }
   const done: number[] = [];
   for (const s of car.sectors) {

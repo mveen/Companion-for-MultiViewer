@@ -8,7 +8,7 @@
 use crate::{placement, profile_windows, storage, window_menu, windows, zoom};
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
@@ -54,14 +54,28 @@ pub fn read_settings_files(app: AppHandle) -> Result<BTreeMap<String, String>, S
     // First save what is still only in memory (windows in placement mode,
     // the size of this window), so that the backup is what you see now.
     placement::save_all_placing(&app);
-    let dir = folder(&app)?;
-    let mut out = BTreeMap::new();
+    Ok(read_all(&folder(&app)?))
+}
+
+fn read_all(dir: &Path) -> BTreeMap<String, String> {
+    FILES.iter().filter_map(|name| Some((name.to_string(), std::fs::read_to_string(dir.join(name)).ok()?))).collect()
+}
+
+/// Makes the settings files in `dir` exactly those from the backup. A file that is not in
+/// the backup is removed: then the default applies.
+fn replace_all(dir: &Path, files: &BTreeMap<String, String>) -> Result<(), String> {
     for name in FILES {
-        if let Ok(text) = std::fs::read_to_string(dir.join(name)) {
-            out.insert(name.to_string(), text);
+        let path = dir.join(name);
+        match files.get(name) {
+            Some(text) => storage::write_atomic(&path, text).map_err(|e| e.to_string())?,
+            None => match std::fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.to_string()),
+            },
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Asks where the backup should go and writes it there. Gives back the file
@@ -98,15 +112,19 @@ pub async fn open_backup(app: AppHandle, filter: String) -> Result<Option<Opened
     }
     let Some(chosen) = dialog.blocking_pick_file() else { return Ok(None) };
     let path = chosen.into_path().map_err(|e| e.to_string())?;
-    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    read_chosen(&path).map(Some)
+}
+
+fn read_chosen(path: &Path) -> Result<Opened, String> {
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size as usize > MAX_BYTES {
         return Err("tooLarge".into());
     }
-    let text = std::fs::read_to_string(&path).map_err(|_| "notBackup".to_string())?;
-    Ok(Some(Opened { name: file_name(&path), text }))
+    let text = std::fs::read_to_string(path).map_err(|_| "notBackup".to_string())?;
+    Ok(Opened { name: file_name(path), text })
 }
 
-fn file_name(path: &std::path::Path) -> String {
+fn file_name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
@@ -121,17 +139,7 @@ pub async fn apply_backup(app: AppHandle, files: BTreeMap<String, String>) -> Re
     // Windows in placement mode would save their current position when locked,
     // over the restored one: turn that mode off without saving.
     placement::cancel_all_placing(&app);
-    for name in FILES {
-        let path = dir.join(name);
-        match files.get(name) {
-            Some(text) => storage::write_atomic(&path, text).map_err(|e| e.to_string())?,
-            None => match std::fs::remove_file(&path) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e.to_string()),
-            },
-        }
-    }
+    replace_all(&dir, &files)?;
     // The same steps as at start, now with the restored files.
     placement::restore(&app);
     window_menu::restore(&app);
@@ -180,5 +188,58 @@ mod tests {
         assert!(check(&files(&[("zoom.json", "{not json")])).is_err());
         let big = format!("\"{}\"", "x".repeat(MAX_BYTES));
         assert!(check(&files(&[("zoom.json", &big)])).is_err());
+    }
+
+    fn test_folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("companion-backup-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn restoring_gives_exactly_what_was_exported_and_leaves_the_keys_alone() {
+        let dir = test_folder("restore");
+        let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        write("zoom.json", r#"{"config":1.1}"#);
+        write("window-setups.json", "[]");
+        write("phone.json", "the key of the phone");
+        write("hue-bridge.json", "the key of the lights");
+        let exported = read_all(&dir);
+        assert_eq!(exported, files(&[("zoom.json", r#"{"config":1.1}"#), ("window-setups.json", "[]")]));
+
+        // Changed afterwards, and something new that the backup does not have.
+        write("zoom.json", r#"{"config":2}"#);
+        write("always-on-top.json", "{}");
+        replace_all(&dir, &exported).unwrap();
+        assert_eq!(read_all(&dir), exported);
+        assert_eq!(std::fs::read_to_string(dir.join("phone.json")).unwrap(), "the key of the phone");
+        assert_eq!(std::fs::read_to_string(dir.join("hue-bridge.json")).unwrap(), "the key of the lights");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_settings_file_that_cannot_be_replaced_is_reported() {
+        let dir = test_folder("blocked");
+        // A folder in the place of the file: neither writing nor removing works.
+        std::fs::create_dir(dir.join("zoom.json")).unwrap();
+        assert!(replace_all(&dir, &files(&[("zoom.json", "{}")])).is_err());
+        assert!(replace_all(&dir, &BTreeMap::new()).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_chosen_file_that_is_no_backup_is_refused_before_it_is_read() {
+        let dir = test_folder("chosen");
+        let write = |name: &str, bytes: &[u8]| {
+            std::fs::write(dir.join(name), bytes).unwrap();
+            read_chosen(&dir.join(name))
+        };
+        let opened = write("My settings.json", b"{}").unwrap();
+        assert_eq!((opened.name.as_str(), opened.text.as_str()), ("My settings.json", "{}"));
+        assert_eq!(write("film.json", &vec![b' '; MAX_BYTES + 1]).err().unwrap(), "tooLarge");
+        assert_eq!(write("photo.json", &[0xff, 0xd8, 0xff]).err().unwrap(), "notBackup");
+        assert!(read_chosen(&dir.join("settings.json")).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

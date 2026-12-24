@@ -132,6 +132,7 @@ export function edgeResize(node: HTMLElement, options: { edge: Edge; min: Size }
       start = null;
     }
   }
+  const onDown = (event: PointerEvent) => void down(event);
   function move(event: PointerEvent) {
     if (!start) return;
     pending = nextBounds(start.bounds, event.screenX - start.x, event.screenY - start.y, edge, min);
@@ -142,7 +143,7 @@ export function edgeResize(node: HTMLElement, options: { edge: Edge; min: Size }
     if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId);
   }
 
-  node.addEventListener("pointerdown", down);
+  node.addEventListener("pointerdown", onDown);
   node.addEventListener("pointermove", move);
   node.addEventListener("pointerup", up);
   node.addEventListener("pointercancel", up);
@@ -153,7 +154,7 @@ export function edgeResize(node: HTMLElement, options: { edge: Edge; min: Size }
     },
     destroy() {
       cancelAnimationFrame(frame);
-      node.removeEventListener("pointerdown", down);
+      node.removeEventListener("pointerdown", onDown);
       node.removeEventListener("pointermove", move);
       node.removeEventListener("pointerup", up);
       node.removeEventListener("pointercancel", up);

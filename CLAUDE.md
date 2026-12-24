@@ -14,7 +14,8 @@ miss. The rest is in the documentation:
 
 ## Checks before a pull request
 
-- `npm run verify` runs everything; GitHub Actions runs the same. Mac-only code
+- `npm run verify` runs everything; GitHub Actions runs the same, and starts the real app
+  (`npm run app-check`, Linux only). Mac-only code
   (`#[cfg(target_os = "macos")]`) is only compiled on a Mac, by `npm run dmg`.
 - Never build or publish a release unless the owner asks. Publishing is always done by
   hand, on the Mac.

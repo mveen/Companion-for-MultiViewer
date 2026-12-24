@@ -48,7 +48,7 @@ class SettingsStore {
       ]);
       if (!alive) unlisten.forEach((fn) => fn());
       else stop = unlisten;
-    })();
+    })().catch((e) => console.error("could not follow the settings", e));
     return () => {
       alive = false;
       stop.forEach((fn) => fn());

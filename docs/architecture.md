@@ -139,9 +139,9 @@ Windows run under a strict Content Security Policy and may call only the command
 
 ## Building and distributing
 
-GitHub Actions checks every change on Linux. The app itself is built, signed and published by hand on a
-Mac: see [Releasing](releasing.md). The version is `0.1.<build>`, where the build number is the number
-of commits on `main`.
+GitHub Actions checks every change on Linux, and starts the app there once with a fake MultiViewer. The
+app itself is built, signed and published by hand on a Mac: see [Releasing](releasing.md). The version is
+`0.1.<build>`, where the build number is the number of commits on `main`.
 
 ## Known weak spots
 
