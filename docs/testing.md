@@ -24,10 +24,13 @@ macOS and of the real MultiViewer, is tried by hand on a Mac.
 | Mac-only code | Whether it compiles, and suspicious code, without a Mac | clippy, [`mac-check.mjs`](../tools/mac-check.mjs) | `npm run mac-check` (Linux only) |
 | The core on a Mac | clippy and the Rust tests on a Mac of GitHub | [`mac.yml`](../.github/workflows/mac.yml) | every night, if `src-tauri` changed |
 | Known vulnerabilities | npm and Rust packages | npm audit, cargo audit | every Monday |
+| Suspicious patterns | Rust, TypeScript and the workflows, but not Svelte files | CodeQL | every change and every week |
+| Secrets | A known kind of key in the code | GitHub refuses the push | every push |
+| Newer packages | npm, Rust and GitHub Actions, as pull requests to merge by hand | Dependabot | every Monday |
 | Newest Rust | Everything in `ci.yml` on `main`, also when nothing changed | [`weekly.yml`](../.github/workflows/weekly.yml) | every Monday |
 | The outside world | Services, the published version, new versions of MultiViewer | [`health.yml`](../.github/workflows/health.yml) | every day |
 
-**`npm run verify` runs everything except the two checks for Linux only and the last four.** GitHub Actions
+**`npm run verify` runs everything except the two checks for Linux only and what has a moment instead of a command.** GitHub Actions
 ([`ci.yml`](../.github/workflows/ci.yml)) does the same for every pull request and every change on
 `main`, and those two as well. All of that runs on Linux, so a pull request never waits for a Mac.
 
@@ -147,6 +150,15 @@ Before a release, with a replay open:
 4. Switch desktops with a few windows open.
 5. If they changed: phone, lights, Director, import and export.
 6. Install the update over the previous version from within the app.
+
+## Regular checks by hand
+
+| How often | Check |
+| --- | --- |
+| A new version of MultiViewer | [What the issue asks](#the-daily-check), and [new recordings](#the-made-up-recordings-and-what-they-miss). The old player of MultiViewer disappears on 1 February 2027 |
+| Every two months | Are the scheduled checks still on? GitHub stops them after 60 days without activity |
+| Every three months | Can the signing key still be restored from its [backup](releasing.md#the-key)? |
+| Before every season | Pit loss per circuit, new circuits, changed F1 rules and the terms of the [data sources](data-sources.md) |
 
 ## What is not covered
 
