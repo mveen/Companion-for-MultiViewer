@@ -17,8 +17,7 @@ at the start of every task.
 
 ## Language
 
-- Names, comments, commits and pull requests are in **British English**. Part of the comments, mainly in
-  the Rust core, is still in Dutch; those are being translated (see the [backlog](backlog.md)).
+- Names, comments, commits and pull requests are in **British English**.
 - A comment says **why**, or what surprised us; not what the code already says.
 - Each file starts with a few lines on what it is for and what it does not do.
 - Use the same words as the app: *window*, *setup*, *settings window*, *step away*.

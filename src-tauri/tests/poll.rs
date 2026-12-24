@@ -1,5 +1,5 @@
-//! Integratietest: de echte verbindingslogica tegen een nagebootste
-//! MultiViewer-server (gewone TCP-server, geen Tauri nodig).
+//! Integration test: the real connection logic against a fake
+//! MultiViewer server (ordinary TCP server, no Tauri needed).
 
 use companion_for_multiviewer_lib::positions;
 use companion_for_multiviewer_lib::client::{
@@ -17,22 +17,22 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-/// Wat de nagebootste server antwoordt.
+/// What the fake server answers.
 #[derive(Clone)]
 enum Mode {
-    /// Antwoord met dit JSON-lichaam, HTTP 200.
+    /// Answer with this JSON body, HTTP 200.
     Body(Value),
-    /// GraphQL-fout zodra naar de spelerklok wordt gevraagd; anders dit lichaam.
+    /// GraphQL error as soon as the player clock is asked for; otherwise this body.
     NoClock(Value),
-    /// Als de echte MultiViewer (HTTP 400) die de nieuwe naam van de klok niet kent.
+    /// Like the real MultiViewer (HTTP 400) that does not know the new name of the clock.
     OldClock(Value),
-    /// GraphQL-fout zodra naar `TimingStats` wordt gevraagd; anders dit lichaam.
+    /// GraphQL error as soon as `TimingStats` is asked for; otherwise this body.
     NoStats(Value),
-    /// De losse vraag naar de pitstraattijden duurt lang; de rest krijgt meteen dit lichaam.
+    /// The separate question for the pit lane times takes long; the rest gets this body at once.
     SlowPits(Value),
-    /// HTTP-foutcode.
+    /// HTTP error code.
     Status(u16),
-    /// Verbinding meteen verbreken (MultiViewer niet bereikbaar).
+    /// Drop the connection at once (MultiViewer not reachable).
     Close,
 }
 
@@ -42,7 +42,7 @@ async fn start_server(mode: SharedMode) -> String {
     start_logged_server(mode).await.0
 }
 
-/// Zoals `start_server`, en onthoudt elk ontvangen verzoek (met lichaam) en wanneer.
+/// Like `start_server`, and remembers every request received (with body) and when.
 async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -55,9 +55,9 @@ async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
             let seen = seen.clone();
             tokio::spawn(async move {
                 if matches!(mode, Mode::Close) {
-                    return; // socket wordt gesloten bij het verlaten van dit blok
+                    return; // socket is closed on leaving this block
                 }
-                // Lees het hele verzoek (koptekst + lichaam), zodat de client niet vastloopt.
+                // Read the whole request (header + body), so that the client does not get stuck.
                 let mut buf = Vec::new();
                 let mut chunk = [0u8; 2048];
                 loop {
@@ -111,7 +111,7 @@ async fn start_logged_server(mode: SharedMode) -> (String, RequestLog) {
 
 type RequestLog = Arc<Mutex<Vec<(Instant, String)>>>;
 
-/// Legt alle events vast die de verbindingslogica verstuurt.
+/// Records all events that the connection logic sends.
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<(String, Value)>>>);
 
@@ -144,7 +144,7 @@ async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
-    panic!("time-out terwijl er gewacht werd op: {what}");
+    panic!("timed out while waiting for: {what}");
 }
 
 fn state_with(track_code: &str, messages: Vec<&str>) -> Value {
@@ -173,39 +173,39 @@ async fn follows_multiviewer_through_all_situations() {
         Duration::from_millis(40),
     ));
 
-    // 1. Gegevens ontvangen.
-    wait_until("verbonden met gegevens", || {
+    // 1. Receiving data.
+    wait_until("connected with data", || {
         let s = shared.lock().unwrap();
         s.connection == Some(ConnectionState::Connected)
             && s.snapshot.as_ref().map(|x| x.track) == Some(TrackState::AllClear)
     })
     .await;
 
-    // 2. Berichten die er al waren worden niet opnieuw getoond; zonder wijziging geen extra events.
+    // 2. Messages that were already there are not shown again; without a change no extra events.
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert_eq!(recorder.count("connection"), 1);
     assert_eq!(recorder.count("snapshot"), 1);
     assert_eq!(recorder.count("raceControl"), 0);
 
-    // 3. Een nieuw bericht komt precies één keer door, samen met de nieuwe baanstatus.
+    // 3. A new message comes through exactly once, together with the new track status.
     *mode.lock().unwrap() = Mode::Body(state_with("2", vec!["FIRST", "SECOND"]));
-    wait_until("nieuw bericht", || recorder.count("raceControl") == 1).await;
+    wait_until("new message", || recorder.count("raceControl") == 1).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(recorder.count("raceControl"), 1);
     assert_eq!(recorder.count("snapshot"), 2);
     assert_eq!(recorder.last("raceControl").unwrap()["message"], json!("SECOND"));
     assert_eq!(recorder.last("raceControl").unwrap()["kind"], json!("other"));
 
-    // 4. Terugspoelen toont niets; opnieuw voorbij het bericht wel weer.
+    // 4. Scrubbing back shows nothing; passing the message again does show it again.
     *mode.lock().unwrap() = Mode::Body(state_with("1", vec!["FIRST"]));
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(recorder.count("raceControl"), 1);
     *mode.lock().unwrap() = Mode::Body(state_with("1", vec!["FIRST", "SECOND"]));
-    wait_until("opnieuw getoond na terugspoelen", || recorder.count("raceControl") == 2).await;
+    wait_until("shown again after scrubbing back", || recorder.count("raceControl") == 2).await;
 
-    // 5. Twee berichten tegelijk: beide komen door, in volgorde.
+    // 5. Two messages at once: both come through, in order.
     *mode.lock().unwrap() = Mode::Body(state_with("1", vec!["FIRST", "SECOND", "THIRD", "FOURTH"]));
-    wait_until("twee nieuwe berichten", || recorder.count("raceControl") == 4).await;
+    wait_until("two new messages", || recorder.count("raceControl") == 4).await;
     let events = recorder.0.lock().unwrap().clone();
     let texts: Vec<String> = events
         .iter()
@@ -214,18 +214,18 @@ async fn follows_multiviewer_through_all_situations() {
         .collect();
     assert_eq!(texts, vec!["SECOND", "SECOND", "THIRD", "FOURTH"]);
 
-    // 6. MultiViewer draait, maar er is geen sessie.
+    // 6. MultiViewer is running, but there is no session.
     *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
-    wait_until("wachten op sessie", || {
+    wait_until("waiting for session", || {
         let s = shared.lock().unwrap();
         s.connection == Some(ConnectionState::WaitingForSession) && s.snapshot.is_none()
     })
     .await;
     assert_eq!(recorder.last("snapshot").unwrap(), Value::Null);
 
-    // 7. MultiViewer niet bereikbaar.
+    // 7. MultiViewer not reachable.
     *mode.lock().unwrap() = Mode::Close;
-    wait_until("verbinding verbroken", || {
+    wait_until("connection lost", || {
         matches!(
             shared.lock().unwrap().connection,
             Some(ConnectionState::Disconnected { .. })
@@ -233,9 +233,9 @@ async fn follows_multiviewer_through_all_situations() {
     })
     .await;
 
-    // 8. Herstel: de berichten van de nieuwe sessie zijn het nieuwe beginpunt, dus niet "nieuw".
+    // 8. Recovery: the messages of the new session are the new starting point, so not "new".
     *mode.lock().unwrap() = Mode::Body(state_with("4", vec!["BACK"]));
-    wait_until("hersteld", || {
+    wait_until("recovered", || {
         let s = shared.lock().unwrap();
         s.connection == Some(ConnectionState::Connected)
             && s.snapshot.as_ref().map(|x| x.track) == Some(TrackState::SafetyCar)
@@ -259,7 +259,7 @@ async fn reports_http_errors_and_graphql_errors() {
         Duration::from_millis(40),
     ));
 
-    wait_until("HTTP 500 gemeld", || {
+    wait_until("HTTP 500 reported", || {
         matches!(
             &shared.lock().unwrap().connection,
             Some(ConnectionState::Disconnected { reason }) if reason.contains("500")
@@ -268,18 +268,18 @@ async fn reports_http_errors_and_graphql_errors() {
     .await;
 
     *mode.lock().unwrap() = Mode::Body(json!({ "errors": [{ "message": "boom" }] }));
-    wait_until("GraphQL-fout gemeld", || {
+    wait_until("GraphQL error reported", || {
         matches!(
             &shared.lock().unwrap().connection,
             Some(ConnectionState::Disconnected { reason }) if reason.contains("GraphQL") && reason.contains("boom")
         )
     })
     .await;
-    // MultiViewer antwoordt, maar weigert de vraag: het instellingenvenster moet dat melden.
+    // MultiViewer answers, but refuses the question: the settings window must report that.
     assert_eq!(shared.lock().unwrap().data_issues, vec![Issue::Query]);
 
     *mode.lock().unwrap() = Mode::Status(500);
-    wait_until("melding weer weg als MultiViewer helemaal niet antwoordt", || {
+    wait_until("report gone again when MultiViewer does not answer at all", || {
         shared.lock().unwrap().data_issues.is_empty()
     })
     .await;
@@ -324,8 +324,8 @@ async fn sector_overview_follows_flags_and_replay_seeking() {
         Duration::from_millis(40),
     ));
 
-    // 1. Twee sectoren met een vlag.
-    wait_until("twee gevlagde sectoren", || {
+    // 1. Two sectors with a flag.
+    wait_until("two flagged sectors", || {
         shared
             .lock()
             .unwrap()
@@ -343,17 +343,17 @@ async fn sector_overview_follows_flags_and_replay_seeking() {
         assert_eq!((o.flagged[1].sector, o.flagged[1].flag), (14, SectorFlag::Yellow));
     }
 
-    // 2. Zonder wijziging geen extra events.
+    // 2. Without a change no extra events.
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(recorder.count("sectors"), 1);
 
-    // 3. Sector 14 wordt weer vrij.
+    // 3. Sector 14 becomes clear again.
     *mode.lock().unwrap() = Mode::Body(state_with_sector_flags(vec![
         yellow14.clone(),
         double7.clone(),
         clear14,
     ]));
-    wait_until("sector 14 vrij", || {
+    wait_until("sector 14 clear", || {
         shared
             .lock()
             .unwrap()
@@ -365,24 +365,24 @@ async fn sector_overview_follows_flags_and_replay_seeking() {
     .await;
     assert_eq!(recorder.count("sectors"), 2);
 
-    // 4. Terugspoelen: alleen het eerste bericht bestaat nog.
+    // 4. Scrubbing back: only the first message still exists.
     *mode.lock().unwrap() = Mode::Body(state_with_sector_flags(vec![yellow14]));
-    wait_until("teruggespoeld", || {
+    wait_until("scrubbed back", || {
         let s = shared.lock().unwrap();
         let o = s.sectors.as_ref();
         o.map(|o| o.flagged.len()) == Some(1) && o.map(|o| o.flagged[0].sector) == Some(14)
     })
     .await;
 
-    // 5. Geen sessie: overzicht verdwijnt.
+    // 5. No session: the overview disappears.
     *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
-    wait_until("geen overzicht zonder sessie", || shared.lock().unwrap().sectors.is_none()).await;
+    wait_until("no overview without a session", || shared.lock().unwrap().sectors.is_none()).await;
     assert_eq!(recorder.last("sectors").unwrap(), Value::Null);
 
     task.abort();
 }
 
-// --- sectoren van de baan ---
+// --- sectors of the circuit ---
 
 fn state_on_circuit(key: u32, start_date: &str, items: Vec<Value>) -> Value {
     json!({ "data": { "f1LiveTimingState": {
@@ -399,7 +399,7 @@ fn circuit_body(count: u32) -> Value {
     json!({ "marshalSectors": sectors, "circuitKey": 55 })
 }
 
-/// Zoals `start_server`, maar telt de verzoeken en onthoudt het laatste pad.
+/// Like `start_server`, but counts the requests and remembers the last path.
 async fn start_counting_server(body: Value) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -454,17 +454,17 @@ async fn sector_total_comes_from_the_circuit_data_and_is_fetched_once() {
         circuit_url,
     ));
 
-    wait_until("sectortotaal uit de baandata", || {
+    wait_until("sector total from the circuit data", || {
         shared.lock().unwrap().sectors.as_ref().and_then(|o| o.total) == Some(19)
     })
     .await;
-    // Het overzicht blijft ondertussen gewoon de vlaggen volgen.
+    // Meanwhile the overview simply keeps following the flags.
     assert_eq!(shared.lock().unwrap().sectors.as_ref().unwrap().flagged.len(), 1);
 
-    // Nog even doorpollen: de baan wordt niet opnieuw opgehaald.
+    // Keep polling a little longer: the circuit is not fetched again.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let seen = requests.lock().unwrap().clone();
-    assert_eq!(seen.len(), 1, "baandata moet één keer worden opgehaald: {seen:?}");
+    assert_eq!(seen.len(), 1, "circuit data must be fetched once: {seen:?}");
     assert!(seen[0].starts_with("GET /api/v1/circuits/55/2025 "), "{seen:?}");
 
     task.abort();
@@ -489,9 +489,9 @@ async fn session_circuit_is_shared_once_and_survives_losing_multiviewer() {
         "http://127.0.0.1:1/api/v1/circuits".to_string(),
     ));
 
-    wait_until("baan van de sessie", || shared.lock().unwrap().circuit == Some(10)).await;
+    wait_until("circuit of the session", || shared.lock().unwrap().circuit == Some(10)).await;
     *mode.lock().unwrap() = Mode::Close;
-    wait_until("verbinding weg", || {
+    wait_until("connection gone", || {
         matches!(shared.lock().unwrap().connection, Some(ConnectionState::Disconnected { .. }))
     })
     .await;
@@ -516,14 +516,14 @@ async fn the_session_type_is_sent_once_per_session() {
         "http://127.0.0.1:1/api/v1/circuits".to_string(),
     ));
 
-    wait_until("soort sessie", || recorder.count("sessionType") == 1).await;
+    wait_until("kind of session", || recorder.count("sessionType") == 1).await;
     tokio::time::sleep(Duration::from_millis(150)).await;
-    assert_eq!(recorder.count("sessionType"), 1, "zelfde sessie: niet opnieuw");
+    assert_eq!(recorder.count("sessionType"), 1, "same session: not again");
     assert_eq!(recorder.last("sessionType").unwrap()["kind"], "race");
 
-    // Een andere sessie (andere starttijd) wordt opnieuw gemeld.
+    // Another session (another start time) is reported again.
     *mode.lock().unwrap() = Mode::Body(state_on_circuit(10, "2026-03-08T04:00:00", vec![]));
-    wait_until("nieuwe sessie", || recorder.count("sessionType") == 2).await;
+    wait_until("new session", || recorder.count("sessionType") == 2).await;
     assert_eq!(shared.lock().unwrap().session_type.as_ref().unwrap().kind, "race");
 
     task.abort();
@@ -537,7 +537,7 @@ async fn unreachable_circuit_data_does_not_disturb_the_rest() {
         vec![],
     ))));
     let url = start_server(mode).await;
-    // Niets luistert op dit adres: de baandata is niet bereikbaar.
+    // Nothing listens on this address: the circuit data is not reachable.
     let dead = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let dead_url = format!("http://{}/api/v1/circuits", dead.local_addr().unwrap());
     drop(dead);
@@ -552,7 +552,7 @@ async fn unreachable_circuit_data_does_not_disturb_the_rest() {
         dead_url,
     ));
 
-    wait_until("overzicht zonder baandata", || shared.lock().unwrap().sectors.is_some()).await;
+    wait_until("overview without circuit data", || shared.lock().unwrap().sectors.is_some()).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let state = shared.lock().unwrap();
     assert_eq!(state.connection, Some(ConnectionState::Connected));
@@ -584,21 +584,21 @@ async fn the_shape_of_the_circuit_and_the_cars_on_it_reach_the_window_that_asks(
         CrashConfig::default(),
         circuit_url,
     ));
-    wait_until("baanvorm", || shared.lock().unwrap().track_shape.is_some()).await;
+    wait_until("track shape", || shared.lock().unwrap().track_shape.is_some()).await;
     tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(recorder.count("trackShape"), 1);
-    // Niemand vroeg nog om de auto's.
+    // Nobody asked for the cars yet.
     assert_eq!(recorder.count("positions"), 0);
 
     positions::set_wanted(true);
-    wait_until("autoposities", || shared.lock().unwrap().positions.is_some()).await;
+    wait_until("car positions", || shared.lock().unwrap().positions.is_some()).await;
     assert_eq!(recorder.last("positions").unwrap()["cars"], json!([{ "number": "16", "x": 1537, "y": 2714 }]));
     positions::set_wanted(false);
-    wait_until("geen posities meer", || shared.lock().unwrap().positions.is_none()).await;
+    wait_until("no more positions", || shared.lock().unwrap().positions.is_none()).await;
     task.abort();
 }
 
-// --- crashdetectie ---
+// --- crash detection ---
 
 fn crash_body(utc: u32, speed: f64) -> Value {
     json!({ "data": { "f1LiveTimingState": {
@@ -614,7 +614,7 @@ fn crash_body(utc: u32, speed: f64) -> Value {
     } } })
 }
 
-/// Zet `times` keer een nieuwe meting klaar, iets sneller dan de poll-interval (40 ms).
+/// Puts a new measurement ready `times` times, slightly faster than the poll interval (40 ms).
 async fn drive(mode: &SharedMode, counter: &mut u32, speed: f64, times: u32) {
     for _ in 0..times {
         *counter += 1;
@@ -646,36 +646,37 @@ async fn a_stopped_car_is_reported_once_and_disappears_after_the_display_time() 
     ));
     let mut n = 0;
 
-    // 1. Normaal rijden: geen melding.
+    // 1. Driving normally: no alert.
     drive(&mode, &mut n, 250.0, 12).await;
     assert!(shared.lock().unwrap().crashes.is_empty());
     assert_eq!(recorder.count("crashes"), 0);
 
-    // 2. Stilvallen: na enkele metingen verschijnt de coureur.
+    // 2. Coming to a stop: after a few measurements the driver appears.
     drive(&mode, &mut n, 0.0, 2).await;
-    assert!(shared.lock().unwrap().crashes.is_empty(), "te vroeg gemeld");
+    assert!(shared.lock().unwrap().crashes.is_empty(), "reported too early");
     drive(&mode, &mut n, 0.0, 4).await;
-    wait_until("melding", || shared.lock().unwrap().crashes.len() == 1).await;
+    wait_until("alert", || shared.lock().unwrap().crashes.len() == 1).await;
     let event = recorder.last("crashes").unwrap();
     assert_eq!(event[0]["name"], json!("Max VERSTAPPEN"));
     assert_eq!(event[0]["tla"], json!("VER"));
     assert_eq!(event[0]["color"], json!("#3671C6"));
     assert_eq!(event[0]["id"], json!(1));
 
-    // 3. Na de weergavetijd is hij weg, en hij komt niet terug zolang de auto stilstaat.
+    // 3. After the display time the driver is gone, and does not come back while the car
+    // stands still.
     drive(&mode, &mut n, 0.0, 25).await;
-    wait_until("melding verdwenen", || shared.lock().unwrap().crashes.is_empty()).await;
+    wait_until("alert gone", || shared.lock().unwrap().crashes.is_empty()).await;
     drive(&mode, &mut n, 0.0, 25).await;
     assert!(shared.lock().unwrap().crashes.is_empty());
-    assert_eq!(recorder.count("crashes"), 2); // verschijnen + verdwijnen
-    // In het veld (My driver) blijft hij stilstaan tot hij wegrijdt.
+    assert_eq!(recorder.count("crashes"), 2); // appearing + disappearing
+    // In the field (My driver) the car stays stopped until it drives off.
     let stopped = || shared.lock().unwrap().field.as_ref().is_some_and(|f| f.cars[0].stopped);
-    wait_until("stil in het veld", stopped).await;
+    wait_until("stopped in the field", stopped).await;
 
-    // 4. Weer rijden en opnieuw stilvallen: een nieuwe melding met een nieuw nummer.
+    // 4. Driving again and coming to a stop again: a new alert with a new number.
     drive(&mode, &mut n, 250.0, 8).await;
     drive(&mode, &mut n, 0.0, 8).await;
-    wait_until("tweede melding", || shared.lock().unwrap().crashes.len() == 1).await;
+    wait_until("second alert", || shared.lock().unwrap().crashes.len() == 1).await;
     assert_eq!(recorder.last("crashes").unwrap()[0]["id"], json!(2));
 
     task.abort();
@@ -697,17 +698,17 @@ async fn alerts_are_cleared_when_multiviewer_goes_away_or_has_no_session() {
 
     drive(&mode, &mut n, 250.0, 8).await;
     drive(&mode, &mut n, 0.0, 8).await;
-    wait_until("melding", || shared.lock().unwrap().crashes.len() == 1).await;
+    wait_until("alert", || shared.lock().unwrap().crashes.len() == 1).await;
 
     *mode.lock().unwrap() = Mode::Body(json!({ "data": { "f1LiveTimingState": null } }));
-    wait_until("gewist zonder sessie", || shared.lock().unwrap().crashes.is_empty()).await;
+    wait_until("cleared without a session", || shared.lock().unwrap().crashes.is_empty()).await;
 
     drive(&mode, &mut n, 250.0, 8).await;
     drive(&mode, &mut n, 0.0, 8).await;
-    wait_until("weer een melding", || shared.lock().unwrap().crashes.len() == 1).await;
+    wait_until("an alert again", || shared.lock().unwrap().crashes.len() == 1).await;
 
     *mode.lock().unwrap() = Mode::Close;
-    wait_until("gewist zonder verbinding", || shared.lock().unwrap().crashes.is_empty()).await;
+    wait_until("cleared without a connection", || shared.lock().unwrap().crashes.is_empty()).await;
 
     task.abort();
 }
@@ -759,7 +760,7 @@ async fn an_older_multiviewer_still_gives_the_clock_under_its_old_name() {
     let url = start_server(Arc::new(Mutex::new(Mode::OldClock(body)))).await;
     let shared = SharedState::default();
     let task = tokio::spawn(run_with_url(Recorder::default(), shared.clone(), url, Duration::from_millis(20)));
-    wait_until("resterende tijd", || shared.lock().unwrap().remaining.is_some()).await;
+    wait_until("remaining time", || shared.lock().unwrap().remaining.is_some()).await;
     assert_eq!(shared.lock().unwrap().connection, Some(ConnectionState::Connected));
     task.abort();
 }
@@ -799,10 +800,10 @@ async fn a_short_hiccup_keeps_the_alert_but_a_long_outage_clears_it() {
     let mut n = 0;
     drive(&mode, &mut n, 250.0, 8).await;
     drive(&mode, &mut n, 0.0, 8).await;
-    wait_until("melding", || shared.lock().unwrap().crashes.len() == 1).await;
+    wait_until("alert", || shared.lock().unwrap().crashes.len() == 1).await;
     let (crashes, connections) = (recorder.count("crashes"), recorder.count("connection"));
 
-    // Een halve seconde fouten: niets verandert, ook niet daarna.
+    // Half a second of errors: nothing changes, not afterwards either.
     *mode.lock().unwrap() = Mode::Status(500);
     tokio::time::sleep(Duration::from_millis(500)).await;
     drive(&mode, &mut n, 0.0, 20).await;
@@ -810,14 +811,14 @@ async fn a_short_hiccup_keeps_the_alert_but_a_long_outage_clears_it() {
     assert_eq!(recorder.count("connection"), connections);
     assert_eq!(shared.lock().unwrap().crashes[0].id, 1);
 
-    // Blijven de fouten, dan is de verbinding weg en de melding ook.
+    // If the errors persist, the connection is gone and so is the alert.
     *mode.lock().unwrap() = Mode::Status(500);
     let began = Instant::now();
-    wait_until("verbroken", || {
+    wait_until("lost", || {
         matches!(shared.lock().unwrap().connection, Some(ConnectionState::Disconnected { .. }))
     })
     .await;
-    assert!(began.elapsed() >= Duration::from_millis(2_900), "te snel verbroken");
+    assert!(began.elapsed() >= Duration::from_millis(2_900), "lost too soon");
     assert!(shared.lock().unwrap().crashes.is_empty());
 
     task.abort();
@@ -846,9 +847,9 @@ async fn qualifying_is_shared_and_works_without_timing_stats() {
     task.abort();
 }
 
-// --- rustiger aan zonder zichtbare overlay ---
+// --- taking it easier without a visible overlay ---
 
-/// Een `Demand` die doet wat `open` zegt, met een seintje dat de test zelf geeft.
+/// A `Demand` that does what `open` says, with a signal that the test gives itself.
 fn demand(open: &Arc<AtomicBool>, wake: &Arc<Notify>, idle: Duration) -> Demand {
     let open = open.clone();
     Demand { need: Box::new(move || Need::overlay(open.load(Ordering::SeqCst))), wake: wake.clone(), idle_interval: idle }
@@ -875,28 +876,28 @@ async fn without_a_visible_overlay_it_asks_less_and_without_car_data() {
         demand(&open, &wake, Duration::from_millis(400)),
     ));
 
-    // Verbindingsstatus, soort sessie en rijders komen er gewoon.
-    wait_until("verbonden", || {
+    // Connection status, kind of session and drivers simply arrive.
+    wait_until("connected", || {
         matches!(shared.lock().unwrap().connection, Some(ConnectionState::Connected))
     })
     .await;
-    wait_until("soort sessie", || recorder.count("sessionType") == 1).await;
-    assert!(shared.lock().unwrap().field.is_some(), "rijderslijst voor de instellingen");
+    wait_until("kind of session", || recorder.count("sessionType") == 1).await;
+    assert!(shared.lock().unwrap().field.is_some(), "driver list for the settings");
 
-    // In 1,1 s hooguit 4 verzoeken (op volle snelheid zouden het er ~50 zijn), geen CarData.
+    // In 1.1 s at most 4 requests (at full speed there would be ~50), no CarData.
     log.lock().unwrap().clear();
     tokio::time::sleep(Duration::from_millis(1100)).await;
     let idle = asks_car_data(&log);
-    assert!((2..=4).contains(&idle.len()), "verzoeken zonder overlay: {}", idle.len());
-    assert!(idle.iter().all(|asked| !asked), "geen CarData zonder overlay");
+    assert!((2..=4).contains(&idle.len()), "requests without an overlay: {}", idle.len());
+    assert!(idle.iter().all(|asked| !asked), "no CarData without an overlay");
 
-    // Overlay open: meteen (niet pas na 400 ms) weer snel en met CarData.
+    // Overlay open: fast again at once (not only after 400 ms) and with CarData.
     log.lock().unwrap().clear();
     open.store(true, Ordering::SeqCst);
     wake.notify_one();
     let opened = Instant::now();
-    wait_until("snel met CarData", || asks_car_data(&log).iter().filter(|a| **a).count() >= 5).await;
-    assert!(opened.elapsed() < Duration::from_millis(400), "na {:?}", opened.elapsed());
+    wait_until("fast with CarData", || asks_car_data(&log).iter().filter(|a| **a).count() >= 5).await;
+    assert!(opened.elapsed() < Duration::from_millis(400), "after {:?}", opened.elapsed());
 
     task.abort();
 }
@@ -915,8 +916,8 @@ async fn the_lights_get_live_data_without_any_overlay() {
             CrashConfig::default(),
             Demand { need: Box::new(need), wake: Arc::default(), idle_interval: Duration::from_secs(60) },
         ));
-        wait_until("snel, zonder overlay", || log.lock().unwrap().len() >= 6).await;
-        // De allereerste vraag kan al onderweg zijn; de snelheden alleen als de crashmelding aan staat.
+        wait_until("fast, without an overlay", || log.lock().unwrap().len() >= 6).await;
+        // The very first question may already be under way; the speeds only if the crash alert is on.
         let cars = asks_car_data(&log);
         assert_eq!(cars.last(), Some(&crashes), "{cars:?}");
         task.abort();
@@ -940,18 +941,18 @@ async fn a_crash_is_still_detected_after_an_overlay_opens() {
         demand(&open, &wake, Duration::from_millis(100)),
     ));
 
-    // Zonder overlay: een stilstaande auto geeft geen melding (geen CarData gevraagd).
+    // Without an overlay: a stationary car gives no alert (no CarData asked for).
     let mut counter = 1;
     drive(&mode, &mut counter, 200.0, 5).await;
     drive(&mode, &mut counter, 0.0, 20).await;
     assert_eq!(recorder.count("crashes"), 0);
 
-    // Crashvenster open: de detectie werkt weer zoals altijd.
+    // Crash window open: the detection works as always again.
     open.store(true, Ordering::SeqCst);
     wake.notify_one();
     drive(&mode, &mut counter, 200.0, 10).await;
     drive(&mode, &mut counter, 0.0, 20).await;
-    wait_until("crashmelding", || !shared.lock().unwrap().crashes.is_empty()).await;
+    wait_until("crash alert", || !shared.lock().unwrap().crashes.is_empty()).await;
 
     task.abort();
 }
@@ -969,7 +970,7 @@ async fn after_a_hiccup_the_full_question_comes_back() {
     tokio::time::sleep(Duration::from_millis(10)).await;
     mv.fetch(true).await.unwrap();
     *mode.lock().unwrap() = Mode::Body(body);
-    // Niet bij elke meting opnieuw proberen, wel na een tijdje.
+    // Do not try again at every measurement, but do after a while.
     mv.fetch(true).await.unwrap();
     assert!(!asked_stats());
     tokio::time::sleep(Duration::from_millis(350)).await;
@@ -977,20 +978,20 @@ async fn after_a_hiccup_the_full_question_comes_back() {
     assert!(asked_stats());
 }
 
-/// De pitstraattijden komen op de achtergrond: een traag antwoord houdt de metingen niet op.
+/// The pit lane times come in the background: a slow answer does not hold up the measurements.
 #[tokio::test(flavor = "multi_thread")]
 async fn slow_pit_lane_times_do_not_hold_up_the_rest() {
     let mode: SharedMode = Arc::new(Mutex::new(Mode::SlowPits(state_with("1", vec!["FIRST"]))));
     let (url, log) = start_logged_server(mode.clone()).await;
     let shared = SharedState::default();
     let task = tokio::spawn(run_with_url(Recorder::default(), shared.clone(), url, Duration::from_millis(40)));
-    wait_until("vraag naar de pitstraattijden", || {
+    wait_until("question for the pit lane times", || {
         log.lock().unwrap().iter().any(|(_, r)| r.contains("PitLaneTimeCollection"))
     })
     .await;
     let asked = Instant::now();
     *mode.lock().unwrap() = Mode::SlowPits(state_with("5", vec!["FIRST"]));
-    wait_until("rode vlag", || shared.lock().unwrap().snapshot.as_ref().map(|s| s.track) == Some(TrackState::Red)).await;
-    assert!(asked.elapsed() < Duration::from_secs(1), "na {:?}", asked.elapsed());
+    wait_until("red flag", || shared.lock().unwrap().snapshot.as_ref().map(|s| s.track) == Some(TrackState::Red)).await;
+    assert!(asked.elapsed() < Duration::from_secs(1), "after {:?}", asked.elapsed());
     task.abort();
 }

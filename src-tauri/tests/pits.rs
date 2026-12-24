@@ -1,5 +1,5 @@
-//! Pitstopbord op een opgenomen race (Zandvoort 2026, ronde 1): een start vanuit
-//! de pitstraat is geen pitstop, een echte stop in ronde 1 wel.
+//! Pit stop board on a recorded race (Zandvoort 2026, lap 1): a start from
+//! the pit lane is not a pit stop, a real stop in lap 1 is.
 
 use companion_for_multiviewer_lib::pits::{PitLog, Stage};
 use flate2::read::GzDecoder;
@@ -24,7 +24,7 @@ fn with_pit(state: &Value, car: &str, in_pit: bool) -> Value {
     s
 }
 
-/// Auto `car` staat `ms` in de pitstraat en rijdt er dan uit, alles op meting `state`.
+/// Car `car` is in the pit lane for `ms` and then drives out, all at measurement `state`.
 fn drive_through(log: &mut PitLog, state: &Value, car: &str, ms: i64) -> companion_for_multiviewer_lib::pits::PitBoard {
     let mut now = 1_000_000;
     for _ in 0..8 {
@@ -43,19 +43,19 @@ fn drive_through(log: &mut PitLog, state: &Value, car: &str, ms: i64) -> compani
 #[test]
 fn a_pit_lane_start_in_a_recorded_race_is_not_a_stop() {
     let states = states();
-    // Eerste meting: ronde 1 loopt, nog niemand heeft `NumberOfLaps`.
+    // First measurement: lap 1 is under way, nobody has `NumberOfLaps` yet.
     let start = &states[0];
     assert!(
         start["TimingData"]["Lines"].as_object().unwrap().values().all(|l| l.get("NumberOfLaps").is_none()),
-        "opname begint niet meer in ronde 1"
+        "recording no longer starts in lap 1"
     );
     let mut log = PitLog::default();
     let board = drive_through(&mut log, start, "14", 41_000);
     assert_eq!(board.stops.len(), 1);
     let s = &board.stops[0];
     assert_eq!((s.number.as_str(), s.lap), ("14", 1));
-    assert!(s.pit_lane_start, "start vanuit de pitstraat herkend");
-    assert_eq!(s.pit_lane, None, "geen pitstraattijd voor een start vanuit de pits");
+    assert!(s.pit_lane_start, "start from the pit lane recognised");
+    assert_eq!(s.pit_lane, None, "no pit lane time for a start from the pits");
     assert_eq!(s.loss, None);
     assert!(board.duels.is_empty());
     assert_eq!(board.loss.stops, 0);
@@ -64,11 +64,11 @@ fn a_pit_lane_start_in_a_recorded_race_is_not_a_stop() {
 #[test]
 fn a_real_stop_on_lap_1_is_still_a_stop() {
     let states = states();
-    // Hier heeft de leider ronde 1 voltooid, auto 87 (P18) nog niet.
+    // Here the leader has completed lap 1, car 87 (P18) has not yet.
     let later = states
         .iter()
         .find(|s| s["TimingData"]["Lines"]["1"].get("NumberOfLaps").is_some())
-        .expect("meting na ronde 1 van de leider");
+        .expect("measurement after lap 1 of the leader");
     assert!(later["TimingData"]["Lines"]["87"].get("NumberOfLaps").is_none());
     let mut log = PitLog::default();
     let board = drive_through(&mut log, later, "87", 24_000);

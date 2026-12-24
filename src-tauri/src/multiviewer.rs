@@ -1,4 +1,4 @@
-//! De vragen aan MultiViewer over Live Timing, en wat er aan het antwoord ontbreekt.
+//! The queries to MultiViewer about Live Timing, and what is missing from the answer.
 
 use crate::common::http_client;
 use crate::contract::{self, Issue};
@@ -6,21 +6,21 @@ use crate::graphql::{self, CLOCK, OLD_CLOCK};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
-/// Werkt alleen een kalere vraag, dan proberen we na deze tijd weer de volledige: misschien
-/// haperde MultiViewer maar even.
+/// If only a more basic query works, we try the full one again after this time: perhaps
+/// MultiViewer only faltered briefly.
 const RECHECK: Duration = Duration::from_secs(60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
-/// Wat we van MultiViewer vragen. `TimingStats` (beste sectortijden, voor het
-/// kwalificatie-afvalbord) en de spelerklok zijn extra: geeft een vraag fouten,
-/// dan proberen we de volgende, zodat de rest gewoon blijft werken.
+/// What we ask of MultiViewer. `TimingStats` (best sector times, for the qualifying knockout
+/// board) and the player clock are extras: if a query gives errors, we try the next one, so
+/// that the rest simply keeps working.
 const TOPICS: &str = "TrackStatus SessionStatus SessionInfo \
      RaceControlMessages DriverList TimingData TimingAppData LapCount ExtrapolatedClock";
-/// Snelheden van alle auto's: groot, en alleen nodig voor de crashdetectie.
-/// Zonder zichtbare overlay vragen we het niet.
+/// Speeds of all cars: large, and only needed for the crash detection. Without a visible
+/// overlay we do not ask for it.
 const CAR_DATA: &str = " CarData";
 const CLOCK_FIELDS: &str = "{ paused systemTime trackTime }";
 
-/// Vanaf deze vraag ontbreken de beste sectortijden, en vanaf deze ook de klok.
+/// From this query on the best sector times are missing, and from this one on the clock too.
 const WITHOUT_STATS: usize = 2;
 const WITHOUT_CLOCK: usize = 4;
 
@@ -35,8 +35,8 @@ fn queries(active: bool) -> [String; 5] {
     ]
 }
 
-/// Het adres van MultiViewer en de verbinding ernaartoe. Goedkoop te kopiëren, voor een vraag
-/// op de achtergrond.
+/// The address of MultiViewer and the connection to it. Cheap to copy, for a query in the
+/// background.
 #[derive(Clone)]
 pub struct Link {
     http: reqwest::Client,
@@ -44,7 +44,7 @@ pub struct Link {
 }
 
 impl Link {
-    /// Stelt één vraag.
+    /// Asks one query.
     pub async fn ask(&self, query: &str) -> Result<Value, String> {
         let response = self
             .http
@@ -57,13 +57,13 @@ impl Link {
     }
 }
 
-/// De verbinding met MultiViewer.
+/// The connection to MultiViewer.
 pub struct MultiViewer {
     link: Link,
-    /// De eerste vraag die MultiViewer zonder fouten beantwoordde; daar beginnen we de
-    /// volgende keer.
+    /// The first query that MultiViewer answered without errors; that is where we start next
+    /// time.
     working: usize,
-    /// Wanneer we voor het laatst met de volledige vraag begonnen.
+    /// When we last started with the full query.
     full_try: Instant,
     recheck: Duration,
 }
@@ -73,12 +73,12 @@ impl MultiViewer {
         MultiViewer { link: Link { http: http_client(REQUEST_TIMEOUT), url }, working: 0, full_try: Instant::now(), recheck: RECHECK }
     }
 
-    /// Met een kortere wachttijd (voor tests).
+    /// With a shorter waiting time (for tests).
     pub fn with_recheck(url: String, recheck: Duration) -> Self {
         MultiViewer { recheck, ..MultiViewer::new(url) }
     }
 
-    /// Haalt `f1LiveTimingState` op, met `liveTimingClock` erin gevoegd.
+    /// Fetches `f1LiveTimingState`, with `liveTimingClock` merged into it.
     pub async fn fetch(&mut self, active: bool) -> Result<Value, String> {
         let queries = queries(active);
         let full = self.working == 0 || self.full_try.elapsed() >= self.recheck;
@@ -95,11 +95,11 @@ impl MultiViewer {
             }
         }
         if let Some(errors) = body.get("errors") {
-            // Volgende keer weer alles proberen: misschien was het een tijdelijke fout.
+            // Try everything again next time: perhaps it was a temporary error.
             self.working = 0;
             return Err(format!("GraphQL: {errors}"));
         }
-        // Eruit halen, niet kopiëren: het antwoord is groot en komt vier keer per seconde.
+        // Take it out, do not copy it: the answer is large and comes four times a second.
         let mut state = body.pointer_mut("/data/f1LiveTimingState").map(Value::take).unwrap_or(Value::Null);
         if let (Some(object), Some(clock)) = (state.as_object_mut(), body.pointer_mut("/data/liveTimingClock")) {
             object.insert("liveTimingClock".to_string(), clock.take());
@@ -107,18 +107,19 @@ impl MultiViewer {
         Ok(state)
     }
 
-    /// Stelt één vraag.
+    /// Asks one query.
     pub async fn ask(&self, query: &str) -> Result<Value, String> {
         self.link.ask(query).await
     }
 
-    /// Voor een vraag waar de volgende meting niet op hoeft te wachten.
+    /// For a query that the next measurement does not have to wait for.
     pub fn link(&self) -> Link {
         self.link.clone()
     }
 
-    /// Wat er in deze meting ontbreekt, inclusief vragen die MultiViewer weigerde.
-    /// `active`: zonder zichtbare overlay vragen we geen `CarData`, dus ontbreekt die terecht.
+    /// What is missing in this measurement, including queries that MultiViewer refused.
+    /// `active`: without a visible overlay we do not ask for `CarData`, so it is rightly
+    /// missing.
     pub fn missing(&self, state: &Value, active: bool) -> Vec<Issue> {
         if !contract::has_session(state) {
             return Vec::new();
@@ -156,7 +157,7 @@ mod tests {
     #[test]
     fn refused_extras_are_named() {
         let state = json!({ "TrackStatus": { "Status": "1" } });
-        // Alleen de oude naam van de klok: er ontbreekt niets.
+        // Only the old name of the clock: nothing is missing.
         let old_clock = missing(&state, 1, true);
         assert!(!old_clock.contains(&Issue::TimingStats) && !old_clock.contains(&Issue::Clock));
         let issues = missing(&state, WITHOUT_CLOCK, true);

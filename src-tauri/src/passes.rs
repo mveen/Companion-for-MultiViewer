@@ -1,26 +1,27 @@
-//! Inhaalacties op de baan, voor "wat heb ik gemist". F1 stuurt geen inhaalacties:
-//! we zien ze aan de volgorde van het veld. Een plaatswissel telt alleen als hij op de
-//! baan gebeurde: niet door een pitstop, een uitvaller of onder Safety Car, VSC of rode
-//! vlag, en niet vóór de start (grid en formatieronde). Zonder Tauri en netwerk, dus met `cargo test` te controleren.
+//! Overtakes on track, for "what did I miss". F1 does not send overtakes: we see them
+//! from the order of the field. A change of places only counts if it happened on
+//! track: not through a pit stop, a retired car or under Safety Car, VSC or red
+//! flag, and not before the start (grid and formation lap). Without Tauri and network, so
+//! it can be checked with `cargo test`.
 
 use crate::model::DriverTag;
 use crate::timing::{Car, Field, Moment, MomentTag};
 use std::collections::{BTreeMap, HashMap};
 
-/// Zo vaak achter elkaar moet een nieuwe volgorde gezien zijn voordat hij telt: een
-/// enkele haperende meting geeft zo geen nep-inhaalacties.
+/// How many times in a row a new order must have been seen before it counts: that way a
+/// single faltering measurement gives no fake overtakes.
 const CONFIRM: u8 = 2;
-/// Veranderen er meer auto's tegelijk van plek, dan is er gesprongen in de beelden
-/// (terugspoelen, vooruit slepen) of klopt de meting niet: dan geen inhaalacties.
+/// If more cars change places at the same time, there was a jump in the footage
+/// (rewinding, dragging forward) or the measurement is wrong: then no overtakes.
 const MAX_CHANGED: usize = 6;
-/// Loopt de baantijd verder terug dan dit (ms), dan is er teruggespoeld: de volgorde van
-/// toen is geen reeks inhaalacties. Iets speling, want de klok kan een beetje haperen.
+/// If the track time goes back further than this (ms), we have rewound: the order of
+/// that time is not a series of overtakes. Some leeway, because the clock can falter a little.
 const REWIND_MS: i64 = 3_000;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Order {
     lap: Option<u32>,
-    /// Startnummer → plek, alleen auto's die nog rijden.
+    /// Car number → place, only cars that are still running.
     places: BTreeMap<String, u32>,
 }
 
@@ -33,12 +34,12 @@ impl Order {
     }
 }
 
-/// Houdt de volgorde bij en meldt elke inhaalactie één keer.
+/// Keeps track of the order and reports each overtake once.
 #[derive(Default)]
 pub struct PassTracker {
     stable: Option<Order>,
     pending: Option<(Order, u8)>,
-    /// Per auto de ronde (`NumberOfLaps`) waarin hij voor het laatst in de pits was.
+    /// For each car the lap (`NumberOfLaps`) in which it was last in the pits.
     pit_lap: HashMap<String, u32>,
     last_track: Option<i64>,
 }
@@ -48,10 +49,10 @@ impl PassTracker {
         *self = PassTracker::default();
     }
 
-    /// `underway`: de race is gestart. Op de grid en in de formatieronde kan niemand
-    /// inhalen, maar de getoonde volgorde kan dan nog wijzigen; die geldt alleen als beginstand.
-    /// `neutralised`: Safety Car, VSC of rode vlag. `track`: getoonde baantijd (ms sinds
-    /// 1970); zonder klok geen inhaalacties, want dan kun je er niet naartoe springen.
+    /// `underway`: the race has started. On the grid and in the formation lap nobody can
+    /// overtake, but the order shown can still change then; it only counts as the initial state.
+    /// `neutralised`: Safety Car, VSC or red flag. `track`: track time shown (ms since
+    /// 1970); without a clock no overtakes, because then you cannot jump to them.
     pub fn update(&mut self, field: &Field, underway: bool, neutralised: bool, track: Option<i64>) -> Vec<Moment> {
         if !field.race || field.cars.is_empty() {
             self.reset();
@@ -99,7 +100,7 @@ impl PassTracker {
             _ => false,
         };
         let Some(at) = track else { return Vec::new() };
-        // Bij de start schuift het hele veld tegelijk; dat is echt, geen sprong.
+        // At the start the whole field shifts at once; that is real, not a jump.
         let start = before.lap.unwrap_or(0) <= 1 && order.lap.unwrap_or(0) <= 1;
         if neutralised || jumped || (changed > MAX_CHANGED && !start) {
             return Vec::new();
@@ -112,7 +113,7 @@ impl PassTracker {
             let Some(car_a) = cars.get(a.as_str()) else { continue };
             for (b, &now_b) in &order.places {
                 let Some(&was_b) = before.places.get(b) else { continue };
-                // A stond achter B en staat er nu voor.
+                // A was behind B and is now ahead.
                 if !(was_b < was_a && now_b > now_a) {
                     continue;
                 }
@@ -135,7 +136,7 @@ fn tag(car: &Car) -> DriverTag {
 fn pass(a: &Car, b: &Car, position: u32, lap: Option<u32>, at: i64) -> Moment {
     let lap_id = lap.map_or_else(String::new, |l| l.to_string());
     Moment {
-        // Na terugspoelen dezelfde inhaalactie in dezelfde ronde: dan is het dezelfde.
+        // After rewinding, the same overtake in the same lap: then it is the same one.
         id: format!("pass|{lap_id}|{}|{}", a.number, b.number),
         at,
         lap,
@@ -178,7 +179,7 @@ mod tests {
         Field { race: true, lap: Some(lap), total_laps: Some(50), cars }
     }
 
-    /// Dezelfde meting een paar keer, zoals elke 250 ms.
+    /// The same measurement a few times, as every 250 ms.
     fn feed(t: &mut PassTracker, f: &Field, neutralised: bool) -> Vec<Moment> {
         (0..3).flat_map(|_| t.update(f, true, neutralised, Some(1_000))).collect()
     }
@@ -221,14 +222,14 @@ mod tests {
         let mut cars = start();
         cars[0].in_pit = true;
         feed(&mut t, &field(10, cars), false);
-        // Uit de pits, een ronde later: 1 is twee plekken gezakt.
+        // Out of the pits, a lap later: 1 has dropped two places.
         let mut cars = start();
         cars[0].laps = 11;
         cars[0].position = 3;
         cars[1].position = 1;
         cars[2].position = 2;
         assert!(feed(&mut t, &field(11, cars.clone()), false).is_empty());
-        // Twee ronden later gaat 1 er op de baan weer voorbij: dat telt wel.
+        // Two laps later 1 passes it again on track: that does count.
         let mut later: Vec<Car> = cars.iter().cloned().map(|mut c| {
             c.laps = 13;
             c
@@ -249,7 +250,7 @@ mod tests {
         cars[2].position = 4;
         cars[3].position = 3;
         assert!(feed(&mut t, &field(10, cars.clone()), true).is_empty());
-        // Teruggespoeld naar ronde 5, met een andere volgorde.
+        // Rewound to lap 5, with a different order.
         let mut back = start();
         back[0].position = 4;
         back[3].position = 1;
@@ -290,13 +291,13 @@ mod tests {
         let grid: Vec<Car> = (1..=8).map(|i| car(&i.to_string(), i, 0)).collect();
         let mut t = PassTracker::default();
         feed(&mut t, &field(1, grid.clone()), false);
-        // Na de eerste bocht: de volgorde helemaal omgedraaid.
+        // After the first corner: the order completely reversed.
         let turned: Vec<Car> = grid.iter().cloned().map(|mut c| {
             c.position = 9 - c.position;
             c
         }).collect();
         assert_eq!(feed(&mut t, &field(1, turned.clone()), false).len(), 28);
-        // Later in de race is zo'n omwenteling een sprong in de beelden.
+        // Later in the race such an upheaval is a jump in the footage.
         let mut t = PassTracker::default();
         let mid: Vec<Car> = grid.iter().cloned().map(|mut c| {
             c.laps = 20;
@@ -312,8 +313,8 @@ mod tests {
 
     #[test]
     fn no_overtakes_on_the_grid_or_in_the_formation_lap() {
-        // Japan 2026: in de formatieronde (ronde 1, sessie nog "Inactive") wijzigde de
-        // getoonde volgorde nog. Dat werd "BOR passes VER for P9".
+        // Japan 2026: in the formation lap (lap 1, session still "Inactive") the order
+        // shown still changed. That became "BOR passes VER for P9".
         let mut t = PassTracker::default();
         let mut wrong = start();
         for c in &mut wrong {
@@ -327,9 +328,9 @@ mod tests {
                 assert!(t.update(&field(1, f.clone()), false, false, Some(1_000)).is_empty());
             }
         }
-        // Lichten uit: de goedgezette grid is de beginstand, dus nog steeds niets.
+        // Lights out: the corrected grid is the initial state, so still nothing.
         assert!(feed(&mut t, &field(1, grid.clone()), false).is_empty());
-        // De eerste echte inhaalactie telt wel.
+        // The first real overtake does count.
         grid[0].position = 2;
         grid[1].position = 1;
         let passes = feed(&mut t, &field(1, grid), false);
@@ -344,7 +345,7 @@ mod tests {
         let mut grid = start();
         grid[0].position = 2;
         grid[1].position = 1;
-        // Eén meting vóór de start gezien, bevestigd erna.
+        // One measurement seen before the start, confirmed after it.
         t.update(&field(1, grid.clone()), false, false, Some(1_250));
         assert!(t.update(&field(1, grid.clone()), true, false, Some(1_500)).is_empty());
         assert!(t.update(&field(1, grid), true, false, Some(1_750)).is_empty());
@@ -359,11 +360,11 @@ mod tests {
         for at in [60_000, 60_250] {
             t.update(&field(10, passed.clone()), true, false, Some(at));
         }
-        // 20 seconden terug, zelfde ronde: 16 rijdt weer voor 44.
+        // 20 seconds back, same lap: 16 is ahead of 44 again.
         for at in [40_000, 40_250, 40_500] {
             assert!(t.update(&field(10, start()), true, false, Some(at)).is_empty());
         }
-        // Verder kijken: de echte inhaalactie wordt gewoon gezien.
+        // Watching on: the real overtake is seen as normal.
         t.update(&field(10, passed.clone()), true, false, Some(50_000));
         assert_eq!(t.update(&field(10, passed), true, false, Some(50_250)).len(), 1);
     }

@@ -1,13 +1,13 @@
-//! Een venster een plek geven: het venster zelf is tijdens het plaatsen zichtbaar,
-//! te slepen en van formaat te veranderen; met Esc laat de gebruiker het los.
-//! De app onthoudt plek en grootte voor de volgende start.
+//! Giving a window a place: the window itself is visible while it is being placed,
+//! and can be dragged and resized; with Esc the user lets go of it.
+//! The app remembers position and size for the next start.
 //!
-//! De rekenregels staan in `geometry.rs` (getest zonder Tauri); dit bestand
-//! regelt alleen de vensters en het bewaren van het bestand.
+//! The arithmetic is in `geometry.rs` (tested without Tauri); this file
+//! only handles the windows and saving the file.
 
 use crate::geometry::{self, Rect, MIN_HEIGHT, MIN_WIDTH};
 
-/// Absolute ondergrens bij het slepen (logische punten); een venster kiest zelf een hogere.
+/// Absolute lower limit while dragging (logical points); a window chooses a higher one itself.
 const FLOOR_WIDTH: f64 = 100.0;
 const FLOOR_HEIGHT: f64 = 24.0;
 use crate::{storage, windows};
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
 
-/// Plaats en grootte die de gebruiker koos (alleen overlay-vensters).
+/// Position and size chosen by the user (overlay windows only).
 #[derive(Default)]
 pub struct SavedGeometry(Mutex<BTreeMap<String, Rect>>);
 
@@ -28,8 +28,8 @@ fn config_file(app: &AppHandle) -> Option<PathBuf> {
     app.path()
         .app_config_dir()
         .ok()
-        // Het oude `geometry.json` bevatte pixels die per scherm anders telden en
-        // na herstellen verkeerde maten gaven; dat lezen we bewust niet meer.
+        // The old `geometry.json` held pixels that counted differently per screen and
+        // gave wrong sizes after restoring; we deliberately no longer read it.
         .map(|dir| dir.join("window-positions.json"))
 }
 
@@ -40,7 +40,7 @@ fn write_file(app: &AppHandle, saved: &BTreeMap<String, Rect>) {
     }
 }
 
-/// De schermen als rechthoeken in logische punten.
+/// The screens as rectangles in logical points.
 pub(crate) fn monitor_rects(app: &AppHandle) -> Vec<Rect> {
     app.available_monitors()
         .unwrap_or_default()
@@ -57,10 +57,10 @@ pub(crate) fn monitor_rects(app: &AppHandle) -> Vec<Rect> {
         .collect()
 }
 
-/// Het actieve scherm: dat waar de muisaanwijzer nu staat.
+/// The active screen: the one the mouse pointer is on now.
 fn active_monitor(app: &AppHandle) -> Option<Rect> {
     let cursor = app.cursor_position().ok()?;
-    // De vensterbibliotheek geeft de muisplek in pixels van het hoofdscherm.
+    // The window library gives the mouse position in pixels of the main screen.
     let scale = app.primary_monitor().ok().flatten()?.scale_factor();
     let point = geometry::to_logical(Rect::new(cursor.x, cursor.y, 0.0, 0.0), scale);
     geometry::monitor_at(point.x, point.y, &monitor_rects(app))
@@ -88,10 +88,10 @@ pub(crate) fn current_rect(window: &WebviewWindow) -> Result<Rect, String> {
     Ok(geometry::to_logical(pixels, scale))
 }
 
-/// Hoogte van de titelbalk van macOS (logische punten).
+/// Height of the macOS title bar (logical points).
 const TITLE_BAR: f64 = 28.0;
 
-/// Het deel van het actieve scherm zonder menubalk en Dock, in logische punten.
+/// The part of the active screen without the menu bar and Dock, in logical points.
 fn active_work_area(app: &AppHandle) -> Option<Rect> {
     let monitor = active_monitor(app)?;
     app.available_monitors()
@@ -114,8 +114,8 @@ fn config_size_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join("config-window.json"))
 }
 
-/// Bewaart de grootte van het configuratievenster, voor de volgende start. Niet als
-/// het venster schermvullend of geminimaliseerd is: dat is geen gekozen maat.
+/// Saves the size of the settings window for the next start. Not when the window
+/// is full screen or minimised: that is not a chosen size.
 pub fn save_config_size(app: &AppHandle) {
     let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
     if window.is_fullscreen().unwrap_or(false) || window.is_minimized().unwrap_or(false) {
@@ -133,12 +133,12 @@ fn saved_config_size(app: &AppHandle) -> Option<(f64, f64)> {
     geometry::parse_size(&text)
 }
 
-/// Opent het configuratievenster midden op het actieve scherm, op de grootte van
-/// de vorige keer, of anders op zijn standaardmaat uit `tauri.conf.json` (groot
-/// genoeg om alles zonder scrollen te zien). Past dat niet op het scherm, dan wordt
-/// het zo groot als er ruimte is. Het staat in
-/// `tauri.conf.json` op onzichtbaar, zodat het niet eerst elders verschijnt. Wat er
-/// ook misgaat: het wordt altijd getoond.
+/// Opens the settings window in the middle of the active screen, at the size it had
+/// last time, or otherwise at its default size from `tauri.conf.json` (large enough
+/// to see everything without scrolling). If that does not fit on the screen, it becomes
+/// as large as there is room for. It is set to invisible in
+/// `tauri.conf.json`, so that it does not first appear somewhere else. Whatever goes
+/// wrong: it is always shown.
 pub fn show_config(app: &AppHandle) {
     let Some(window) = app.get_webview_window(windows::CONFIG) else { return };
     let config = app.config().app.windows.iter().find(|w| w.label == windows::CONFIG);
@@ -161,8 +161,8 @@ pub fn show_config(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
-/// Een overlay-venster zonder bewaarde plek verschijnt op het actieve scherm, op
-/// zijn standaardplek uit `tauri.conf.json`.
+/// An overlay window without a saved position appears on the active screen, at
+/// its default position from `tauri.conf.json`.
 pub(crate) fn move_to_active_monitor(app: &AppHandle, window: &WebviewWindow) {
     let Some(monitor) = active_monitor(app) else { return };
     let Some(config) = app.config().app.windows.iter().find(|w| w.label == window.label()) else {
@@ -179,8 +179,8 @@ pub(crate) fn move_to_active_monitor(app: &AppHandle, window: &WebviewWindow) {
     }
 }
 
-/// Bij het starten: zet de vensters terug waar de gebruiker ze eerder neerzette.
-/// Een bewaarde plek die niet meer op een scherm valt wordt vergeten.
+/// At start: puts the windows back where the user placed them earlier.
+/// A saved position that is no longer on a screen is forgotten.
 pub fn restore(app: &AppHandle) {
     let text = config_file(app)
         .and_then(|path| std::fs::read_to_string(path).ok())
@@ -200,7 +200,7 @@ pub fn restore(app: &AppHandle) {
     *lock(&app.state::<SavedGeometry>()) = saved;
 }
 
-/// Plek en grootte van het aanroepende venster in logische punten (om mee te slepen).
+/// Position and size of the calling window in logical points (to drag with).
 #[tauri::command]
 pub fn window_bounds(window: WebviewWindow) -> Result<[f64; 4], String> {
     if !windows::is_overlay(window.label()) {
@@ -210,8 +210,8 @@ pub fn window_bounds(window: WebviewWindow) -> Result<[f64; 4], String> {
     Ok([rect.x, rect.y, rect.w, rect.h])
 }
 
-/// Zet het aanroepende venster op deze plek en grootte (logische punten), tijdens
-/// het slepen aan een rand of hoek. De grootte blijft binnen de grenzen van `geometry`.
+/// Puts the calling window at this position and size (logical points), while
+/// dragging an edge or corner. The size stays within the limits of `geometry`.
 #[tauri::command]
 pub fn set_window_bounds(
     window: WebviewWindow,
@@ -225,7 +225,7 @@ pub fn set_window_bounds(
     if !windows::is_overlay(window.label()) {
         return Err(format!("unknown overlay window: {}", window.label()));
     }
-    // Elk venster geeft zijn eigen minimum op; nooit kleiner dan de vaste ondergrens.
+    // Each window states its own minimum; never smaller than the fixed lower limit.
     let min_w = if min_w.is_finite() { min_w.max(FLOOR_WIDTH) } else { MIN_WIDTH };
     let min_h = if min_h.is_finite() { min_h.max(FLOOR_HEIGHT) } else { MIN_HEIGHT };
     let rect = geometry::clamp_rect(Rect::new(x, y, w, h), min_w, min_h)
@@ -233,8 +233,8 @@ pub fn set_window_bounds(
     apply(&window, rect)
 }
 
-/// Maakt een venster minstens `w` x `h` (logische punten), op het scherm waar het staat.
-/// De nieuwe maat wordt bewaard zodra de gebruiker het venster vergrendelt.
+/// Makes a window at least `w` x `h` (logical points), on the screen where it is.
+/// The new size is saved as soon as the user locks the window.
 #[tauri::command]
 pub fn grow_window(app: AppHandle, label: String, w: f64, h: f64) -> Result<(), String> {
     if !windows::is_overlay(&label) {
@@ -249,7 +249,7 @@ pub fn grow_window(app: AppHandle, label: String, w: f64, h: f64) -> Result<(), 
     apply(&window, rect)
 }
 
-/// Bewaart de plek en grootte die een venster nu heeft.
+/// Saves the position and size a window has now.
 fn save_current(app: &AppHandle, label: &str) -> Result<(), String> {
     let window = app
         .get_webview_window(label)
@@ -265,8 +265,8 @@ fn save_current(app: &AppHandle, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Welke vensters nu in de plaatsmodus staan. De Rust-kant houdt dit bij, niet de
-/// webpagina: zo hangt het zichtbaar worden van het venster nergens van events af.
+/// Which windows are in placement mode now. The Rust side keeps track of this, not the
+/// web page: that way, making the window visible does not depend on events anywhere.
 #[derive(Default)]
 pub struct Placing(Mutex<BTreeSet<String>>);
 
@@ -274,7 +274,7 @@ fn placing_lock(state: &Placing) -> MutexGuard<'_, BTreeSet<String>> {
     state.0.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Vertelt de pagina rechtstreeks (zonder events) en via een event dat de modus wisselde.
+/// Tells the page that the mode changed, both directly (without events) and through an event.
 fn announce(app: &AppHandle, window: &WebviewWindow, label: &str, placing: bool) {
     let script = format!(
         "window.__companionPlacing = {placing}; \
@@ -286,8 +286,8 @@ fn announce(app: &AppHandle, window: &WebviewWindow, label: &str, placing: bool)
     let _ = app.emit("placing-changed", serde_json::json!({ "label": label, "placing": placing }));
 }
 
-/// Alle overlay-vensters hebben `"create": false` in `tauri.conf.json` en worden pas gemaakt
-/// als je ze opent: dat scheelt opstarttijd, geheugen en energie voor wie ze niet gebruikt.
+/// All overlay windows have `"create": false` in `tauri.conf.json` and are only created
+/// when you open them: that saves start-up time, memory and energy for those who do not use them.
 pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
     if app.get_webview_window(label).is_some() {
         return Ok(());
@@ -307,9 +307,9 @@ pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
         Some(rect) => apply(&window, rect)?,
         None => move_to_active_monitor(app, &window),
     }
-    // Overlay-vensters vangen muisklikken, ook vergrendeld en waar ze onzichtbaar zijn: een
-    // klik ontgrendelt het venster. Uitdrukkelijk instellen is nodig, anders laat macOS
-    // klikken op volledig doorzichtige plekken door.
+    // Overlay windows catch mouse clicks, also when locked and where they are invisible: a
+    // click unlocks the window. Setting this explicitly is necessary, otherwise macOS lets
+    // clicks on fully transparent spots through.
     if let Err(e) = window.set_ignore_cursor_events(false) {
         eprintln!("[companion] window {label} cannot catch clicks: {e}");
     }
@@ -317,7 +317,7 @@ pub fn ensure_window(app: &AppHandle, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Start de plaatsmodus: het venster verschijnt direct, zichtbaar, en blijft zo tot je het vastzet.
+/// Starts placement mode: the window appears at once, visible, and stays so until you lock it.
 pub fn begin_placing(app: &AppHandle, label: &str) -> Result<(), String> {
     let window = app
         .get_webview_window(label)
@@ -333,8 +333,8 @@ pub fn begin_placing(app: &AppHandle, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Zet de plaatsmodus van een venster aan of uit. Aan: het venster wordt getoond
-/// en krijgt het toetsenbord (voor Esc). Uit: plek en grootte worden bewaard.
+/// Turns placement mode of a window on or off. On: the window is shown
+/// and gets the keyboard (for Esc). Off: position and size are saved.
 #[tauri::command]
 pub fn set_placing(
     app: AppHandle,
@@ -360,7 +360,7 @@ pub fn set_placing(
     Ok(())
 }
 
-/// Stopt de plaatsmodus als het venster wordt gesloten (en bewaart de plek).
+/// Stops placement mode when the window is closed (and saves the position).
 pub fn end_placing(app: &AppHandle, label: &str) {
     let was = placing_lock(&app.state::<Placing>()).remove(label);
     if !was {
@@ -372,8 +372,8 @@ pub fn end_placing(app: &AppHandle, label: &str) {
     }
 }
 
-/// Zet de plaatsmodus van alle vensters uit zonder hun plek te bewaren (bij het
-/// terugzetten van een backup: dan gelden de plekken uit de backup).
+/// Turns off placement mode of all windows without saving their position (when
+/// restoring a backup: then the positions from the backup apply).
 pub fn cancel_all_placing(app: &AppHandle) {
     let open: Vec<String> = std::mem::take(&mut *placing_lock(&app.state::<Placing>()))
         .into_iter()
@@ -385,7 +385,7 @@ pub fn cancel_all_placing(app: &AppHandle) {
     }
 }
 
-/// Bij afsluiten: bewaar ook de vensters die nog niet waren vastgezet.
+/// On quitting: also save the windows that had not been locked yet.
 pub fn save_all_placing(app: &AppHandle) {
     save_config_size(app);
     let open: Vec<String> = placing_lock(&app.state::<Placing>()).iter().cloned().collect();
@@ -396,26 +396,26 @@ pub fn save_all_placing(app: &AppHandle) {
     }
 }
 
-/// Zet een venster op een plek (uit een profiel) en onthoudt die als zijn eigen
-/// plek, alsof de gebruiker het daar zelf had neergezet. Schrijft nog niets weg: een
-/// profiel verplaatst veel vensters, en bewaart ze daarna in één keer (`save_positions`).
+/// Puts a window at a position (from a profile) and remembers that as its own
+/// position, as if the user had put it there. Does not write anything yet: a
+/// profile moves many windows, and saves them all at once afterwards (`save_positions`).
 pub fn move_and_remember(app: &AppHandle, label: &str, rect: Rect) -> Result<(), String> {
     let window = app
         .get_webview_window(label)
         .ok_or_else(|| format!("window not found: {label}"))?;
     apply(&window, rect)?;
-    // De gevraagde plek bewaren, niet de gemeten: het verplaatsen kan nog onderweg zijn.
+    // Save the requested position, not the measured one: the move may still be under way.
     lock(&app.state::<SavedGeometry>()).insert(label.to_string(), rect);
     Ok(())
 }
 
-/// Schrijft de onthouden plekken weg, na `move_and_remember`.
+/// Writes the remembered positions to disk, after `move_and_remember`.
 pub fn save_positions(app: &AppHandle) {
     let snapshot = lock(&app.state::<SavedGeometry>()).clone();
     write_file(app, &snapshot);
 }
 
-/// Welke vensters staan nu in de plaatsmodus?
+/// Which windows are in placement mode now?
 #[tauri::command]
 pub fn placing_state(state: tauri::State<'_, Placing>) -> Vec<String> {
     placing_lock(&state).iter().cloned().collect()

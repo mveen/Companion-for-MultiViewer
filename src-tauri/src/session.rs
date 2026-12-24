@@ -1,4 +1,5 @@
-//! Alles wat Companion tijdens een sessie onthoudt, en wat er bij elke meting mee gebeurt.
+//! Everything that Companion remembers during a session, and what happens to it at every
+//! measurement.
 
 use crate::circuits::Circuits;
 use crate::common::epoch_ms;
@@ -26,33 +27,33 @@ use crate::weekend_fetch::{self, SharedWeekend};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-/// Zo vaak gaat het veld hooguit naar de vensters (gaten veranderen voortdurend): elke tweede
-/// meting. Iets minder dan 2 x 250 ms, anders wacht het bij een meting die een fractie te
-/// vroeg komt op de derde.
+/// The field goes to the windows at most this often (gaps change all the time): every second
+/// measurement. Slightly less than 2 x 250 ms, otherwise, when a measurement comes a fraction
+/// too early, it waits for the third.
 const FIELD_EVERY: Duration = Duration::from_millis(440);
 
-/// Waarom (een deel van) het geheugen opnieuw begint.
+/// Why (part of) the memory starts again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reset {
-    /// Er ontbreken metingen: alleen de crashdetectie begint opnieuw.
+    /// Measurements are missing: only the crash detection starts again.
     Gap,
-    /// MultiViewer toont geen sessie meer.
+    /// MultiViewer no longer shows a session.
     NoSession,
-    /// Companion sprong naar een ander moment in de video.
+    /// Companion jumped to another moment in the video.
     Jump,
 }
 
 pub struct Session {
     started_at: Instant,
     hint: Option<TrackHint>,
-    /// Aantal sprongen door Companion dat al verwerkt is.
+    /// Number of jumps by Companion that have already been processed.
     jumps_seen: u64,
     circuits: Circuits,
     archive: LapArchive,
     weekend: SharedWeekend,
-    /// Ronden van deze sessie; blijft bij sprongen in de tijd (zie `laps`).
+    /// Laps of this session; stays after jumps in time (see `laps`).
     lap_memory: LapMemory,
-    /// Blijft ook zonder sessie: bij dezelfde sessie is de lijst nog geldig.
+    /// Stays even without a session: for the same session the list is still valid.
     moments: MomentLog,
     pit_topics: PitTopics,
     positions: Positions,
@@ -90,28 +91,28 @@ impl Session {
         }
     }
 
-    /// De enige plek waar het geheugen opnieuw begint.
+    /// The only place where the memory starts again.
     pub fn reset(&mut self, why: Reset) {
         self.detector.reset();
         if why == Reset::Gap {
             return;
         }
-        // Het race control-bericht laat oude berichten daarna niet opnieuw zien.
+        // After this, the race control message window does not show old messages again.
         self.messages.reset();
         self.laps.reset();
         self.passes.reset();
         self.quali.reset();
         if why == Reset::Jump {
             self.pit_log.reset();
-            // De vensters krijgen het nieuwe moment meteen te zien.
+            // The windows get to see the new moment immediately.
             self.field_sent = None;
             self.pits_sent = None;
         }
     }
 
-    /// MultiViewer antwoordt, maar toont geen (bruikbare) sessie.
+    /// MultiViewer answers, but shows no (usable) session.
     pub fn lost<S: EventSink>(&mut self, state: &Value, out: &Publisher<S>) {
-        // Eén keer per wijziging loggen wat MultiViewer echt antwoordde.
+        // Log what MultiViewer really answered, once per change.
         if out.connection(ConnectionState::WaitingForSession) {
             let short: String = state.to_string().chars().take(300).collect();
             eprintln!("[companion] no usable session data; MultiViewer returned: {short}");
@@ -128,8 +129,8 @@ impl Session {
         out.set("quali", |s| &mut s.quali, None);
     }
 
-    /// Verwerkt één meting en werkt de vensters bij. `active`: er is een overlay zichtbaar;
-    /// `cars`: de meting heeft `CarData`, voor een overlay of voor de lampen.
+    /// Processes one measurement and updates the windows. `active`: an overlay is visible;
+    /// `cars`: the measurement has `CarData`, for an overlay or for the lights.
     pub async fn update<S: EventSink>(
         &mut self,
         mut state: Value,
@@ -151,7 +152,7 @@ impl Session {
         out.connection(ConnectionState::Connected);
         out.set("snapshot", |s| &mut s.snapshot, Some(snapshot));
         self.follow_jumps(out);
-        // Elk nieuw bericht gaat apart naar het race control-venster.
+        // Each new message goes to the race control window separately.
         for message in self.messages.update(&displayable_messages(&state)) {
             out.send("raceControl", &message);
         }
@@ -159,14 +160,14 @@ impl Session {
         if let Some(session) = session_type(&state) {
             out.set("sessionType", |s| &mut s.session_type, Some(session));
         }
-        // Alleen als iemand ze gebruikt.
+        // Only if someone uses them.
         let positions = if cars { self.positions.fetch(mv).await } else { None };
         if let Some(positions) = &positions {
             self.detector.note_positions(positions);
         }
         out.set("positions", |s| &mut s.positions, positions.filter(|_| positions::wanted()));
         out.remaining(session_remaining(&state, epoch_ms()));
-        // Zonder `CarData` geen crashdetectie.
+        // Without `CarData` no crash detection.
         let now_ms = self.started_at.elapsed().as_millis() as u64;
         let crashes = if cars { self.detector.update(&state, now_ms) } else { Vec::new() };
 
@@ -180,7 +181,7 @@ impl Session {
         let track = self.track_time(&state);
         crate::away::note_track(track);
         let overtakes = self.passes.update(&field, underway, neutralised, track);
-        // Elke meting, want de afvalbord-tracker moet elke sectortijd zien.
+        // Every measurement, because the knockout board tracker must see every sector time.
         let quali = self.quali.update(&state, track);
         crate::lap_log::write(&self.quali.take_log());
         if due(self.field_sent) {
@@ -196,7 +197,7 @@ impl Session {
         for pass in overtakes {
             self.moments.add(pass);
         }
-        // Alleen tot het getoonde moment, zodat terugspoelen klopt.
+        // Only up to the moment shown, so that scrubbing back is right.
         out.set("moments", |s| &mut s.moments, self.moments.visible(&state, track));
         if active {
             self.pit_topics.refresh(mv);
@@ -210,7 +211,7 @@ impl Session {
         out.crashes(crashes);
     }
 
-    /// Na een sprong door Companion beginnen alle vensters opnieuw.
+    /// After a jump by Companion all windows start again.
     fn follow_jumps<S: EventSink>(&mut self, out: &Publisher<S>) {
         let jumps = self.hint.as_ref().map_or(0, TrackHint::jumps);
         if jumps != self.jumps_seen {
@@ -220,7 +221,7 @@ impl Session {
         }
     }
 
-    /// Welke baan het is en waar gevlagd wordt.
+    /// Which circuit it is and where flags are shown.
     fn update_circuit<S: EventSink>(&self, state: &Value, out: &Publisher<S>) {
         let mut overview = sector_overview(state);
         let circuit = circuit_ref(state);
@@ -233,8 +234,8 @@ impl Session {
         out.set("sectors", |s| &mut s.sectors, Some(overview));
     }
 
-    /// Het getoonde moment (ms sinds 1970). Liefst de beeldtijd van de leider: de klok kan
-    /// na een sprong blijven hangen.
+    /// The moment shown (ms since 1970). Preferably the leader's video time: the clock can
+    /// get stuck after a jump.
     fn track_time(&self, state: &Value) -> Option<i64> {
         self.hint
             .as_ref()
@@ -242,8 +243,8 @@ impl Session {
             .or_else(|| state.get("liveTimingClock").and_then(|c| track_now(c, epoch_ms())))
     }
 
-    /// Het weekendbord: eerdere sessies uit het archief (dat we zo nodig aanvullen), de
-    /// sessie van nu uit het rondegeheugen.
+    /// The weekend board: earlier sessions from the archive (which we fill in if needed), the
+    /// current session from the lap memory.
     fn weekend_board(&self, state: &Value, field: &Field, active: bool) -> Option<WeekendBoard> {
         let (meeting, key, name, start_ms) = session_keys(state)?;
         let (http, base) = self.archive.source();
@@ -270,12 +271,12 @@ impl Session {
     }
 }
 
-/// Is het tijd om weer iets naar de vensters te sturen?
+/// Is it time to send something to the windows again?
 fn due(sent: Option<Instant>) -> bool {
     sent.is_none_or(|at| at.elapsed() >= FIELD_EVERY)
 }
 
-/// Nummer van het weekend en van de sessie, naam en begin (ms, UTC) uit `SessionInfo`.
+/// Number of the weekend and of the session, name and start (ms, UTC) from `SessionInfo`.
 fn session_keys(state: &Value) -> Option<(u64, u64, String, Option<i64>)> {
     let info = state.get("SessionInfo")?;
     let num = |v: Option<&Value>| match v? {

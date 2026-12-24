@@ -1,14 +1,14 @@
-//! De telefoon als afstandsbediening en derde scherm: een kleine webserver voor het eigen
-//! netwerk. Staat uit tot de gebruiker hem aanzet (zie `phone_task` voor de app-kant).
+//! The phone as a remote control and third screen: a small web server for your own
+//! network. Is off until the user turns it on (see `phone_task` for the app side).
 //!
-//! Dit bestand kent Tauri niet; de app zit achter `Host`. Zo is de beveiliging met een
-//! gewone `cargo test` te controleren (tests/phone.rs):
-//! - alleen apparaten met een privéadres, en alleen via het echte netwerk (niet een VPN);
-//! - de `Host`-kop moet ons eigen adres zijn, zodat een website die zich als ons voordoet
-//!   (DNS rebinding) niets krijgt;
-//! - gegevens en opdrachten vragen de sleutel uit de QR-code, in een kop die een andere
-//!   website niet mee kan sturen;
-//! - alleen de opdrachten uit `Act`. MultiViewer zelf blijft onbereikbaar.
+//! This file does not know Tauri; the app is behind `Host`. That way the security can be
+//! checked with an ordinary `cargo test` (tests/phone.rs):
+//! - only devices with a private address, and only over the real network (not a VPN);
+//! - the `Host` header must be our own address, so that a website posing as us
+//!   (DNS rebinding) gets nothing;
+//! - data and commands require the key from the QR code, in a header that another
+//!   website cannot send along;
+//! - only the commands from `Act`. MultiViewer itself stays out of reach.
 
 use http_body_util::{combinators::BoxBody, BodyExt, Channel, Full, Limited};
 use hyper::body::{Bytes, Incoming};
@@ -27,21 +27,21 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{watch, Semaphore};
 
-/// Vast, zodat een bladwijzer op de telefoon blijft werken.
+/// Fixed, so that a bookmark on the phone keeps working.
 pub const PORT: u16 = 10133;
-/// De pagina op de telefoon.
+/// The page on the phone.
 pub const PAGE: &str = "/phone";
-/// Een browser opent er een stuk of zes; dit is genoeg voor een paar telefoons.
+/// A browser opens about six; this is enough for a few phones.
 const MAX_CONNECTIONS: usize = 32;
-/// Een opdracht is een paar tekens; meer lezen we niet.
+/// A command is a few characters; we do not read more.
 const MAX_BODY: usize = 2048;
 const HEADER_WAIT: Duration = Duration::from_secs(10);
-/// Hooguit zo vaak nieuwe gegevens naar een telefoon: genoeg voor het oog, zuinig voor de accu.
+/// New data to a phone at most this often: enough for the eye, easy on the battery.
 const PACE: Duration = Duration::from_millis(500);
-/// Zonder nieuws een lege regel, zodat de telefoon merkt dat de verbinding er nog is.
+/// Without news an empty line, so that the phone notices that the connection is still there.
 const HEARTBEAT: Duration = Duration::from_secs(5);
 
-/// Alles wat een telefoon mag laten doen.
+/// Everything a phone may have done.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "do", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Act {
@@ -51,7 +51,7 @@ pub enum Act {
     SkipRedFlag,
     Return,
     Away,
-    /// Naar een moment: `before` seconden vóór de baantijd `at`.
+    /// To a moment: `before` seconds before the track time `at`.
     Jump { at: i64, before: u32 },
     DirectorHold { on: bool },
     DirectorNext,
@@ -59,19 +59,19 @@ pub enum Act {
 
 pub type Answer = Pin<Box<dyn Future<Output = Result<Option<String>, String>> + Send>>;
 
-/// De app achter de server.
+/// The app behind the server.
 pub trait Host: Send + Sync + 'static {
-    /// Een bestand van de pagina's in de app: inhoud en soort.
+    /// A file of the pages in the app: content and type.
     fn asset(&self, path: &str) -> Option<(Vec<u8>, String)>;
     fn act(&self, act: Act) -> Answer;
-    /// Er kwam een telefoon bij, of er ging er een weg.
+    /// A phone was added, or one went away.
     fn phones(&self, count: usize);
 }
 
-// ---- Wat de telefoon te zien krijgt ----
+// ---- What the phone gets to see ----
 
-/// Van elk soort gegevens de laatste stand, met een volgnummer. Een telefoon die achterloopt
-/// (of net wakker wordt) krijgt zo altijd alleen het nieuwste.
+/// The latest state of each kind of data, with a sequence number. That way a phone that is
+/// behind (or has just woken up) always gets only the newest.
 #[derive(Default)]
 struct Latest {
     count: u64,
@@ -95,7 +95,7 @@ impl Board {
         self.latest.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// `json`: de inhoud als JSON, zonder regeleinden (zoals serde_json hem schrijft).
+    /// `json`: the content as JSON, without line breaks (as serde_json writes it).
     pub fn note(&self, event: &str, json: &str) {
         let count = {
             let mut latest = self.lock();
@@ -110,7 +110,7 @@ impl Board {
         self.changed.send_replace(count);
     }
 
-    /// Alles wat nieuwer is dan `seen`, als regels; en het nieuwe volgnummer.
+    /// Everything newer than `seen`, as lines; and the new sequence number.
     fn since(&self, seen: u64) -> (String, u64) {
         let latest = self.lock();
         let mut news: Vec<_> = latest.events.iter().filter(|(_, (n, _))| *n > seen).collect();
@@ -123,9 +123,9 @@ impl Board {
     }
 }
 
-// ---- De sleutel ----
+// ---- The key ----
 
-/// 256 bits toeval, als 64 hexadecimale tekens.
+/// 256 bits of randomness, as 64 hexadecimal characters.
 pub fn new_key() -> Result<String, String> {
     use ring::rand::SecureRandom;
     let mut bytes = [0u8; 32];
@@ -137,14 +137,14 @@ pub fn is_key(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Vergelijkt zonder via de tijd te verraden hoeveel er klopte.
+/// Compares without giving away through timing how much of it was right.
 fn same_key(given: &str, key: &str) -> bool {
     let digest = |s: &str| ring::digest::digest(&ring::digest::SHA256, s.as_bytes());
     let (a, b) = (digest(given), digest(key));
     is_key(key) && a.as_ref().iter().zip(b.as_ref()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-// ---- Het netwerk ----
+// ---- The network ----
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Address {
@@ -152,7 +152,7 @@ pub struct Address {
     pub ip: Ipv4Addr,
 }
 
-/// Namen van VPN's en virtuele netwerken: daar zit je telefoon niet op.
+/// Names of VPNs and virtual networks: your phone is not on those.
 const VIRTUAL: [&str; 18] = [
     "utun", "tun", "tap", "ppp", "ipsec", "wg", "gif", "stf", "awdl", "llw", "anpi", "bridge", "vmnet", "vnic", "feth",
     "docker", "veth", "zt",
@@ -162,7 +162,7 @@ fn is_real(name: &str) -> bool {
     !VIRTUAL.iter().any(|v| name.starts_with(v))
 }
 
-/// Kiest de adressen waar een telefoon in huis bij kan, de gewone (en0) eerst.
+/// Chooses the addresses a phone in the house can reach, the ordinary one (en0) first.
 pub fn usable(mut found: Vec<Address>) -> Vec<Address> {
     found.retain(|a| a.ip.is_private() && is_real(&a.interface));
     found.sort_by_key(|a| (!a.interface.starts_with("en"), a.interface.len(), a.interface.clone()));
@@ -182,7 +182,8 @@ pub fn addresses() -> Vec<Address> {
     )
 }
 
-/// Mag deze verbinding? `ours`: de adressen van `addresses`. Loopback mag ook: dat is de Mac zelf.
+/// Is this connection allowed? `ours`: the addresses from `addresses`. Loopback is allowed
+/// too: that is the Mac itself.
 fn allowed(peer: IpAddr, local: IpAddr, ours: &[Address]) -> bool {
     let (IpAddr::V4(peer), IpAddr::V4(local)) = (peer.to_canonical(), local.to_canonical()) else { return false };
     if peer.is_loopback() && local.is_loopback() {
@@ -191,12 +192,12 @@ fn allowed(peer: IpAddr, local: IpAddr, ours: &[Address]) -> bool {
     peer.is_private() && ours.iter().any(|a| a.ip == local)
 }
 
-/// Het adres in de QR-code. De sleutel staat achter `#`: dat deel stuurt een browser niet mee.
+/// The address in the QR code. The key comes after `#`: a browser does not send that part.
 pub fn link(ip: Ipv4Addr, port: u16, key: &str) -> String {
     format!("http://{ip}:{port}{PAGE}#{key}")
 }
 
-/// Een QR-code als pad voor een SVG, en het aantal vakjes per zijde (zonder witte rand).
+/// A QR code as a path for an SVG, and the number of squares per side (without white border).
 pub fn qr(text: &str) -> Option<(String, i32)> {
     let code = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).ok()?;
     let mut path = String::new();
@@ -210,7 +211,7 @@ pub fn qr(text: &str) -> Option<(String, i32)> {
     Some((path, code.size()))
 }
 
-// ---- De server ----
+// ---- The server ----
 
 type Body = BoxBody<Bytes, Infallible>;
 
@@ -222,7 +223,7 @@ struct Server<H> {
     stop: watch::Receiver<bool>,
 }
 
-/// Telt een kijkende telefoon mee tot de verbinding weg is.
+/// Counts a watching phone until the connection is gone.
 struct Watching<H: Host>(Arc<Server<H>>);
 
 impl<H: Host> Watching<H> {
@@ -253,8 +254,8 @@ fn answer(status: StatusCode, kind: &str, body: Bytes) -> Response<Body> {
     response
 }
 
-/// De pagina mag alleen zichzelf laden en alleen met ons praten. Het ene scriptje dat SvelteKit
-/// in de pagina zelf zet, mag op zijn vingerafdruk.
+/// The page may only load itself and only talk to us. The one small script that SvelteKit
+/// puts in the page itself is allowed by its fingerprint.
 fn policy(html: &str) -> String {
     let mut hashes = String::new();
     for part in html.split("<script").skip(1) {
@@ -314,7 +315,7 @@ impl<H: Host> Server<H> {
         match self.host.asset(&path[1..]) {
             Some((bytes, kind)) => {
                 let mut response = answer(StatusCode::OK, &kind, bytes.into());
-                // De naam van deze bestanden verandert mee met hun inhoud.
+                // The name of these files changes along with their content.
                 if path.starts_with("/_app/immutable/") {
                     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
                 }
@@ -324,7 +325,7 @@ impl<H: Host> Server<H> {
         }
     }
 
-    /// De gegevens: eerst alles, daarna wat er verandert, één JSON-regel per soort.
+    /// The data: first everything, then what changes, one JSON line per kind.
     fn events(self: &Arc<Self>) -> Response<Body> {
         let (mut out, body) = Channel::<Bytes, Infallible>::new(1);
         let watching = Watching::new(self.clone());
@@ -367,7 +368,7 @@ impl<H: Host> Server<H> {
         let Ok(act) = serde_json::from_slice::<Act>(&body.to_bytes()) else {
             return plain(StatusCode::BAD_REQUEST, "unknown action");
         };
-        // Los van de verbinding: valt die weg, dan blijft het pauzeren of springen niet halverwege steken.
+        // Separate from the connection: if that drops, pausing or jumping does not get stuck halfway.
         let result = tokio::spawn(self.host.act(act)).await.unwrap_or_else(|e| Err(e.to_string()));
         let value = match result {
             Ok(detail) => serde_json::json!({ "ok": true, "detail": detail }),
@@ -405,8 +406,8 @@ impl<H: Host> Server<H> {
     }
 }
 
-/// Bedient telefoons tot `stop` verandert (of zijn zender weg is); dan gaat ook elke open
-/// verbinding meteen dicht. Zo werkt een oude sleutel nergens meer na opnieuw koppelen.
+/// Serves phones until `stop` changes (or its sender is gone); then every open connection
+/// also closes at once. That way an old key no longer works anywhere after pairing again.
 pub async fn serve<H: Host>(listener: TcpListener, host: Arc<H>, board: Board, key: String, mut stop: watch::Receiver<bool>) {
     let server = Arc::new(Server { host, board, key, phones: AtomicUsize::new(0), stop: stop.clone() });
     let room = Arc::new(Semaphore::new(MAX_CONNECTIONS));
@@ -476,7 +477,7 @@ mod tests {
         let ip = |s: &str| s.parse::<IpAddr>().unwrap();
         assert!(allowed(ip("192.168.1.33"), ip("192.168.1.20"), &ours));
         assert!(allowed(ip("127.0.0.1"), ip("127.0.0.1"), &[]));
-        // Van internet, via de VPN, of via IPv6.
+        // From the internet, through the VPN, or over IPv6.
         assert!(!allowed(ip("8.8.8.8"), ip("192.168.1.20"), &ours));
         assert!(!allowed(ip("10.2.0.1"), ip("10.2.0.2"), &ours));
         assert!(!allowed(ip("fe80::1"), ip("fe80::2"), &ours));
@@ -489,7 +490,7 @@ mod tests {
         assert!(same_key(&a, &a));
         assert!(!same_key(&b, &a));
         assert!(!same_key(&a[..63], &a));
-        // Zonder geldige sleutel komt niemand binnen, ook niet met een lege.
+        // Without a valid key nobody gets in, not even with an empty one.
         assert!(!same_key("", ""));
     }
 

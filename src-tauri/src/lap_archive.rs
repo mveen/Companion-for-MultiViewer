@@ -1,4 +1,4 @@
-//! Vult ronden aan die Companion niet zelf zag, uit het archief van OpenF1.
+//! Fills in laps that Companion did not see itself, from the OpenF1 archive.
 
 use crate::common::{epoch_ms, http_client};
 use crate::laps::{LapMemory, LapRecord};
@@ -7,17 +7,17 @@ use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Na een mislukte of lege vraag aan het archief pas na deze tijd opnieuw.
+/// After a failed or empty request to the archive, only try again after this time.
 const ARCHIVE_RETRY: Duration = Duration::from_secs(10 * 60);
 
-/// Ontbrekende ronden uit het archief van OpenF1 (alleen bij replays), op de achtergrond.
+/// Missing laps from the OpenF1 archive (only in replays), in the background.
 #[derive(Default)]
 struct State {
-    /// Sessie waarvoor het archief al gelezen is.
+    /// Session for which the archive has already been read.
     done: Option<String>,
     in_flight: bool,
     last_attempt: Option<(String, Instant)>,
-    /// Klaar om in het rondegeheugen te zetten: sessie en ronden.
+    /// Ready to be put in the lap memory: session and laps.
     ready: Option<(String, Vec<(String, LapRecord)>)>,
 }
 
@@ -28,19 +28,19 @@ pub struct LapArchive {
 }
 
 impl LapArchive {
-    /// Adres van OpenF1: `COMPANION_OPENF1_URL` of het standaardadres.
+    /// Address of OpenF1: `COMPANION_OPENF1_URL` or the default address.
     pub fn from_env() -> Self {
         let base = std::env::var("COMPANION_OPENF1_URL").unwrap_or_else(|_| openf1::DEFAULT_URL.to_string());
         LapArchive { http: http_client(openf1::TIMEOUT), base, state: Arc::default() }
     }
 
-    /// Verbinding en adres, voor wie nog meer van OpenF1 nodig heeft.
+    /// Connection and address, for anyone who needs more from OpenF1.
     pub fn source(&self) -> (&reqwest::Client, &str) {
         (&self.http, &self.base)
     }
 
-    /// Vraagt het archief als er ronden ontbreken, het een replay is en de sessie nog
-    /// niet gelezen is. Zet klaarstaande ronden in het geheugen.
+    /// Asks the archive if laps are missing, it is a replay and the session has not been read
+    /// yet. Puts laps that are ready into the memory.
     pub fn fill(&self, state: &Value, memory: &mut LapMemory, active: bool) {
         let Some(session) = memory.session().map(str::to_string) else { return };
         let mut a = self.state.lock().unwrap_or_else(|e| e.into_inner());

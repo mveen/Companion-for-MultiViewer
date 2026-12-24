@@ -1,12 +1,12 @@
-//! "Altijd bovenop" per venster. Pure logica zonder Tauri, dus met `cargo test`
-//! te controleren. Alle overlay-vensters staan standaard bovenop; de gebruiker kan
-//! dat per venster uitzetten. Het configuratievenster staat standaard ook bovenop, en
-//! dan een laag boven de overlays (zie `window_menu.rs`); ook dat is uit te zetten.
-//! Alleen wat de gebruiker zelf koos wordt bewaard.
+//! "Always on top" per window. Pure logic without Tauri, so it can be checked with
+//! `cargo test`. All overlay windows are on top by default; the user can
+//! turn that off per window. The settings window is also on top by default, and
+//! then one level above the overlays (see `window_menu.rs`); that can be turned off too.
+//! Only what the user chose is saved.
 //!
-//! Een keuze voor het configuratievenster uit een bestand van vóór versie 2 telt niet:
-//! toen kon die niet bewust gemaakt worden (op de Mac van de gebruiker stond er een
-//! vergeten `"config": false`, 13 dec), dus die vensters beginnen weer bovenop.
+//! A choice for the settings window from a file from before version 2 does not count:
+//! it could not be made knowingly then (on the user's Mac there was a
+//! forgotten `"config": false`, 13 Dec), so those windows start on top again.
 
 use crate::windows;
 use std::collections::BTreeMap;
@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 pub type Choices = BTreeMap<String, bool>;
 
 const PREFIX: &str = "window-menu";
-/// Versie van het bestand; vanaf 2 telt de keuze voor het configuratievenster.
+/// Version of the file; from 2 on, the choice for the settings window counts.
 const VERSION_KEY: &str = "version";
 const VERSION: u64 = 2;
 
@@ -26,17 +26,17 @@ pub fn default_for(label: &str) -> bool {
     is_known(label)
 }
 
-/// Kan de gebruiker "bovenop" voor dit venster aan- en uitzetten? Voor elk venster.
+/// Can the user turn "on top" on and off for this window? For every window.
 pub fn is_choosable(label: &str) -> bool {
     is_known(label)
 }
 
-/// Staat dit venster bovenop, gegeven de keuzes van de gebruiker?
+/// Is this window on top, given the user's choices?
 pub fn effective(choices: &Choices, label: &str) -> bool {
     choices.get(label).copied().unwrap_or_else(|| default_for(label))
 }
 
-/// De toestand van alle vensters.
+/// The state of all windows.
 pub fn all(choices: &Choices) -> Choices {
     windows::OVERLAYS
         .iter()
@@ -45,8 +45,8 @@ pub fn all(choices: &Choices) -> Choices {
         .collect()
 }
 
-/// Leest het bewaarde bestand. Rommel geeft de standaard; onbekende vensters en
-/// waarden die geen ja/nee zijn worden overgeslagen.
+/// Reads the saved file. Rubbish gives the default; unknown windows and
+/// values that are not yes/no are skipped.
 pub fn parse(text: &str) -> Choices {
     let Ok(map) = serde_json::from_str::<BTreeMap<String, serde_json::Value>>(text) else {
         return Choices::new();
@@ -70,34 +70,34 @@ pub fn serialize(choices: &Choices) -> String {
     serde_json::to_string_pretty(&map).unwrap_or_else(|_| "{}".to_string())
 }
 
-/// macOS-laag voor het configuratievenster, gegeven de laag die "bovenop" kreeg
-/// (bij tao 5). Altijd hoger dan de overlays, maar onder macOS' eigen panelen (8),
-/// de menubalk (24) en meldingen.
+/// macOS level for the settings window, given the level that "on top" got
+/// (5 with tao). Always higher than the overlays, but below macOS's own panels (8),
+/// the menu bar (24) and notifications.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn config_level(floating: isize) -> isize {
-    const MIN: isize = 4; // boven Apple's NSFloatingWindowLevel (3)
-    const MAX: isize = 7; // onder NSModalPanelWindowLevel (8)
+    const MIN: isize = 4; // above Apple's NSFloatingWindowLevel (3)
+    const MAX: isize = 7; // below NSModalPanelWindowLevel (8)
     (floating + 1).clamp(MIN, MAX)
 }
 
-/// macOS: het gedrag van een venster bij bureaubladen (`NSWindowCollectionBehavior`),
-/// zo dat het op zijn eigen bureaublad blijft. Een venster dat bovenop ligt, is voor
-/// macOS standaard "transient": het hoort niet vast bij een bureaublad, en komt op het
-/// actieve terecht als macOS het opnieuw toont. "Managed" is het gedrag van een gewoon venster.
-/// Andere eigenschappen (zoals die voor schermvullend) blijven zoals ze waren.
+/// macOS: how a window behaves with desktops (`NSWindowCollectionBehavior`), such
+/// that it stays on its own desktop. To macOS, a window that lies on top is
+/// "transient" by default: it does not belong to a fixed desktop, and ends up on the
+/// active one when macOS shows it again. "Managed" is the behaviour of an ordinary window.
+/// Other properties (such as the one for full screen) stay as they were.
 pub fn own_desktop(behaviour: usize) -> usize {
     const MANAGED: usize = 1 << 2;
     (behaviour & !DESKTOP_CHOICES) | MANAGED
 }
 
-/// macOS: het gedrag waarmee een venster dat opengaat op het actieve bureaublad verschijnt.
+/// macOS: the behaviour with which a window that opens appears on the active desktop.
 pub fn active_desktop(behaviour: usize) -> usize {
     const MOVE_TO_ACTIVE_SPACE: usize = 1 << 1;
     (behaviour & !DESKTOP_CHOICES) | MOVE_TO_ACTIVE_SPACE
 }
 
-/// Van deze eigenschappen kiezen we er één: op elk bureaublad, mee naar het actieve,
-/// managed, transient en stationary (de laagste vijf bits).
+/// We choose one of these properties: on every desktop, along to the active one,
+/// managed, transient and stationary (the lowest five bits).
 const DESKTOP_CHOICES: usize = 0b11111;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -115,8 +115,8 @@ impl Action {
     }
 }
 
-/// De naam van een regel in het rechtsklikmenu: die vertelt later welk venster
-/// en welke actie bedoeld zijn.
+/// The name of an item in the right-click menu: it later tells which window
+/// and which action are meant.
 pub fn menu_id(action: Action, label: &str) -> String {
     format!("{PREFIX}:{}:{label}", action.name())
 }
@@ -162,11 +162,11 @@ mod tests {
 
     #[test]
     fn an_old_saved_choice_for_the_config_window_is_ignored() {
-        // Zo stond het in het bestand op de Mac van de gebruiker (13 dec), van vóór versie 2.
+        // This is how it was in the file on the user's Mac (13 Dec), from before version 2.
         let choices = parse(r#"{"config":false,"driver1":false,"moments":true}"#);
         assert!(!choices.contains_key("config"));
         assert!(effective(&choices, "config"));
-        // Overlays houden hun keuze.
+        // Overlays keep their choice.
         assert!(!effective(&choices, "driver1"));
     }
 
@@ -174,7 +174,7 @@ mod tests {
     fn the_config_window_can_be_switched_off_and_that_is_remembered() {
         let mut choices = Choices::new();
         assert!(effective(&choices, "config"));
-        // Het menu kan het nu aan- en uitzetten.
+        // The menu can now turn it on and off.
         assert_eq!(
             parse_menu_id(&menu_id(Action::ToggleOnTop, "config")),
             Some((Action::ToggleOnTop, "config"))
@@ -182,12 +182,12 @@ mod tests {
         choices.insert("config".to_string(), false);
         assert!(!effective(&choices, "config"));
         assert!(!all(&choices)["config"]);
-        // Bewaard en weer gelezen: de keuze blijft.
+        // Saved and read again: the choice stays.
         let text = serialize(&choices);
         assert!(text.contains("\"version\": 2"), "{text}");
         let again = parse(&text);
         assert!(!effective(&again, "config"));
-        // En weer aan.
+        // And on again.
         choices.insert("config".to_string(), true);
         assert!(effective(&parse(&serialize(&choices)), "config"));
     }
@@ -204,12 +204,12 @@ mod tests {
 
     #[test]
     fn the_config_window_goes_above_whatever_level_on_top_gave() {
-        // tao 0.38 geeft "bovenop" laag 5; de oude vaste laag 4 lag daaronder.
+        // tao 0.38 gives "on top" level 5; the old fixed level 4 was below that.
         assert_eq!(config_level(5), 6);
         assert!(config_level(5) > 5);
-        // Apple's eigen laag voor zwevende vensters.
+        // Apple's own level for floating windows.
         assert_eq!(config_level(3), 4);
-        // Nooit boven macOS' panelen, menubalk of meldingen, ook niet bij rare waarden.
+        // Never above macOS's panels, menu bar or notifications, not even with odd values.
         assert_eq!(config_level(20), 7);
         assert_eq!(config_level(-1), 4);
     }
@@ -218,12 +218,12 @@ mod tests {
     fn a_window_stays_on_its_own_desktop() {
         const MANAGED: usize = 1 << 2;
         assert_eq!(own_desktop(0), MANAGED);
-        // Meezweven, meeverhuizen en op elk bureaublad staan gaan eraf.
+        // Floating along, moving along and being on every desktop are removed.
         assert_eq!(own_desktop(0b11011), MANAGED);
-        // De rest blijft: hier "mag schermvullend" (1 << 7).
+        // The rest stays: here "may be full screen" (1 << 7).
         assert_eq!(own_desktop(1 << 7 | 1 << 3), 1 << 7 | MANAGED);
         assert_eq!(own_desktop(own_desktop(0)), MANAGED);
-        // Openen op het actieve bureaublad, en daarna daar blijven.
+        // Open on the active desktop, and then stay there.
         assert_eq!(active_desktop(1 << 7 | MANAGED), 1 << 7 | 1 << 1);
         assert_eq!(own_desktop(active_desktop(1 << 7 | MANAGED)), 1 << 7 | MANAGED);
     }

@@ -1,16 +1,16 @@
-//! Plaats en grootte van overlay-vensters. Pure logica zonder Tauri, dus met
-//! `cargo test` te controleren. Alle waarden zijn logische punten in de
-//! coördinaten van alle schermen samen: de enige maat die op macOS hetzelfde
-//! blijft op schermen van verschillende scherpte (Retina-laptop naast een
-//! gewoon extern scherm). Echte pixels worden per scherm anders geteld.
+//! Position and size of overlay windows. Pure logic without Tauri, so it can be checked
+//! with `cargo test`. All values are logical points in the
+//! coordinates of all screens together: the only measure that stays the same on macOS
+//! on screens of different sharpness (a Retina laptop next to an
+//! ordinary external screen). Real pixels are counted differently per screen.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Minimale grootte (in logische punten) van een venster dat de gebruiker intekent.
+/// Minimum size (in logical points) of a window that the user resizes.
 pub const MIN_WIDTH: f64 = 200.0;
 pub const MIN_HEIGHT: f64 = 120.0;
-/// Grens tegen onzin (een venster van miljoenen pixels).
+/// Limit against nonsense (a window of millions of pixels).
 const MAX_SIDE: f64 = 20_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -34,7 +34,7 @@ impl Rect {
         self.w.max(0.0) * self.h.max(0.0)
     }
 
-    /// Oppervlakte van het gedeelte dat beide rechthoeken delen.
+    /// Area of the part that both rectangles share.
     pub(crate) fn overlap_area(&self, other: &Rect) -> f64 {
         let w = (self.x + self.w).min(other.x + other.w) - self.x.max(other.x);
         let h = (self.y + self.h).min(other.y + other.h) - self.y.max(other.y);
@@ -42,9 +42,9 @@ impl Rect {
     }
 }
 
-/// Maakt van een getrokken rechthoek een bruikbare: eindig, met het begin links
-/// boven (ook als er van rechtsonder naar linksboven is getrokken), niet kleiner
-/// dan `min_w` x `min_h` en niet absurd groot. Geeft `None` bij rommel.
+/// Turns a drawn rectangle into a usable one: finite, starting at the top
+/// left (also when it was drawn from bottom right to top left), not smaller
+/// than `min_w` x `min_h` and not absurdly large. Gives `None` for rubbish.
 pub fn clamp_rect(rect: Rect, min_w: f64, min_h: f64) -> Option<Rect> {
     if !rect.is_finite() {
         return None;
@@ -67,14 +67,14 @@ pub fn clamp_rect(rect: Rect, min_w: f64, min_h: f64) -> Option<Rect> {
     })
 }
 
-/// Rekent echte pixels om naar logische punten met de schaal van het scherm (of
-/// venster) waar die pixels bij horen.
+/// Converts real pixels to logical points with the scale of the screen (or
+/// window) those pixels belong to.
 pub fn to_logical(rect: Rect, scale: f64) -> Rect {
     let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
     Rect::new(rect.x / scale, rect.y / scale, rect.w / scale, rect.h / scale)
 }
 
-/// Het scherm waar het punt op ligt (bijvoorbeeld de muisaanwijzer).
+/// The screen the point is on (for example the mouse pointer).
 pub fn monitor_at(x: f64, y: f64, monitors: &[Rect]) -> Option<Rect> {
     monitors
         .iter()
@@ -82,8 +82,8 @@ pub fn monitor_at(x: f64, y: f64, monitors: &[Rect]) -> Option<Rect> {
         .copied()
 }
 
-/// Een venster van `w` x `h` midden op het scherm. Past het niet, dan blijft de
-/// linkerbovenhoek (met de titelbalk) op het scherm.
+/// A window of `w` x `h` in the middle of the screen. If it does not fit, the
+/// top left corner (with the title bar) stays on the screen.
 pub fn centered_on(monitor: Rect, w: f64, h: f64) -> Rect {
     Rect::new(
         monitor.x + ((monitor.w - w) / 2.0).max(0.0),
@@ -93,10 +93,10 @@ pub fn centered_on(monitor: Rect, w: f64, h: f64) -> Rect {
     )
 }
 
-/// Een venster met binnenmaat `w` x `h` en een titelbalk van `title` punten hoog,
-/// zo nodig kleiner gemaakt zodat het helemaal in `area` past (het deel van het
-/// scherm zonder menubalk en Dock), en daar in het midden gezet. Geeft de plek van
-/// de buitenkant (met titelbalk) en de binnenmaat.
+/// A window with inner size `w` x `h` and a title bar `title` points high,
+/// made smaller if necessary so that it fits entirely in `area` (the part of the
+/// screen without the menu bar and Dock), and centred there. Gives the position of
+/// the outside (with title bar) and the inner size.
 pub fn fit_window(area: Rect, w: f64, h: f64, title: f64, min_w: f64, min_h: f64) -> Rect {
     let w = w.min(area.w).max(min_w);
     let h = h.min(area.h - title).max(min_h);
@@ -104,8 +104,8 @@ pub fn fit_window(area: Rect, w: f64, h: f64, title: f64, min_w: f64, min_h: f64
     Rect::new(outer.x, outer.y, w, h)
 }
 
-/// Een standaardplek (gemeten vanaf de linkerbovenhoek van een scherm) op dit
-/// scherm, zo nodig naar binnen geschoven en verkleind zodat het venster past.
+/// A default position (measured from the top left corner of a screen) on this
+/// screen, moved inwards and made smaller if necessary so that the window fits.
 pub fn placed_on(monitor: Rect, offset: Rect) -> Rect {
     let w = offset.w.min(monitor.w);
     let h = offset.h.min(monitor.h);
@@ -117,9 +117,9 @@ pub fn placed_on(monitor: Rect, offset: Rect) -> Rect {
     )
 }
 
-/// Het venster minstens `w` x `h` groot gemaakt, zo nodig opgeschoven zodat het op het
-/// scherm blijft waar het nu het meest op staat. Het wordt nooit groter dan
-/// dat scherm.
+/// The window made at least `w` x `h` in size, moved if necessary so that it stays on
+/// the screen it is mostly on now. It never becomes larger than
+/// that screen.
 pub fn grown(rect: Rect, w: f64, h: f64, monitors: &[Rect]) -> Rect {
     let wanted = Rect::new(rect.x, rect.y, rect.w.max(w), rect.h.max(h));
     let screen = monitors
@@ -130,9 +130,9 @@ pub fn grown(rect: Rect, w: f64, h: f64, monitors: &[Rect]) -> Rect {
     placed_on(*m, Rect::new(rect.x - m.x, rect.y - m.y, wanted.w, wanted.h))
 }
 
-/// Is het grootste deel van het venster op een van de schermen te zien?
-/// Zo niet (scherm losgekoppeld, andere indeling), dan vragen we de gebruiker
-/// opnieuw om een plek te kiezen in plaats van een onvindbaar venster te tonen.
+/// Is the largest part of the window visible on one of the screens?
+/// If not (screen disconnected, different arrangement), we ask the user
+/// to choose a position again instead of showing a window that cannot be found.
 pub fn visible_enough(rect: &Rect, monitors: &[Rect]) -> bool {
     if !rect.is_finite() || rect.area() <= 0.0 {
         return false;
@@ -141,8 +141,8 @@ pub fn visible_enough(rect: &Rect, monitors: &[Rect]) -> bool {
     visible >= rect.area() * 0.5
 }
 
-/// Leest het bewaarde bestand. Rommel of een kapot bestand geeft een lege lijst;
-/// kapotte of onzichtbare regels worden overgeslagen.
+/// Reads the saved file. Rubbish or a broken file gives an empty list;
+/// broken or invisible entries are skipped.
 pub fn parse_saved(text: &str) -> BTreeMap<String, Rect> {
     let Ok(map) = serde_json::from_str::<BTreeMap<String, serde_json::Value>>(text) else {
         return BTreeMap::new();
@@ -155,8 +155,8 @@ pub fn parse_saved(text: &str) -> BTreeMap<String, Rect> {
         .collect()
 }
 
-/// Leest de bewaarde grootte van het configuratievenster (`{"w":..,"h":..}`).
-/// Rommel of een onmogelijke maat geeft `None`: dan geldt de standaardmaat.
+/// Reads the saved size of the settings window (`{"w":..,"h":..}`).
+/// Rubbish or an impossible size gives `None`: then the default size applies.
 pub fn parse_size(text: &str) -> Option<(f64, f64)> {
     let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
     let w = value.get("w")?.as_f64()?;
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn dragging_backwards_gives_the_same_rectangle() {
-        // Van rechtsonder (900, 600) naar linksboven (100, 200).
+        // From bottom right (900, 600) to top left (100, 200).
         let r = clamp_rect(Rect::new(900.0, 600.0, -800.0, -400.0), 200.0, 120.0).unwrap();
         assert_eq!(r, Rect::new(100.0, 200.0, 800.0, 400.0));
     }
@@ -210,16 +210,16 @@ mod tests {
     #[test]
     fn a_window_grows_and_stays_on_its_screen() {
         let screens = [SCREEN, SECOND];
-        // Alleen de hoogte schiet tekort: plek en breedte blijven.
+        // Only the height falls short: position and width stay.
         let low = Rect::new(100.0, 200.0, 830.0, 102.0);
         assert_eq!(grown(low, 360.0, 300.0, &screens), Rect::new(100.0, 200.0, 830.0, 300.0));
-        // Onder aan het tweede scherm: het schuift omhoog.
+        // At the bottom of the second screen: it moves up.
         let bottom = Rect::new(3000.0, 960.0, 300.0, 100.0);
         assert_eq!(grown(bottom, 360.0, 300.0, &screens), Rect::new(3000.0, 780.0, 360.0, 300.0));
-        // Al groot genoeg: er verandert niets.
+        // Already large enough: nothing changes.
         let big = Rect::new(10.0, 10.0, 800.0, 600.0);
         assert_eq!(grown(big, 360.0, 300.0, &screens), big);
-        // Op geen enkel scherm: alleen de maat verandert.
+        // Not on any screen: only the size changes.
         assert_eq!(grown(low, 360.0, 300.0, &[]).h, 300.0);
     }
 
@@ -267,19 +267,19 @@ mod tests {
         assert_eq!(parse_saved(&serialize_saved(&saved)), saved);
     }
 
-    // MacBook (Retina, schaal 2) met rechts ernaast een extern scherm (schaal 1),
-    // zoals macOS ze in punten neerlegt.
+    // MacBook (Retina, scale 2) with an external screen (scale 1) to its right,
+    // as macOS lays them out in points.
     const LAPTOP: Rect = Rect { x: 0.0, y: 0.0, w: 1512.0, h: 982.0 };
     const EXTERNAL: Rect = Rect { x: 1512.0, y: -200.0, w: 3440.0, h: 1440.0 };
 
     #[test]
     fn pixels_become_points_with_the_scale_of_their_own_screen() {
-        // Zo meldt de vensterbibliotheek de twee schermen: elk keer zijn eigen schaal.
+        // This is how the window library reports the two screens: each time with its own scale.
         let laptop = to_logical(Rect::new(0.0, 0.0, 3024.0, 1964.0), 2.0);
         let external = to_logical(Rect::new(1512.0, -200.0, 3440.0, 1440.0), 1.0);
         assert_eq!(laptop, LAPTOP);
         assert_eq!(external, EXTERNAL);
-        // Een venster op het externe scherm houdt zijn maat, ook al start de app op de laptop.
+        // A window on the external screen keeps its size, even if the app starts on the laptop.
         let window = to_logical(Rect::new(1800.0, 300.0, 900.0, 64.0), 1.0);
         assert_eq!(window, Rect::new(1800.0, 300.0, 900.0, 64.0));
         assert!(visible_enough(&window, &[laptop, external]));
@@ -308,7 +308,7 @@ mod tests {
     #[test]
     fn centering_uses_the_given_screen() {
         assert_eq!(centered_on(EXTERNAL, 460.0, 610.0), Rect::new(3002.0, 215.0, 460.0, 610.0));
-        // Hoger dan het scherm: bovenkant blijft zichtbaar.
+        // Taller than the screen: the top stays visible.
         assert_eq!(centered_on(LAPTOP, 460.0, 1200.0).y, 0.0);
     }
 
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_window_too_tall_for_a_laptop_shrinks_to_the_free_area() {
-        // MacBook Air 13": 1470 x 956, menubalk 37, geen Dock onderin.
+        // MacBook Air 13": 1470 x 956, menu bar 37, no Dock at the bottom.
         let area = Rect::new(0.0, 37.0, 1470.0, 919.0);
         let r = fit_window(area, 1100.0, 960.0, 28.0, 420.0, 420.0);
         assert_eq!((r.w, r.h), (1100.0, 891.0));

@@ -1,7 +1,7 @@
-// Meting: loopt de klok van de live timing mee als je ver terug en weer vooruit spoelt?
-// Spoelt het hoofdbeeld 5 minuten terug, meet 30 s lang, en zet het daarna terug.
-// Gebruik:   node tools/seek-check.mjs        (300 s)
-//            node tools/seek-check.mjs 600    (600 s)
+// Measurement: does the live timing clock follow when you seek far back and forward again?
+// Seeks the main feed back 5 minutes, measures for 30 s, and then puts it back.
+// Usage:   node tools/seek-check.mjs        (300 s)
+//          node tools/seek-check.mjs 600    (600 s)
 
 const URL_ = process.env.COMPANION_MV_URL ?? "http://127.0.0.1:10101/api/graphql";
 const BY = Number(process.argv[2] ?? 300);
@@ -46,8 +46,8 @@ function line(label, l, base) {
   const offset = l.clock !== null && t !== null ? (l.clock - t * 1000) / 1000 : null;
   const drift = offset !== null && base !== null ? (offset - base).toFixed(1) : "?";
   console.log(
-    `${label.padEnd(10)} beeld ${sec(t).padStart(7)}  klok ${hms(l.clock)}${l.paused ? " (pauze)" : ""}  ` +
-      `hartslag ${hms(l.beat)}  ronde ${l.lap ?? "?"}  afwijking klok ${drift} s`,
+    `${label.padEnd(10)} video ${sec(t).padStart(7)}  clock ${hms(l.clock)}${l.paused ? " (paused)" : ""}  ` +
+      `heartbeat ${hms(l.beat)}  lap ${l.lap ?? "?"}  clock drift ${drift} s`,
   );
   return offset;
 }
@@ -60,25 +60,25 @@ async function phase(name, by, leadId, base) {
   const start = Date.now();
   for (const s of SAMPLES) {
     await sleep(Math.max(0, start + s * 1000 - Date.now()));
-    line(`na ${s} s`, await look(leadId), base);
+    line(`after ${s} s`, await look(leadId), base);
   }
 }
 
 async function main() {
   const first = await look();
-  if (!first.lead) throw new Error("Geen speler open in MultiViewer. Open een replay en probeer opnieuw.");
-  if (first.lead.state?.live) throw new Error("Het hoofdbeeld is live; open een replay.");
-  console.log(`Spelers: ${first.players.map((p) => p.streamData?.title ?? p.id).join(", ")}`);
-  console.log(`Hoofdbeeld: ${first.lead.streamData?.title ?? first.lead.id}`);
-  const base = line("vooraf", first, null);
-  if (base === null) console.log("Let op: geen klok of geen beeldtijd gevonden.");
-  await phase("Terug", -BY, first.lead.id, base);
-  await phase("Weer vooruit", BY, first.lead.id, base);
-  console.log("\nKlaar. Kopieer alles hierboven naar Claude.");
+  if (!first.lead) throw new Error("No player open in MultiViewer. Open a replay and try again.");
+  if (first.lead.state?.live) throw new Error("The main feed is live; open a replay.");
+  console.log(`Players: ${first.players.map((p) => p.streamData?.title ?? p.id).join(", ")}`);
+  console.log(`Main feed: ${first.lead.streamData?.title ?? first.lead.id}`);
+  const base = line("before", first, null);
+  if (base === null) console.log("Note: no clock or no video time found.");
+  await phase("Back", -BY, first.lead.id, base);
+  await phase("Forward again", BY, first.lead.id, base);
+  console.log("\nDone. Copy everything above to Claude.");
 }
 
 main().catch((e) => {
   const offline = e.cause?.code === "ECONNREFUSED";
-  console.error(`\nMislukt: ${offline ? "MultiViewer is niet bereikbaar. Staat het aan?" : e.message}`);
+  console.error(`\nFailed: ${offline ? "MultiViewer cannot be reached. Is it running?" : e.message}`);
   process.exit(1);
 });

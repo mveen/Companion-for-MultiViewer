@@ -1,14 +1,12 @@
-//! Haalt de eerdere sessies van het weekend bij OpenF1 (api.openf1.org, open source)
-//! voor het weekendgeheugen (`weekend`), en bewaart ze op schijf zodat het niet
-//! opnieuw hoeft.
+//! Fetches the earlier sessions of the weekend from OpenF1 (api.openf1.org, open source) for
+//! the weekend memory (`weekend`), and stores them on disk so that it does not have to be
+//! done again.
 //!
-//! Per weekend hooguit één lijst sessies en per vrije training ronden, stints, race
-//! control en coureurs (vier verzoeken). Samen hooguit 13 verzoeken per weekend, 0,4 s
-//! uit elkaar (OpenF1 staat 3 per seconde en 30 per minuut toe). Alleen als er een
-//! overlay open is.
+//! Per weekend at most one list of sessions, and per free practice laps, stints, race control
+//! and drivers (four requests). Together 13 requests per weekend if all goes well, 0.4 s apart (OpenF1
+//! allows 3 per second and 30 per minute). Only if an overlay is open.
 //!
-//! Wat we sturen: alleen het nummer van het weekend en van de sessies. Geen gegevens
-//! over de gebruiker.
+//! What we send: only the number of the weekend and of the sessions. No data about the user.
 
 use crate::openf1;
 use crate::weekend::{self, Driver, Kind, READY_AFTER_END_MS, Session, State, Store};
@@ -18,16 +16,16 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-/// Tussen twee verzoeken (OpenF1: hooguit 3 per seconde).
+/// Between two requests (OpenF1: at most 3 per second).
 const SPACING: Duration = Duration::from_millis(400);
-/// Na een poging pas na deze tijd opnieuw (ook als er nog sessies ontbreken).
+/// After an attempt, only try again after this time (even if sessions are still missing).
 const RETRY: Duration = Duration::from_secs(5 * 60);
-/// Een sessie die zo lang na het einde nog niet in het archief staat, laten we zitten.
+/// A session that is still not in the archive this long after the end is left alone.
 const GIVE_UP_AFTER_END_MS: i64 = 6 * 60 * 60 * 1000;
 
 static PATH: OnceLock<PathBuf> = OnceLock::new();
 
-/// Waar het weekend op schijf komt; zonder pad bewaren we niets.
+/// Where the weekend is stored on disk; without a path we store nothing.
 pub fn set_path(path: PathBuf) {
     let _ = PATH.set(path);
 }
@@ -52,12 +50,13 @@ pub struct Inner {
 
 pub type SharedWeekend = Arc<Mutex<Inner>>;
 
-/// "2026-12-04T09:30:00+00:00" of "...Z" → ms sinds 1970 (UTC).
+/// "2026-12-04T09:30:00+00:00" or "...Z" → ms since 1970 (UTC).
 pub fn utc_ms(text: &str) -> Option<i64> {
     let t = text.trim();
     let (local, offset) = if let Some(stripped) = t.strip_suffix('Z') {
         (stripped, "00:00")
-    // `split_at_checked`: een kapotte datum met een teken van meer bytes mag de app niet laten crashen.
+    // `split_at_checked`: a broken date with a character of several bytes must not crash the
+    // app.
     } else if let Some((local, offset)) = t.split_at_checked(19).filter(|(_, o)| o.starts_with(['+', '-'])) {
         (local, offset)
     } else {
@@ -66,7 +65,7 @@ pub fn utc_ms(text: &str) -> Option<i64> {
     openf1::local_to_utc_ms(local, offset)
 }
 
-/// De lijst sessies van `/sessions?meeting_key=`.
+/// The list of sessions from `/sessions?meeting_key=`.
 pub fn parse_sessions(rows: &Value) -> Vec<Session> {
     rows.as_array()
         .into_iter()
@@ -88,7 +87,7 @@ pub fn parse_sessions(rows: &Value) -> Vec<Session> {
         .collect()
 }
 
-/// Coureurs uit `/drivers`.
+/// Drivers from `/drivers`.
 pub fn parse_drivers(rows: &Value) -> BTreeMap<String, Driver> {
     let mut out = BTreeMap::new();
     for r in rows.as_array().into_iter().flatten() {
@@ -106,7 +105,8 @@ pub fn parse_drivers(rows: &Value) -> BTreeMap<String, Driver> {
     out
 }
 
-/// Moet er iets opgehaald worden? `current`: de sessie van nu (die doet het rondegeheugen).
+/// Does anything need to be fetched? `current`: the current session (the lap memory handles
+/// that one).
 pub fn wanted(store: &Store, meeting: u64, current: u64, now_ms: i64) -> bool {
     if store.meeting != Some(meeting) || store.sessions.is_empty() {
         return true;
@@ -115,7 +115,7 @@ pub fn wanted(store: &Store, meeting: u64, current: u64, now_ms: i64) -> bool {
     store.sessions.iter().any(|s| fetchable(s, current, current_start, now_ms))
 }
 
-/// Alleen vrije trainingen: daar zitten de long runs in.
+/// Only free practice sessions: those contain the long runs.
 fn fetchable(s: &Session, current: u64, current_start: Option<i64>, now_ms: i64) -> bool {
     if s.kind != Kind::Practice || s.key == current || s.state == State::Archive {
         return false;
@@ -134,7 +134,7 @@ fn fetchable(s: &Session, current: u64, current_start: Option<i64>, now_ms: i64)
 async fn get(http: &reqwest::Client, url: &str) -> Result<Value, String> {
     let response = http.get(url).send().await.map_err(|e| e.to_string())?;
     let status = response.status();
-    // OpenF1 antwoordt 404 als er (nog) niets is.
+    // OpenF1 answers 404 if there is nothing (yet).
     if status == reqwest::StatusCode::NOT_FOUND {
         return Ok(Value::Array(Vec::new()));
     }
@@ -145,7 +145,7 @@ async fn get(http: &reqwest::Client, url: &str) -> Result<Value, String> {
     Ok(if body.is_array() { body } else { Value::Array(Vec::new()) })
 }
 
-/// Haalt één sessie op en vult hem in. `Err`: later opnieuw proberen.
+/// Fetches one session and fills it in. `Err`: try again later.
 async fn fill(http: &reqwest::Client, base: &str, s: &mut Session, fuel: f64) -> Result<(), String> {
     let k = s.key;
     tokio::time::sleep(SPACING).await;
@@ -178,7 +178,8 @@ async fn fill(http: &reqwest::Client, base: &str, s: &mut Session, fuel: f64) ->
     Ok(())
 }
 
-/// Elke meting: laadt het bestand de eerste keer en start zo nodig het ophalen op de achtergrond.
+/// Every measurement: loads the file the first time and, if needed, starts fetching in the
+/// background.
 pub fn tick(w: &SharedWeekend, http: &reqwest::Client, base: &str, meeting: u64, current: u64, now_ms: i64, active: bool) {
     let mut inner = w.lock().unwrap_or_else(|e| e.into_inner());
     if !inner.loaded {
@@ -248,7 +249,7 @@ mod tests {
 
     #[test]
     fn a_damaged_date_with_a_wide_character_is_refused_without_crashing() {
-        // Byte 19 valt hier midden in de "é".
+        // Byte 19 falls in the middle of the "é" here.
         assert_eq!(utc_ms("2026-12-04T09:30:0é+00:00"), None);
         assert_eq!(utc_ms("ééééééééééééé"), None);
     }
@@ -283,19 +284,19 @@ mod tests {
             ])),
         );
         let fp1_end = utc_ms("2026-08-21T11:30:00Z").unwrap();
-        // Tijdens VT2, net na VT1: nog wachten op het archief.
+        // During FP2, just after FP1: keep waiting for the archive.
         assert!(!wanted(&store, 1, 10, fp1_end + 10 * 60_000));
         assert!(wanted(&store, 1, 10, fp1_end + hour));
-        // Ander weekend: altijd eerst de lijst.
+        // Different weekend: always the list first.
         assert!(wanted(&store, 2, 10, fp1_end));
         store.session_mut(9).unwrap().state = State::Archive;
-        // VT3 begint na VT2: in een replay van VT2 niet ophalen (spoilers).
+        // FP3 starts after FP2: do not fetch it in a replay of FP2 (spoilers).
         assert!(!wanted(&store, 1, 10, fp1_end + 48 * hour));
-        // Niets in het archief: na 6 uur niet meer proberen.
+        // Nothing in the archive: stop trying after 6 hours.
         store.session_mut(9).unwrap().state = State::Missing;
         assert!(wanted(&store, 1, 10, fp1_end + 2 * hour));
         assert!(!wanted(&store, 1, 10, fp1_end + 7 * hour));
-        // Een kwalificatie heeft geen long runs: niet ophalen.
+        // A qualifying session has no long runs: do not fetch it.
         let mut store = Store::default();
         store.set_sessions(
             1,
@@ -307,8 +308,8 @@ mod tests {
         assert!(!wanted(&store, 1, 13, utc_ms("2026-08-22T15:00:00Z").unwrap() + 2 * hour));
     }
 
-    /// Echte OpenF1-data (netwerk): `cargo test --lib real_weekend -- --ignored --nocapture`.
-    /// `COMPANION_MEETING` kiest het weekend; standaard het laatste.
+    /// Real OpenF1 data (network): `cargo test --lib real_weekend -- --ignored --nocapture`.
+    /// `COMPANION_MEETING` chooses the weekend; the latest by default.
     #[tokio::test]
     #[ignore]
     async fn real_weekend_from_openf1() {

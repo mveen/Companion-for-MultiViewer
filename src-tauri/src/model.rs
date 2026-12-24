@@ -1,11 +1,11 @@
-//! Pure logica zonder Tauri of netwerk: leest MultiViewer-gegevens en bepaalt
-//! de status. Hierdoor is alles hier met `cargo test` te controleren.
+//! Pure logic without Tauri or the network: reads MultiViewer data and works out the state.
+//! This means everything here can be checked with `cargo test`.
 
 use serde::Serialize;
 use serde_json::Value;
 use std::time::Duration;
 
-/// Baanstatus zoals F1 die doorgeeft (codes 1, 2, 4, 5, 6, 7).
+/// Track status as F1 sends it (codes 1, 2, 4, 5, 6, 7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TrackState {
@@ -32,29 +32,29 @@ impl TrackState {
     }
 }
 
-/// Wat het venster nodig heeft om de baaninfo te tonen.
+/// What the window needs to show the track information.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub track: TrackState,
     pub track_message: String,
     pub session: String,
-    /// Safety Car en de wedstrijdleiding meldde "SAFETY CAR IN THIS LAP": hij komt
-    /// deze ronde binnen. F1's baanstatus blijft dan nog "4", alleen het bericht zegt het.
+    /// Safety Car, and Race Control reported "SAFETY CAR IN THIS LAP": it comes in this lap.
+    /// F1's track status then still stays "4"; only the message says so.
     pub safety_car_ending: bool,
 }
 
 impl Snapshot {
-    /// Of er geracet kan worden. F1 zet de sessiestatus bij een race pas op "Started"
-    /// als de lichten uitgaan: op de grid en in de formatieronde is het "Inactive", bij
-    /// een onderbreking "Aborted". Een onbekende status telt als onderweg. Zelfde regel
-    /// als `isUnderway` in src/lib/race.ts.
+    /// Whether racing is possible. In a race, F1 only sets the session status to "Started"
+    /// when the lights go out: on the grid and on the formation lap it is "Inactive", during
+    /// an interruption "Aborted". An unknown status counts as underway. Same rule as
+    /// `isUnderway` in src/lib/race.ts.
     pub fn underway(&self) -> bool {
         !matches!(self.session.as_str(), "Inactive" | "Aborted")
     }
 }
 
-/// Een bericht van de wedstrijdleiding.
+/// A message from Race Control.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RaceControlMessage {
@@ -68,17 +68,17 @@ pub struct RaceControlMessage {
     pub sector: Option<u32>,
 }
 
-/// Vlagstatus van één baansector (marshalsector).
+/// Flag state of one track sector (marshal sector).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SectorFlag {
     Yellow,
     DoubleYellow,
-    /// Gladde baan ("TrackSurfaceSlippery").
+    /// Slippery track ("TrackSurfaceSlippery").
     Slippery,
 }
 
-/// Een sector waar nu een vlag wappert. Sectoren die niet in de lijst staan zijn vrij.
+/// A sector where a flag is waving now. Sectors that are not in the list are clear.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FlaggedSector {
@@ -86,27 +86,27 @@ pub struct FlaggedSector {
     pub flag: SectorFlag,
 }
 
-/// Overzicht van alle sectoren, afgeleid van de berichten van de wedstrijdleiding.
+/// Overview of all sectors, derived from the Race Control messages.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SectorOverview {
-    /// Hoogste sectornummer dat in een bericht voorkwam (ook als het weer vrij is).
+    /// Highest sector number that appeared in a message (even if it is clear again).
     pub highest: u32,
-    /// Sectoren met een vlag, oplopend gesorteerd op nummer.
+    /// Sectors with a flag, sorted by number in ascending order.
     pub flagged: Vec<FlaggedSector>,
-    /// Aantal marshalsectoren van de baan, uit de baandata van MultiViewer.
-    /// `None` zolang die nog niet binnen is.
+    /// Number of marshal sectors of the circuit, from MultiViewer's circuit data. `None` as
+    /// long as that has not arrived yet.
     pub total: Option<u32>,
 }
 
-/// Welke baan en welk jaar de sessie heeft (sleutel voor de baandata).
+/// Which circuit and which year the session has (key for the circuit data).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CircuitRef {
     pub key: u32,
     pub year: u32,
 }
 
-/// Leest baansleutel en jaar uit `SessionInfo`. `None` als een van beide ontbreekt.
+/// Reads the circuit key and year from `SessionInfo`. `None` if either is missing.
 pub fn circuit_ref(state: &Value) -> Option<CircuitRef> {
     let info = state.get("SessionInfo")?;
     let key = as_u32(info.pointer("/Meeting/Circuit/Key"))?;
@@ -118,8 +118,8 @@ pub fn circuit_ref(state: &Value) -> Option<CircuitRef> {
     Some(CircuitRef { key, year })
 }
 
-/// Aantal marshalsectoren in de baandata: het hoogste sectornummer.
-/// `None` bij een onbruikbaar antwoord (geen lijst, geen geldige nummers).
+/// Number of marshal sectors in the circuit data: the highest sector number. `None` for an
+/// unusable answer (no list, no valid numbers).
 pub fn marshal_sector_count(circuit: &Value) -> Option<u32> {
     let highest = circuit
         .get("marshalSectors")?
@@ -130,15 +130,15 @@ pub fn marshal_sector_count(circuit: &Value) -> Option<u32> {
     (1..=200).contains(&highest).then_some(highest)
 }
 
-/// Toestand van de verbinding met MultiViewer.
+/// State of the connection to MultiViewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ConnectionState {
-    /// MultiViewer bereikbaar, maar er loopt nog geen live timing of replay.
+    /// MultiViewer can be reached, but no live timing or replay is running yet.
     WaitingForSession,
-    /// Gegevens worden ontvangen.
+    /// Data is being received.
     Connected,
-    /// MultiViewer niet bereikbaar of foutmelding ontvangen.
+    /// MultiViewer cannot be reached, or an error was received.
     Disconnected { reason: String },
 }
 
@@ -150,7 +150,7 @@ fn code_of(value: &Value) -> Option<String> {
     }
 }
 
-/// Leest het object `f1LiveTimingState`. Geeft `None` als er geen sessiegegevens zijn.
+/// Reads the object `f1LiveTimingState`. Returns `None` if there is no session data.
 pub fn parse_snapshot(state: &Value) -> Option<Snapshot> {
     let track = state.get("TrackStatus").filter(|v| !v.is_null());
     let session = state.get("SessionStatus").filter(|v| !v.is_null());
@@ -183,8 +183,8 @@ pub fn parse_snapshot(state: &Value) -> Option<Snapshot> {
     })
 }
 
-/// Is het laatste bericht over de (echte) Safety Car "SAFETY CAR IN THIS LAP"?
-/// Berichten over de VSC tellen niet mee ("VIRTUAL SAFETY CAR …", sinds 2026 "VSC …").
+/// Is the latest message about the (real) Safety Car "SAFETY CAR IN THIS LAP"? Messages about
+/// the VSC do not count ("VIRTUAL SAFETY CAR …", since 2026 "VSC …").
 pub fn safety_car_in_this_lap(state: &Value) -> bool {
     messages(state)
         .iter()
@@ -204,7 +204,7 @@ fn as_text(value: Option<&Value>) -> Option<String> {
     value.and_then(Value::as_str).map(str::to_string)
 }
 
-/// Leest één bericht. Zonder tekst is het geen bruikbaar bericht.
+/// Reads one message. Without text it is not a usable message.
 pub fn parse_message_item(item: &Value) -> Option<RaceControlMessage> {
     let message = item.get("Message").and_then(Value::as_str)?.trim();
     if message.is_empty() {
@@ -222,9 +222,8 @@ pub fn parse_message_item(item: &Value) -> Option<RaceControlMessage> {
     })
 }
 
-/// Alle bruikbare berichten van de wedstrijdleiding, oudste eerst.
-/// `Messages` is een lijst, maar de ruwe F1-feed gebruikt een object met
-/// cijfers als sleutels; beide worden gelezen.
+/// All usable messages from Race Control, oldest first. `Messages` is a list, but the raw F1
+/// feed uses an object with digits as keys; both are read.
 pub fn messages(state: &Value) -> Vec<RaceControlMessage> {
     let Some(messages) = state
         .get("RaceControlMessages")
@@ -249,18 +248,18 @@ pub fn messages(state: &Value) -> Vec<RaceControlMessage> {
     }
 }
 
-/// Het meest recente bericht van de wedstijdleiding.
+/// The most recent message from Race Control.
 pub fn latest_message(state: &Value) -> Option<RaceControlMessage> {
     messages(state).pop()
 }
 
-/// Leidt per sector af of er een vlag wappert door de berichten van oud naar
-/// nieuw af te spelen. Bij het terugspoelen van een replay klopt het dus
-/// vanzelf: het overzicht wordt elke keer opnieuw opgebouwd.
+/// Works out for each sector whether a flag is waving, by playing the messages from old to
+/// new. So it is automatically right when scrubbing back in a replay: the overview is rebuilt
+/// every time.
 ///
-/// - `YELLOW` / `DOUBLE YELLOW` met bereik `Sector`: sector krijgt die vlag.
-/// - `CLEAR` / `GREEN` met bereik `Sector`: sector is weer vrij.
-/// - `CLEAR` / `GREEN` met bereik `Track`: alle sectoren zijn weer vrij.
+/// - `YELLOW` / `DOUBLE YELLOW` with scope `Sector`: the sector gets that flag.
+/// - `CLEAR` / `GREEN` with scope `Sector`: the sector is clear again.
+/// - `CLEAR` / `GREEN` with scope `Track`: all sectors are clear again.
 pub fn sector_overview(state: &Value) -> SectorOverview {
     let mut flags: std::collections::BTreeMap<u32, SectorFlag> = std::collections::BTreeMap::new();
     let mut highest = 0u32;
@@ -270,8 +269,8 @@ pub fn sector_overview(state: &Value) -> SectorOverview {
         let flag = message.flag.as_deref().unwrap_or("").to_uppercase();
         let clears = flag == "CLEAR" || flag == "GREEN";
 
-        // Een gladde baan heeft geen bereik en vaak geen sectorveld: het nummer
-        // staat dan in de tekst. Een latere vlag of "clear" voor die sector vervangt het.
+        // A slippery track has no scope and often no sector field: the number is then in the
+        // text. A later flag or "clear" for that sector replaces it.
         if message.sub_category.as_deref() == Some("TrackSurfaceSlippery") {
             if let Some(sector) = message
                 .sector
@@ -310,8 +309,8 @@ pub fn sector_overview(state: &Value) -> SectorOverview {
     }
 }
 
-/// Het sectornummer na het woord "SECTOR" ("... IN TRACK SECTOR 7").
-/// Andere getallen in de tekst (bochten, tijden) tellen niet.
+/// The sector number after the word "SECTOR" ("... IN TRACK SECTOR 7"). Other numbers in the
+/// text (corners, times) do not count.
 fn sector_in_text(text: &str) -> Option<u32> {
     let upper = text.to_uppercase();
     let (_, after) = upper.split_once("SECTOR")?;
@@ -323,7 +322,7 @@ fn sector_in_text(text: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-/// "01:58:00" (eventueel met fractie) als milliseconden.
+/// "01:58:00" (possibly with a fraction) as milliseconds.
 fn duration_ms(text: &str) -> Option<i64> {
     let mut parts = text.trim().split(':');
     let hours: u32 = parts.next()?.parse().ok()?;
@@ -343,13 +342,13 @@ pub(crate) fn as_millis(value: Option<&Value>) -> Option<f64> {
     }
 }
 
-/// Resterende sessietijd in hele seconden (naar boven afgerond).
+/// Remaining session time in whole seconds (rounded up).
 ///
-/// `ExtrapolatedClock` zegt hoeveel tijd er op moment `Utc` over was. Loopt de klok
-/// (`Extrapolating`), dan trekken we af wat er sindsdien in de sessie verstreken is.
-/// Dat moment komt uit `liveTimingClock` van MultiViewer, zodat pauzeren en spoelen
-/// in een replay kloppen. `now_ms` is de klok van deze computer (sinds 1970).
-/// `None` als het niet betrouwbaar te bepalen is: dan tonen we niets.
+/// `ExtrapolatedClock` says how much time was left at moment `Utc`. If the clock is running
+/// (`Extrapolating`), we subtract what has elapsed in the session since then. That moment
+/// comes from MultiViewer's `liveTimingClock`, so that pausing and scrubbing in a replay are
+/// right. `now_ms` is the clock of this computer (since 1970). `None` if it cannot be
+/// determined reliably: then we show nothing.
 pub fn session_remaining(state: &Value, now_ms: u64) -> Option<u32> {
     let clock = state.get("ExtrapolatedClock")?;
     let remaining = duration_ms(clock.get("Remaining")?.as_str()?)?;
@@ -369,7 +368,7 @@ pub fn session_remaining(state: &Value, now_ms: u64) -> Option<u32> {
     u32::try_from((left.max(0) + 999) / 1000).ok()
 }
 
-/// Soort bericht van de wedstrijdleiding; bepaalt welk icoon het venster toont.
+/// Kind of Race Control message; determines which icon the window shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MessageKind {
@@ -417,16 +416,15 @@ pub enum MessageKind {
     Other,
 }
 
-/// Bepaalt of een bericht in het race control-venster hoort en van welk soort het is.
-/// `None` betekent: niet tonen.
+/// Determines whether a message belongs in the race control window and which kind it is.
+/// `None` means: do not show.
 ///
-/// Dit volgt de keuze van het venster "Single Race Control Message" van UF1:
-/// een vaste lijst categorieën (de subcategorie gaat voor de categorie), van de
-/// vlaggen alleen zwart-wit en zwart-oranje, en van de Safety Car alleen
-/// twee berichten. Gele/rode/blauwe vlaggen, sectorvlaggen en "TRACK CLEAR" horen
-/// er dus niet bij. Toegevoegd: een drive-through penalty wordt altijd getoond, net
-/// als standing/rolling start en een extra formatieronde. Bewust niet getoond:
-/// "RACE START" en de geblokte vlag.
+/// This follows the choice of the window "Single Race Control Message" of UF1: a fixed list
+/// of categories (the subcategory takes precedence over the category), of the flags only
+/// black-and-white and black-and-orange, and of the Safety Car only two messages. So
+/// yellow/red/blue flags, sector flags and "TRACK CLEAR" are not included. Added: a
+/// drive-through penalty is always shown, as are a standing/rolling start and an extra
+/// formation lap. Deliberately not shown: "RACE START" and the chequered flag.
 pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
     use MessageKind::*;
     let effective = message
@@ -440,18 +438,18 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
     if text.trim() == "RACE START" || text.trim() == "CHEQUERED FLAG" || flag == "CHEQUERED" {
         return None;
     }
-    // "PENALTY SERVED - 5 SECOND TIME PENALTY FOR ...": aan de tekst herkend, vóór
-    // de categorie, zodat het niet als nieuwe straf verschijnt.
+    // "PENALTY SERVED - 5 SECOND TIME PENALTY FOR ...": recognised by the text, before the
+    // category, so that it does not appear as a new penalty.
     if text.contains("PENALTY SERVED") {
         return Some(PenaltyServed);
     }
-    // "MARSHALS ON TRACK AT TURN 15": aan de tekst herkend, ongeacht categorie en
-    // subcategorie (de feed geeft er geen vaste categorie voor).
+    // "MARSHALS ON TRACK AT TURN 15": recognised by the text, regardless of category and
+    // subcategory (the feed gives no fixed category for it).
     if text.contains("MARSHALS ON TRACK") {
         return Some(MarshalsOnTrack);
     }
-    // Startberichten worden aan de tekst herkend, ongeacht categorie en vlag.
-    // Berichten van de stewards over een coureur houden hun eigen soort.
+    // Start messages are recognised by the text, regardless of category and flag. Messages
+    // from the stewards about a driver keep their own kind.
     if !effective.starts_with("Incident") && !effective.ends_with("Penalty")
         && let Some(kind) = start_kind(&text) {
             return Some(kind);
@@ -512,7 +510,7 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
         },
         "LappedCarsMayOvertake" => LappedCarsMayOvertake,
         "LappedCarsMayNotOvertake" => LappedCarsMayNotOvertake,
-        // "PIT EXIT OPEN" komt na de start zonder subcategorie en vlag.
+        // "PIT EXIT OPEN" comes after the start without a subcategory and flag.
         "Other" => pit_lane_kind(&text).unwrap_or(Other),
         _ if text.contains("DRIVE THROUGH PENALTY") => DriveThroughPenalty,
         _ => return None,
@@ -520,8 +518,8 @@ pub fn classify(message: &RaceControlMessage) -> Option<MessageKind> {
     Some(kind)
 }
 
-/// Herkent een aankondiging over de (her)start. Teksten over een coureur of een
-/// overtreding horen daar niet bij.
+/// Recognises an announcement about the (re)start. Texts about a driver or an infringement do
+/// not belong there.
 fn start_kind(text: &str) -> Option<MessageKind> {
     use MessageKind::*;
     if ["INCIDENT", "INFRINGEMENT", "PENALTY", "("].iter().any(|w| text.contains(w)) {
@@ -538,7 +536,7 @@ fn start_kind(text: &str) -> Option<MessageKind> {
     }
 }
 
-/// Herkent een pitstraatbericht aan het einde van de tekst.
+/// Recognises a pit lane message by the end of the text.
 fn pit_lane_kind(text: &str) -> Option<MessageKind> {
     use MessageKind::*;
     [
@@ -551,13 +549,13 @@ fn pit_lane_kind(text: &str) -> Option<MessageKind> {
     .find_map(|(end, kind)| text.trim_end().ends_with(end).then_some(kind))
 }
 
-/// Een coureur die in een bericht genoemd wordt, met de teamkleur uit MultiViewer.
+/// A driver mentioned in a message, with the team colour from MultiViewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DriverTag {
     pub number: String,
     pub tla: String,
-    /// Teamkleur als "#RRGGBB".
+    /// Team colour as "#RRGGBB".
     pub colour: String,
 }
 
@@ -567,7 +565,8 @@ fn valid_colour(raw: &str) -> Option<String> {
         .then(|| format!("#{}", hex.to_uppercase()))
 }
 
-/// Zoekt "43 (COL)" in de tekst en geeft de teamkleur uit `DriverList` (sleutel: startnummer).
+/// Looks for "43 (COL)" in the text and gives the team colour from `DriverList` (key: racing
+/// number).
 pub fn drivers_in(text: &str, driver_list: Option<&Value>) -> Vec<DriverTag> {
     let Some(Value::Object(list)) = driver_list else {
         return Vec::new();
@@ -613,7 +612,7 @@ pub fn drivers_in(text: &str, driver_list: Option<&Value>) -> Vec<DriverTag> {
     found
 }
 
-/// Een bericht zoals het race control-venster het toont.
+/// A message as the race control window shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplayMessage {
@@ -624,7 +623,7 @@ pub struct DisplayMessage {
     pub drivers: Vec<DriverTag>,
 }
 
-/// Alle berichten die het venster mag tonen, oudste eerst.
+/// All messages the window may show, oldest first.
 pub fn displayable_messages(state: &Value) -> Vec<DisplayMessage> {
     let driver_list = state.get("DriverList").filter(|v| !v.is_null());
     messages(state)
@@ -642,16 +641,16 @@ pub fn displayable_messages(state: &Value) -> Vec<DisplayMessage> {
         .collect()
 }
 
-/// Hoeveel nieuwe berichten er hooguit tegelijk worden doorgegeven (bij een grote
-/// sprong in een replay zou je anders tientallen berichten na elkaar zien).
+/// How many new messages are passed on at once at most (after a large jump in a replay you
+/// would otherwise see dozens of messages one after another).
 pub const MAX_NEW_AT_ONCE: usize = 3;
 
-/// Houdt bij welke berichten al gezien zijn en geeft alleen de nieuwe door.
+/// Keeps track of which messages have already been seen and passes on only the new ones.
 ///
-/// - De eerste keer (na het starten, of nadat er geen sessie was) wordt alles als
-///   "al gezien" beschouwd: oude berichten verschijnen niet opnieuw.
-/// - Spoel je terug in een replay, dan worden de verdwenen berichten vergeten; ze
-///   zijn weer nieuw zodra de replay er opnieuw langskomt.
+/// - The first time (after starting, or after there was no session) everything counts as
+///   "already seen": old messages do not appear again.
+/// - If you scrub back in a replay, the messages that disappeared are forgotten; they are new
+///   again as soon as the replay passes them again.
 #[derive(Debug, Default)]
 pub struct MessageTracker {
     seen: Option<std::collections::HashSet<String>>,
@@ -662,7 +661,7 @@ fn key(message: &DisplayMessage) -> String {
 }
 
 impl MessageTracker {
-    /// Geen sessie: de volgende gegevens zijn weer een nieuw beginpunt.
+    /// No session: the next data is a new starting point again.
     pub fn reset(&mut self) {
         self.seen = None;
     }
@@ -683,7 +682,7 @@ impl MessageTracker {
     }
 }
 
-/// Wachttijd na een mislukte poging: 1, 2, 4, 8 en daarna maximaal 10 seconden.
+/// Waiting time after a failed attempt: 1, 2, 4, 8 and then at most 10 seconds.
 pub fn backoff(attempt: u32) -> Duration {
     let secs = 1u64 << attempt.min(4);
     Duration::from_secs(secs.min(10))
@@ -784,12 +783,12 @@ mod tests {
         let overtake = json!({ "Utc": "2026-08-30T15:23:00", "Category": "Other", "Message": "LAPPED CARS MAY NOW OVERTAKE" });
         assert!(!with("4", json!([deployed])));
         assert!(with("4", json!([deployed, overtake, in_lap])));
-        // Echte F1-data levert berichten soms als genummerd object.
+        // Real F1 data sometimes delivers messages as a numbered object.
         assert!(with("4", json!({ "0": deployed, "1": in_lap })));
-        // Een nieuwe Safety Car later in de race begint opnieuw.
+        // A new Safety Car later in the race starts afresh.
         let again = json!({ "Utc": "2026-08-30T15:50:00", "Category": "SafetyCar", "Message": "SAFETY CAR DEPLOYED" });
         assert!(!with("4", json!([deployed, in_lap, again])));
-        // Alleen onder de Safety Car zelf; een VSC-bericht telt niet.
+        // Only under the Safety Car itself; a VSC message does not count.
         assert!(!with("1", json!([deployed, in_lap])));
         let vsc = json!({ "Utc": "2026-08-30T15:30:00", "Category": "SafetyCar", "Message": "VIRTUAL SAFETY CAR ENDING" });
         assert!(with("4", json!([deployed, in_lap, vsc])));
@@ -817,7 +816,7 @@ mod tests {
         );
     }
 
-    // Echte berichten, zoals MultiViewer ze teruggaf.
+    // Real messages, as MultiViewer returned them.
     fn real_messages() -> Value {
         json!({ "RaceControlMessages": { "Messages": [
             { "Utc": "2026-08-23T12:12:06", "Lap": 1, "Category": "Other",
@@ -913,7 +912,7 @@ mod tests {
             })
         );
     }
-    // --- baandata ---
+    // --- circuit data ---
     #[test]
     fn circuit_ref_reads_key_and_year() {
         let state = json!({ "SessionInfo": {
@@ -954,7 +953,7 @@ mod tests {
         assert_eq!(marshal_sector_count(&json!({ "marshalSectors": [{ "number": 5000 }] })), None);
     }
 
-    // --- sectoroverzicht ---
+    // --- sector overview ---
 
     fn sector_state(items: Vec<Value>) -> Value {
         json!({ "RaceControlMessages": { "Messages": items } })
@@ -1051,7 +1050,7 @@ mod tests {
             "2": { "Message": "x", "Flag": "double yellow", "Scope": "SECTOR", "Sector": 3 },
             "3": { "Message": "x", "Flag": "Yellow", "Scope": "Sector", "Sector": 8 }
         } } });
-        // Volgorde 2, 3, 10: dubbelgeel in 3, geel in 8, daarna sector 3 vrij.
+        // Order 2, 3, 10: double yellow in 3, yellow in 8, then sector 3 clear.
         assert_eq!(flagged(&sector_overview(&state)), vec![(8, SectorFlag::Yellow)]);
     }
 
@@ -1088,7 +1087,7 @@ mod tests {
         assert_eq!(all[2].message, "DOUBLE YELLOW IN TRACK SECTOR 7");
     }
 
-    // --- welke berichten het venster toont ---
+    // --- which messages the window shows ---
 
     fn msg(category: &str, sub: Option<&str>, flag: Option<&str>, text: &str) -> RaceControlMessage {
         RaceControlMessage {
@@ -1196,14 +1195,14 @@ mod tests {
         ];
         for (name, kind) in cases {
             assert_eq!(classify(&msg("Other", Some(name), None, "x")), Some(kind), "{name}");
-            // Ook zonder subcategorie, als de categorie zelf zo heet.
+            // Also without a subcategory, if the category itself has that name.
             assert_eq!(classify(&msg(name, None, None, "x")), Some(kind), "{name}");
         }
     }
 
     #[test]
     fn subcategory_wins_over_category() {
-        // "Other" met een onbekende subcategorie (bijv. luifels) wordt niet getoond.
+        // "Other" with an unknown subcategory (e.g. awnings) is not shown.
         assert_eq!(classify(&msg("Other", Some("AwningsAllowed"), None, "AWNINGS MAY BE USED")), None);
         assert_eq!(classify(&msg("Other", None, None, "ANY OTHER NOTICE")), Some(MessageKind::Other));
         assert_eq!(classify(&msg("Other", Some(""), None, "ANY OTHER NOTICE")), Some(MessageKind::Other));
@@ -1244,7 +1243,7 @@ mod tests {
         assert_eq!(classify(&msg("Other", Some("SomethingNew"), None, "SOMETHING ELSE")), None);
     }
 
-    // --- coureurs en teamkleur ---
+    // --- drivers and team colour ---
 
     fn driver_list() -> Value {
         json!({
@@ -1271,8 +1270,8 @@ mod tests {
     #[test]
     fn drivers_without_usable_colour_are_skipped() {
         let list = driver_list();
-        assert!(drivers_in("CAR 87 (BEA) NOTED", Some(&list)).is_empty()); // lege kleur
-        assert!(drivers_in("CAR 99 (XXX) NOTED", Some(&list)).is_empty()); // onbekend
+        assert!(drivers_in("CAR 87 (BEA) NOTED", Some(&list)).is_empty()); // empty colour
+        assert!(drivers_in("CAR 99 (XXX) NOTED", Some(&list)).is_empty()); // unknown
         assert!(drivers_in("CAR 43 (COL)", None).is_empty());
         assert!(drivers_in("CAR 43 (COL)", Some(&json!(null))).is_empty());
         assert!(drivers_in("CAR 43 (COL)", Some(&json!([1, 2]))).is_empty());
@@ -1294,7 +1293,7 @@ mod tests {
         assert_eq!(drivers_in("CAR 43 (COL) AND CAR 43 (COL)", Some(&list)).len(), 1);
     }
 
-    // --- bericht voor het venster ---
+    // --- message for the window ---
 
     fn feed() -> Value {
         json!({
@@ -1341,7 +1340,7 @@ mod tests {
         assert!(displayable_messages(&json!({ "RaceControlMessages": { "Messages": [] } })).is_empty());
     }
 
-    // --- nieuwe berichten bijhouden ---
+    // --- keeping track of new messages ---
 
     fn dm(id: &str) -> DisplayMessage {
         DisplayMessage {
@@ -1384,9 +1383,9 @@ mod tests {
         let mut t = MessageTracker::default();
         t.update(&[dm("a")]);
         assert_eq!(ids(&t.update(&[dm("a"), dm("b")])), vec!["b"]);
-        // Terugspoelen: b bestaat nog niet.
+        // Scrubbing back: b does not exist yet.
         assert!(t.update(&[dm("a")]).is_empty());
-        // Opnieuw voorbij b: weer nieuw.
+        // Past b again: new again.
         assert_eq!(ids(&t.update(&[dm("a"), dm("b")])), vec!["b"]);
     }
 
@@ -1459,7 +1458,7 @@ mod tests {
         }
     }
 
-    /// Waarden zoals MultiViewer ze gaf bij de replay van Zandvoort 2026.
+    /// Values as MultiViewer gave them in the replay of Zandvoort 2026.
     fn clock_state(extrapolating: bool, paused: bool) -> Value {
         json!({
             "ExtrapolatedClock": {"Utc": "2026-08-23T13:33:00.994Z", "Remaining": "01:58:00", "Extrapolating": extrapolating},
@@ -1479,7 +1478,7 @@ mod tests {
         let state = clock_state(true, false);
         assert_eq!(session_remaining(&state, 1_796_301_945_615), Some(6650));
         assert_eq!(session_remaining(&state, 1_796_301_955_615), Some(6640));
-        // Nooit onder nul.
+        // Never below zero.
         assert_eq!(session_remaining(&state, 1_796_401_955_615), Some(0));
     }
 

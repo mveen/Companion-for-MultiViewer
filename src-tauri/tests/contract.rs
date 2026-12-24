@@ -1,13 +1,13 @@
-//! Contracttest: levert MultiViewer nog wat Companion verwacht?
+//! Contract test: does MultiViewer still deliver what Companion expects?
 //!
-//! Draait op een opgenomen sessie (`tests/fixtures`, gemaakt met
-//! `tools/record-session.mjs`). Met `COMPANION_RECORDINGS=<map>` worden ook alle
-//! `*.jsonl.gz`-opnames in die map gecontroleerd, bijvoorbeeld je Downloads:
+//! Runs on a recorded session (`tests/fixtures`, made with
+//! `tools/record-session.mjs`). With `COMPANION_RECORDINGS=<folder>`, all
+//! `*.jsonl.gz` recordings in that folder are checked too, for example your Downloads:
 //!
 //!     COMPANION_RECORDINGS=~/Downloads npm run contract
 //!
-//! Neem na een MultiViewer-update een nieuwe sessie op en draai deze test: faalt
-//! hij, dan zegt de melding welk onderdeel anders is geworden.
+//! After a MultiViewer update, record a new session and run this test: if it
+//! fails, the message says which part has changed.
 
 use companion_for_multiviewer_lib::contract;
 use companion_for_multiviewer_lib::crash::{CrashConfig, CrashDetector};
@@ -31,7 +31,7 @@ fn read(path: &Path) -> Vec<Value> {
         .collect()
 }
 
-/// Alle opnames (`*.jsonl.gz`) in een map.
+/// All recordings (`*.jsonl.gz`) in a folder.
 fn in_folder(dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
@@ -62,14 +62,14 @@ fn recordings() -> Vec<PathBuf> {
     files
 }
 
-/// Controleert één opname en geeft terug wat er niet klopt (leeg = in orde).
+/// Checks one recording and gives back what is not right (empty = fine).
 fn problems(path: &Path) -> Vec<String> {
     let states = read(path);
     let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
     let mut out = Vec::new();
     let sessions: Vec<&Value> = states.iter().filter(|s| contract::has_session(s)).collect();
     if sessions.is_empty() {
-        return vec![format!("{name}: geen enkele meting met sessiegegevens")];
+        return vec![format!("{name}: not a single measurement with session data")];
     }
     let mut detector = CrashDetector::new(CrashConfig::default());
     let mut worst: Option<(usize, Vec<contract::Issue>)> = None;
@@ -79,27 +79,27 @@ fn problems(path: &Path) -> Vec<String> {
             worst = Some((i, issues));
         }
         if parse_snapshot(state).is_none() {
-            out.push(format!("{name} meting {i}: geen baan- of sessiestatus"));
+            out.push(format!("{name} measurement {i}: no track or session status"));
         }
-        // Mag nooit vastlopen, wat MultiViewer ook stuurt.
+        // Must never crash, whatever MultiViewer sends.
         detector.update(state, (i as u64) * 250);
     }
     if let Some((i, issues)) = worst {
-        out.push(format!("{name} meting {i}: ontbreekt of anders van vorm: {issues:?}"));
+        out.push(format!("{name} measurement {i}: missing or different in shape: {issues:?}"));
     }
     let last = sessions[sessions.len() - 1];
     let field = parse_field(last);
     if field.cars.len() < 10 || field.cars.iter().any(|c| c.tla.is_empty() || c.position == 0) {
-        out.push(format!("{name}: rijdersveld onvolledig ({} auto's)", field.cars.len()));
+        out.push(format!("{name}: field of drivers incomplete ({} cars)", field.cars.len()));
     }
     if circuit_ref(last).is_none() {
-        out.push(format!("{name}: baan niet te herkennen"));
+        out.push(format!("{name}: circuit not recognised"));
     }
     if session_type(last).is_none() {
-        out.push(format!("{name}: soort sessie niet te herkennen"));
+        out.push(format!("{name}: kind of session not recognised"));
     }
     if sessions.iter().all(|s| displayable_messages(s).is_empty()) {
-        out.push(format!("{name}: geen enkel race control-bericht"));
+        out.push(format!("{name}: not a single race control message"));
     }
     out
 }
@@ -109,13 +109,13 @@ fn recorded_sessions_match_what_companion_expects() {
     let mut all = Vec::new();
     for path in recordings() {
         let found = problems(&path);
-        eprintln!("{}: {}", path.display(), if found.is_empty() { "in orde" } else { "NIET in orde" });
+        eprintln!("{}: {}", path.display(), if found.is_empty() { "fine" } else { "NOT fine" });
         all.extend(found);
     }
-    assert!(all.is_empty(), "MultiViewer levert niet wat Companion verwacht:\n  {}", all.join("\n  "));
+    assert!(all.is_empty(), "MultiViewer does not deliver what Companion expects:\n  {}", all.join("\n  "));
 }
 
-/// De meegeleverde opname bevat een rode vlag: die moet Companion herkennen.
+/// The included recording contains a red flag: Companion must recognise it.
 #[test]
 fn bundled_recording_shows_the_red_flag() {
     let states = read(&race());
@@ -125,37 +125,37 @@ fn bundled_recording_shows_the_red_flag() {
     assert_eq!(last.session, "Aborted");
 }
 
-/// Het afvalbord en Potential aan het eind van een meegeleverde opname.
+/// The knockout board and Potential at the end of an included recording.
 fn quali_board(name: &str) -> Quali {
     let mut tracker = QualiTracker::default();
     let mut board = None;
     for state in read(&fixtures().join(name)) {
         board = tracker.update(&state, None);
     }
-    board.expect("geen bord")
+    board.expect("no board")
 }
 
-/// Q1 van de kwalificatie op Spa 2026: 22 auto's, waarvan er 16 doorgaan.
+/// Q1 of qualifying at Spa 2026: 22 cars, of which 16 go through.
 #[test]
 fn recorded_qualifying_fills_the_knockout_board() {
     let board = quali_board("spa-2026-quali.jsonl.gz");
     assert_eq!((board.part, board.through, board.practice), (Some(1), Some(16), false));
     assert_eq!((board.cars.len(), board.out.len()), (22, 0));
-    assert_eq!(board.cars.iter().filter(|c| c.best.is_some()).count(), 16, "auto's met een rondetijd");
-    assert!(board.cars.iter().all(|c| c.best_sectors.iter().any(Option::is_some)), "beste sectoren");
+    assert_eq!(board.cars.iter().filter(|c| c.best.is_some()).count(), 16, "cars with a lap time");
+    assert!(board.cars.iter().all(|c| c.best_sectors.iter().any(Option::is_some)), "best sectors");
 }
 
-/// Vrije training 3 op Spa 2026: geen delen en geen grens, wel ronden voor Potential.
+/// Practice 3 at Spa 2026: no parts and no cut-off, but there are laps for Potential.
 #[test]
 fn recorded_practice_fills_the_potential_window() {
     let board = quali_board("spa-2026-practice.jsonl.gz");
     assert_eq!((board.part, board.through, board.practice), (None, None, true));
     assert_eq!(board.cars.len(), 22);
-    assert!(board.cars.iter().any(|c| c.session_best.is_some()), "geen enkele rondetijd");
-    assert!(board.cars.iter().any(|c| c.best_sectors.iter().all(Option::is_some)), "geen enkele beste sector");
+    assert!(board.cars.iter().any(|c| c.session_best.is_some()), "not a single lap time");
+    assert!(board.cars.iter().any(|c| c.best_sectors.iter().all(Option::is_some)), "not a single best sector");
 }
 
-/// Een gewijzigde MultiViewer (hier: `DriverList` hernoemd) moet de test laten falen.
+/// A changed MultiViewer (here: `DriverList` renamed) must make the test fail.
 #[test]
 fn a_renamed_topic_is_caught() {
     let mut state = read(&race()).remove(0);

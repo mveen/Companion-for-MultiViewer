@@ -1,23 +1,23 @@
-//! Schrijft een crash van Companion zelf naar `crash.log`, naast `jumps.log`.
+//! Writes a crash of Companion itself to `crash.log`, next to `jumps.log`.
 //!
-//! In de release-versie stopt een Rust-panic de app meteen (`panic = "abort"`), en het
-//! crashrapport van macOS zegt dan alleen "abort() called". Met dit logboek staat erbij
-//! waar en waarom: bestand, regel en melding.
+//! In the release version a Rust panic stops the app at once (`panic = "abort"`), and the
+//! macOS crash report then only says "abort() called". With this log it also says
+//! where and why: file, line and message.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// Boven deze grootte begint het logboek opnieuw.
+/// Above this size the log starts again.
 const MAX_BYTES: u64 = 1_000_000;
 
-/// De regels voor één crash.
+/// The lines for one crash.
 pub fn report(when: &str, thread: &str, message: &str, location: &str, backtrace: &str) -> String {
     format!(
         "=== {when} Companion crashed\n  thread: {thread}\n  where: {location}\n  why: {message}\n  backtrace:\n{backtrace}\n\n"
     )
 }
 
-/// Voegt `text` toe aan het logboek (of begint opnieuw als het te groot is).
+/// Adds `text` to the log (or starts again if it is too large).
 pub fn append(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -33,7 +33,7 @@ pub fn append(path: &Path, text: &str) -> std::io::Result<()> {
     file.sync_all()
 }
 
-/// De melding uit een panic (meestal een `&str` of `String`).
+/// The message from a panic (usually a `&str` or `String`).
 fn message_of(info: &std::panic::PanicHookInfo<'_>) -> String {
     let payload = info.payload();
     payload
@@ -43,7 +43,7 @@ fn message_of(info: &std::panic::PanicHookInfo<'_>) -> String {
         .unwrap_or_else(|| "(no message)".to_string())
 }
 
-/// Zet de vanger aan: eerst het logboek, daarna wat Rust normaal doet.
+/// Turns the handler on: first the log, then what Rust normally does.
 pub fn install(path: PathBuf) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -55,7 +55,7 @@ pub fn install(path: PathBuf) {
             &info.location().map_or_else(|| "?".to_string(), |l| l.to_string()),
             &std::backtrace::Backtrace::force_capture().to_string(),
         );
-        // Nooit zelf een panic veroorzaken in de vanger.
+        // Never cause a panic in the handler itself.
         let _ = append(&path, &text);
         previous(info);
     }));
