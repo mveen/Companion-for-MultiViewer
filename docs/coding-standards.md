@@ -93,7 +93,7 @@ says which documents changed, or why none had to. A new document gets a row here
 
 | Document | Look at it when |
 | --- | --- |
-| [backlog.md](backlog.md) | Always: take off what is solved and put it under **Done lately**, add what was found wanting, correct what is half solved |
+| [backlog.md](backlog.md) | Always: take off what is solved, because it shows only open work, add what was found wanting, correct what is half solved |
 | [README.md](../README.md) | A window or main feature comes, goes or changes; the way to install changes |
 | [user-guide.md](user-guide.md) | The user sees or can set something new, or it works differently |
 | [PRIVACY.md](../PRIVACY.md) | A connection, a stored file, or something that is sent |

@@ -10,7 +10,7 @@ miss. The rest is in the documentation:
 - `docs/coding-standards.md`, `docs/testing.md`, `docs/design-system.md`: read these before changing code
   or anything visible.
 - `PRIVACY.md`, `SECURITY.md`, `docs/data-sources.md`: connections, stored data, protection, licences.
-- `docs/releasing.md`, `docs/how-it-was-built.md`, `docs/backlog.md` (what is not good enough yet).
+- `docs/releasing.md`, `docs/how-it-was-built.md`, `docs/backlog.md` (open work only: take off what is solved).
 
 ## Checks before a pull request
 
