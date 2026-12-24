@@ -56,8 +56,8 @@
     <div class="zone" style="left: {pct(ladder.zone.from)}; width: {pct(ladder.zone.to - ladder.zone.from)}"></div>
     <div class="ghost" style="left: {pct(ladder.zone.to)}"></div>
     {#each placed as c (c.number)}
-      <div class="dot" class:me={c.me} style="left: {pct(c.at)}; background: {colour(c.colour)}"></div>
-      {#if c.row}<div class="label" class:below={c.row === "below"} class:me={c.me} style="left: {pct(c.at)}; color: {c.me ? 'var(--text)' : colour(c.colour)}">{name(c)}</div>{/if}
+      <div class={["dot", { me: c.me }]} style="left: {pct(c.at)}; background: {colour(c.colour)}"></div>
+      {#if c.row}<div class={["label", { below: c.row === "below", me: c.me }]} style="left: {pct(c.at)}; color: {c.me ? 'var(--text)' : colour(c.colour)}">{name(c)}</div>{/if}
     {/each}
   </div>
   <div class="after">

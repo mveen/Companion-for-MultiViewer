@@ -138,11 +138,10 @@
 {#snippet closeButton()}
   <button class="icon" aria-label={i18n.t("missed.close")} title={i18n.t("missed.close")} onclick={close}>
     {#key shown}
-      <svg class="ring" class:hidden={open} viewBox="0 0 36 36" aria-hidden="true">
+      <svg class={["ring", { hidden: open }]} viewBox="0 0 36 36" aria-hidden="true">
         <circle class="track" cx="18" cy="18" r="16" />
         <circle
-          class="fill"
-          class:waiting
+          class={["fill", { waiting }]}
           cx="18"
           cy="18"
           r="16"
@@ -179,7 +178,7 @@
           <div class="sub">{summaryLine(sum, changes.gained, i18n.t)}</div>
         </div>
         {#if rows.length > 0}
-          <button class="action" class:on={open} aria-expanded={open} onclick={() => (open = !open)}>{open ? i18n.t("missed.showLess") : i18n.t("missed.showAll")}</button>
+          <button class={["action", { on: open }]} aria-expanded={open} onclick={() => (open = !open)}>{open ? i18n.t("missed.showLess") : i18n.t("missed.showAll")}</button>
         {/if}
         {@render closeButton()}
       </div>
@@ -187,7 +186,7 @@
         <ol class="list">
           {#each rows as r (r.id)}
             <li>
-              <button class="row" class:current={current === r.id} disabled={!canJump || busy} title={i18n.t("moments.jump")} onclick={() => jump(r)}>
+              <button class={["row", { current: current === r.id }]} disabled={!canJump || busy} title={i18n.t("moments.jump")} onclick={() => jump(r)}>
                 <span class="time">{rowTime(r)}</span>
                 <span class="line">
                   {#each rowSegments(r, i18n.t) as s, i (i)}

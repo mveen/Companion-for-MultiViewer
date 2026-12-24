@@ -196,6 +196,30 @@ describe("My driver behind the Safety Car", () => {
   });
 });
 
+it.concurrent("resizes a window while it is being placed, until it is locked", async ({ expect }) => {
+  const opened = await open("driver", "en", race, null, {}, { placing_state: ["driver1"] });
+  const { page } = opened;
+  const { width, height } = page.viewportSize()!;
+  const calls = (command: string) => page.evaluate((name) => (window as unknown as FakeWindow).__calls.filter((c) => c.command === name), command);
+  const last = async () => (await calls("set_window_bounds")).at(-1)?.args;
+  await page.locator(".handle").last().waitFor();
+  expect(await page.locator(".handle").count()).toBe(8);
+  const min = { minW: minSize("driver").width, minH: minSize("driver").height };
+  await page.mouse.move(width - 5, height - 5);
+  await page.mouse.down();
+  // The size it starts from has to come back from the core.
+  await expect.poll(async () => (await calls("window_bounds")).length).toBe(1);
+  await page.mouse.move(width + 35, height + 15);
+  await expect.poll(last).toEqual({ x: 0, y: 0, w: width + 40, h: height + 20, ...min });
+  await page.mouse.up();
+  await page.mouse.move(width - 40, height - 40);
+  await page.waitForTimeout(100);
+  expect(await last()).toMatchObject({ w: width + 40, h: height + 20 });
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.locator(".handle").count()).toBe(0);
+  await check(opened);
+});
+
 it.concurrent.each([true, false])("shows the two-compound column only when wanted (%s)", async (tyresShowRule) => {
   const opened = await open("tyres", "en", race, null, { tyresShowRule });
   await opened.page.getByText("HAM").first().waitFor();

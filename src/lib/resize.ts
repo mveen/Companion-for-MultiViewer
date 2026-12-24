@@ -2,6 +2,7 @@
 // available on every system for frameless windows, so we do it ourselves.
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import type { Attachment } from "svelte/attachments";
 
 export type Size = { width: number; height: number };
 
@@ -13,57 +14,54 @@ export function nextSize(start: Size, dx: number, dy: number, min: Size): Size {
   };
 }
 
-/** Svelte action: put it on a small element in the bottom-right corner. */
-export function resizeGrip(node: HTMLElement, min: Size = { width: 120, height: 24 }) {
-  let start: { size: Size; x: number; y: number } | null = null;
-  let frame = 0;
-  let pending: Size | null = null;
+/** Attachment for a small element in the bottom-right corner. Why it takes a function: see `edgeResize`. */
+export function resizeGrip(getMin: () => Size = () => ({ width: 120, height: 24 })): Attachment<HTMLElement> {
+  return (node) => {
+    let start: { size: Size; x: number; y: number } | null = null;
+    let frame = 0;
+    let pending: Size | null = null;
 
-  function apply() {
-    frame = 0;
-    if (!pending) return;
-    const size = pending;
-    pending = null;
-    void getCurrentWindow()
-      .setSize(new LogicalSize(size.width, size.height))
-      .catch(() => {});
-  }
+    function apply() {
+      frame = 0;
+      if (!pending) return;
+      const size = pending;
+      pending = null;
+      void getCurrentWindow()
+        .setSize(new LogicalSize(size.width, size.height))
+        .catch(() => {});
+    }
 
-  function down(event: PointerEvent) {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    node.setPointerCapture(event.pointerId);
-    start = {
-      size: { width: window.innerWidth, height: window.innerHeight },
-      x: event.screenX,
-      y: event.screenY,
-    };
-  }
-  function move(event: PointerEvent) {
-    if (!start) return;
-    pending = nextSize(start.size, event.screenX - start.x, event.screenY - start.y, min);
-    if (!frame) frame = requestAnimationFrame(apply);
-  }
-  function up(event: PointerEvent) {
-    start = null;
-    if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId);
-  }
+    function down(event: PointerEvent) {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      node.setPointerCapture(event.pointerId);
+      start = {
+        size: { width: window.innerWidth, height: window.innerHeight },
+        x: event.screenX,
+        y: event.screenY,
+      };
+    }
+    function move(event: PointerEvent) {
+      if (!start) return;
+      pending = nextSize(start.size, event.screenX - start.x, event.screenY - start.y, getMin());
+      if (!frame) frame = requestAnimationFrame(apply);
+    }
+    function up(event: PointerEvent) {
+      start = null;
+      if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId);
+    }
 
-  node.addEventListener("pointerdown", down);
-  node.addEventListener("pointermove", move);
-  node.addEventListener("pointerup", up);
-  node.addEventListener("pointercancel", up);
-  return {
-    update(next: Size) {
-      min = next;
-    },
-    destroy() {
+    node.addEventListener("pointerdown", down);
+    node.addEventListener("pointermove", move);
+    node.addEventListener("pointerup", up);
+    node.addEventListener("pointercancel", up);
+    return () => {
       cancelAnimationFrame(frame);
       node.removeEventListener("pointerdown", down);
       node.removeEventListener("pointermove", move);
       node.removeEventListener("pointerup", up);
       node.removeEventListener("pointercancel", up);
-    },
+    };
   };
 }
 
@@ -97,67 +95,67 @@ export function nextBounds(start: Bounds, dx: number, dy: number, edge: Edge, mi
   };
 }
 
-/** Svelte action: put it on an edge or corner element; dragging resizes the window. */
-export function edgeResize(node: HTMLElement, options: { edge: Edge; min: Size }) {
-  let { edge, min } = options;
-  let start: { bounds: Bounds; x: number; y: number } | null = null;
-  let frame = 0;
-  let pending: Bounds | null = null;
+/**
+ * Attachment for an edge or corner element; dragging resizes the window. It takes a function, and only calls
+ * it while dragging: an attachment starts again when something it read changes, which would break off the drag.
+ */
+export function edgeResize(options: () => { edge: Edge; min: Size }): Attachment<HTMLElement> {
+  return (node) => {
+    let start: { bounds: Bounds; x: number; y: number } | null = null;
+    let frame = 0;
+    let pending: Bounds | null = null;
 
-  function apply() {
-    frame = 0;
-    if (!pending) return;
-    const b = pending;
-    pending = null;
-    void invoke("set_window_bounds", {
-        x: b.x,
-        y: b.y,
-        w: b.width,
-        h: b.height,
-        minW: min.width,
-        minH: min.height,
-      }).catch(() => {});
-  }
-
-  async function down(event: PointerEvent) {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    const id = event.pointerId;
-    const from = { x: event.screenX, y: event.screenY };
-    node.setPointerCapture(id);
-    try {
-      const [x, y, width, height] = await invoke<number[]>("window_bounds");
-      start = { bounds: { x, y, width, height }, ...from };
-    } catch {
-      start = null;
+    function apply() {
+      frame = 0;
+      if (!pending) return;
+      const b = pending;
+      const { min } = options();
+      pending = null;
+      void invoke("set_window_bounds", {
+          x: b.x,
+          y: b.y,
+          w: b.width,
+          h: b.height,
+          minW: min.width,
+          minH: min.height,
+        }).catch(() => {});
     }
-  }
-  const onDown = (event: PointerEvent) => void down(event);
-  function move(event: PointerEvent) {
-    if (!start) return;
-    pending = nextBounds(start.bounds, event.screenX - start.x, event.screenY - start.y, edge, min);
-    if (!frame) frame = requestAnimationFrame(apply);
-  }
-  function up(event: PointerEvent) {
-    start = null;
-    if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId);
-  }
 
-  node.addEventListener("pointerdown", onDown);
-  node.addEventListener("pointermove", move);
-  node.addEventListener("pointerup", up);
-  node.addEventListener("pointercancel", up);
-  return {
-    update(next: { edge: Edge; min: Size }) {
-      edge = next.edge;
-      min = next.min;
-    },
-    destroy() {
+    async function down(event: PointerEvent) {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const id = event.pointerId;
+      const from = { x: event.screenX, y: event.screenY };
+      node.setPointerCapture(id);
+      try {
+        const [x, y, width, height] = await invoke<number[]>("window_bounds");
+        start = { bounds: { x, y, width, height }, ...from };
+      } catch {
+        start = null;
+      }
+    }
+    const onDown = (event: PointerEvent) => void down(event);
+    function move(event: PointerEvent) {
+      if (!start) return;
+      const { edge, min } = options();
+      pending = nextBounds(start.bounds, event.screenX - start.x, event.screenY - start.y, edge, min);
+      if (!frame) frame = requestAnimationFrame(apply);
+    }
+    function up(event: PointerEvent) {
+      start = null;
+      if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId);
+    }
+
+    node.addEventListener("pointerdown", onDown);
+    node.addEventListener("pointermove", move);
+    node.addEventListener("pointerup", up);
+    node.addEventListener("pointercancel", up);
+    return () => {
       cancelAnimationFrame(frame);
       node.removeEventListener("pointerdown", onDown);
       node.removeEventListener("pointermove", move);
       node.removeEventListener("pointerup", up);
       node.removeEventListener("pointercancel", up);
-    },
+    };
   };
 }

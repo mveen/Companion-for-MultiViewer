@@ -14,7 +14,7 @@
 
 <dialog class="cfg confirm" bind:this={dialog} aria-labelledby="confirm-title" oncancel={() => (backup.pending = null)}>
   {#if backup.pending}
-    {@const s = backup.pending.parsed.summary}
+    {const s = $derived(backup.pending.parsed.summary)}
     <h2 id="confirm-title">{i18n.t("backup.confirmTitle")}</h2>
     <p>{i18n.t("backup.confirmText", { name: backup.pending.name })}</p>
     <ul>

@@ -29,7 +29,7 @@
   <h1>{i18n.t("config.title")}</h1>
   <div class="segmented icons" role="group" aria-label={i18n.t("config.appearance")}>
     {#each APPEARANCES as a (a)}
-      {@const name = i18n.t(`config.appearance.${a}`)}
+      {const name = $derived(i18n.t(`config.appearance.${a}`))}
       <button
         aria-pressed={settings.value.appearance === a}
         aria-label={i18n.t("config.appearance.pick", { name })}

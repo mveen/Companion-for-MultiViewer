@@ -114,7 +114,7 @@
     <header>
       {#if progress}<b>{progress}</b>{/if}
       {#if track && track !== "unknown"}<span class="track {trackTone(track)}">{i18n.t(`track.${track}`)}</span>{/if}
-      <span class="video" class:bad={link.state !== "connected"}>{video}</span>
+      <span class={["video", { bad: link.state !== "connected" }]}>{video}</span>
     </header>
 
     <div class="body">
@@ -134,7 +134,7 @@
             {/each}
           </nav>
         {/if}
-        {#if link.note}<p class="note" class:bad={link.note.bad} role="status">{link.note.text}</p>{/if}
+        {#if link.note}<p class={["note", { bad: link.note.bad }]} role="status">{link.note.text}</p>{/if}
         {#if more}<MorePanel onclose={() => (more = false)} onawake={awake} />{/if}
       </div>
 

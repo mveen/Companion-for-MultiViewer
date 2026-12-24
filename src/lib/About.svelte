@@ -116,7 +116,7 @@
   {:else}
     <ul class="libs">
       {#each shown as p (keyOf(p))}
-        {@const key = keyOf(p)}
+        {const key = $derived(keyOf(p))}
         <li>
           <div class="lib-row">
             <span class="lib-name">{p.name}</span>
@@ -211,7 +211,7 @@
               <th scope="row">
                 <span class="conn-name">{i18n.t(connectionText(c.key, "name"))}</span>
                 {#each c.hosts as host (host)}<span class="mono selectable host">{host}</span>{/each}
-                <span class="tag" class:local={c.transport !== "https"}>{i18n.t(`about.conn.${c.transport}`)}</span>
+                <span class={["tag", { local: c.transport !== "https" }]}>{i18n.t(`about.conn.${c.transport}`)}</span>
               </th>
               <td>{i18n.t(connectionText(c.key, "when"))}</td>
               <td>{i18n.t(connectionText(c.key, "sends"), { agent: UPDATE_USER_AGENT })}</td>

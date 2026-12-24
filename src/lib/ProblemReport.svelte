@@ -64,7 +64,7 @@
 <div class="actions">
   {#if report}<button onclick={copy} disabled={busy}>{i18n.t("report.copy")}</button>{/if}
   <button onclick={make} disabled={busy}>{i18n.t(report ? "report.again" : "report.make")}</button>
-  <p class="said" class:bad={copied === "no"} role="status">
+  <p class={["said", { bad: copied === "no" }]} role="status">
     {#if copied === "yes"}✓ {i18n.t("report.copied")}{:else if copied === "no"}{i18n.t("report.copyFailed")}{/if}
   </p>
 </div>

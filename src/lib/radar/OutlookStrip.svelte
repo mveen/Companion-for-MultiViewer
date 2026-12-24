@@ -35,7 +35,7 @@
 
 <section class="outlook">
   <div class="head">
-    <strong class:wet={view !== null && view.rainFrom !== null}>{summary}</strong>
+    <strong class={{ wet: view !== null && view.rainFrom !== null }}>{summary}</strong>
     {#if view && compact && view.chance !== null}
       <span>{i18n.t("outlook.chance", { n: view.chance })}</span>
     {/if}
@@ -46,7 +46,7 @@
       {#if view}
         <div class="bars" aria-hidden="true">
           {#each view.slots as slot (slot.end)}
-            <i class:gap={slot.value === null} class:mark={slot.end % 3600 === 0}>
+            <i class={{ gap: slot.value === null, mark: slot.end % 3600 === 0 }}>
               {#if slot.value !== null}
                 <b class={intensity(slot.value)} style="height: {barHeight(slot.value) * 100}%"></b>
               {/if}
@@ -66,7 +66,7 @@
       {/if}
     </div>
   {/if}
-  <div class="detail" class:warn={old}>{i18n.t("outlook.title")} · {detail}</div>
+  <div class={["detail", { warn: old }]}>{i18n.t("outlook.title")} · {detail}</div>
 </section>
 
 <style>

@@ -235,7 +235,7 @@
       </svg>
     {/if}
     {#if frame && !message}
-      <div class="time" class:ahead={frame.forecast}>{label}</div>
+      <div class={["time", { ahead: frame.forecast }]}>{label}</div>
     {/if}
     <div class="notes">
       {#if stale}<div class="note warn">{i18n.t("radar.stale", { n: age ?? 0 })}</div>
@@ -258,11 +258,7 @@
     <div class="timeline">
       {#each radar.frames as f, i (f.path)}
         <i
-          class:ahead={f.forecast}
-          class:now={f === newest}
-          class:on={f === frame}
-          class:passed={i <= playing}
-          class:ready={radar.images.has(frameKey(f, radar.frames))}
+          class={{ ahead: f.forecast, now: f === newest, on: f === frame, passed: i <= playing, ready: radar.images.has(frameKey(f, radar.frames)) }}
         ></i>
       {/each}
     </div>

@@ -95,13 +95,13 @@
   {:else}
     <nav data-no-unlock>
       {#each TYRE_FILTERS as f (f)}
-        <button class:on={filter === f} aria-pressed={filter === f} onclick={() => (filter = f)}>
+        <button class={{ on: filter === f }} aria-pressed={filter === f} onclick={() => (filter = f)}>
           {#if f !== "all"}<Tyre compound={f} />{/if}{i18n.t(`longruns.filter.${f}`)}
         </button>
       {/each}
       {#if teamList.length > 0}<span class="sep"></span>{/if}
       {#each teamList as t (t.team)}
-        <button class="team" class:on={t.numbers.every((n) => selected.includes(n))} aria-pressed={t.numbers.every((n) => selected.includes(n))} style="--team: {colour(t.colour)}" onclick={() => pickTeam(t.numbers)} title={i18n.t("longruns.teamTitle")}>{t.team}</button>
+        <button class={["team", { on: t.numbers.every((n) => selected.includes(n)) }]} aria-pressed={t.numbers.every((n) => selected.includes(n))} style="--team: {colour(t.colour)}" onclick={() => pickTeam(t.numbers)} title={i18n.t("longruns.teamTitle")}>{t.team}</button>
       {/each}
     </nav>
 
@@ -109,7 +109,7 @@
       <p class="running" data-no-unlock>
         <b>{i18n.t("longruns.runningNow")}</b>
         {#each board.running as r (r.number)}
-          {@const d = nameOf(r.number)}
+          {const d = $derived(nameOf(r.number))}
           <span class="run">
             <b style="color: {colour(d?.colour ?? '')}">{d?.tla || r.number}</b>
             <Tyre compound={r.compound} />
@@ -136,17 +136,17 @@
               >
             {/each}
             {#each series as s (s.number)}
-              {@const c = colour(s.colour)}
-              {@const counted = s.points.filter((p) => p.counted)}
-              <polyline points={counted.map((p) => `${x(p.x)},${y(p.y)}`).join(" ")} class:dashed={s.dashed} style="stroke: {c}" />
+              {const c = $derived(colour(s.colour))}
+              {const counted = $derived(s.points.filter((p) => p.counted))}
+              <polyline points={counted.map((p) => `${x(p.x)},${y(p.y)}`).join(" ")} class={{ dashed: s.dashed }} style="stroke: {c}" />
               {#each s.points as p (p.lap)}
-                <circle cx={x(p.x)} cy={yClamped(p.y)} r={p.counted ? 2.5 : 3.5} class:skip={!p.counted} style="--c: {c}">
+                <circle cx={x(p.x)} cy={yClamped(p.y)} r={p.counted ? 2.5 : 3.5} class={{ skip: !p.counted }} style="--c: {c}">
                   <title>{s.tla} · {i18n.t("longruns.lapTitle", { n: p.lap })}: {lapTime(p.time)}{p.counted ? "" : ` (${i18n.t("longruns.notCounted")})`}</title>
                 </circle>
                 {#if !p.counted && off(p.y)}<text class="up" x={x(p.x) + 6} y={yClamped(p.y) + 4} style="fill: {c}">{p.y > (scale?.maxY ?? 0) ? "↓" : "↑"}</text>{/if}
               {/each}
               {#if counted.length > 0}
-                {@const last = counted[counted.length - 1]}
+                {const last = $derived(counted[counted.length - 1])}
                 <text class="label" x={x(last.x) + 6} y={y(last.y) + 4} style="fill: {c}">{s.tla}</text>
               {/if}
             {/each}
@@ -170,8 +170,8 @@
           </thead>
           <tbody>
             {#each rows as r, i (r.driver.number)}
-              {@const on = selected.includes(r.driver.number)}
-              <tr class:on onclick={() => pick(r.driver.number)} style="--team: {colour(r.driver.colour)}" title={i18n.t(on ? "longruns.rowRemove" : "longruns.rowAdd")}>
+              {const on = $derived(selected.includes(r.driver.number))}
+              <tr class={{ on }} onclick={() => pick(r.driver.number)} style="--team: {colour(r.driver.colour)}" title={i18n.t(on ? "longruns.rowRemove" : "longruns.rowAdd")}>
                 <td class="n muted">{i + 1}</td>
                 <td><button class="pick name" aria-pressed={on} style="color: {colour(r.driver.colour)}">{r.driver.tla || r.driver.number}</button></td>
                 <td>

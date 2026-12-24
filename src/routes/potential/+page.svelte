@@ -80,22 +80,20 @@
             {#if row.out && !potential.rows[i - 1]?.out}
               <tr class="divider"><td colspan="7">{i18n.t("potential.knockedOut")}</td></tr>
             {/if}
-            <tr class:out={row.out}>
+            <tr class={{ out: row.out }}>
               <td class="pos">{row.rank ?? "–"}</td>
               <td class="driver">
                 <b style="color: {row.car.colour && !row.out ? readableColour(row.car.colour) : 'inherit'}">{row.car.name}</b>
               </td>
-              <td class="ideal" class:muted={row.ideal === null}>{row.ideal === null ? "–" : lapTime(row.ideal)}</td>
-              <td class="best" class:muted={row.best === null}>{row.best === null ? i18n.t("quali.noTime") : lapTime(row.best)}</td>
+              <td class={["ideal", { muted: row.ideal === null }]}>{row.ideal === null ? "–" : lapTime(row.ideal)}</td>
+              <td class={["best", { muted: row.best === null }]}>{row.best === null ? i18n.t("quali.noTime") : lapTime(row.best)}</td>
               <td class="hand">{row.inHand === null ? "–" : signed(-row.inHand)}</td>
               <td class="sectors">
                 <span class="chips">
                   {#each row.toFastest as gap, i (i)}
-                    {@const own = row.car.bestSectors[i]}
+                    {const own = $derived(row.car.bestSectors[i])}
                     <span
-                      class="chip"
-                      class:fastest={gap === 0 && !row.out}
-                      class:none={gap === null}
+                      class={["chip", { fastest: gap === 0 && !row.out, none: gap === null }]}
                       title={own === null ? undefined : i18n.t("potential.sectorTitle", { n: i + 1, time: lapTime(own) })}
                       >{gap === null ? "–" : gap === 0 && !row.out ? i18n.t("potential.fastest") : signed(gap)}</span
                     >

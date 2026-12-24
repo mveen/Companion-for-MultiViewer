@@ -46,8 +46,8 @@
   {#if rows.length > 0}
     <div class="stack" style={fixedSize ? `font-size: ${fixedSize}px` : undefined}>
       {#each rows as row (row.id)}
-        {@const name = splitName(row.name)}
-        <div class="row" class:flash={row.id > 0} style="--team: {readableColour(safeColor(row.color))}">
+        {const name = $derived(splitName(row.name))}
+        <div class={["row", { flash: row.id > 0 }]} style="--team: {readableColour(safeColor(row.color))}">
           <span class="label">{i18n.t("crash.stopped")}</span>
           {#if name.first}<span class="first">{name.first}</span>{/if}
           <span class="last">{name.last}</span>
