@@ -2,6 +2,9 @@
 # web tests, ESLint, svelte-check, build, screen tests, Rust tests and clippy. And one thing more: it
 # starts the real app.
 #
+# When a pull request only changes documentation (.md files), just the web tests run: they check the
+# documentation, and the rest cannot have changed.
+#
 # Three jobs that run side by side, so the total time is that of the slowest:
 #   - web:  vitest, ESLint, svelte-check, the build and the screen tests (no Rust needed)
 #   - rust: clippy and cargo test (with a cache of the compiled dependencies)
@@ -28,7 +31,32 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      docs_only: ${{ steps.files.outputs.docs_only }}
+    steps:
+      - id: files
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.number }}/files?per_page=100
+        run: |
+          # A renamed file counts under its old name too.
+          files=$(gh api --paginate "$FILES" --jq '.[] | .filename, (.previous_filename // empty)')
+          echo "$files"
+          if [ -n "$files" ] && ! grep -qvE '^((docs|tools)/)?[^/]+\.md$' <<< "$files"; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
+
   web:
+    needs: scope
+    # Also when `scope` failed: a check that is skipped would count as good.
+    if: ${{ !cancelled() }}
     name: Web (vitest, svelte-check, build, screens)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -40,14 +68,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run lint
-      - run: npm run check
-      - run: npm run build
+      - if: needs.scope.outputs.docs_only != 'true'
+        run: npm run lint
+      - if: needs.scope.outputs.docs_only != 'true'
+        run: npm run check
+      - if: needs.scope.outputs.docs_only != 'true'
+        run: npm run build
       # Opens every window of the build in the Chrome that GitHub already has installed.
-      - run: npm run test:screens
+      - if: needs.scope.outputs.docs_only != 'true'
+        run: npm run test:screens
 
   rust:
     name: Rust (clippy, cargo test)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -108,6 +142,8 @@ jobs:
 
   app:
     name: App (starts, shows data, keeps running)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
