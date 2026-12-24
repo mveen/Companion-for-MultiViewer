@@ -28,8 +28,8 @@ macOS and of the real MultiViewer, is tried by hand on a Mac.
 **`npm run verify` runs everything except the real app and the last four.** GitHub Actions
 ([`ci.yml`](../.github/workflows/ci.yml)) does the same for every pull request and every change on
 `main`, and starts the real app too. It runs on Linux, so it does not compile the Mac-only code. That happens in
-`mac.yml` and with `npm run dmg` on a Mac. Macs of GitHub are free only for public repositories: as long as
-this one is private, `mac.yml` runs only when started by hand (**Actions → Mac → Run workflow**).
+`mac.yml` and with `npm run dmg` on a Mac. GitHub does not always have a Mac free; then start that check again
+later (**Actions → Mac**).
 
 The screen tests use the installed Google Chrome, or the browser `CHROME_PATH` points to, and have no
 internet access.

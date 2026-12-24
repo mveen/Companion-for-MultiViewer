@@ -65,6 +65,7 @@ impl FakeBridge {
         let key = PrivateKeyDer::Pkcs8(signed.signing_key.serialize_der().into());
         let key = rustls::crypto::ring::sign::any_supported_type(&key).unwrap();
         let certified = rustls::sign::CertifiedKey::new(vec![shown.cert.der().clone()], key);
+        #[allow(deprecated)] // As in hue.rs.
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let tls = rustls::ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(&[version])

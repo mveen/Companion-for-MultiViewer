@@ -163,11 +163,14 @@ async function listen(address, headers, heard) {
   return true;
 }
 
+function run(command, args) {
+  if (spawnSync(command, args, { cwd: path("."), stdio: "inherit" }).status !== 0) throw new Error(`${command} failed`);
+}
+
 function build() {
   const cargo = ["build", "--manifest-path", path("src-tauri/Cargo.toml"), "--features", "tauri/custom-protocol"];
-  for (const [command, args] of [["npm", ["run", "build"]], ["cargo", cargo]]) {
-    if (spawnSync(command, args, { cwd: path("."), stdio: "inherit" }).status !== 0) throw new Error(`${command} failed`);
-  }
+  run("npm", ["run", "build"]);
+  run("cargo", cargo);
   return join(process.env.CARGO_TARGET_DIR ?? path("src-tauri/target"), "debug", "companion-for-multiviewer");
 }
 
