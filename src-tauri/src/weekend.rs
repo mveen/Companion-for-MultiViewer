@@ -332,6 +332,8 @@ pub struct WeekendBoard {
 
 /// The current session, from MultiViewer.
 pub struct Now<'a> {
+    /// The weekend it belongs to.
+    pub meeting: u64,
     pub key: u64,
     pub name: String,
     pub start_ms: Option<i64>,
@@ -355,11 +357,13 @@ pub fn board(store: &Store, now: Option<&Now>, fuel: f64, now_ms: i64) -> Weeken
     let current = now.map(|n| n.key);
     let current_start = now
         .and_then(|n| n.start_ms.or_else(|| store.sessions.iter().find(|s| s.key == n.key).and_then(|s| s.start_ms)));
+    // The store can still hold the previous weekend, as long as OpenF1 does not answer.
+    let same_weekend = now.is_none_or(|n| store.meeting == Some(n.meeting));
     // Only sessions that started before the one shown (no spoilers in a replay).
     let earlier: Vec<&Session> = store
         .sessions
         .iter()
-        .filter(|s| Some(s.key) != current)
+        .filter(|s| same_weekend && Some(s.key) != current)
         .filter(|s| match (s.start_ms, current_start) {
             (Some(a), Some(b)) => a < b,
             _ => true,
@@ -600,7 +604,14 @@ mod tests {
             s.runs.insert("44".into(), find_runs(&s.name.clone(), &refs, 0.0));
         }
         let memory = LapMemory::default();
-        let now = Now { key: 11, name: "Practice 2".into(), start_ms: Some(10_000_000), memory: &memory, cars: vec![] };
+        let now = Now {
+            meeting: 1,
+            key: 11,
+            name: "Practice 2".into(),
+            start_ms: Some(10_000_000),
+            memory: &memory,
+            cars: vec![],
+        };
         let b = board(&store, Some(&now), 0.0, 30_000_000);
         let names: Vec<&str> = b.sessions.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["Practice 1", "Practice 2"]);
@@ -608,6 +619,11 @@ mod tests {
         assert_eq!(b.drivers[0].runs.len(), 1);
         assert_eq!(b.drivers[0].runs[0].session, "Practice 1");
         assert_eq!(b.sessions[1].state, State::Live);
+        // The next weekend, while OpenF1 cannot be reached: nothing of this one.
+        let next = Now { meeting: 2, key: 20, start_ms: Some(900_000_000), ..now };
+        let b = board(&store, Some(&next), 0.0, 900_000_000);
+        assert_eq!(b.sessions.len(), 1);
+        assert!(b.drivers.is_empty());
     }
 
     #[test]
@@ -633,5 +649,36 @@ mod tests {
         let text = serde_json::to_string(&store).unwrap();
         assert_eq!(Store::from_json(&text), store);
         assert_eq!(Store::from_json("nonsense"), Store::default());
+    }
+
+    #[test]
+    fn the_practice_that_is_on_now_adds_its_own_runs() {
+        let state = serde_json::json!({ "SessionInfo": { "Path": "p" }, "TimingData": { "Lines": { "44": { "NumberOfLaps": 15 } } } });
+        let mut memory = LapMemory::default();
+        memory.update(&state, crate::model::TrackState::AllClear);
+        memory.merge_archive("p", practice().into_iter().map(|l| ("44".to_string(), l)).collect());
+        let stint = |compound: &str| Stint { compound: compound.into(), new: None, start_laps: None, total_laps: None };
+        let driver = Driver {
+            tla: "HAM".into(),
+            name: "Lewis Hamilton".into(),
+            team: "Ferrari".into(),
+            colour: "E8002D".into(),
+        };
+        let board = |name: &str| {
+            let car = NowCar {
+                number: "44".into(),
+                stints: vec![stint("SOFT"), stint("MEDIUM")],
+                in_pit: false,
+                driver: driver.clone(),
+            };
+            let now = Now { meeting: 1, key: 11, name: name.into(), start_ms: None, memory: &memory, cars: vec![car] };
+            board(&Store::default(), Some(&now), 0.0, 0)
+        };
+        let b = board("Practice 2");
+        assert_eq!((b.drivers[0].tla.as_str(), b.drivers[0].runs.len(), b.sessions[0].runs), ("HAM", 1, 1));
+        assert_eq!((b.running[0].number.as_str(), b.running[0].laps), ("44", 8));
+        // In a race long stints are not practice pace.
+        let b = board("Race");
+        assert!(b.drivers.is_empty() && b.running.is_empty());
     }
 }
