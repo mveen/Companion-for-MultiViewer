@@ -26,7 +26,8 @@ GitHub Actions runs all of it for every pull request, on Linux, so **a pull requ
 | --- | --- |
 | Every day | [Outside services, the published version, new versions of MultiViewer](#the-daily-check) |
 | Every night, if the core changed | The Rust tests on a Mac of GitHub ([`mac.yml`](../.github/workflows/mac.yml)). Without a free Mac it tries again the next night |
-| Every week | All tests with the newest Rust, known vulnerabilities, CodeQL, and pull requests with newer packages |
+| Every week | All tests with the newest Rust, known vulnerabilities, and pull requests with newer packages |
+| Every week, and after a merge | CodeQL looks for security mistakes. For Rust that takes seven minutes, so a pull request leaves that part out |
 | Every push | GitHub refuses a known kind of key |
 
 ## Starting the real app
