@@ -3,6 +3,8 @@
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
   import { defaultDuel, DUEL_MAX_GAP, rejoin, stopNotes, type Duel, type PitStop, type StopNote } from "../../lib/pits";
+  import { penaltiesOf } from "../../lib/penalties";
+  import PenaltyTag from "../../lib/PenaltyTag.svelte";
   import { seconds } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
   import { freeStops, neutralPhase, stopCost, type FreeStop } from "../../lib/safetyCar";
@@ -77,6 +79,8 @@
         return i18n.t("pits.inLane");
       case "neutralised":
         return i18n.t("pits.neutralised");
+      case "penalty":
+        return i18n.t("pits.penalty", { s: note.seconds });
       case "pitLaneStart":
         return i18n.t("pits.pitLaneStart");
       case "fastest":
@@ -149,7 +153,8 @@
         : i18n.t("sc.source.share", { p: phase === "safetyCar" ? settings.value.scLossShare : settings.value.vscLossShare }),
   );
   const me = $derived(field?.cars.find((c) => c.number === pitDriver) ?? null);
-  const projection = $derived(rejoin(field, board, pitDriver, lossNow));
+  const penalty = $derived(penaltiesOf(board).get(pitDriver) ?? 0);
+  const projection = $derived(rejoin(field, board, pitDriver, lossNow + penalty));
 
   // ---- Safety Car ----
   const scRows = $derived(phase ? freeStops(field, board, lossNow) : []);
@@ -225,7 +230,7 @@
           {#each scRows as r (r.number)}
             <tr class={{ mine: settings.value.drivers.includes(r.number) }}>
               <td>P{r.position}</td>
-              <td><b class="name" style="color: {colour(r.colour)}">{name(r)}</b></td>
+              <td><b class="name" style="color: {colour(r.colour)}">{name(r)}</b><PenaltyTag seconds={r.penalty} /></td>
               <td>
                 <span class="tyres">
                   {#if r.compound}<Tyre compound={r.compound} />{/if}
@@ -370,6 +375,7 @@
               <span class="muted">{i18n.t("pits.nobodyBehind")}</span>
             {/if}
           </div>
+          {#if penalty}<small class="warn">{i18n.t("penalty.included", { s: penalty })}</small>{/if}
           {#if neutral}<small class="warn">{i18n.t("pits.neutralNow")}</small>{/if}
         {/if}
         <PitLossLine {cost} circuit={live.circuit} measuredStops={board?.loss.stops ?? 0} />

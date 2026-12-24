@@ -2,6 +2,8 @@
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
+  import { penaltiesOf } from "../../lib/penalties";
+  import PenaltyTag from "../../lib/PenaltyTag.svelte";
   import { findBattles, isNeutralised, seconds, type Battle, type Field } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
@@ -15,6 +17,7 @@
   const field = $derived(connected ? live.field : null);
   const neutral = $derived(isNeutralised(live.snapshot?.track));
 
+  const penalties = $derived(penaltiesOf(connected ? live.pits : null));
   let battles = $state<Battle[]>([]);
   // Pairs that were fighting last time; not reactive on purpose.
   let running = new Set<string>();
@@ -27,6 +30,7 @@
     battles = result.battles;
   });
 
+  const penalised = $derived(battles.some((b) => b.cars.some((c) => penalties.has(c.number))));
   const message = $derived.by(() => {
     const key = waitingKey(live.connection, !!field && field.cars.length > 0);
     if (key) return i18n.t(key);
@@ -67,7 +71,7 @@
             <td class="cars">
               {#each b.cars as car, i (car.number)}
                 {#if i > 0}<span class="sep">‹</span>{/if}
-                <b style="color: {car.colour ? readableColour(car.colour) : 'inherit'}">{car.tla || car.number}</b>
+                <b style="color: {car.colour ? readableColour(car.colour) : 'inherit'}">{car.tla || car.number}</b><PenaltyTag seconds={penalties.get(car.number)} />
               {/each}
             </td>
             <td>{seconds(b.gap)}</td>
@@ -87,7 +91,7 @@
       </tbody>
     </table>
   {/if}
-  <footer>{i18n.t("battles.note")}</footer>
+  <footer>{i18n.t("battles.note")}{#if penalised}{` · ${i18n.t("penalty.legend")}`}{/if}</footer>
 </Panel>
 
 <style>

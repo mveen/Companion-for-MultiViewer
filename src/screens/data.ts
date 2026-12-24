@@ -90,6 +90,8 @@ export const safetyCar: Capture = {
       stops: [],
       loss: { seconds: 18.5, stops: 3 },
       leaderGaps: bunched.map(([number, , , gap]) => ({ number, gap })),
+      // Leclerc still has a time penalty to serve.
+      penalties: [{ number: "16", seconds: 5 }],
     },
   },
 };

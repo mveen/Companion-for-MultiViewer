@@ -31,6 +31,7 @@ const board = (gaps: [string, number | null][]): PitBoard => ({
   duels: [],
   loss: { seconds: null, stops: 0 },
   leaderGaps: gaps.map(([number, gap]) => ({ number, gap })),
+  penalties: [],
   now: null,
 });
 

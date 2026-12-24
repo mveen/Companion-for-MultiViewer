@@ -31,6 +31,7 @@ const board = (gaps: [string, number | null][], stops: PitStop[] = []): PitBoard
   duels: [],
   loss: { seconds: null, stops: 0 },
   leaderGaps: gaps.map(([number, gap]) => ({ number, gap })),
+  penalties: [],
   now: null,
 });
 const field = (cars: Car[]): Field => ({ race: true, lap: 30, totalLaps: 58, cars });

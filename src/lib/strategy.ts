@@ -1,6 +1,7 @@
 // Pure logic for the strategy tab of the pit stop board: for every car where it
 // would rejoin if it pitted now, and what it would take to rejoin between two
 // other cars. All gaps are gaps to the leader, as the core sends them.
+import { penaltiesOf } from "./penalties";
 import { rejoin, type PitBoard, type Rejoin } from "./pits";
 import type { Car, Field } from "./race";
 
@@ -15,6 +16,8 @@ export type Air = "free" | "traffic" | "close" | "clear";
 export type StrategyRow = {
   car: Car;
   stops: number;
+  /** Seconds of time penalty he would serve in this stop, counted in the rest. */
+  penalty: number;
   rejoin: Rejoin | null;
   /** Places lost by stopping now (0 = free stop). */
   lost: number | null;
@@ -34,16 +37,19 @@ export function airOf(r: Rejoin, position: number): Air {
 /** One row per running car, in race order: where each would rejoin if he pitted now. */
 export function strategyRows(field: Field | null, board: PitBoard | null, loss: number): StrategyRow[] {
   if (!field) return [];
+  const penalties = penaltiesOf(board);
   const counts = new Map<string, number>();
   for (const s of board?.stops ?? []) if (!s.pitLaneStart) counts.set(s.number, (counts.get(s.number) ?? 0) + 1);
   return [...field.cars]
     .filter((c) => !c.out)
     .sort((a, b) => a.position - b.position)
     .map((car) => {
-      const r = rejoin(field, board, car.number, loss);
+      const penalty = penalties.get(car.number) ?? 0;
+      const r = rejoin(field, board, car.number, loss + penalty);
       return {
         car,
         stops: counts.get(car.number) ?? 0,
+        penalty,
         rejoin: r,
         lost: r ? Math.max(0, r.position - car.position) : null,
         air: r ? airOf(r, car.position) : null,
@@ -89,7 +95,8 @@ export type SlotAnswer = Slot & { between: number };
 /**
  * What it takes for `number` to rejoin between the two cars around `target`
  * (a gap to the leader). `vscLoss` is what a stop would cost under a Virtual
- * Safety Car (null = do not say, for example while one is out already). Null
+ * Safety Car (null = do not say, for example while one is out already). An open time
+ * penalty comes on top; `maxLoss` is without it. Null
  * when there is no car on both sides, or his own gap is unknown.
  */
 export function slotFor(
@@ -114,7 +121,7 @@ export function slotFor(
   const front = others.filter((o) => o.gap < target).at(-1);
   const back = others.find((o) => o.gap >= target);
   if (!front || !back) return null;
-  const projected = mine + loss;
+  const projected = mine + loss + (penaltiesOf(board).get(number) ?? 0);
   const between = round(back.gap - front.gap);
   if (projected < front.gap) return { kind: "ahead", front, back, spare: round(back.gap - projected), between };
   if (projected < back.gap)

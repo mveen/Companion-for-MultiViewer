@@ -10,18 +10,22 @@
 //! - `reading`: gets gaps, tyres and official times from the MultiViewer data.
 //! - `loss`: how much time a stop costs.
 //! - `duels`: undercuts, and whether they worked.
+//! - `penalties`: time penalties, served in a stop or still open.
 
 mod duels;
 mod loss;
+mod penalties;
 mod reading;
 #[cfg(test)]
 mod testing;
 
 pub use duels::{DUEL_MAX_GAP, DUEL_RESPONSE_LAPS, Duel, DuelDriver, DuelLap, DuelStatus};
 pub use loss::PitLoss;
+pub use penalties::OpenPenalty;
 pub use reading::leader_gap;
 
 use crate::reading::{flag, items, number, text};
+use crate::sync::is_red;
 use reading::{official_times, session_key};
 use serde::Serialize;
 use serde_json::Value;
@@ -81,6 +85,11 @@ pub struct PitStop {
     /// Start from the pit lane: the car left the pits before anyone had completed lap 1. Not
     /// a real stop; does not count for times, loss or undercut.
     pub pit_lane_start: bool,
+    /// Seconds of time penalty served in this stop, on top of a normal one.
+    pub penalty: Option<u32>,
+    /// Came in while the red flag was out.
+    #[serde(skip)]
+    pub red: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -103,6 +112,8 @@ pub struct PitBoard {
     pub loss: PitLoss,
     /// Current gap to the leader for each car, for "if they stop now".
     pub leader_gaps: Vec<LeaderGap>,
+    /// Time penalties still to be served, one row per car.
+    pub penalties: Vec<OpenPenalty>,
     /// Track time (ms, player clock) of this measurement, only as long as someone is in the
     /// pit lane: for the running stopwatch. Otherwise empty, so that the board is not sent
     /// again with every measurement.
@@ -281,6 +292,8 @@ impl PitLog {
                     stage: Stage::InLane,
                     loss: None,
                     pit_lane_start: false,
+                    penalty: None,
+                    red: is_red(state),
                 });
                 c.open = Some(format!("{num}|{lap}"));
                 c.entered = if jumped { None } else { now };
@@ -359,6 +372,7 @@ impl PitLog {
             }
         }
 
+        let penalties = self.assign_penalties(state, now);
         self.measure_losses();
         if race {
             self.update_duels();
@@ -370,6 +384,7 @@ impl PitLog {
             duels: self.duels.clone(),
             loss: self.loss(),
             leader_gaps,
+            penalties: if race { penalties } else { Vec::new() },
             now: if lane { now } else { None },
         }
     }

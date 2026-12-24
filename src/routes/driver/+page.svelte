@@ -9,6 +9,7 @@
   import SafetyCarLadder from "../../lib/SafetyCarLadder.svelte";
   import { ladder as gapLadder, neutralPhase, stopCost } from "../../lib/safetyCar";
   import { currentStop, rejoinAfterEntry, type Rejoin } from "../../lib/pits";
+  import { placeWithPenalties } from "../../lib/penalties";
   import { momentText } from "../../lib/missed";
   import { closingRate, isNeutralised, messagesFor, openPenalties, seconds } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
@@ -121,6 +122,7 @@
   const tyreName = (c: string | null) => (c ? i18n.t(`longruns.tyreName.${c as "SOFT" | "MEDIUM" | "HARD"}`) : "");
 
   const penalties = $derived(connected ? openPenalties(live.moments, number) : []);
+  const penaltyPlace = $derived(placeWithPenalties(field, live.pits, number));
   const messages = $derived(connected ? messagesFor(live.moments, number, 4) : []);
 </script>
 
@@ -209,6 +211,7 @@
     {#each penalties as penalty, i (i)}
       <p class="badge penalty"><b>{penaltyText(penalty)}</b> {i18n.t("driver.notServed")}</p>
     {/each}
+    {#if penaltyPlace !== null}<p class="badge">{i18n.t("penalty.place", { p: penaltyPlace })}</p>{/if}
 
     {#if field.race}
       <section class="gap">
