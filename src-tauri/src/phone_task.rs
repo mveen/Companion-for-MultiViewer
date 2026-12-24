@@ -38,7 +38,7 @@ struct State {
     /// As long as the server runs; changing it stops the server.
     stop: Option<watch::Sender<bool>>,
     /// Why it is not running while it is turned on.
-    error: Option<&'static str>,
+    error: Option<PhoneError>,
 }
 
 #[derive(Clone, Default)]
@@ -50,17 +50,28 @@ pub struct Phone {
     count: Arc<AtomicUsize>,
 }
 
+/// Why the web server for the phone does not run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PhoneError {
+    /// Another program uses the port.
+    Port,
+}
+
 /// What the settings window shows. The QR code contains the key; only that window may
 /// ask for it.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PhoneStatus {
     enabled: bool,
-    error: Option<&'static str>,
+    error: Option<PhoneError>,
     phones: usize,
     addresses: Vec<Door>,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "PhoneDoor"))]
 pub struct Door {
     interface: String,
     address: String,
@@ -160,7 +171,7 @@ impl Phone {
             Ok(listener) => listener,
             Err(e) => {
                 eprintln!("[companion] phone: port {}: {e}", phone::PORT);
-                self.lock().error = Some("port");
+                self.lock().error = Some(PhoneError::Port);
                 return;
             }
         };
@@ -231,8 +242,8 @@ impl Host for AppHost {
                 result.map(|()| None)
             }),
             // The Director decides in its own window; that listens to this.
-            Act::DirectorHold { on } => director(&app, serde_json::json!({ "hold": on })),
-            Act::DirectorNext => director(&app, serde_json::json!({ "next": true })),
+            Act::DirectorHold { on } => director(&app, DirectorRemote::Hold(on)),
+            Act::DirectorNext => director(&app, DirectorRemote::Next(true)),
         }
     }
 
@@ -244,7 +255,16 @@ impl Host for AppHost {
     }
 }
 
-fn director(app: &AppHandle, what: serde_json::Value) -> Answer {
+/// A button for the Director on the phone, as the Director window gets it.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum DirectorRemote {
+    Hold(bool),
+    Next(bool),
+}
+
+fn director(app: &AppHandle, what: DirectorRemote) -> Answer {
     let result = app.emit("director-remote", what).map(|()| None).map_err(|e| e.to_string());
     Box::pin(async move { result })
 }

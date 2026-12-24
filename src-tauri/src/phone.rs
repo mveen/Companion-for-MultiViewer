@@ -45,6 +45,7 @@ const HEARTBEAT: Duration = Duration::from_secs(5);
 
 /// Everything a phone may have done.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "do", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Act {
     PauseAll,

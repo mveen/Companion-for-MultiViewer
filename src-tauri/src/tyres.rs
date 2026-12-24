@@ -33,6 +33,7 @@ const RISING_RATE: f64 = 0.15;
 const SPIKE_S: f64 = 2.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "TyreTrend"))]
 #[serde(rename_all = "camelCase")]
 pub enum Trend {
     /// Still too few clean laps.
@@ -44,6 +45,7 @@ pub enum Trend {
 
 /// The rule of two dry compounds in the race.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "TyreRule"))]
 #[serde(rename_all = "camelCase")]
 pub enum Rule {
     Done,
@@ -55,6 +57,7 @@ pub enum Rule {
 /// One lap in the small chart: this many seconds slower than the fastest clean lap of the
 /// stint, after fuel correction.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct WearPoint {
     pub lap: u32,
@@ -66,6 +69,7 @@ pub struct WearPoint {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TyreRow {
     pub number: String,
@@ -90,6 +94,7 @@ pub struct TyreRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TyreBoard {
     pub lap: Option<u32>,

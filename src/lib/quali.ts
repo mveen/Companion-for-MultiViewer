@@ -1,39 +1,8 @@
 // Pure logic for the qualifying knockout board. The core sends who is in this
 // part, their best time and what each car is doing; every rule lives here.
+import type { Quali, QualiCar } from "./coreTypes";
 
-export type QualiPhase = "pit" | "outLap" | "lap" | "stopped" | "unknown";
-export type QualiCar = {
-  number: string;
-  tla: string;
-  name: string;
-  colour: string;
-  position: number;
-  /** Best lap in this part, in seconds. */
-  best: number | null;
-  /** Best lap of the whole session (all parts), in seconds. */
-  sessionBest?: number | null;
-  knockedOut: boolean;
-  phase: QualiPhase;
-  /** This lap follows an out lap: most likely a push lap. */
-  afterOutLap: boolean;
-  /** Sector 1 and 2 of the lap in progress, once done. */
-  sectors: [number | null, number | null];
-  /** Best time per sector in this session. */
-  bestSectors: [number | null, number | null, number | null];
-  /** Milliseconds into the lap in progress (from when the car was seen crossing the line), when known. */
-  lapMs?: number | null;
-};
-export type Quali = {
-  part: number | null;
-  through: number | null;
-  cars: QualiCar[];
-  /** Cars knocked out in an earlier part, by position (the Potential window shows them dimmed). */
-  out?: QualiCar[];
-  /** The player is paused: lap times do not run on. */
-  paused?: boolean;
-  /** Free practice: no parts and no knockout board, only for the Potential window. */
-  practice?: boolean;
-};
+export type { Quali, QualiCar } from "./coreTypes";
 
 /**
  * A lap counts as a push lap while each finished sector is at most this much

@@ -5,7 +5,23 @@
 //! the tyres before and after, and the position before the stop and after the out lap. If
 //! MultiViewer passes on official times (`PitLaneTimeCollection` or `PitStopSeries`), those
 //! take precedence.
+//!
+//! This file follows the stops themselves (`PitLog::update`). Around it:
+//! - `reading`: gets gaps, tyres and official times from the MultiViewer data.
+//! - `loss`: how much time a stop costs.
+//! - `duels`: undercuts, and whether they worked.
 
+mod duels;
+mod loss;
+mod reading;
+#[cfg(test)]
+mod testing;
+
+pub use duels::{DUEL_MAX_GAP, DUEL_RESPONSE_LAPS, Duel, DuelDriver, DuelLap, DuelStatus};
+pub use loss::PitLoss;
+pub use reading::leader_gap;
+
+use reading::{flag, number, official_times, session_key, stints, text};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -15,16 +31,9 @@ use std::collections::BTreeMap;
 const SAMPLE_DELAY: u8 = 4;
 /// A jump of the clock larger than this (ms) is scrubbing, not normal progress.
 const JUMP_MS: i64 = 3_000;
-/// Undercut: the attacker was at most this many seconds behind the defender.
-pub const DUEL_MAX_GAP: f64 = 5.0;
-/// Undercut: the defender must also stop within this many laps, otherwise they stayed out.
-pub const DUEL_RESPONSE_LAPS: u32 = 8;
-/// Remember this many duels.
-const MAX_DUELS: usize = 12;
-/// Time lost by a stop: only measured once there are at least this many clean stops.
-const LOSS_MIN_STOPS: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Stage {
     /// In the pit lane.
@@ -36,6 +45,7 @@ pub enum Stage {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct PitStop {
     pub id: String,
@@ -72,60 +82,8 @@ pub struct PitStop {
     pub pit_lane_start: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum DuelStatus {
-    /// The defender has not stopped yet, or their out lap is still in progress.
-    Waiting,
-    Worked,
-    Failed,
-    /// The defender stayed out too long: not a real undercut.
-    StayedOut,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DuelDriver {
-    pub number: String,
-    pub tla: String,
-    pub name: String,
-    pub colour: String,
-    pub lap: Option<u32>,
-    pub compound: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DuelLap {
-    pub lap: u32,
-    /// Seconds; positive = the attacker is ahead.
-    pub gap: f64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Duel {
-    pub id: String,
-    /// Stopped first.
-    pub attacker: DuelDriver,
-    /// Was driving directly ahead.
-    pub defender: DuelDriver,
-    pub gap_before: f64,
-    pub laps: Vec<DuelLap>,
-    pub status: DuelStatus,
-    /// Time gained by the attacker (positive = gained).
-    pub gain: Option<f64>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PitLoss {
-    /// Median of the clean stops; `None` as long as there are too few.
-    pub seconds: Option<f64>,
-    pub stops: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LeaderGap {
     pub number: String,
@@ -134,6 +92,7 @@ pub struct LeaderGap {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct PitBoard {
     /// Oldest first.
@@ -147,96 +106,6 @@ pub struct PitBoard {
     /// pit lane: for the running stopwatch. Otherwise empty, so that the board is not sent
     /// again with every measurement.
     pub now: Option<i64>,
-}
-
-fn text(value: Option<&Value>) -> &str {
-    value.and_then(Value::as_str).unwrap_or("")
-}
-
-fn number(value: Option<&Value>) -> Option<u32> {
-    match value? {
-        Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
-    }
-}
-
-fn seconds(value: Option<&Value>) -> Option<f64> {
-    let v = match value? {
-        Value::Number(n) => n.as_f64()?,
-        Value::String(s) => s.trim().trim_start_matches('+').parse().ok()?,
-        _ => return None,
-    };
-    (v.is_finite() && v > 0.0).then_some(v)
-}
-
-fn flag(value: Option<&Value>) -> bool {
-    match value {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s == "true",
-        _ => false,
-    }
-}
-
-/// "+12.345" → 12.345; the leader ("LAP 57", empty) → 0; a lap down ("1L") → `None`.
-pub fn leader_gap(raw: &str, position: u32) -> Option<f64> {
-    if position == 1 {
-        return Some(0.0);
-    }
-    let v: f64 = raw.trim().strip_prefix('+')?.parse().ok()?;
-    (v.is_finite() && v >= 0.0).then_some(v)
-}
-
-/// All stints, a list or an object with digits, in order.
-fn stints(line: Option<&Value>) -> Vec<&Value> {
-    match line.and_then(|l| l.get("Stints")) {
-        Some(Value::Array(items)) => items.iter().collect(),
-        Some(Value::Object(map)) => {
-            let mut items: Vec<(u32, &Value)> =
-                map.iter().filter_map(|(k, v)| k.parse::<u32>().ok().map(|i| (i, v))).collect();
-            items.sort_by_key(|(i, _)| *i);
-            items.into_iter().map(|(_, v)| v).collect()
-        }
-        _ => Vec::new(),
-    }
-}
-
-/// Official times, per (racing number, lap): (pit lane, stationary).
-type Official = BTreeMap<(String, u32), (Option<f64>, Option<f64>)>;
-
-fn official_times(state: &Value) -> Official {
-    let mut out = Official::new();
-    fn walk(v: &Value, out: &mut Official, depth: u8) {
-        if depth > 6 {
-            return;
-        }
-        match v {
-            Value::Object(map) => {
-                let racing = text(map.get("RacingNumber"));
-                if let (false, Some(lap)) = (racing.is_empty(), number(map.get("Lap"))) {
-                    let lane = seconds(map.get("PitLaneTime")).or_else(|| seconds(map.get("Duration")));
-                    let still = seconds(map.get("PitStopTime"));
-                    if lane.is_some() || still.is_some() {
-                        let e = out.entry((racing.to_string(), lap)).or_default();
-                        e.0 = lane.or(e.0);
-                        e.1 = still.or(e.1);
-                    }
-                    return;
-                }
-                for child in map.values() {
-                    walk(child, out, depth + 1);
-                }
-            }
-            Value::Array(items) => items.iter().for_each(|c| walk(c, out, depth + 1)),
-            _ => {}
-        }
-    }
-    for key in ["PitLaneTimeCollection", "PitStopSeries"] {
-        if let Some(v) = state.get(key) {
-            walk(v, &mut out, 0);
-        }
-    }
-    out
 }
 
 #[derive(Default)]
@@ -269,25 +138,6 @@ pub struct PitLog {
     stops: Vec<PitStop>,
     duels: Vec<Duel>,
     last_now: Option<i64>,
-}
-
-fn session_key(state: &Value) -> String {
-    let info = state.get("SessionInfo");
-    format!(
-        "{}|{}|{}",
-        number(info.and_then(|i| i.pointer("/Meeting/Circuit/Key"))).unwrap_or(0),
-        text(info.and_then(|i| i.get("StartDate"))),
-        text(info.and_then(|i| i.get("Name"))),
-    )
-}
-
-fn median(mut values: Vec<f64>) -> Option<f64> {
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_by(|a, b| a.total_cmp(b));
-    let n = values.len();
-    Some(if n % 2 == 1 { values[n / 2] } else { (values[n / 2 - 1] + values[n / 2]) / 2.0 })
 }
 
 impl PitLog {
@@ -544,230 +394,13 @@ impl PitLog {
         }
         self.duels.retain(|d| !removed.iter().any(|(n, l)| *n == d.attacker.number && d.attacker.lap == Some(*l)));
     }
-
-    /// Time lost per clean stop: gap to the leader after the out lap minus the gap before it.
-    fn measure_losses(&mut self) {
-        let leader_stops: Vec<(String, u32)> = self.stops.iter().map(|s| (s.number.clone(), s.lap)).collect();
-        for s in self.stops.iter_mut() {
-            s.loss = None;
-            if s.stage != Stage::Done || s.neutralised || s.pit_lane_start {
-                continue;
-            }
-            let Some(c) = self.cars.get(&s.number) else { continue };
-            let (before, after) = (s.lap.saturating_sub(1), s.lap + 1);
-            let (Some(g0), Some(g1)) = (c.gaps.get(&before), c.gaps.get(&after)) else { continue };
-            // If another car stopped on those laps while it was in the lead, it is not right:
-            // we see that from a gap of 0 at either moment.
-            if *g0 == 0.0 || *g1 == 0.0 {
-                continue;
-            }
-            let leader_pitted = leader_stops
-                .iter()
-                .any(|(n, l)| *n != s.number && (before..=after).contains(l) && self_gap_zero(&self.cars, n, *l));
-            if leader_pitted {
-                continue;
-            }
-            let loss = g1 - g0;
-            if (5.0..60.0).contains(&loss) {
-                s.loss = Some((loss * 10.0).round() / 10.0);
-            }
-        }
-    }
-
-    fn loss(&self) -> PitLoss {
-        let values: Vec<f64> = self.stops.iter().filter_map(|s| s.loss).collect();
-        let stops = values.len();
-        PitLoss {
-            seconds: if stops >= LOSS_MIN_STOPS { median(values).map(|m| (m * 10.0).round() / 10.0) } else { None },
-            stops,
-        }
-    }
-
-    fn duel_driver(&self, stop: Option<&PitStop>, number: &str) -> DuelDriver {
-        let car = self.cars.get(number);
-        DuelDriver {
-            number: number.to_string(),
-            tla: car.map(|c| c.tla.clone()).unwrap_or_default(),
-            name: car.map(|c| c.name.clone()).unwrap_or_default(),
-            colour: car.map(|c| c.colour.clone()).unwrap_or_default(),
-            lap: stop.map(|s| s.lap),
-            compound: stop.map(|s| s.compound_after.clone()).unwrap_or_default(),
-        }
-    }
-
-    fn update_duels(&mut self) {
-        // New duels: a clean stop by a car with another car just ahead of it.
-        for i in 0..self.stops.len() {
-            let s = &self.stops[i];
-            if s.neutralised || s.pit_lane_start || s.lap <= 1 {
-                continue;
-            }
-            let id = s.id.clone();
-            if self.duels.iter().any(|d| d.id == id) {
-                continue;
-            }
-            // An answer to an undercut is not itself a new undercut.
-            let (number, lap) = (s.number.clone(), s.lap);
-            let answers = self.duels.iter().any(|d| {
-                d.defender.number == number && d.attacker.lap.is_some_and(|a| a < lap && a + DUEL_RESPONSE_LAPS >= lap)
-            });
-            if answers {
-                continue;
-            }
-            if !s.position_before.is_some_and(|p| p > 1) {
-                continue;
-            }
-            let before = s.lap - 1;
-            let Some(attacker_gap) = self.cars.get(&s.number).and_then(|c| c.gaps.get(&before)).copied() else {
-                continue;
-            };
-            // Who was directly ahead of them at that finish line?
-            let defender = self
-                .cars
-                .iter()
-                .filter(|(n, _)| **n != s.number)
-                .filter_map(|(n, c)| c.gaps.get(&before).map(|g| (n.clone(), *g)))
-                .filter(|(_, g)| *g < attacker_gap)
-                .max_by(|a, b| a.1.total_cmp(&b.1));
-            let Some((def, def_gap)) = defender else { continue };
-            let gap_before = def_gap - attacker_gap;
-            if -gap_before > DUEL_MAX_GAP {
-                continue;
-            }
-            // If they stopped on the same lap, it is not an undercut.
-            if self.stops.iter().any(|o| o.number == def && o.lap == s.lap) {
-                continue;
-            }
-            let attacker = self.duel_driver(Some(&self.stops[i]), &self.stops[i].number.clone());
-            let defender = self.duel_driver(None, &def);
-            self.duels.push(Duel {
-                id,
-                attacker,
-                defender,
-                gap_before: (gap_before * 10.0).round() / 10.0,
-                laps: Vec::new(),
-                status: DuelStatus::Waiting,
-                gain: None,
-            });
-        }
-        if self.duels.len() > MAX_DUELS {
-            let excess = self.duels.len() - MAX_DUELS;
-            self.duels.drain(..excess);
-        }
-
-        // Update existing duels; after scrubbing back the attacker's stop may be gone.
-        let stops = self.stops.clone();
-        self.duels.retain(|d| stops.iter().any(|s| s.id == d.id));
-        for d in self.duels.iter_mut() {
-            let Some(a_lap) = d.attacker.lap else { continue };
-            if let Some(a) = stops.iter().find(|s| s.number == d.attacker.number && s.lap == a_lap) {
-                d.attacker.compound = a.compound_after.clone();
-                d.attacker.tla = a.tla.clone();
-            }
-            let response = stops
-                .iter()
-                .find(|s| s.number == d.defender.number && s.lap > a_lap && s.lap <= a_lap + DUEL_RESPONSE_LAPS);
-            if let Some(r) = response {
-                d.defender.lap = Some(r.lap);
-                d.defender.compound = r.compound_after.clone();
-            } else {
-                d.defender.lap = None;
-            }
-            let (Some(ac), Some(dc)) = (self.cars.get(&d.attacker.number), self.cars.get(&d.defender.number)) else {
-                continue;
-            };
-            let last = match response {
-                Some(r) => r.lap + 1,
-                None => a_lap + DUEL_RESPONSE_LAPS,
-            };
-            d.laps = (a_lap.saturating_sub(1)..=last)
-                .filter_map(|lap| {
-                    let (ga, gd) = (ac.gaps.get(&lap)?, dc.gaps.get(&lap)?);
-                    Some(DuelLap { lap, gap: ((gd - ga) * 10.0).round() / 10.0 })
-                })
-                .collect();
-            let current = ac.laps.min(dc.laps);
-            d.status = DuelStatus::Waiting;
-            d.gain = None;
-            match response {
-                Some(r) if r.stage == Stage::Done => {
-                    let end = d.laps.iter().find(|l| l.lap == r.lap + 1);
-                    if let Some(end) = end {
-                        d.status = if end.gap > 0.0 { DuelStatus::Worked } else { DuelStatus::Failed };
-                        d.gain = Some(((end.gap - d.gap_before) * 10.0).round() / 10.0);
-                    }
-                }
-                None if current > a_lap + DUEL_RESPONSE_LAPS => d.status = DuelStatus::StayedOut,
-                _ => {}
-            }
-        }
-    }
-}
-
-/// Was this car in the lead (gap 0) around that lap?
-fn self_gap_zero(cars: &BTreeMap<String, CarPit>, number: &str, lap: u32) -> bool {
-    cars.get(number)
-        .is_some_and(|c| [lap.saturating_sub(1), lap].iter().any(|l| c.gaps.get(l).is_some_and(|g| *g == 0.0)))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::testing::*;
     use super::*;
-    use serde_json::{Value, json};
-
-    /// One car in a race: (number, position, laps, gap to leader, in pit, stints).
-    struct Car<'a> {
-        num: &'a str,
-        pos: u32,
-        laps: u32,
-        gap: &'a str,
-        in_pit: bool,
-        stints: Value,
-    }
-
-    fn car<'a>(num: &'a str, pos: u32, laps: u32, gap: &'a str) -> Car<'a> {
-        Car {
-            num,
-            pos,
-            laps,
-            gap,
-            in_pit: false,
-            stints: json!([{ "Compound": "MEDIUM", "New": "true", "TotalLaps": laps }]),
-        }
-    }
-
-    fn state(cars: &[Car]) -> Value {
-        let mut lines = serde_json::Map::new();
-        let mut apps = serde_json::Map::new();
-        let mut list = serde_json::Map::new();
-        for c in cars {
-            lines.insert(
-                c.num.into(),
-                json!({ "Position": c.pos.to_string(), "NumberOfLaps": c.laps, "GapToLeader": c.gap, "InPit": c.in_pit }),
-            );
-            apps.insert(c.num.into(), json!({ "Stints": c.stints }));
-            list.insert(
-                c.num.into(),
-                json!({ "Tla": format!("T{}", c.num), "LastName": format!("Driver{}", c.num), "TeamColour": "FF8000" }),
-            );
-        }
-        json!({
-            "SessionInfo": { "Type": "Race", "Name": "Race", "StartDate": "2026-03-08T04:00:00" },
-            "DriverList": list,
-            "TimingData": { "Lines": lines },
-            "TimingAppData": { "Lines": apps },
-        })
-    }
-
-    /// Runs a few measurements, so that the gap after the finish line is recorded.
-    fn tick(log: &mut PitLog, cars: &[Car], now: &mut i64) -> PitBoard {
-        let mut board = PitBoard::default();
-        for _ in 0..=SAMPLE_DELAY {
-            *now += 250;
-            board = log.update(&state(cars), Some(*now), false);
-        }
-        board
-    }
+    use serde_json::json;
 
     /// Lets `ms` elapse in steps of 250 ms, like the real connection.
     fn wait(log: &mut PitLog, cars: &[Car], now: &mut i64, ms: i64) -> PitBoard {
@@ -781,21 +414,6 @@ mod tests {
 
     fn hard(laps: u32) -> Value {
         json!([{ "Compound": "MEDIUM", "TotalLaps": 20 }, { "Compound": "HARD", "New": "true", "TotalLaps": laps }])
-    }
-
-    #[test]
-    fn the_window_uses_the_same_undercut_gap() {
-        let page = include_str!("../../src/lib/pits.ts");
-        assert!(page.contains(&format!("export const DUEL_MAX_GAP = {DUEL_MAX_GAP:.1};")));
-    }
-
-    #[test]
-    fn gaps_to_the_leader_are_read() {
-        assert_eq!(leader_gap("+12.345", 3), Some(12.345));
-        assert_eq!(leader_gap("LAP 57", 1), Some(0.0));
-        assert_eq!(leader_gap("", 1), Some(0.0));
-        assert_eq!(leader_gap("1L", 12), None);
-        assert_eq!(leader_gap("", 12), None);
     }
 
     #[test]
@@ -993,86 +611,6 @@ mod tests {
         let board = tick(&mut log, &[car("1", 1, 11, ""), car("4", 5, 11, "+23.0")], &mut now);
         assert_eq!(board.stops[0].stage, Stage::OutLap);
         assert_eq!(board.now, None);
-    }
-
-    #[test]
-    fn the_pit_loss_is_the_median_of_clean_stops() {
-        let mut log = PitLog { stops: Vec::new(), ..PitLog::default() };
-        log.stops = [20.0, 22.0, 30.0]
-            .iter()
-            .map(|l| PitStop {
-                id: String::new(),
-                number: String::new(),
-                tla: String::new(),
-                name: String::new(),
-                colour: String::new(),
-                lap: 1,
-                at: None,
-                pit_lane: None,
-                official: false,
-                stationary: None,
-                compound_before: String::new(),
-                age_before: None,
-                compound_after: String::new(),
-                new_after: None,
-                position_before: None,
-                position_after: None,
-                gap_before: None,
-                neutralised: false,
-                stage: Stage::Done,
-                loss: Some(*l),
-                pit_lane_start: false,
-            })
-            .collect();
-        assert_eq!(log.loss(), PitLoss { seconds: Some(22.0), stops: 3 });
-        log.stops.truncate(1);
-        assert_eq!(log.loss(), PitLoss { seconds: None, stops: 1 });
-    }
-
-    /// Car 44 (P3) stops on lap 29, 1.6 s behind 16 (P2); 16 stops on lap 31.
-    fn undercut(after: [&str; 2]) -> PitBoard {
-        let mut log = PitLog::default();
-        let mut now = 0;
-        fn field<'a>(l: u32, g16: &'a str, g44: &'a str, p16: u32, p44: u32) -> Vec<Car<'a>> {
-            vec![car("1", 1, l, ""), car("16", p16, l, g16), car("44", p44, l, g44)]
-        }
-        tick(&mut log, &field(28, "+5.0", "+6.6", 2, 3), &mut now);
-        let mut f = field(28, "+5.0", "+6.6", 2, 3);
-        f[2].in_pit = true;
-        tick(&mut log, &f, &mut now);
-        tick(&mut log, &field(29, "+5.0", "+27.0", 2, 3), &mut now);
-        tick(&mut log, &field(30, "+5.0", "+25.5", 2, 3), &mut now);
-        let mut f = field(30, "+5.0", "+25.5", 2, 3);
-        f[1].in_pit = true;
-        let board = tick(&mut log, &f, &mut now);
-        assert_eq!(board.duels.len(), 1);
-        assert_eq!(board.duels[0].status, DuelStatus::Waiting);
-        assert_eq!(board.duels[0].defender.tla, "T16", "name known before they stop");
-        tick(&mut log, &field(31, after[0], "+24.5", 3, 2), &mut now);
-        tick(&mut log, &field(32, after[1], "+24.0", 3, 2), &mut now)
-    }
-
-    #[test]
-    fn an_undercut_that_worked() {
-        let board = undercut(["+26.0", "+25.1"]);
-        let d = &board.duels[0];
-        assert_eq!((d.attacker.number.as_str(), d.defender.number.as_str()), ("44", "16"));
-        assert_eq!((d.defender.tla.as_str(), d.defender.name.as_str()), ("T16", "DRIVER16"));
-        assert_eq!(d.attacker.lap, Some(29));
-        assert_eq!(d.defender.lap, Some(31));
-        assert_eq!(d.gap_before, -1.6);
-        assert_eq!(d.status, DuelStatus::Worked);
-        assert_eq!(d.gain, Some(2.7));
-        assert_eq!(d.laps.first().map(|l| (l.lap, l.gap)), Some((28, -1.6)));
-        assert_eq!(d.laps.last().map(|l| (l.lap, l.gap)), Some((32, 1.1)));
-    }
-
-    #[test]
-    fn an_undercut_that_failed() {
-        let board = undercut(["+23.0", "+22.8"]);
-        let d = &board.duels[0];
-        assert_eq!(d.status, DuelStatus::Failed);
-        assert_eq!(d.gain, Some(0.4));
     }
 
     /// Crash of 10 Dec 2026: after scrubbing back, the stop of one car disappeared while

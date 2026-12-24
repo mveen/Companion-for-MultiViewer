@@ -19,7 +19,7 @@ const words = (text: string) => new Set(text.split(/\s+/).filter(Boolean));
 /** Screens of F1 TV. A screen with any other title is left out. */
 export const SCREEN_TITLES: readonly string[] = ["F1 LIVE", "INTERNATIONAL", "TRACKER", "DRIVER TRACKER", "DATA", "DATA CHANNEL", "PIT LANE"];
 
-/** Every word sync.rs writes in jumps.log (reportLogs.test.ts compares them), and its error codes. */
+/** Every word the sync writes in jumps.log (reportLogs.test.ts compares them), and its error codes. */
 const JUMP_WORDS = words(`
   UTC computer ERROR FAILED I MultiViewer NOT OpenF1 after answered anyway asked at available back be before by clock
   could data did does done else ends expected failed far first flag follow follows for found from hand has here in it

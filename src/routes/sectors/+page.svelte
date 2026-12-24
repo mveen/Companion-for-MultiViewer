@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { emit, listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
+  import type { OverlayVisibility } from "../../lib/coreTypes";
   import { listenAll } from "../../lib/events";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import { live } from "../../lib/live.svelte";
@@ -25,7 +26,7 @@
     const stopSettings = settings.start();
     let alive = true;
     let unlisten: (() => void) | undefined;
-    void listen<{ label: string; visible: boolean }>("overlay-visibility", (e) => {
+    void listen<OverlayVisibility>("overlay-visibility", (e) => {
       if (e.payload.label === "sectors") open = e.payload.visible;
     }).then((fn) => {
       if (alive) unlisten = fn;

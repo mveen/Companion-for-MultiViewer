@@ -33,6 +33,7 @@ pub type Point = [i32; 2];
 
 /// The circuit as the sector window draws it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TrackShape {
     /// F1 key of the circuit.

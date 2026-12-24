@@ -161,3 +161,19 @@ phone, or a server on the internet: see decision 9. Keeping the old way for old 
 **Consequence.** Listening in gives nothing useful, and paired phones keep working. Someone who can change the traffic
 can still replace the page while it loads; only HTTPS or an app solves that. So it still belongs on a network
 you trust.
+
+## 16. TypeScript types made from the Rust types (December 2026)
+
+**Situation.** The core and the pages described the same data twice, by hand. A few tests compared names, and where
+they did not look the two had drifted apart: fields marked as sometimes missing that always come, and events
+without a type.
+**Decision.** [ts-rs](https://github.com/Aleph-Alpha/ts-rs) makes `src/lib/coreTypes.ts` from the Rust types, with
+`npm run types`. It is only a dependency of the tests, so nothing of it is in the app. The file is in the repository,
+and a Rust test fails when it is outdated.
+**Not chosen.** `specta`, which can also describe the commands themselves: version 2, the one to use with Tauri 2, still
+only has release candidates, it takes three packages instead of two, and the commands would have to be registered
+through it, in the app. Only a test that compares the two: then both still have to be written by hand, and the test has
+to understand both languages. Both packages are MIT-licensed and used a lot.
+**Consequence.** Large numbers become `number`: times in milliseconds fit in it exactly. Which command gives which type
+is still written by hand, in `invoke<...>`. What comes from a file or over the network is still checked while running:
+a type says nothing about that.

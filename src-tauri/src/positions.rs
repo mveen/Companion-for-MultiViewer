@@ -5,7 +5,7 @@
 //! hold up the other data. The map wants them with every measurement, the crash detection has
 //! enough with twice a second.
 
-use crate::crash::utc_seconds;
+use crate::common::utc_seconds;
 use crate::multiviewer::MultiViewer;
 use serde::Serialize;
 use serde_json::Value;
@@ -26,6 +26,7 @@ pub fn set_wanted(wanted: bool) {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CarPosition {
     pub number: String,
@@ -35,6 +36,7 @@ pub struct CarPosition {
 
 /// All cars at one moment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CarPositions {
     /// Track time of the measurement (ms since 1970).

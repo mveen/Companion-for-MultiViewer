@@ -61,7 +61,7 @@ flowchart LR
   P -->|events| W["windows<br>live.svelte.ts"]
   P --> T["phone_task.rs<br>lights_task.rs"]
   W -->|commands| R["lib.rs"]
-  R --> Y["sync.rs, director.rs<br>placement.rs, ..."]
+  R --> Y["sync, director.rs<br>placement.rs, ..."]
   Y --> MV
 ```
 
@@ -92,11 +92,16 @@ flowchart LR
 | Files and logs | `storage`, `backup`, `lap_log`, `panic_log`, `problem_report` |
 | Updates | `updates` |
 | Start and shared helpers | `main`, `lib`, `common` |
+| Only in the tests | `ts_types` (makes `lib/coreTypes.ts`) |
+
+`model`, `crash`, `pits` and `sync` are folders with one file per subject. The top of their `mod.rs` says what
+is where; the rest of the app uses the names from `mod.rs`.
 
 | Part | Files in `src` |
 | --- | --- |
 | One page per window | `routes/<window>/+page.svelte` |
 | The list of all windows | `lib/windows.ts` |
+| Types of what the core and the windows send each other | `lib/coreTypes.ts`, made from the Rust types ([decision 16](decisions.md#16-typescript-types-made-from-the-rust-types-december-2026)) |
 | Rules and calculations for display | `lib/*.ts`, each with a `.test.ts` next to it |
 | Settings window | `routes/config`, `lib/config` |
 | Rain radar | `routes/radar`, `lib/radar` |
@@ -150,10 +155,7 @@ app itself is built, signed and published by hand on a Mac: see [Releasing](rele
 
 - **Everything rests on MultiViewer’s local API**, which can change with any update. That is why the
   contract check and `tools/mv-check.mjs` exist.
-- **The Mac-only code is not compiled by the automatic checks**, only by a build on the Mac.
-- **Some files are large**: `crash.rs`, `model.rs`, `sync.rs` and `pits.rs` have more than a thousand
-  lines each, tests included.
-- **The core and the pages describe the same data twice**, once in Rust and once in TypeScript. Tests
-  compare names in places, but nothing generates one from the other.
+- **The Mac-only code is compiled by the automatic checks, but not tried**: windows, menus and desktops are
+  only looked at by hand on a Mac.
 
 These and others are in the [backlog](backlog.md).

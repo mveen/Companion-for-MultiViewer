@@ -1,54 +1,8 @@
 // The Long runs window and the practice line in "My driver": types of the board the
 // core sends (weekend.rs) and the small pure helpers around it. Covered by weekend.test.ts.
+import type { DriverWeekend, LongRun, WeekendBoard } from "./coreTypes";
 
-export type RunLap = { lap: number; time: number; corrected: number; counted: boolean };
-
-export type LongRun = {
-  session: string;
-  compound: string;
-  new: boolean | null;
-  startAge: number | null;
-  laps: RunLap[];
-  count: number;
-  /** Average of the counted laps, corrected for fuel. */
-  average: number;
-  /** Seconds per lap slower through wear (corrected for fuel). */
-  wear: number | null;
-};
-
-export type DriverWeekend = {
-  number: string;
-  tla: string;
-  name: string;
-  team: string;
-  /** Without "#", as F1 sends it. */
-  colour: string;
-  runs: LongRun[];
-};
-
-export type SessionKind = "practice" | "qualifying" | "sprint" | "race";
-export type SessionState = "waiting" | "live" | "archive" | "missing";
-
-export type SessionSummary = {
-  key: number;
-  name: string;
-  kind: SessionKind;
-  state: SessionState;
-  /** With "waiting": from when the archive should have it (ms, UTC). */
-  readyMs: number | null;
-  runs: number;
-};
-
-export type Running = { number: string; compound: string; laps: number; average: number };
-
-export type WeekendBoard = {
-  current: number | null;
-  currentKind: SessionKind | null;
-  fuelPerLap: number;
-  sessions: SessionSummary[];
-  drivers: DriverWeekend[];
-  running: Running[];
-};
+export type { DriverWeekend, LongRun, SessionSummary, WeekendBoard } from "./coreTypes";
 
 export const DRY = ["SOFT", "MEDIUM", "HARD"] as const;
 export type Dry = (typeof DRY)[number];

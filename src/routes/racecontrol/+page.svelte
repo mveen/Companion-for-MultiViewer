@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import type { DisplayMessage } from "../../lib/coreTypes";
   import { DisplayQueue } from "../../lib/displayQueue";
   import { fitFontSize } from "../../lib/fit";
   import { i18n } from "../../lib/i18n/i18n.svelte";
-  import { live, type RaceControlMessage } from "../../lib/live.svelte";
+  import { live } from "../../lib/live.svelte";
   import { readableColour, segments, splitMessage } from "../../lib/rcm";
   import RcmIcon from "../../lib/RcmIcon.svelte";
   import { ICON_FOR, TILE_COLOUR } from "../../lib/rcmIcons";
@@ -16,10 +17,10 @@
 
   // A new message appears, stays for a few seconds and disappears again.
   // Several new messages are shown one after the other.
-  let current = $state<RaceControlMessage | null>(null);
+  let current = $state<DisplayMessage | null>(null);
   let visible = $state(false);
 
-  const queue = new DisplayQueue<RaceControlMessage>({
+  const queue = new DisplayQueue<DisplayMessage>({
     showMs: () => settings.value.raceControlDisplaySeconds * 1000,
     gapMs: 500,
     maxQueued: 5,

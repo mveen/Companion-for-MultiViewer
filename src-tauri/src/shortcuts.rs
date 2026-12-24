@@ -17,7 +17,9 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use crate::sync::{Skip, Syncer};
 
 /// What a shortcut does. The names are the keys in the settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "ShortcutAction"))]
+#[serde(rename_all = "camelCase")]
 pub enum Action {
     PauseAll,
     SkipRedFlag,
@@ -64,6 +66,7 @@ impl Action {
 
 /// Result of registering one shortcut, for the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Registration {
     /// Works.
@@ -238,12 +241,35 @@ pub fn run(app: &AppHandle, action: Action) {
     });
 }
 
+/// How an action went (event `shortcut`).
+#[derive(Clone, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ShortcutNews {
+    action: Action,
+    #[serde(flatten)]
+    news: News,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "ShortcutState"))]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum News {
+    Running,
+    /// What it did, if that is not always the same ("paused", "shown").
+    Done {
+        detail: Option<&'static str>,
+    },
+    Failed {
+        error: String,
+    },
+}
+
 /// Does the action and tells the windows how it went; also for the phone, which shows the
 /// answer itself (`phone_task`).
 pub async fn perform(app: &AppHandle, action: Action) -> Result<Option<&'static str>, String> {
     let lead_in = app.state::<Shortcuts>().lead_in.load(std::sync::atomic::Ordering::SeqCst);
     let syncer = app.state::<Syncer>().inner().clone();
-    let _ = app.emit("shortcut", serde_json::json!({ "action": action.key(), "state": "running" }));
+    let _ = app.emit("shortcut", ShortcutNews { action, news: News::Running });
     let result: Result<Option<&'static str>, String> = match action {
         Action::PauseAll => syncer.pause_all().await.map(|paused| Some(if paused { "paused" } else { "resumed" })),
         Action::Back => syncer.step(-STEP_SECONDS).await.map(|()| None),
@@ -262,11 +288,11 @@ pub async fn perform(app: &AppHandle, action: Action) -> Result<Option<&'static 
         Action::Away => Ok(Some(toggle_away(app))),
     };
     let _ = app.emit("sync", syncer.status());
-    let payload = match &result {
-        Ok(detail) => serde_json::json!({ "action": action.key(), "state": "done", "detail": detail }),
-        Err(e) => serde_json::json!({ "action": action.key(), "state": "failed", "error": e }),
+    let news = match &result {
+        Ok(detail) => News::Done { detail: *detail },
+        Err(e) => News::Failed { error: e.clone() },
     };
-    let _ = app.emit("shortcut", payload);
+    let _ = app.emit("shortcut", ShortcutNews { action, news });
     if let Err(e) = &result {
         eprintln!("[companion] shortcut {}: {e}", action.key());
     }
@@ -383,9 +409,24 @@ mod tests {
     }
 
     #[test]
+    fn the_settings_window_hears_how_an_action_went() {
+        let sent = |news| serde_json::to_value(ShortcutNews { action: Action::Back, news }).unwrap();
+        assert_eq!(sent(News::Running), serde_json::json!({ "action": "back", "state": "running" }));
+        assert_eq!(
+            sent(News::Done { detail: None }),
+            serde_json::json!({ "action": "back", "state": "done", "detail": null })
+        );
+        assert_eq!(
+            sent(News::Failed { error: "live".into() }),
+            serde_json::json!({ "action": "back", "state": "failed", "error": "live" })
+        );
+    }
+
+    #[test]
     fn keys_round_trip() {
         for a in Action::ALL {
             assert_eq!(Action::from_key(a.key()), Some(a));
+            assert_eq!(serde_json::to_value(a).unwrap(), a.key(), "the windows know it under the same name");
         }
         assert_eq!(Action::from_key("nope"), None);
     }

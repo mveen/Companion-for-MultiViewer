@@ -1,24 +1,11 @@
 // The sector overview as the shape of the circuit: where everything goes on the map.
 // Pure functions, covered by trackMap.test.ts; TrackMap.svelte draws the result.
-import type { Field } from "./race";
 import type { MapDrivers, SectorRow } from "./sectors";
+import type { CarPositions, Field, TrackShape } from "./coreTypes";
+
+export type { CarPositions, TrackShape } from "./coreTypes";
 
 export type Point = [x: number, y: number];
-/** The circuit as the core sends it (circuits.rs), in 0.1 m, with north up. */
-export type TrackShape = {
-  key: number;
-  /** One lap in driving direction; the last point joins the first. */
-  points: Point[];
-  /**
-   * Where each marshal sector starts: sector 1 first. Empty if race control numbers the
-   * sectors differently from MultiViewer's circuit data (circuits.rs).
-   */
-  sectors: Point[];
-  /** Degrees the official map is turned, anticlockwise. */
-  rotation: number;
-};
-/** Where the cars are at one moment (positions.rs); `at` is track time in ms. */
-export type CarPositions = { at: number; cars: { number: string; x: number; y: number }[] };
 
 /** Below this size (px) a circuit is unreadable: the window shows the blocks. */
 export const MAP_MIN = { width: 140, height: 90 };

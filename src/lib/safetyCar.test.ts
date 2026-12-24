@@ -18,6 +18,10 @@ function car(number: string, position: number, extra: Partial<Car> = {}): Car {
     compound: "MEDIUM",
     tyreAge: 10,
     history: [],
+    gapToLeader: null,
+    stopped: false,
+    lastLap: null,
+    sectors: [],
     ...extra,
   };
 }
@@ -27,6 +31,7 @@ const board = (gaps: [string, number | null][]): PitBoard => ({
   duels: [],
   loss: { seconds: null, stops: 0 },
   leaderGaps: gaps.map(([number, gap]) => ({ number, gap })),
+  now: null,
 });
 
 // The field from the sketch: lap 34, a stop costs 12.0 s under the Safety Car.

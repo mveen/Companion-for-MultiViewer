@@ -1,39 +1,8 @@
 // The tyre wear window and the tyre line in "My driver": types of the board the
 // core sends (tyres.rs) and the small pure helpers around it. Covered by tyres.test.ts.
+import type { TyreBoard, TyreRow, WearPoint } from "./coreTypes";
 
-export type Trend = "collecting" | "steady" | "rising" | "cliff";
-export type Rule = "done" | "needed" | "wet";
-
-export type WearPoint = { lap: number; delta: number; traffic: boolean; cliff: boolean };
-
-export type TyreRow = {
-  number: string;
-  tla: string;
-  name: string;
-  colour: string;
-  position: number;
-  compound: string;
-  new: boolean | null;
-  age: number | null;
-  /** Seconds per lap slower, corrected for fuel. */
-  loss: number | null;
-  cleanLaps: number;
-  trend: Trend;
-  /** With "rising" and "cliff": seconds per lap over the last laps. */
-  trendRate: number | null;
-  points: WearPoint[];
-  /** Only in a race (not a sprint). */
-  rule: Rule | null;
-};
-
-export type TyreBoard = {
-  lap: number | null;
-  totalLaps: number | null;
-  /** A race (not a sprint): the two-compound rule applies. */
-  rule: boolean;
-  fuelPerLap: number;
-  rows: TyreRow[];
-};
+export type { TyreBoard, TyreRow } from "./coreTypes";
 
 /** "+0.04 s": two decimals, because wear is a few hundredths per lap. */
 export function lossText(loss: number): string {

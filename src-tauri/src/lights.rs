@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 /// What you can set the light for. The same names as `SITUATIONS` in `src/lib/lights.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Situation {
     Yellow,
@@ -47,6 +48,7 @@ impl Situation {
 
 /// What happens in one situation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "LightRule"))]
 #[serde(rename_all = "camelCase")]
 pub struct Rule {
     pub on: bool,
@@ -61,6 +63,7 @@ pub struct Rule {
 
 /// The light we return to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "LightBase"))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Base {
     /// A scene from the Hue app. `smart`: a smart scene, which follows the time of day.
@@ -78,6 +81,7 @@ pub enum Base {
 
 /// The settings, as the settings window sends them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct LightsConfig {
     pub enabled: bool,
@@ -104,17 +108,14 @@ impl LightsConfig {
     }
 }
 
-/// What is on: a situation, or the default.
+/// What is on: a situation, or the default ("base").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(untagged)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "Showing"))]
+#[serde(rename_all = "camelCase")]
 pub enum What {
-    Situation(Situation),
-    #[serde(serialize_with = "base_name")]
     Base,
-}
-
-fn base_name<S: serde::Serializer>(s: S) -> Result<S::Ok, S::Error> {
-    s.serialize_str("base")
+    #[serde(untagged)]
+    Situation(Situation),
 }
 
 /// One command for the Bridge.

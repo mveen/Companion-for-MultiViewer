@@ -22,7 +22,7 @@ async function gql(query, variables) {
 const TOPICS =
   "TrackStatus SessionStatus SessionInfo RaceControlMessages DriverList CarData TimingData TimingAppData LapCount ExtrapolatedClock";
 
-// Exactly the queries Companion sends (client.rs, sync.rs, pits.rs).
+// Exactly the queries Companion sends (client.rs, pit_topics.rs, sync/players.rs).
 const QUERIES = {
   "live timing (all windows)": `{ f1LiveTimingState { ${TOPICS} } }`,
   "best sector times (knockout board)": "{ f1LiveTimingState { TimingStats } }",

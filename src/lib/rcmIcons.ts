@@ -1,7 +1,8 @@
 // Icon and colour per kind of race control message. Own drawings (24x24).
-// The kinds must match `MessageKind` in src-tauri/src/model.rs (checked by rcmIcons.test.ts).
+import type { MessageKind } from "./coreTypes";
+import { everyOf } from "./everyOf";
 
-export const MESSAGE_KINDS = [
+export const MESSAGE_KINDS = everyOf<MessageKind>()([
   "flagBlackOrange",
   "flagBlackWhite",
   "standingStart",
@@ -44,8 +45,7 @@ export const MESSAGE_KINDS = [
   "lappedCarsMayNotOvertake",
   "marshalsOnTrack",
   "other",
-] as const;
-export type MessageKind = (typeof MESSAGE_KINDS)[number];
+]);
 
 export type IconId =
   | "flagBlackWhite"

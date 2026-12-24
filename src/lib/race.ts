@@ -1,82 +1,8 @@
 // Pure race logic for the battle radar, "my driver" and moments windows.
 // The core sends the field and the gap per lap; every rule lives here.
-import type { DriverTag } from "./rcm";
-import type { TrackState } from "./tone";
+import type { Car, Field, LapGap, Moment, TrackState } from "./coreTypes";
 
-export type LapGap = {
-  lap: number;
-  gap: number | null;
-  ahead: string;
-  disturbed: boolean;
-  /** Official lap time in seconds, when F1 sent a new one. */
-  time?: number | null;
-  /** The tyre this lap was driven on. */
-  compound?: string;
-};
-/** One sector driven: time, tyre and whether something special happened in it. */
-export type SectorRun = {
-  lap: number;
-  /** 0, 1 or 2 (S1, S2, S3). */
-  sector: number;
-  time: number;
-  compound: string;
-  /** Pit entry or exit during this sector (exit falls in S1, entry in S3). */
-  pit: boolean;
-  /** Safety Car, VSC or red flag during this sector, or not fully seen. */
-  neutral: boolean;
-};
-
-export type Car = {
-  number: string;
-  tla: string;
-  name: string;
-  team: string;
-  colour: string;
-  position: number;
-  gap: number | null;
-  /** Seconds behind the leader; null for the leader and for cars a lap or more down. */
-  gapToLeader?: number | null;
-  laps: number;
-  inPit: boolean;
-  out: boolean;
-  /** Stands still on track (crash detection), also before F1 reports it as stopped. */
-  stopped?: boolean;
-  compound: string;
-  tyreAge: number | null;
-  /** Last official lap time in seconds. */
-  lastLap?: number | null;
-  history: LapGap[];
-  /** The last sectors driven, oldest first. */
-  sectors?: SectorRun[];
-};
-export type Field = { race: boolean; lap: number | null; totalLaps: number | null; cars: Car[] };
-
-export type MomentTag = "stop" | "flag" | "safetyCar" | "check" | "penalty" | "served" | "overtake" | "other";
-export type Moment = {
-  id: string;
-  at: number;
-  lap: number | null;
-  tag: MomentTag;
-  text: string;
-  detected: boolean;
-  drivers: DriverTag[];
-  /** Overtakes only: the place the overtaking car won. */
-  position?: number;
-};
-
-export type SyncState = "offline" | "noPlayers" | "paused" | "ready" | "failed";
-export type SyncStatus = {
-  enabled: boolean;
-  lead: string;
-  /** The screen everything follows now: the chosen one, or a stand-in when it is not open. */
-  following: string | null;
-  state: SyncState;
-  titles: string[];
-  followers: number;
-  lastSync: number | null;
-  live: boolean;
-  canReturn: boolean;
-};
+export type { Car, Field, LapGap, Moment, MomentTag, SectorRun, SyncState, SyncStatus } from "./coreTypes";
 
 export type BattleRules = {
   /** "Now": gap at most this (seconds). */
@@ -219,7 +145,7 @@ export function openPenalties(moments: readonly Moment[], number: string): Penal
 /**
  * Whether cars can be racing. In a race F1 only sets the session status to "Started"
  * at lights out; on the grid and in the formation lap it is "Inactive", when stopped
- * "Aborted". An unknown status counts as underway. Same rule as `underway` in model.rs.
+ * "Aborted". An unknown status counts as underway. Same rule as `underway` in model/state.rs.
  */
 export const isUnderway = (session: string | undefined): boolean => session !== "Inactive" && session !== "Aborted";
 

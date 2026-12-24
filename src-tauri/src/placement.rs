@@ -11,6 +11,7 @@ use crate::geometry::{self, MIN_HEIGHT, MIN_WIDTH, Rect};
 const FLOOR_WIDTH: f64 = 100.0;
 const FLOOR_HEIGHT: f64 = 24.0;
 use crate::{storage, windows};
+use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -250,6 +251,14 @@ fn placing_lock(state: &Placing) -> MutexGuard<'_, BTreeSet<String>> {
     state.0.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// A window was unlocked or locked (event `placing-changed`).
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlacingChanged {
+    label: String,
+    placing: bool,
+}
+
 /// Tells the page that the mode changed, both directly (without events) and through an event.
 fn announce(app: &AppHandle, window: &WebviewWindow, label: &str, placing: bool) {
     let script = format!(
@@ -259,7 +268,7 @@ fn announce(app: &AppHandle, window: &WebviewWindow, label: &str, placing: bool)
     if let Err(e) = window.eval(&script) {
         eprintln!("[companion] could not tell window {label} about placing mode: {e}");
     }
-    let _ = app.emit("placing-changed", serde_json::json!({ "label": label, "placing": placing }));
+    let _ = app.emit("placing-changed", PlacingChanged { label: label.to_string(), placing });
 }
 
 /// All overlay windows have `"create": false` in `tauri.conf.json` and are only created

@@ -1,5 +1,3 @@
-// @ts-expect-error type error without @types/node package
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SHORTCUTS,
@@ -22,13 +20,6 @@ const press = (code: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftK
 });
 
 describe("shortcuts", () => {
-  it("uses the same action names as the app", () => {
-    const rust = readFileSync(new URL("../../src-tauri/src/shortcuts.rs", import.meta.url), "utf8");
-    for (const action of SHORTCUT_ACTIONS) expect(rust).toContain(`=> "${action}"`);
-    const count = [...rust.matchAll(/Action::\w+ => "\w+",/g)].length;
-    expect(count).toBe(SHORTCUT_ACTIONS.length);
-  });
-
   it("has usable, distinct defaults", () => {
     const seen = new Set<string>();
     for (const action of SHORTCUT_ACTIONS) {

@@ -2,59 +2,19 @@
 // Each window is its own web page, so each gets its own instance of this store.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { DriverTag } from "./rcm";
-import type { Field, Moment, SyncStatus } from "./race";
-import type { Quali } from "./quali";
-import type { MessageKind } from "./rcmIcons";
-import { normalizeCrashes, type Crash } from "./crash";
-import type { PitBoard } from "./pits";
-import type { TyreBoard } from "./tyres";
-import type { WeekendBoard } from "./weekend";
-import type { SectorOverview } from "./sectors";
-import type { CarPositions, TrackShape } from "./trackMap";
-import type { TrackState } from "./tone";
-import { NO_AWAY, normalizeAway, type AwayStatus } from "./missed";
+import { normalizeCrashes } from "./crash";
+import { NO_AWAY, normalizeAway } from "./missed";
+import type { AwayStatus, CarPositions, ConnectionState, CrashAlert, DataIssue, DisplayMessage, Field, Moment, PitBoard, Quali, SectorOverview, SessionType, Shared, Snapshot, SyncStatus, TrackShape, TyreBoard, WeekendBoard } from "./coreTypes";
 
-export type Snapshot = {
-  track: TrackState;
-  trackMessage: string;
-  session: string;
-  /** Safety Car, and race control said "SAFETY CAR IN THIS LAP". */
-  safetyCarEnding?: boolean;
-};
-export type Connection =
-  | { kind: "waitingForSession" | "connected" }
-  | { kind: "disconnected"; reason: string };
-/** A race control message ready to show (already filtered by the core). */
-export type RaceControlMessage = {
-  utc: string;
-  lap: number | null;
-  message: string;
-  kind: MessageKind;
-  drivers: DriverTag[];
-};
-type Shared = {
-  connection: Connection | null;
-  snapshot: Snapshot | null;
-  sectors: SectorOverview | null;
-  crashes: Crash[];
-  remaining: number | null;
-  circuit: number | null;
-  trackShape?: TrackShape | null;
-  positions?: CarPositions | null;
-  field: Field | null;
-  moments: Moment[];
-  quali: Quali | null;
-  pits: PitBoard | null;
-  tyres: TyreBoard | null;
-  weekend: WeekendBoard | null;
-  /** The core sends its fields in camelCase (serde rename_all). */
-  sessionType?: unknown;
-  dataIssues?: unknown;
+/** One function for every part of the last known state, and for the events that are not in it. */
+type Handlers = { [Part in keyof Shared]: (payload: Shared[Part]) => void } & {
+  raceControl: (payload: DisplayMessage) => void;
+  sync: (payload: SyncStatus) => void;
+  away: (payload: unknown) => void;
 };
 
 class Live {
-  connection = $state<Connection | null>(null);
+  connection = $state<ConnectionState | null>(null);
   snapshot = $state<Snapshot | null>(null);
   sectors = $state<SectorOverview | null>(null);
   /** Remaining session time in seconds; null while unknown. */
@@ -78,28 +38,28 @@ class Live {
   /** "Step away" / "I'm back" (see missed.ts). */
   away = $state.raw<AwayStatus>(NO_AWAY);
   /** Which kind of session MultiViewer shows, and which one exactly (see configView.readSessionType). */
-  sessionType = $state.raw<unknown>(null);
+  sessionType = $state.raw<SessionType | null>(null);
   /** What MultiViewer no longer delivers as expected (raw; see configView.readDataIssues). */
-  dataIssues = $state.raw<unknown>([]);
-  #raceControlHandlers = new Set<(message: RaceControlMessage) => void>();
+  dataIssues = $state.raw<DataIssue[]>([]);
+  #raceControlHandlers = new Set<(message: DisplayMessage) => void>();
   /** Cars that seem to have crashed and are still on screen (oldest first). */
-  crashes = $state<Crash[]>([]);
+  crashes = $state<CrashAlert[]>([]);
 
   /** Calls `handler` for every NEW race control message. Returns a function that stops again. */
-  onRaceControl(handler: (message: RaceControlMessage) => void): () => void {
+  onRaceControl(handler: (message: DisplayMessage) => void): () => void {
     this.#raceControlHandlers.add(handler);
     return () => this.#raceControlHandlers.delete(handler);
   }
 
   /** What each event of the core changes here. */
-  readonly #handlers: Record<string, (payload: never) => void> = {
-    connection: (payload: Connection) => {
+  readonly #handlers: Handlers = {
+    connection: (payload: ConnectionState | null) => {
       this.connection = payload;
     },
     snapshot: (payload: Snapshot | null) => {
       this.snapshot = payload;
     },
-    raceControl: (payload: RaceControlMessage) => {
+    raceControl: (payload: DisplayMessage) => {
       this.#raceControlHandlers.forEach((handler) => handler(payload));
     },
     sectors: (payload: SectorOverview | null) => {
@@ -108,7 +68,7 @@ class Live {
     remaining: (payload: number | null) => {
       this.remaining = payload;
     },
-    circuit: (payload: number) => {
+    circuit: (payload: number | null) => {
       this.circuit = payload;
     },
     trackShape: (payload: TrackShape | null) => {
@@ -126,7 +86,7 @@ class Live {
     moments: (payload: Moment[]) => {
       this.moments = payload;
     },
-    pits: (payload: PitBoard) => {
+    pits: (payload: PitBoard | null) => {
       this.pits = payload;
     },
     tyres: (payload: TyreBoard | null) => {
@@ -135,10 +95,10 @@ class Live {
     weekend: (payload: WeekendBoard | null) => {
       this.weekend = payload;
     },
-    sessionType: (payload: unknown) => {
+    sessionType: (payload: SessionType | null) => {
       this.sessionType = payload;
     },
-    dataIssues: (payload: unknown) => {
+    dataIssues: (payload: DataIssue[]) => {
       this.dataIssues = payload;
     },
     sync: (payload: SyncStatus) => {
@@ -154,7 +114,7 @@ class Live {
 
   /** Takes in one event, also from elsewhere than Tauri: the phone gets them over the network. */
   receive(event: string, payload: unknown) {
-    if (Object.hasOwn(this.#handlers, event)) this.#handlers[event](payload as never);
+    if (Object.hasOwn(this.#handlers, event)) this.#handlers[event as keyof Handlers](payload as never);
   }
 
   /** Starts listening. Returns a function that stops again. */
@@ -177,23 +137,23 @@ class Live {
         invoke<unknown>("away_status"),
       ]);
       this.circuit ??= current.circuit;
-      this.trackShape ??= current.trackShape ?? null;
-      this.positions ??= current.positions ?? null;
+      this.trackShape ??= current.trackShape;
+      this.positions ??= current.positions;
       if (this.connection === null) {
         this.connection = current.connection;
         this.snapshot = current.snapshot;
         this.sectors = current.sectors;
         this.remaining = current.remaining;
         this.crashes = normalizeCrashes(current.crashes);
-        this.dataIssues = current.dataIssues ?? [];
+        this.dataIssues = current.dataIssues;
       }
       this.field ??= current.field;
-      this.quali ??= current.quali ?? null;
-      if (this.moments.length === 0) this.moments = current.moments ?? [];
-      this.pits ??= current.pits ?? null;
-      this.tyres ??= current.tyres ?? null;
-      this.weekend ??= current.weekend ?? null;
-      this.sessionType ??= current.sessionType ?? null;
+      this.quali ??= current.quali;
+      if (this.moments.length === 0) this.moments = current.moments;
+      this.pits ??= current.pits;
+      this.tyres ??= current.tyres;
+      this.weekend ??= current.weekend;
+      this.sessionType ??= current.sessionType;
       this.sync ??= sync;
       if (this.away.state === "off") this.away = normalizeAway(away);
     })().catch((e) => console.error("could not follow the live data", e));

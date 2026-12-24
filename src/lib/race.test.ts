@@ -9,7 +9,11 @@ function car(number: string, position: number, gaps: number[] = [], ahead = "", 
   return {
     number, tla: `D${number}`, name: `Driver ${number}`, team: "", colour: "", position,
     gap: gaps.length ? gaps[gaps.length - 1] : null, laps: 20, inPit: false, out: false, compound: "HARD", tyreAge: 5,
-    history: gaps.map((gap, i) => ({ lap: 21 - gaps.length + i, gap, ahead, disturbed: false })),
+    history: gaps.map((gap, i) => ({ lap: 21 - gaps.length + i, gap, ahead, disturbed: false, time: null, compound: "" })),
+    gapToLeader: null,
+    stopped: false,
+    lastLap: null,
+    sectors: [],
     ...extra,
   };
 }

@@ -14,9 +14,9 @@ import { crashLines, jumpLines, laptimerLines, lastLines, LEFT_OUT, LOG_LIMITS, 
 import { APPEARANCES, DEFAULT_SETTINGS, type Settings } from "./settings";
 import { MAP_DRIVERS, SECTOR_VIEWS } from "./sectors";
 import { WINDOW_LABELS } from "./windows";
+import type { ReportData } from "./coreTypes";
 
-/** What only the core knows (problem_report.rs). */
-export type ReportData = { macOs: string | null; processor: string; logs: { crash: string; jumps: string; laptimer: string } };
+export type { ReportData } from "./coreTypes";
 
 export type ReportInput = {
   now: Date;

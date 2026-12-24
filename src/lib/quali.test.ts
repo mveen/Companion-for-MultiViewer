@@ -14,6 +14,8 @@ function car(n: number, best: number | null, extra: Partial<QualiCar> = {}): Qua
     afterOutLap: false,
     sectors: [null, null],
     bestSectors: [28, 30, 29],
+    sessionBest: null,
+    lapMs: null,
     ...extra,
   };
 }
@@ -24,6 +26,9 @@ function q2(changes: Record<number, Partial<QualiCar>> = {}): Quali {
     part: 2,
     through: 10,
     cars: Array.from({ length: 16 }, (_, i) => car(i + 1, 87 + (i + 1) / 10, changes[i + 1])),
+    out: [],
+    paused: false,
+    practice: false,
   };
 }
 
@@ -163,7 +168,7 @@ describe("buildBoard", () => {
   });
 
   it("Q3 lists everyone against pole, without a line", () => {
-    const quali: Quali = { part: 3, through: null, cars: [car(1, 86), car(2, 86.3), car(3, null, { phase: "lap", sectors: [27, null] })] };
+    const quali: Quali = { part: 3, through: null, cars: [car(1, 86), car(2, 86.3), car(3, null, { phase: "lap", sectors: [27, null] })], out: [], paused: false, practice: false };
     const pushing = buildBoard({ ...quali, cars: [car(1, 86), car(2, 86.3, { phase: "lap", sectors: [27, null] })] }, 4);
     // 27 + 30 + 29 = 86 is not under 86.
     expect(pushing.rows[1].threat).toBe(false);
@@ -183,6 +188,7 @@ describe("buildBoard", () => {
         part: 3,
         through: null,
         cars: [car(1, 86.5), car(2, 86.8, { phase: "lap", sectors: [27.2, null] }), car(3, 87, { phase: "lap", sectors: [27.0, null] })],
+        out: [], paused: false, practice: false,
       },
       4,
     );
@@ -191,14 +197,14 @@ describe("buildBoard", () => {
   });
 
   it("Q3 shows all cars right away, before anyone has a time", () => {
-    const b = buildBoard({ part: 3, through: null, cars: [car(1, null), car(2, null, { phase: "lap", sectors: [27, null] })] }, 4);
+    const b = buildBoard({ part: 3, through: null, cars: [car(1, null), car(2, null, { phase: "lap", sectors: [27, null] })], out: [], paused: false, practice: false }, 4);
     expect(b.rows.map((r) => r.car.number)).toEqual(["1", "2"]);
     // Nobody to beat yet: no green.
     expect(b.rows.some((r) => r.threat)).toBe(false);
   });
 
   it("fewer cars than places through: no line", () => {
-    const b = buildBoard({ part: 1, through: 16, cars: [car(1, 90), car(2, 91)] }, 4);
+    const b = buildBoard({ part: 1, through: 16, cars: [car(1, 90), car(2, 91)], out: [], paused: false, practice: false }, 4);
     expect(b.lineAfter).toBeNull();
     expect(b.rows).toHaveLength(2);
   });

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ICON_FOR, ICON_SVG, TONE_COLOUR, type MessageKind } from "./rcmIcons";
+  import type { MessageKind } from "./coreTypes";
+  import { ICON_FOR, ICON_SVG, TONE_COLOUR } from "./rcmIcons";
 
   /** `colour` replaces the tone colour and `knockout` the colour of text cut out of a shape, for an icon on a coloured tile. */
   let { kind, colour, knockout }: { kind: MessageKind; colour?: string; knockout?: string } = $props();

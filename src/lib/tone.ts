@@ -1,15 +1,9 @@
 // Which colour a window shows. Pure functions, covered by tone.test.ts.
+import type { TrackState } from "./coreTypes";
+
+export type { TrackState } from "./coreTypes";
 
 export type Tone = "green" | "yellow" | "orange" | "red" | "blue" | "bw" | "neutral";
-
-export type TrackState =
-  | "allClear"
-  | "yellow"
-  | "safetyCar"
-  | "red"
-  | "virtualSafetyCar"
-  | "virtualSafetyCarEnding"
-  | "unknown";
 
 export function trackTone(track: TrackState): Tone {
   switch (track) {

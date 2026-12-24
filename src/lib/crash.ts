@@ -1,14 +1,5 @@
 // What the crash window shows. Pure functions, covered by crash.test.ts.
-
-export type Crash = {
-  /** Increases with every new alert; a new id means "flash". */
-  id: number;
-  number: string;
-  name: string;
-  tla: string;
-  /** Team colour as #RRGGBB. */
-  color: string;
-};
+import type { CrashAlert } from "./coreTypes";
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -18,9 +9,9 @@ export function safeColor(value: unknown): string {
 }
 
 /** Turns whatever arrives from the Rust core into a clean list. Never throws. */
-export function normalizeCrashes(raw: unknown): Crash[] {
+export function normalizeCrashes(raw: unknown): CrashAlert[] {
   if (!Array.isArray(raw)) return [];
-  const result: Crash[] = [];
+  const result: CrashAlert[] = [];
   for (const item of raw) {
     if (typeof item !== "object" || item === null) continue;
     const entry = item as Record<string, unknown>;
@@ -40,7 +31,7 @@ export function normalizeCrashes(raw: unknown): Crash[] {
 }
 
 /** One made-up driver, shown while the window is being positioned. */
-export function exampleCrashes(label: string): Crash[] {
+export function exampleCrashes(label: string): CrashAlert[] {
   return [{ id: -1, number: "", name: label, tla: "", color: "#808080" }];
 }
 

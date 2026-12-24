@@ -2,9 +2,12 @@
 // screen sync, in words a user does not have to guess at. Pure, so it is
 // covered by configView.test.ts.
 
-import type { SyncState } from "./race";
 import type { MessageKey } from "./i18n/locales/en";
 import { groupOf, usefulIn, WINDOW_GROUPS, WINDOW_NAMES, type SessionKind, type WindowGroup, type WindowName } from "./windows";
+import type { DataIssue, SessionType, SetupKind, SetupSummary, SyncState } from "./coreTypes";
+import { everyOf } from "./everyOf";
+
+export type { SetupSummary } from "./coreTypes";
 
 /** Hidden; shown; shown but unlocked (yellow frame, waiting for Done); shown but other windows can cover it. */
 export type TileState = "hidden" | "shown" | "moving" | "covered";
@@ -50,11 +53,8 @@ export function syncChip(enabled: boolean, state: SyncState | undefined): SyncCh
 }
 
 /** The kinds of session a setup can open for by itself. */
-export const PROFILE_KINDS = ["practice", "qualifying", "race"] as const satisfies readonly SessionKind[];
-export type ProfileKind = SessionKind;
-
-/** A saved setup as the core describes it. */
-export type SetupSummary = { name: string; session: ProfileKind | null; windows: string[]; screensMatch: boolean };
+export const PROFILE_KINDS = everyOf<SetupKind>()(["practice", "qualifying", "race"]);
+export type ProfileKind = SetupKind;
 
 /** Reads what the core sends about the setups. Odd entries are skipped. */
 export function readSetups(value: unknown): SetupSummary[] {
@@ -84,8 +84,6 @@ export function driverSlot(label: string): number | null {
   const m = /^driver(\d+)$/.exec(label);
   return m ? Number(m[1]) : null;
 }
-
-export type SessionType = { kind: ProfileKind; id: string };
 
 /** Reads what the core sends about the session: its kind and an id per session. Anything odd gives null. */
 export function readSessionType(value: unknown): SessionType | null {
@@ -143,7 +141,7 @@ export function readHandled(text: string | null): Handled | null {
 }
 
 /** What MultiViewer no longer delivers as Companion expects (see contract.rs). */
-export const DATA_ISSUES = [
+export const DATA_ISSUES = everyOf<DataIssue>()([
   "query",
   "trackStatus",
   "sessionStatus",
@@ -154,8 +152,7 @@ export const DATA_ISSUES = [
   "raceControl",
   "timingStats",
   "clock",
-] as const;
-export type DataIssue = (typeof DATA_ISSUES)[number];
+]);
 
 /** Keeps only issues this version knows how to name, in a fixed order. */
 export function readDataIssues(raw: unknown): DataIssue[] {

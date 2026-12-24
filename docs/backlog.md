@@ -40,8 +40,6 @@ Updated on 24 December 2026. **Priority:** 1 = before or right after going publi
 | --- | --- | --- | --- |
 | Q1 | 3 | GitHub sometimes has no Mac free at night, so the tests on a Mac can lag behind | See how often it happens; `npm run verify` on a Mac does the same |
 | Q7 | 2 | How often crash alerts are missed or false is unknown | Collect recordings of crashes and quiet laps, and count |
-| Q8 | 3 | Large files: `crash.rs`, `model.rs`, `sync.rs`, `pits.rs` | Split when they need work anyway |
-| Q9 | 3 | Rust and TypeScript describe the same data separately | Investigate generating the types |
 
 ## Operations
 

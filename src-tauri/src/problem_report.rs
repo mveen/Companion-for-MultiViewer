@@ -16,6 +16,7 @@ const SYSTEM_VERSION: &str = "/System/Library/CoreServices/SystemVersion.plist";
 
 /// The logs as they are. A log that does not exist (yet) is empty.
 #[derive(Debug, Default, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "ReportLogs"))]
 pub struct Logs {
     crash: String,
     jumps: String,
@@ -23,6 +24,7 @@ pub struct Logs {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ReportData {
     /// "26.1 (25B78)"; `None` if macOS does not say.

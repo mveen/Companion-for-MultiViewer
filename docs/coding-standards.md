@@ -33,6 +33,9 @@ at the start of every task.
 ## Rust
 
 - Edition 2024. `cargo fmt` decides the layout **(test)**; its few settings are in `src-tauri/rustfmt.toml`.
+- A file that gets too long to oversee becomes a folder with one file per subject, not per kind of code. `mod.rs`
+  holds the main part and says at the top what is where. Tests go along with what they test; what several of
+  them share is in `testing.rs`.
 - `cargo clippy` must pass without a single warning **(test)**.
 - No `unwrap` or `expect` on anything that comes from outside. In the released app a panic closes
   everything.
@@ -65,6 +68,10 @@ at the start of every task.
   **(test)**.
 - **A new command** goes in `lib.rs`, `build.rs` and a file in `capabilities/`, only for the windows
   that use it **(test)**.
+- **A type that the core sends or a window sends back** is written in Rust only, with
+  `#[cfg_attr(test, derive(ts_rs::TS))]`. If an event or command sends it itself, it also goes in the list in
+  `ts_types.rs`. `npm run types` then renews `src/lib/coreTypes.ts` **(test)**. A list with all values of
+  such a type is made with `everyOf`, so that `npm run check` finds what is missing.
 - **A new connection or stored file** also goes in `src/lib/about.ts`, the texts of the About view and
   [PRIVACY.md](../PRIVACY.md) **(test)**.
 - **A new package** needs a reason in the pull request. Prefer what is already there, open source and

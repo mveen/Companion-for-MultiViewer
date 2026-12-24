@@ -1,5 +1,3 @@
-// @ts-expect-error type error without @types/node package
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { en } from "./i18n/locales/en";
 import { NO_AWAY, type AwayStatus } from "./missed";
@@ -10,7 +8,6 @@ import type { PitStop } from "./pits";
 import type { Moment } from "./race";
 
 const KEY = "0123456789abcdef".repeat(4);
-const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
 describe("the phone's connection", () => {
   it("takes only a real key from the QR code", () => {
@@ -41,14 +38,6 @@ describe("the phone's connection", () => {
   it("reads what the Director says", () => {
     expect(parseDirector(null)).toBeNull();
     expect(parseDirector({ tla: "HAM", held: 1, reason: {} })).toEqual({ tla: "HAM", colour: "", reason: null, held: false, canNext: false });
-  });
-
-  it("asks for exactly the actions the core allows", () => {
-    const list = /pub enum Act \{([\s\S]*?)\n\}/.exec(read("src-tauri/src/phone.rs"))![1];
-    const rust = [...list.matchAll(/^ {4}([A-Z]\w+)/gm)].map(([, n]) => n[0].toLowerCase() + n.slice(1));
-    const page = /export type Act =([\s\S]*?);\n\n/.exec(read("src/lib/phone/link.ts"))![1];
-    const web = [...page.matchAll(/"(\w+)"/g)].map(([, n]) => n);
-    expect(web.sort()).toEqual(rust.sort());
   });
 });
 

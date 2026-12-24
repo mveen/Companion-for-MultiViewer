@@ -24,6 +24,7 @@ function stop(id: string, pitLane: number | null, extra: Partial<PitStop> = {}):
     stage: "done",
     loss: null,
     pitLaneStart: false,
+    gapBefore: null,
     ...extra,
   };
 }
@@ -48,6 +49,10 @@ function car(number: string, extra: Partial<Car> = {}): Car {
     compound: "MEDIUM",
     tyreAge: 10,
     history: [],
+    gapToLeader: null,
+    stopped: false,
+    lastLap: null,
+    sectors: [],
     ...extra,
   };
 }
@@ -57,6 +62,7 @@ const board = (gaps: [string, number | null][], loss: number | null = null): Pit
   duels: [],
   loss: { seconds: loss, stops: loss === null ? 0 : 3 },
   leaderGaps: gaps.map(([number, gap]) => ({ number, gap })),
+  now: null,
 });
 
 const field = (cars: Car[]): Field => ({ race: true, lap: 30, totalLaps: 58, cars });

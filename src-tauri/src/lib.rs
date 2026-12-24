@@ -40,6 +40,8 @@ pub mod storage;
 pub mod sync;
 pub mod timeline;
 pub mod timing;
+#[cfg(test)]
+mod ts_types;
 pub mod tyres;
 pub mod updates;
 pub mod weekend;
@@ -49,6 +51,7 @@ pub mod windows;
 pub mod zoom;
 
 use client::{EventSink, Shared, SharedState};
+use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use sync::{SyncStatus, Syncer};
@@ -119,6 +122,14 @@ async fn jump_back(app: AppHandle, syncer: tauri::State<'_, Syncer>) -> Result<(
     result
 }
 
+/// A window was shown or hidden (event `overlay-visibility`).
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct OverlayVisibility {
+    pub label: String,
+    pub visible: bool,
+}
+
 /// Shows or hides an overlay window. Other labels are refused, so that
 /// the settings window does not disappear by accident.
 /// Async, because creating a window must not wait on the main thread.
@@ -152,7 +163,7 @@ fn overlay_visible(app: AppHandle, label: String, visible: bool) -> Result<(), S
         window.hide().map_err(|e| e.to_string())?;
     }
     // Windows that only do work when they are open (the radar) hear it here.
-    let _ = app.emit("overlay-visibility", serde_json::json!({ "label": label, "visible": visible }));
+    let _ = app.emit("overlay-visibility", OverlayVisibility { label, visible });
     overlays_changed(&app);
     Ok(())
 }
@@ -167,7 +178,7 @@ pub(crate) fn show_overlay_quietly(app: &AppHandle, label: &str) -> Result<(), S
     placement::ensure_window(app, label)?;
     let window = app.get_webview_window(label).ok_or_else(|| format!("window not found: {label}"))?;
     window.show().map_err(|e| e.to_string())?;
-    let _ = app.emit("overlay-visibility", serde_json::json!({ "label": label, "visible": true }));
+    let _ = app.emit("overlay-visibility", OverlayVisibility { label: label.to_string(), visible: true });
     overlays_changed(app);
     Ok(())
 }

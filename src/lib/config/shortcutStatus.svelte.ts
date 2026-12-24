@@ -5,12 +5,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type { MessageKey } from "../i18n/core";
 import { i18n } from "../i18n/i18n.svelte";
 import { settings } from "../settings.svelte";
-import type { Registration, ShortcutAction } from "../shortcuts";
+import type { Registration, ShortcutAction, ShortcutNews } from "../coreTypes";
 
 type Outcome = { text: string; tone: "ok" | "warn" | "busy" };
-type ShortcutEvent = { action: ShortcutAction; state: "running" | "done" | "failed"; detail?: string | null; error?: string };
 const SHORTCUT_ERRORS = ["noRedFlag", "live", "noPlayers", "noReturn", "noOverlays", "notFound", "cancelled", "busy", "timingDidNotFollow", "noClock", "notStartedYet"];
-function describe(e: ShortcutEvent): Outcome {
+function describe(e: ShortcutNews): Outcome {
   const name = i18n.t(`shortcuts.action.${e.action}` as MessageKey);
   if (e.state === "running") return { text: i18n.t("shortcuts.last.running", { name }), tone: "busy" };
   if (e.state === "failed") {
@@ -49,7 +48,7 @@ class ShortcutStatus {
 
   /** What a shortcut (or the Playback menu) just did. */
   show(event: unknown) {
-    this.last = describe(event as ShortcutEvent);
+    this.last = describe(event as ShortcutNews);
   }
 }
 

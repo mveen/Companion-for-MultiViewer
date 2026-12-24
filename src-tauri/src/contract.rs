@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 /// A part that is missing or has an unexpected form. The names go to the settings window
 /// unchanged (translation keys).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "DataIssue"))]
 #[serde(rename_all = "camelCase")]
 pub enum Issue {
     /// MultiViewer refuses the query itself (GraphQL error): the schema has changed.

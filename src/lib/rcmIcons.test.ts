@@ -1,7 +1,6 @@
 // @ts-expect-error type error without @types/node package
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import rustSource from "../../src-tauri/src/model.rs?raw";
 import { ICON_FOR, ICON_SVG, MESSAGE_KINDS, TONE_COLOUR } from "./rcmIcons";
 
 const theme: string = readFileSync(new URL("./theme.css", import.meta.url), "utf8");
@@ -23,16 +22,6 @@ describe("message icons", () => {
       expect(opens, id).toBeGreaterThan(0);
       expect(svg, id).not.toContain("undefined");
     }
-  });
-
-  it("uses the same kinds as the Rust core", () => {
-    const body = /pub enum MessageKind \{([\s\S]*?)\n\}/.exec(rustSource)?.[1] ?? "";
-    const rust = body
-      .split(",")
-      .map((v) => v.trim())
-      .filter(Boolean)
-      .map((v) => v[0].toLowerCase() + v.slice(1));
-    expect([...rust].sort()).toEqual([...MESSAGE_KINDS].sort());
   });
 });
 

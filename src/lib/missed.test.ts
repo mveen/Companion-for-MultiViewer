@@ -69,6 +69,7 @@ const stop = (id: string, at: number | null, lap: number, extra: Partial<PitStop
   stage: "done",
   loss: null,
   pitLaneStart: false,
+  gapBefore: null,
   ...extra,
 });
 

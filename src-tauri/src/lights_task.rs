@@ -46,6 +46,7 @@ const EXIT_WAIT: Duration = Duration::from_millis(1500);
 
 /// What the settings window shows. The key is deliberately not in it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct LightsStatus {
     pub bridge: Option<BridgeInfo>,
     /// `None`: the last command worked (or there was none yet).
@@ -55,6 +56,7 @@ pub struct LightsStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct BridgeInfo {
     pub name: String,
     pub model: String,

@@ -15,11 +15,13 @@ function car(n: number, best: number | null, bestSectors: QualiCar["bestSectors"
     afterOutLap: false,
     sectors: [null, null],
     bestSectors,
+    sessionBest: null,
+    lapMs: null,
     ...extra,
   };
 }
 
-const quali = (cars: QualiCar[]): Quali => ({ part: 2, through: 10, cars });
+const quali = (cars: QualiCar[]): Quali => ({ part: 2, through: 10, cars, out: [], paused: false, practice: false });
 
 describe("buildPotential", () => {
   it("adds up the best sectors and sorts by ideal lap", () => {

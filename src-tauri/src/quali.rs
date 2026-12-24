@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 /// What a car is doing now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "QualiPhase"))]
 #[serde(rename_all = "camelCase")]
 pub enum Phase {
     /// In the pit lane or the garage.
@@ -28,6 +29,7 @@ pub enum Phase {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct QualiCar {
     pub number: String,
@@ -54,6 +56,7 @@ pub struct QualiCar {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Quali {
     /// 1, 2 or 3.

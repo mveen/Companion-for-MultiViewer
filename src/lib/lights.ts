@@ -2,37 +2,20 @@
 // back to. Pure functions; the lights themselves are driven by src-tauri/src/lights.rs,
 // which reads these settings under the same names.
 import type { MessageKey } from "./i18n/core";
+import type { HueError, LightBase, LightRule, LightsConfig, LightsStatus, Situation } from "./coreTypes";
+import { everyOf } from "./everyOf";
+
+export type { LightRule, FoundBridge, HueRoom, LightsStatus, Situation } from "./coreTypes";
 
 /** Situations that last until the track status changes, then those that are over at once. */
 export const LASTING = ["yellow", "safetyCar", "virtualSafetyCar", "virtualSafetyCarEnding", "red"] as const;
 export const MOMENTS = ["green", "chequered", "crash"] as const;
-export const SITUATIONS = [...LASTING, ...MOMENTS] as const;
-export type Situation = (typeof SITUATIONS)[number];
+export const SITUATIONS = everyOf<Situation>()([...LASTING, ...MOMENTS]);
 
 export const isMoment = (s: Situation): boolean => (MOMENTS as readonly string[]).includes(s);
 
-export type LightRule = {
-  on: boolean;
-  /** "#rrggbb" */
-  colour: string;
-  /** Per cent. */
-  brightness: number;
-  /** As long as the situation lasts; otherwise `seconds`. A moment always has a length. */
-  hold: boolean;
-  seconds: number;
-};
-
-/** What the lights go back to. */
-export type LightBase = { kind: "scene"; id: string; smart: boolean } | { kind: "colour"; colour: string; brightness: number } | { kind: "off" };
-
-export type LightsSettings = {
-  enabled: boolean;
-  /** The chosen room or zone (its `grouped_light` in the Hue Bridge); "" = none yet. */
-  group: string;
-  /** null = not chosen yet. */
-  base: LightBase | null;
-  rules: Record<Situation, LightRule>;
-};
+/** What the core gets (`LightsConfig`), here always with a rule for every situation. */
+export type LightsSettings = LightsConfig & { rules: Record<Situation, LightRule> };
 
 export const BRIGHTNESS_MIN = 1;
 export const BRIGHTNESS_MAX = 100;
@@ -105,20 +88,7 @@ export function normalizeLights(raw: unknown): LightsSettings {
 
 // ---- What the core tells (src-tauri/src/lights_task.rs and hue.rs) ----
 
-export type HueError = "unreachable" | "certificate" | "linkButton" | "refused" | "gone" | "address" | "notHue" | "notPaired" | "other";
-
-export type LightsStatus = {
-  bridge: { name: string; model: string; address: string } | null;
-  error: HueError | null;
-  /** What Companion shows now; null = the lights are yours. */
-  showing: Situation | "base" | null;
-};
-
-export type FoundBridge = { id: string; address: string };
-export type HueScene = { id: string; name: string; smart: boolean };
-export type HueRoom = { id: string; name: string; zone: boolean; scenes: HueScene[] };
-
-const ERRORS: readonly HueError[] = ["unreachable", "certificate", "linkButton", "refused", "gone", "address", "notHue", "notPaired", "other"];
+const ERRORS = everyOf<HueError>()(["unreachable", "certificate", "linkButton", "refused", "gone", "address", "notHue", "notPaired", "other"]);
 
 export function errorKey(error: unknown): MessageKey {
   return `lights.error.${ERRORS.find((e) => e === error) ?? "other"}`;
