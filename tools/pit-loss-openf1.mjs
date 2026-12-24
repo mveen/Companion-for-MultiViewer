@@ -1,6 +1,7 @@
 // Measures how much a pit stop under the Virtual Safety Car saves at each circuit,
 // from OpenF1 (https://openf1.org, open source; data from 2023 on). Writes
-// tools/data/vsc-pit-loss.json, which tools/pit-loss-history.mjs builds into the app.
+// src/lib/openf1/vsc-pit-loss.json, which src/lib/vscGain.ts reads. That folder is under the
+// licence of OpenF1 (CC BY-NC-SA 4.0), not under the MIT licence of the code: keep the values there.
 //
 //   NODE_USE_ENV_PROXY=1 node tools/pit-loss-openf1.mjs [cache folder] [years...]
 //
@@ -122,9 +123,11 @@ for (const key of keys) {
   if (gain < 1 || gain > 15) continue;
   out[key] = { name: here[0].name, gain: r1(green - median(vsc)), stops: vsc.length, normal: r1(green), vsc: r1(median(vsc)) };
 }
+const LICENCE = "CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/), not the MIT licence of the code; see LICENSE.md in this folder";
+const CHANGES = "Calculated from the lap gaps and pit stops of OpenF1 by tools/pit-loss-openf1.mjs";
 const share = (k) => (ratios[k].length ? Math.round(median(ratios[k]) * 100) : null);
-const file = new URL("./data/vsc-pit-loss.json", import.meta.url);
-fs.mkdirSync(new URL("./data/", import.meta.url), { recursive: true });
-fs.writeFileSync(file, JSON.stringify({ source: "OpenF1 (openf1.org)", years: [...new Set(results.map((r) => r.year))].sort((a, b) => a - b), shares: { vsc: share("vsc"), sc: share("sc"), vscStops: ratios.vsc.length, scStops: ratios.sc.length }, circuits: out }, null, 2) + "\n");
+const file = new URL("../src/lib/openf1/vsc-pit-loss.json", import.meta.url);
+fs.mkdirSync(new URL("./", file), { recursive: true });
+fs.writeFileSync(file, JSON.stringify({ source: "OpenF1 (openf1.org)", licence: LICENCE, changes: CHANGES, years: [...new Set(results.map((r) => r.year))].sort((a, b) => a - b), shares: { vsc: share("vsc"), sc: share("sc"), vscStops: ratios.vsc.length, scStops: ratios.sc.length }, circuits: out }, null, 2) + "\n");
 console.log(`VSC: ${ratios.vsc.length} stops, median ${share("vsc")} % of the normal loss; SC: ${ratios.sc.length} stops, median ${share("sc")} %`);
 for (const [key, c] of Object.entries(out)) console.log(`${String(key).padStart(4)} ${c.name.padEnd(20)} normal ${c.normal} s, VSC ${c.vsc} s, gain ${c.gain} s (${c.stops} stops)`);
