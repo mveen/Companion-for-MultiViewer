@@ -167,7 +167,7 @@ export const en = {
   "config.setup.saveAs": "Save as…",
   "config.setup.saved": "Saved",
   "config.setup.name": "Name",
-  "config.setup.namePlaceholder": "e.g. Beamer + laptop",
+  "config.setup.namePlaceholder": "e.g. Projector + laptop",
   "config.setup.session": "Shows automatically for",
   "config.setup.anySession": "Not automatically",
   "config.setup.forSession": "Automatically for {session}",
