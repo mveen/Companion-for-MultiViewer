@@ -65,6 +65,8 @@ non-commercial use, and data appears some time after a session.
 
 ## 9. The phone page over plain HTTP (December 2026)
 
+*Replaced by [decision 12](#12-encryption-inside-the-phone-page-december-2026).*
+
 **Situation.** A phone browser shows heavy warnings for a certificate made at home.
 **Decision.** A page over HTTP within the own network, off by default, with a key in the QR code and a
 fixed list of actions.
@@ -88,3 +90,23 @@ still look in the old repository: it gets one more version and is then archived,
 **Not chosen.** Renovate: also open source and with more options, but its hosted version is one more
 company with write access to the code.
 **Consequence.** The maintainer still merges every update, after the automatic checks.
+
+## 12. Encryption inside the phone page (December 2026)
+
+**Situation.** Over plain HTTP ([decision 9](#9-the-phone-page-over-plain-http-december-2026)) anyone listening in
+on the Wi-Fi could copy the key and press the buttons. A certificate made at home still gives heavy warnings.
+**Decision.** The page still comes over HTTP, but encrypts everything after that itself. Phone and Mac already share a
+256-bit key from the QR code, in the part of the address that a browser never sends. Per connection both add
+32 random bytes, and HKDF-SHA256 makes separate keys for each purpose, much like TLS 1.3 with a key known
+beforehand. Messages are encrypted with ChaCha20-Poly1305 and numbered; a button also carries the Mac’s clock,
+so that one that was held up for 20 seconds does nothing. Texts are filled up to 512 bytes, because the length would
+give away the button.
+**The packages.** A browser has no `crypto.subtle` on an HTTP page. `@noble/ciphers` and `@noble/hashes` are small,
+maintained, MIT-licensed, without other packages, and audited by Cure53 (in 2024 and 2022, for version 1.0). The Mac
+uses `ring`, which was there already. Both sides are tested against published examples and the same test vectors.
+**Not chosen.** A key exchange (X25519, as in Noise). It would protect old recordings if the key leaks later, but
+those only hold race data and button presses, and it needs a third package and more steps to get wrong. An app per
+phone, or a server on the internet: see decision 9. Keeping the old way for old pages: that would keep the hole.
+**Consequence.** Listening in gives nothing useful, and paired phones keep working. Someone who can change the traffic
+can still replace the page while it loads; only HTTPS or an app solves that. So it still belongs on a network
+you trust.

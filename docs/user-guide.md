@@ -457,11 +457,15 @@ If the page does not open:
 - The phone must be on the same network; a guest network usually keeps devices apart.
 - If it worked before, your router may have given the Mac another address: scan the code
   again.
+- If an open page stays on **Connecting…** after an update of Companion, load it again. An icon on the
+  home screen: close the page completely and open it again.
 
 The QR code holds a key. Without it the page shows nothing, and **Unpair all phones** makes
 a new one. The phone can only do what its buttons do; it cannot reach MultiViewer itself.
-The connection is not encrypted, because a browser does not accept a certificate made at
-home without warnings: use it on a network you trust.
+What goes back and forth is encrypted with that key, and the key itself is never sent: someone who
+listens in on your Wi-Fi learns nothing useful. The page itself does come over HTTP, because a browser
+does not accept a certificate made at home without warnings. Someone who can change the traffic on
+the network could replace the page while it loads, so use it on a network you trust.
 
 It is made for Android and iPhone, but has not been tried on a real iPhone yet. An iPhone
 differs in a few ways:

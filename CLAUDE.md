@@ -43,9 +43,10 @@ miss. The rest is in the documentation:
   `session.rs` holds everything remembered during a session (with one `reset`), and
   `publish.rs` tells the windows what changed.
 - `src-tauri/src/phone.rs` is the web server for the phone (without Tauri), `phone_task.rs`
-  connects it to the app. The page is `src/routes/phone`, its parts are in `src/lib/phone`.
-  It runs in a normal browser: no `invoke` there, only `link.act`, and each action must be
-  in the list `Act`.
+  connects it to the app. `phone_seal.rs` and `src/lib/phone/seal.ts` are the two sides of its
+  encryption: change them together, with the test vectors. The page is `src/routes/phone`, its
+  parts are in `src/lib/phone`. It runs in a normal browser: no `invoke` there, only `link.act`,
+  and each action must be in the list `Act`.
 - `src/lib/config` holds the parts of the settings window, `src/lib/windows.ts` the list
   of all overlay windows.
 - Colours used in more than one place have a name in `src/lib/theme.css` (settings

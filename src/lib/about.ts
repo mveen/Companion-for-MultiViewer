@@ -62,14 +62,14 @@ export interface Connection {
   hosts: string[];
   /** "app" = the Rust core of the app; "radar" = the rain radar window. */
   from: "app" | "radar";
-  /** Encrypted over the internet, only on your own Mac (MultiViewer), or within your own network: encrypted, or open (your phone). */
-  transport: "local" | "https" | "network" | "open";
+  /** Encrypted over the internet, only on your own Mac (MultiViewer), or within your own network: HTTPS, or encrypted by the page itself (your phone). */
+  transport: "local" | "https" | "network" | "page";
 }
 
 export const CONNECTIONS: Connection[] = [
   { key: "multiviewer", hosts: ["127.0.0.1:10101"], from: "app", transport: "local" },
   { key: "hue", hosts: [], from: "app", transport: "network" },
-  { key: "phone", hosts: [], from: "app", transport: "open" },
+  { key: "phone", hosts: [], from: "app", transport: "page" },
   { key: "circuits", hosts: ["api.multiviewer.app"], from: "app", transport: "https" },
   { key: "openf1", hosts: ["api.openf1.org"], from: "app", transport: "https" },
   { key: "updates", hosts: [...new Set([...UPDATE_ENDPOINTS.map((u) => new URL(u).host), ...UPDATE_REDIRECT_HOSTS])], from: "app", transport: "https" },

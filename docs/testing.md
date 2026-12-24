@@ -80,6 +80,8 @@ them on again under **Actions**, per workflow: the daily check, the weekly check
 - **A bug first gets a test that fails**, then the fix.
 - Test what the user would notice, not how the code does it.
 - No real network and no real waiting: pass in the time and use a fake server.
+- The encryption of the phone has one set of test vectors for Rust and TypeScript,
+  `src-tauri/tests/fixtures/phone-seal.json`, made with a third implementation. A change to one side alone fails.
 - A new window needs an entry in `src/screens/screens.spec.ts` **(a test checks this)**; settings and
   the phone page have their own screen tests.
 
