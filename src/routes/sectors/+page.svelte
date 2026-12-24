@@ -98,6 +98,7 @@
 >
   <header>
     <span class="chip tone-{bannerTone}">{banner}</span>
+    {#if live.stalled}<span class="where">{i18n.t("panel.stalled")}</span>{/if}
     {#if elsewhere.length > 0}
       <span class="where">{i18n.t("sectors.sector", { n: elsewhere.join(", ") })}</span>
     {/if}

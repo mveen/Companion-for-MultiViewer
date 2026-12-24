@@ -35,7 +35,7 @@ const FIELD_EVERY: Duration = Duration::from_millis(440);
 /// Why (part of) the memory starts again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reset {
-    /// Measurements are missing: only the crash detection starts again.
+    /// Measurements are missing: only the crash detection, with the positions, starts again.
     Gap,
     /// Nobody needed the speeds of the cars for a while, and now someone does. As with a jump:
     /// a car that already stands still is no news.
@@ -96,6 +96,7 @@ impl Session {
 
     /// The only place where the memory starts again.
     pub fn reset(&mut self, why: Reset) {
+        self.positions.reset();
         match why {
             Reset::Gap | Reset::NoSession => self.detector.reset(),
             Reset::Unwatched | Reset::Jump => self.detector.reset_unseen(),
@@ -165,11 +166,11 @@ impl Session {
             out.set("sessionType", |s| &mut s.session_type, Some(session));
         }
         // Only if someone uses them.
-        let positions = if cars { self.positions.fetch(mv).await } else { None };
-        if let Some(positions) = &positions {
-            self.detector.note_positions(positions);
+        if cars && let Some(positions) = self.positions.fetch(mv).await {
+            self.detector.note_positions(&positions);
         }
-        out.set("positions", |s| &mut s.positions, positions.filter(|_| positions::wanted()));
+        let on_map = self.positions.latest().filter(|_| cars && positions::wanted()).cloned();
+        out.set("positions", |s| &mut s.positions, on_map);
         out.remaining(session_remaining(&state, epoch_ms()));
         // Without `CarData` no crash detection.
         let now_ms = self.started_at.elapsed().as_millis() as u64;

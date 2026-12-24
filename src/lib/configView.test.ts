@@ -148,7 +148,13 @@ describe("data issues", () => {
       title: "config.data.title",
       detail: "config.data.detail",
       parts: ["config.data.part.drivers", "config.data.part.carData"],
+      updateHelps: true,
     });
+  });
+
+  it("says that the data stands still only when nothing is missing", () => {
+    expect(dataIssueBar(["stalled"])).toEqual({ title: "config.data.stalled", detail: "config.data.stalledDetail", parts: [], updateHelps: false });
+    expect(dataIssueBar(["drivers", "stalled"])?.parts).toEqual(["config.data.part.drivers"]);
   });
 
   it("puts a refused request first: then nothing arrives at all", () => {

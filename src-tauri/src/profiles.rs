@@ -139,6 +139,11 @@ pub fn parse(text: &str) -> Setups {
     setups
 }
 
+/// Is this a list of setups at all? Single odd ones are skipped by `parse`.
+pub fn is_list(text: &str) -> bool {
+    serde_json::from_str::<Vec<serde_json::Value>>(text).is_ok()
+}
+
 pub fn serialize(setups: &Setups) -> String {
     serde_json::to_string_pretty(setups).unwrap_or_else(|_| "[]".to_string())
 }

@@ -290,6 +290,8 @@ differs in a few ways:
 - **A window has disappeared.** Choose it in the settings window and press **Bring here**: it comes to
   your screen and desktop with a yellow frame. **Window > Bring Back Lost Windows** in the menu bar
   does this for all windows outside your screens, also the settings window.
+- **A window says Old data.** MultiViewer still answers, but its live timing has not changed for 10 seconds while the
+  session goes on. It disappears by itself when the data moves again; if not, restart MultiViewer’s live timing.
 - **A shortcut does nothing.** **Shortcuts** in the settings window says whether another app
   already uses the key.
 - **The phone page does not open.** See [the list under Phone](#phone-as-a-remote-and-third-screen).

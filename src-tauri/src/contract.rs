@@ -33,6 +33,8 @@ pub enum Issue {
     TimingStats,
     /// The Live Timing clock (`liveTimingClock`).
     Clock,
+    /// Everything is there, but it no longer changes while the session goes on.
+    Stalled,
 }
 
 fn present(v: Option<&Value>) -> Option<&Value> {
@@ -99,10 +101,24 @@ pub fn check(state: &Value) -> Vec<Issue> {
 /// parts do not all arrive at the same time.
 pub const GRACE: Duration = Duration::from_secs(10);
 
+/// The newest moment in `CarData`, if it should be moving now. During a session F1 sends the cars
+/// several times a second, also when they all stand still. Not when the player is paused, during a
+/// red flag or after the end, and not when we cannot tell whether it is paused.
+fn moving_data(state: &Value) -> Option<&str> {
+    let started = state.pointer("/SessionStatus/Status").and_then(Value::as_str) == Some("Started");
+    let playing = state.pointer("/liveTimingClock/paused").and_then(Value::as_bool) == Some(false);
+    if !started || !playing {
+        return None;
+    }
+    let entries = state.pointer("/CarData/Entries")?.as_array()?;
+    entries.iter().filter_map(|e| e.get("Utc")?.as_str()).max()
+}
+
 /// Keeps track of since when something has been missing, and only reports it after `GRACE`.
 #[derive(Debug, Default)]
 pub struct Watch {
     since: BTreeMap<Issue, Instant>,
+    newest_cars: Option<String>,
 }
 
 impl Watch {
@@ -115,8 +131,19 @@ impl Watch {
         self.since.iter().filter(|(_, at)| now.duration_since(**at) >= GRACE).map(|(issue, _)| *issue).collect()
     }
 
+    /// Is the data the same as in the previous measurement, while it should be moving?
+    pub fn stands_still(&mut self, state: &Value) -> bool {
+        let newest = moving_data(state);
+        let same = newest.is_some() && newest == self.newest_cars.as_deref();
+        if !same {
+            self.newest_cars = newest.map(str::to_string);
+        }
+        same
+    }
+
     pub fn reset(&mut self) {
         self.since.clear();
+        self.newest_cars = None;
     }
 }
 
@@ -183,5 +210,41 @@ mod tests {
         // Back again: gone immediately, and the counter starts again.
         assert!(w.update(t0 + GRACE * 2, &[]).is_empty());
         assert!(w.update(t0 + GRACE * 2, &[Issue::Drivers]).is_empty());
+    }
+
+    #[test]
+    fn data_that_stands_still_is_reported_only_while_it_should_move() {
+        let measure = |utc: &str, session: &str, paused: Value| {
+            json!({
+                "SessionStatus": { "Status": session },
+                "CarData": { "Entries": [{ "Utc": "2026-08-23T13:00:00Z" }, { "Utc": utc }] },
+                "liveTimingClock": { "paused": paused }
+            })
+        };
+        let (a, b) = ("2026-08-23T13:00:01Z", "2026-08-23T13:00:02Z");
+        let mut watch = Watch::default();
+        let mut still = |state: &Value| watch.stands_still(state);
+        assert!(!still(&measure(a, "Started", json!(false))));
+        assert!(still(&measure(a, "Started", json!(false))));
+        assert!(!still(&measure(b, "Started", json!(false))));
+        for (session, paused) in
+            [("Started", json!(true)), ("Started", Value::Null), ("Aborted", json!(false)), ("Finished", json!(false))]
+        {
+            let state = measure(b, session, paused);
+            assert!(!still(&state) && !still(&state), "{state}");
+        }
+        // Without an open window we do not ask for the cars.
+        assert!(!still(&json!({ "SessionStatus": { "Status": "Started" }, "liveTimingClock": { "paused": false } })));
+    }
+
+    #[test]
+    fn a_short_standstill_is_not_reported() {
+        let mut watch = Watch::default();
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        assert!(watch.update(at(0), &[Issue::Stalled]).is_empty());
+        assert!(watch.update(at(9), &[Issue::Stalled]).is_empty());
+        assert_eq!(watch.update(at(10), &[Issue::Stalled]), [Issue::Stalled]);
+        assert!(watch.update(at(11), &[]).is_empty(), "over as soon as something changes");
     }
 }

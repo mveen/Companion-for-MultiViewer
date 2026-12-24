@@ -162,6 +162,12 @@ describe.each(Object.entries(SCREENS))("%s", (name, screen) => {
   });
 });
 
+it.concurrent.each(["driver", "sectors", "config"])("%s says that the live timing stands still", async (name) => {
+  const opened = await open(name, "en", { ...race, shared: { ...race.shared, dataIssues: ["stalled"] } });
+  await opened.page.getByText(name === "config" ? /live timing stands still/ : "Old data").first().waitFor({ timeout: 5000 });
+  await check(opened);
+});
+
 describe("My driver behind the Safety Car", () => {
   it.concurrent.each([
     { width: 300, bar: false },

@@ -6,17 +6,22 @@
 //! enough with twice a second.
 
 use crate::common::utc_seconds;
-use crate::multiviewer::MultiViewer;
+use crate::multiviewer::{Link, MultiViewer};
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use tokio::task::JoinHandle;
 
 const QUERY: &str = "{ f1LiveTimingState { Position } }";
 /// After an error, only ask again after this time.
 const RETRY: Duration = Duration::from_secs(30);
 /// How often we ask for the positions if only the crash detection needs them.
 const CRASH_EVERY: Duration = Duration::from_millis(500);
+
+/// The measurement waits this long for the positions: normally they arrive well within it, and then
+/// they belong to the same moment. A slower answer counts with a later measurement.
+const TOGETHER: Duration = Duration::from_millis(100);
 
 static WANTED: AtomicBool = AtomicBool::new(false);
 
@@ -72,31 +77,59 @@ pub fn wanted() -> bool {
     WANTED.load(Ordering::Relaxed)
 }
 
-/// Requests the positions.
+/// Requests the positions, one question at a time and in the background: a slow answer must not
+/// hold up the crash alerts and the rest of the measurement.
 #[derive(Default)]
 pub struct Positions {
     asked: Option<Instant>,
     failed: Option<Instant>,
+    pending: Option<JoinHandle<Result<Option<CarPositions>, ()>>>,
+    latest: Option<CarPositions>,
 }
 
 impl Positions {
+    /// The positions that arrived since the last call.
     pub async fn fetch(&mut self, mv: &MultiViewer) -> Option<CarPositions> {
-        if self.failed.is_some_and(|at| at.elapsed() < RETRY)
-            || (!wanted() && self.asked.is_some_and(|at| at.elapsed() < CRASH_EVERY))
-        {
-            return None;
-        }
-        self.asked = Some(Instant::now());
-        match mv.ask(QUERY).await {
-            Ok(body) if body.get("errors").is_none() => {
-                self.failed = None;
-                newest(body.pointer("/data/f1LiveTimingState/Position")?)
+        let mut wait = Duration::ZERO;
+        if self.pending.is_none() {
+            if self.failed.is_some_and(|at| at.elapsed() < RETRY)
+                || (!wanted() && self.asked.is_some_and(|at| at.elapsed() < CRASH_EVERY))
+            {
+                return None;
             }
-            _ => {
-                self.failed = Some(Instant::now());
-                None
-            }
+            self.asked = Some(Instant::now());
+            self.pending = Some(tokio::spawn(ask(mv.link())));
+            wait = TOGETHER;
         }
+        let answer = tokio::time::timeout(wait, self.pending.as_mut()?).await.ok()?;
+        self.pending = None;
+        let positions = answer.unwrap_or(Err(()));
+        self.failed = positions.is_err().then(Instant::now);
+        self.latest = positions.unwrap_or_default();
+        self.latest.clone()
+    }
+
+    /// The last known positions, for the map: they stay while a slow answer is on its way.
+    pub fn latest(&self) -> Option<&CarPositions> {
+        self.latest.as_ref()
+    }
+
+    /// Forgets the positions, also those still on their way: they belong to another moment.
+    pub fn reset(&mut self) {
+        if let Some(pending) = self.pending.take() {
+            pending.abort();
+        }
+        self.latest = None;
+        self.asked = None;
+    }
+}
+
+async fn ask(link: Link) -> Result<Option<CarPositions>, ()> {
+    match link.ask(QUERY).await {
+        Ok(body) if body.get("errors").is_none() => {
+            Ok(body.pointer("/data/f1LiveTimingState/Position").and_then(newest))
+        }
+        _ => Err(()),
     }
 }
 

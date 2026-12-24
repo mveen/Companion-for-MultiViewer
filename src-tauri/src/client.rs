@@ -187,7 +187,11 @@ async fn poll<S: EventSink>(
         let wait = match mv.fetch(need.cars()).await {
             Ok(state) => {
                 outage = Outage::default();
-                out.data_issues(contract_watch.update(Instant::now(), &mv.missing(&state, need.cars())));
+                let mut issues = mv.missing(&state, need.cars());
+                if contract_watch.stands_still(&state) {
+                    issues.push(Issue::Stalled);
+                }
+                out.data_issues(contract_watch.update(Instant::now(), &issues));
                 match parse_snapshot(&state) {
                     Some(snapshot) => session.update(state, snapshot, &out, &mv, need.overlay, need.cars()).await,
                     None => session.lost(&state, &out),

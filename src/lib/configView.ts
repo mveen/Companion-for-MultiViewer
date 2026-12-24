@@ -152,6 +152,7 @@ export const DATA_ISSUES = everyOf<DataIssue>()([
   "raceControl",
   "timingStats",
   "clock",
+  "stalled",
 ]);
 
 /** Keeps only issues this version knows how to name, in a fixed order. */
@@ -162,10 +163,13 @@ export function readDataIssues(raw: unknown): DataIssue[] {
 
 /**
  * The status line when MultiViewer's data is not as expected. A refused request
- * outranks missing parts: then nothing arrives at all. Null when all is well.
+ * outranks missing parts: then nothing arrives at all. Data that stands still comes last,
+ * because a newer Companion does not help there. Null when all is well.
  */
-export function dataIssueBar(issues: readonly DataIssue[]): { title: MessageKey; detail: MessageKey; parts: MessageKey[] } | null {
+export function dataIssueBar(issues: readonly DataIssue[]): { title: MessageKey; detail: MessageKey; parts: MessageKey[]; updateHelps: boolean } | null {
   if (issues.length === 0) return null;
-  if (issues.includes("query")) return { title: "config.data.refused", detail: "config.data.refusedDetail", parts: [] };
-  return { title: "config.data.title", detail: "config.data.detail", parts: issues.map((i): MessageKey => `config.data.part.${i}` as const) };
+  if (issues.includes("query")) return { title: "config.data.refused", detail: "config.data.refusedDetail", parts: [], updateHelps: true };
+  const missing = issues.filter((i) => i !== "stalled");
+  if (missing.length === 0) return { title: "config.data.stalled", detail: "config.data.stalledDetail", parts: [], updateHelps: false };
+  return { title: "config.data.title", detail: "config.data.detail", updateHelps: true, parts: missing.map((i): MessageKey => `config.data.part.${i}` as const) };
 }

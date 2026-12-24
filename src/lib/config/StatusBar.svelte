@@ -50,7 +50,7 @@
     <p class="title">{bar.title}</p>
     {#if bar.detail}<p>{bar.detail}</p>{/if}
   </div>
-  {#if dataBar}<button class="link bar-action" onclick={() => void updater.look(true)}>{i18n.t("update.checkNow")}</button>{/if}
+  {#if dataBar?.updateHelps}<button class="link bar-action" onclick={() => void updater.look(true)}>{i18n.t("update.checkNow")}</button>{/if}
 </div>
 
 <style>

@@ -102,6 +102,11 @@ async fn wait_until(what: &str, check: impl Fn() -> bool) {
     }
 }
 
+/// Without the real waiting times.
+fn hasty(openf1: &FakeOpenF1) -> OpenF1 {
+    OpenF1::new(&openf1.url).with_spacing(Duration::ZERO).with_second_try(Duration::from_millis(20))
+}
+
 /// Car 4 in a session that ended in the year `ended`.
 fn state(session: u64, laps: u32, ended: u32) -> Value {
     json!({
@@ -183,7 +188,7 @@ async fn the_laps_the_weekend_and_a_jump_wait_for_each_other() {
     weekend_fetch::tick(&weekend, archive.source(), 9, 3, now_ms, true);
     assert!(start.elapsed() < spacing, "the polling loop was held up");
     let session = SessionRef { key: Some(3), year: None, circuit_key: None, name: String::new() };
-    let _ = openf1::race_control(&connection.with_timeout(Duration::from_secs(5)), &session).await;
+    let _ = openf1::race_control(&connection.impatient(Duration::from_secs(5)), &session).await;
 
     // Laps 3, weekend 1 + 4, jump 1.
     wait_until("nine questions", || openf1.asked().len() == 9).await;
@@ -221,17 +226,43 @@ async fn after_watching_another_session_the_laps_are_fetched_again() {
 async fn a_failing_archive_is_left_alone_for_a_while() {
     let openf1 = FakeOpenF1::start().await;
     openf1.answer("laps?session_key=1", 500, json!({}));
-    let archive = LapArchive::new(OpenF1::new(&openf1.url));
+    let archive = LapArchive::new(hasty(&openf1));
     let mut memory = LapMemory::default();
     let now = jumped(&mut memory, 1, 2025);
     archive.fill(&now, &mut memory, true);
-    wait_until("the first question", || !openf1.asked().is_empty()).await;
+    wait_until("the second try", || openf1.asked().len() == 2).await;
     for _ in 0..20 {
         tokio::time::sleep(Duration::from_millis(10)).await;
         archive.fill(&now, &mut memory, true);
     }
-    assert_eq!(openf1.asked().len(), 1);
+    assert_eq!(openf1.asked().len(), 2);
     assert_eq!(timed(&memory), [6], "what you saw yourself stays");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_hiccup_does_not_cost_the_laps() {
+    let openf1 = FakeOpenF1::start().await;
+    openf1.answer("laps?session_key=1", 503, json!({}));
+    let connection = hasty(&openf1).with_second_try(Duration::from_millis(300));
+    let session = SessionRef { key: Some(1), year: None, circuit_key: None, name: String::new() };
+    let recover = async {
+        wait_until("the first question", || !openf1.asked().is_empty()).await;
+        openf1.has_laps(1, 3);
+    };
+    let (laps, ()) = tokio::join!(openf1::fetch(&connection, &session), recover);
+    assert_eq!(laps.unwrap().len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refusal_or_a_waiting_user_gets_no_second_try() {
+    let openf1 = FakeOpenF1::start().await;
+    let session = SessionRef { key: Some(1), year: None, circuit_key: None, name: String::new() };
+    openf1.answer("laps?session_key=1", 401, json!({}));
+    assert!(openf1::fetch(&hasty(&openf1), &session).await.is_err());
+    assert_eq!(openf1.asked().len(), 1);
+    openf1.answer("laps?session_key=1", 500, json!({}));
+    assert!(openf1::fetch(&hasty(&openf1).impatient(Duration::from_secs(5)), &session).await.is_err());
+    assert_eq!(openf1.asked().len(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

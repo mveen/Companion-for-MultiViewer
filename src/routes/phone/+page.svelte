@@ -44,7 +44,7 @@
         : "",
   );
   const track = $derived(waiting ? null : (live.snapshot?.track ?? null));
-  const video = $derived(link.state !== "connected" ? i18n.t("status.connecting") : !session.video ? i18n.t("phone.noVideo") : i18n.t(live.sync?.live ? "phone.live" : "phone.replay"));
+  const video = $derived(link.state !== "connected" ? i18n.t("status.connecting") : live.stalled ? i18n.t("panel.stalled") : !session.video ? i18n.t("phone.noVideo") : i18n.t(live.sync?.live ? "phone.live" : "phone.replay"));
   const away = $derived(live.away.state === "away");
 
   function onscroll() {
@@ -114,7 +114,7 @@
     <header>
       {#if progress}<b>{progress}</b>{/if}
       {#if track && track !== "unknown"}<span class="track {trackTone(track)}">{i18n.t(`track.${track}`)}</span>{/if}
-      <span class={["video", { bad: link.state !== "connected" }]}>{video}</span>
+      <span class={["video", { bad: link.state !== "connected" || live.stalled }]}>{video}</span>
     </header>
 
     <div class="body">
