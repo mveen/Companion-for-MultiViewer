@@ -3,7 +3,7 @@
 <h1 align="center">Companion for MultiViewer</h1>
 
 <p align="center"><b>See what the broadcast doesn’t show you.</b><br>
-Fifteen small live windows on top of <a href="https://multiviewer.app/">MultiViewer for F1</a>: who is about to be
+Sixteen small live windows on top of <a href="https://multiviewer.app/">MultiViewer for F1</a>: who is about to be
 overtaken, where a pit stop would put them, and what just happened in sector 7.</p>
 
 <p align="center">
@@ -135,7 +135,7 @@ one Mac app, using the web engine that is already in macOS.
 flowchart LR
   MV["MultiViewer<br>on your Mac"] -->|live timing| Core["Companion core<br>(Rust)"]
   Core -->|sync and jump| MV
-  Core -->|results| W["15 windows<br>(Svelte)"]
+  Core -->|results| W["16 windows<br>(Svelte)"]
   Core -.->|if switched on| P["Phone, Hue lights<br>own network"]
   Net["Open data<br>OpenF1, circuit shapes"] --> Core
   Rain["Radar and forecast<br>only for the rain radar"] --> W
