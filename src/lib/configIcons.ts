@@ -1,4 +1,4 @@
-// Icons of the tiles in the configuration window. They come straight from two
+// Icons of the configuration window and of the filters in Moments. They come straight from two
 // open-source icon sets, so the About view lists them with their licences:
 // Tabler Icons (MIT, https://tabler.io/icons) and Lucide (ISC, https://lucide.dev).
 import { iconPath } from "./iconPath";
@@ -32,6 +32,9 @@ import exportSettings from "@tabler/icons/outline/download.svg?raw";
 import importSettings from "@tabler/icons/outline/upload.svg?raw";
 import about from "@tabler/icons/outline/info-square-rounded.svg?raw";
 import shortcuts from "@tabler/icons/outline/keyboard.svg?raw";
+import all from "@tabler/icons/outline/list.svg?raw";
+import penalties from "@tabler/icons/outline/gavel.svg?raw";
+import walk from "@tabler/icons/outline/walk.svg?raw";
 
 export const TILE_ICONS: Record<WindowName, string> = {
   racecontrol: iconPath(racecontrol),
@@ -74,4 +77,14 @@ export const FOOTER_ICONS = {
   importSettings: iconPath(importSettings),
   shortcuts: iconPath(shortcuts),
   about: iconPath(about),
+} as const;
+
+/** The filters of Moments, and Step away (the same icon as on the phone). */
+export const MOMENT_ICONS = {
+  all: iconPath(all),
+  incidents: iconPath(crash),
+  penalties: iconPath(penalties),
+  mine: iconPath(driver),
+  missed: iconPath(moments),
+  away: iconPath(walk),
 } as const;

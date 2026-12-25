@@ -166,6 +166,65 @@ it.concurrent.each(["driver", "sectors", "config"])("%s says that the live timin
   await check(opened);
 });
 
+describe("the filters of Moments", () => {
+  const away = { ...cameBack, backAt: flags.at - 3_600_000 };
+  const back = { ...away, state: "away" };
+
+  // The order in which the words go when the window gets narrower.
+  it.concurrent("give up their words one step at a time", async ({ expect }) => {
+    const opened = await open("moments", "en", flags, away);
+    const { page } = opened;
+    const words = () => page.locator("nav button").evaluateAll((all) => all.map((b) => (b.textContent ?? "").trim()).join("|"));
+    await page.getByRole("button", { name: "Incidents" }).click();
+    const seen: string[] = [];
+    for (let width = 800; width >= 240; width -= 10) {
+      await page.setViewportSize({ width, height: 400 });
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const now = await words();
+      if (now !== seen.at(-1)) seen.push(now);
+    }
+    expect(seen[0]).toMatch(/^All\|Incidents\|Penalties\|My drivers\|What I missed\|Step away/);
+    expect(seen.slice(1)).toEqual([
+      "All|Incidents|Penalties|My drivers|What I missed|",
+      "All|Incidents|Penalties|Drivers|Missed|",
+      "|Incidents|Penalties|Drivers|Missed|",
+      "|Incidents||||",
+      "|||||",
+    ]);
+    await page.getByRole("button", { name: "What I missed" }).click();
+    await page.setViewportSize({ width: 800, height: 400 });
+    await expect.poll(words).toMatch(/What I missed\|Step away/);
+    await check(opened);
+  });
+
+  it.concurrent.for(SUPPORTED_LOCALES)("fit on one row at the smallest size, whatever is chosen (%s)", async (locale, { expect }) => {
+    for (const [status, textSize] of [[away, 14], [away, 10], [back, 14]] as const) {
+      const opened = await open("moments", locale, flags, status, { textSize });
+      const { page } = opened;
+      await page.setViewportSize(minSize("moments"));
+      const buttons = page.locator("nav button");
+      const last = (await buttons.count()) - 1;
+      for (let i = 0; i < last; i++) {
+        await buttons.nth(i).click();
+        const row = () => page.locator("nav").evaluate((nav) => {
+          const boxes = [...nav.children].map((b) => b.getBoundingClientRect());
+          return { rows: new Set(boxes.map((b) => b.top)).size, inside: boxes.every((b) => b.right <= innerWidth), named: nav.querySelector(".on")?.textContent?.trim() !== "" };
+        });
+        await expect.poll(row).toEqual({ rows: 1, inside: true, named: true });
+      }
+      await check(opened);
+    }
+  });
+
+  it.concurrent("stay within the window with the largest text", async ({ expect }) => {
+    const opened = await open("moments", "de", flags, away, { textSize: 32 });
+    const { page } = opened;
+    await page.setViewportSize(minSize("moments"));
+    await expect.poll(() => page.locator("nav button").evaluateAll((all) => all.every((b) => b.getBoundingClientRect().right <= innerWidth))).toBe(true);
+    await check(opened);
+  });
+});
+
 describe("My driver behind the Safety Car", () => {
   it.concurrent.each([
     { width: 300, bar: false },

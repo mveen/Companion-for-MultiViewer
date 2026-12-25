@@ -13,6 +13,7 @@
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
   import { minSize } from "../../lib/windows";
+  import Filters from "./Filters.svelte";
 
   const MIN = minSize("moments");
   const FILTER_KEY = "companion.momentsFilter";
@@ -142,21 +143,10 @@
   }
 
   const rowTime = (r: MissedRow) => (r.lap !== null ? i18n.t("raceControl.lap", { lap: r.lap }) : formatClock(r.at, i18n.locale));
-  const awayHint = $derived(awayKey ? i18n.t("moments.stepAwayHint", { key: awayKey }) : i18n.t("moments.stepAwayNoKey"));
 </script>
 
 <Panel label="moments" name={i18n.t("window.moments")} min={MIN} scale={[34, 20]} interactive>
-  <nav data-no-unlock>
-    {#each MOMENT_FILTERS as f (f)}
-      <button class={{ on: filter === f }} aria-pressed={filter === f} onclick={() => choose(f)}>{i18n.t(`moments.${f}`)}</button>
-    {/each}
-    {#if hasMissed}
-      <button class={["missed", { on: filter === "missed" }]} aria-pressed={filter === "missed"} onclick={() => choose("missed")}>{i18n.t("moments.missed")}</button>
-    {/if}
-    <button class={["away", { active: away.state === "away" }]} disabled={toggling} title={awayHint} onclick={toggleAway}>
-      {away.state === "away" ? i18n.t("moments.imBack") : i18n.t("moments.stepAway")}{#if awayKey}<kbd>{awayKey}</kbd>{/if}
-    </button>
-  </nav>
+  <Filters {filter} {hasMissed} isAway={away.state === "away"} {awayKey} {toggling} onchoose={choose} onaway={toggleAway} />
   {#if filter === "missed" && (changes.gained.length > 0 || changes.lost.length > 0)}
     <div class="places" data-no-unlock>
       <span class="label">{away.sinceLap !== null ? i18n.t("missed.positions", { lap: away.sinceLap }) : i18n.t("missed.positionsTime", { time: formatClock(away.markedAt ?? 0, i18n.locale) })}</span>
@@ -230,48 +220,11 @@
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4em;
-    padding: 0.5em 0.8em;
-    cursor: default;
-  }
-  nav button,
   footer button {
     padding: 0.3em 0.7em;
     border: 1px solid var(--hairline);
     border-radius: var(--corner);
     background: transparent;
-    font-size: var(--size-small);
-  }
-  nav button.on {
-    border-color: var(--control-on);
-    background: var(--message-blue);
-  }
-  /* "What I missed" stands out: yellow, like a flag you should look at. */
-  nav button.missed {
-    border-color: var(--alert-yellow);
-    color: var(--alert-yellow);
-  }
-  nav button.missed.on {
-    background: var(--alert-yellow);
-    color: var(--ink);
-    font-weight: 700;
-  }
-  nav button.away {
-    margin-left: auto;
-    display: inline-flex;
-    align-items: baseline;
-    gap: 0.5em;
-  }
-  nav button.away.active {
-    border-color: var(--alert-yellow);
-    background: var(--panel-raised);
-  }
-  kbd {
-    font: inherit;
-    color: var(--text-muted);
   }
   .places {
     margin: 0 0.8em 0.5em;
