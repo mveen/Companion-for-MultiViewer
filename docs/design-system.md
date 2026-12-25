@@ -79,7 +79,7 @@ Rules:
 
   | Mode | For | How it works |
   | --- | --- | --- |
-  | **Grows with the window** | Windows on the picture: race control, sectors, crash | The size follows the width and height |
+  | **Grows with the window** | Windows on the picture: race control, sectors, crash, My driver as a line | The size follows the width and height |
   | **Fixed** | Lists and tables | One shared size, 14 px unless the user changes it (10 to 32); a small window scrolls |
 
 - In an overlay, use `1em` for content, `var(--size-small)` for supporting text and `var(--size-label)` for labels. With a
@@ -129,6 +129,7 @@ Rules:
 | `Panel` | Frame of every data window: title bar, label, content, placement mode | `src/lib/Panel.svelte` |
 | `PlacementFrame` | The yellow frame, also for windows without a panel | `src/lib/PlacementFrame.svelte` |
 | `Tyre` | Tyre with its compound letter and colour | `src/lib/Tyre.svelte` |
+| `PenaltyTag`, `LapBar` | An open time penalty behind a name; the mini sectors of a lap in progress | `src/lib` |
 | `RcmIcon` | Icon of a race control message | `src/lib/RcmIcon.svelte` |
 | `TrackMap` | The circuit with flags and cars | `src/lib/TrackMap.svelte` |
 | `Switch` | On or off, works at once | `src/lib/config/Switch.svelte` |

@@ -58,7 +58,7 @@ Open only the ones you need, put them where you like, and save the arrangement.
 - **Battle radar**: the fights now and the fights about to start. Over 23 races of 2026, about three
   in four predicted battles happened ([how that was tested](tools/battle-backtest.md)).
 - **Pit stops**: every stop, who wins the undercut, and where every car would rejoin if it stopped
-  now. Under a Safety Car it shows who gets a free stop.
+  now, with open time penalties counted in. Under a Safety Car it shows who gets a free stop.
 - **Tyre wear**: the time each driver loses per lap, corrected for fuel, and a warning when the tyres
   suddenly give up.
 - **Crossover**: in changing weather, slicks against intermediates, and whether a stop still pays off.
@@ -77,6 +77,8 @@ Open only the ones you need, put them where you like, and save the arrangement.
   <img src="website/img/driver.webp" alt="Max Verstappen in P3, 0.7 seconds behind Piastri and closing" width="330">
   <img src="website/img/quali.webp" alt="Q2 with the cut-off under P10 and Hadjar on course for P7" width="400">
 </p>
+<p><img src="website/img/line-pass.webp" alt="My driver as one line: Leclerc in P5, and below it that he passes Hamilton" width="740"></p>
+<p><img src="website/img/flying.webp" alt="Flying laps in Q2: Hadjar heads for P8 and would go through, Sainz falls short" width="740"></p>
 
 ### Replay and camera
 
@@ -91,6 +93,7 @@ Open only the ones you need, put them where you like, and save the arrangement.
 
 ### And also
 
+- **Click a driver** in one window and he lights up in all of them, on your phone too.
 - **Always in sync**: the other screens, Live Timing and every Companion window follow the main video.
 - **Keyboard shortcuts** for all screens at once, including a spoiler-free skip of a red flag in a
   replay.
