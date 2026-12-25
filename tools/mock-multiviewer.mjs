@@ -308,6 +308,14 @@ const fmt = (s) => {
   const rest = (s - m * 60).toFixed(3).padStart(6, "0");
   return m ? `${m}:${rest}` : (s - m * 60).toFixed(3);
 };
+const Q_MINIS = [7, 9, 7];
+// Mini sectors: driven ones get a colour (yellow, green, purple), on a slow lap all yellow.
+const qualiMinis = (i, run, step, into, sector) =>
+  Array.from({ length: Q_MINIS[sector] }, (_, j) => {
+    const driven = step > 0 && into * 3 > sector + (j + 1) / Q_MINIS[sector];
+    const colour = step === 2 ? [2049, 2049, 2048, 2049, 2051][(i * 3 + run + sector * 5 + j * 2) % 5] : 2048;
+    return { Status: driven ? colour : 0 };
+  });
 function qualiState() {
   const now = Date.now();
   const Lines = {};
@@ -345,7 +353,7 @@ function qualiState() {
       // The pushed lap of this run once it is done, else that of the run before.
       LastLapTime: { Value: step === 3 ? fmt(pushSectors(i, run).reduce((a, b) => a + b, 0)) : run > 0 ? fmt(pushSectors(i, run - 1).reduce((a, b) => a + b, 0)) : "" },
       BestLapTimes: [{ Value: fmt(87.5 + i * 0.12) }, { Value: best === null ? "" : fmt(best) }, { Value: "" }],
-      Sectors: sectors.map((Value) => ({ Value })),
+      Sectors: sectors.map((Value, k) => ({ Value, Segments: qualiMinis(i, run, step, into, k) })),
     };
     timed.push([n, best]);
   });

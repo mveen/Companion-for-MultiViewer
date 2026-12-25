@@ -15,7 +15,7 @@ function car(n: number, best: number | null, extra: Partial<QualiCar> = {}): Qua
     sectors: [null, null],
     bestSectors: [28, 30, 29],
     sessionBest: null,
-    lapMs: null,
+    lapMs: null, minis: [[], [], []], toBeat: [null, null, null], finished: null,
     ...extra,
   };
 }
@@ -165,6 +165,13 @@ describe("buildBoard", () => {
     // 28.5 + 30 + 29 = 87.5: P6.
     expect(row?.place).toBe(6);
     expect(row?.threat).toBe(true);
+  });
+
+  it("gives the flying cars above the first row only when asked", () => {
+    const flying = q2({ 2: { phase: "lap", sectors: [28, null] }, 3: { phase: "outLap" }, 9: { phase: "lap", sectors: [28, null] } });
+    expect(buildBoard(flying, 4, true).above.map((r) => r.car.number)).toEqual(["2"]);
+    expect(buildBoard(flying, 4, true).rows).toEqual(buildBoard(flying, 4).rows);
+    expect(buildBoard(flying, 4).above).toEqual([]);
   });
 
   it("Q3 lists everyone against pole, without a line", () => {

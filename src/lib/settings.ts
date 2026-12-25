@@ -33,6 +33,8 @@ export type Settings = {
   battle: BattleRules;
   /** Knockout board: rows shown above and below the cut-off line. */
   qualiRows: number;
+  /** Knockout board: a bar with mini sectors for each car on a flying lap, also for those higher up. */
+  qualiLapBars: boolean;
   /** Time lost by a pit stop, in seconds, until the race has measured its own. */
   pitLoss: number;
   /** Racing number for "if he pits now"; empty = the first "my driver". */
@@ -164,6 +166,7 @@ export const DEFAULT_SETTINGS: Settings = {
     maxRows: 5,
   },
   qualiRows: 4,
+  qualiLapBars: false,
   pitLoss: 21,
   pitDriver: "",
   scLossShare: 55,
@@ -246,6 +249,7 @@ export function normalizeSettings(raw: unknown): Settings {
     }),
     battle: battleRules(input.battle),
     qualiRows: clampInt(input.qualiRows, QUALI_ROWS_MIN, QUALI_ROWS_MAX, DEFAULT_SETTINGS.qualiRows),
+    qualiLapBars: typeof input.qualiLapBars === "boolean" ? input.qualiLapBars : DEFAULT_SETTINGS.qualiLapBars,
     pitLoss:
       typeof input.pitLoss === "number" && Number.isFinite(input.pitLoss)
         ? Math.round(Math.min(PIT_LOSS_MAX, Math.max(PIT_LOSS_MIN, input.pitLoss)) / PIT_LOSS_STEP) * PIT_LOSS_STEP

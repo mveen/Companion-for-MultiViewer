@@ -149,6 +149,14 @@ export type Field = {
   cars: Array<Car>,
 };
 
+/** A lap that was just completed. */
+export type FinishedLap = {
+  /** The official time, as soon as F1 gives it. */
+  time: number | null, sectors: [number | null, number | null, number | null], toBeat: [number | null, number | null, number | null], minis: [Array<Mini>, Array<Mini>, Array<Mini>],
+  /** The position before this lap counted. */
+  from: number,
+};
+
 /** A sector where a flag is waving now. Sectors that are not in the list are clear. */
 export type FlaggedSector = { sector: number, flag: SectorFlag, };
 
@@ -235,6 +243,9 @@ export type LongRun = {
 
 /** Kind of Race Control message; determines which icon the window shows. */
 export type MessageKind = "flagBlackOrange" | "flagBlackWhite" | "standingStart" | "rollingStart" | "extraFormationLap" | "incidentNoted" | "incidentUnderInvestigation" | "incidentNoFurtherInvestigation" | "incidentNoFurtherAction" | "incidentInvestigationAfterSession" | "lapTimeDeleted" | "offTrack" | "spun" | "missedApex" | "carStopped" | "gripLow" | "gripSlippery" | "gripNormal" | "timePenalty" | "penaltyServed" | "stopGoPenalty" | "driveThroughPenalty" | "trackTestCompleted" | "sessionResume" | "sessionStartDelayed" | "sessionDurationChanged" | "correction" | "weather" | "pitEntryOpen" | "pitEntryClosed" | "pitExitOpen" | "pitExitClosed" | "safetyCarPitLane" | "safetyCarStartFinish" | "drsEnabled" | "drsDisabled" | "overtakeEnabled" | "overtakeDisabled" | "lappedCarsMayOvertake" | "lappedCarsMayNotOvertake" | "marshalsOnTrack" | "other";
+
+/** A mini sector of the lap in progress, as F1 colours it. */
+export type Mini = "none" | "slower" | "own" | "best";
 
 /** Something to scrub back to. */
 export type Moment = {
@@ -367,6 +378,12 @@ export type QualiCar = {
    * that we saw the car cross the finish line (an approximation).
    */
   lapMs: number | null,
+  /** The mini sectors of the lap in progress; empty when there is none. */
+  minis: [Array<Mini>, Array<Mini>, Array<Mini>],
+  /** Best time per sector before the lap in progress: `best_sectors` counts this lap already. */
+  toBeat: [number | null, number | null, number | null],
+  /** The lap completed in the last few seconds. */
+  finished: FinishedLap | null,
 };
 
 /** What a car is doing now. */

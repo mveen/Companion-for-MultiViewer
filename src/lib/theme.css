@@ -37,6 +37,8 @@
   --bad: #ff8a7a;
   /* My driver: closing in on the car ahead, or faster than in practice */
   --closing: #4fd08a;
+  /* The fastest sector or mini sector of everyone */
+  --fastest: #c78bff;
   /* The same as a label, with doubt in between: background and text */
   --good-bg: #1f5e37;
   --good-soft: #b8f5c9;

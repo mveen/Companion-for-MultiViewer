@@ -63,6 +63,7 @@ const SETTINGS: { [K in keyof Settings]: (value: Settings[K]) => string } = {
   drivers: (v) => `${v.filter(Boolean).length} chosen`,
   battle: (v) => changed(v, DEFAULT_SETTINGS.battle, number),
   qualiRows: number,
+  qualiLapBars: onOff,
   pitLoss: number,
   pitDriver: (v) => (v ? "chosen" : "not chosen"),
   scLossShare: number,

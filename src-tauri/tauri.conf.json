@@ -179,6 +179,25 @@
         "resizable": true
       },
       {
+        "label": "flying",
+        "title": "Flying laps",
+        "url": "/flying",
+        "create": false,
+        "x": 300,
+        "y": 640,
+        "width": 860,
+        "height": 300,
+        "minWidth": 560,
+        "minHeight": 130,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "acceptFirstMouse": true,
+        "visible": false,
+        "resizable": true
+      },
+      {
         "label": "potential",
         "title": "Potential",
         "url": "/potential",

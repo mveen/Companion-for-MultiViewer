@@ -70,6 +70,7 @@ Open only the ones you need, put them where you like, and save the arrangement.
 - **My driver**: position, gaps, tyres, penalties and messages of your favourite; up to four at once.
 - **Long runs**: the race simulations hidden in free practice.
 - **Knockout board**: in qualifying, who is out, and who can still save themselves.
+- **Flying laps**: every qualifying lap in progress, with sector times, and whether it will be enough.
 - **Potential**: each driver’s best three sectors added up, and the theoretical pole.
 
 <p>

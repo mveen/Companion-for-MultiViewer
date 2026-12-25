@@ -2,11 +2,12 @@
 //! each car what it is doing now (pits, warm-up lap, lap in progress) with the sector times
 //! of the lap in progress. The rules (cut-off line, margins, estimate) are in
 //! `src/lib/quali.ts`; only the data is here.
+//! The Flying laps window also gets the mini sectors, and a lap that was just completed.
 //! Also in free practice, for the Potential window (ideal lap): there without a part and
 //! without a cut-off line (`practice`).
 //! Without Tauri and the network, so it can be checked with `cargo test`.
 
-use crate::reading::{flag, item, number, text};
+use crate::reading::{flag, item, items, number, text};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -28,6 +29,56 @@ pub enum Phase {
     /// line.
     Unknown,
 }
+
+/// A mini sector of the lap in progress, as F1 colours it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Mini {
+    /// Not driven yet.
+    None,
+    /// Yellow: slower than the driver's own best.
+    Slower,
+    /// Green: the driver's own best.
+    Own,
+    /// Purple: the fastest of everyone.
+    Best,
+}
+
+/// The colour behind `Segments[].Status`. There are more codes for a mini sector that was driven
+/// (2050, 2052 and 2064, mostly on in and out laps); none of them is an improvement.
+fn mini(status: Option<u32>) -> Mini {
+    match status {
+        None | Some(0) => Mini::None,
+        Some(2049) => Mini::Own,
+        Some(2051) => Mini::Best,
+        Some(_) => Mini::Slower,
+    }
+}
+
+fn minis(line: &Value) -> [Vec<Mini>; 3] {
+    std::array::from_fn(|i| {
+        let segments = item(line.get("Sectors"), i).and_then(|s| s.get("Segments"));
+        items(segments).into_iter().map(|s| mini(number(s.get("Status")))).collect()
+    })
+}
+
+/// A lap that was just completed.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FinishedLap {
+    /// The official time, as soon as F1 gives it.
+    pub time: Option<f64>,
+    pub sectors: [Option<f64>; 3],
+    pub to_beat: [Option<f64>; 3],
+    pub minis: [Vec<Mini>; 3],
+    /// The position before this lap counted.
+    pub from: u32,
+}
+
+/// How long a completed lap is sent along, in ms of track time.
+const FINISHED_MS: i64 = 5_000;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -54,6 +105,12 @@ pub struct QualiCar {
     /// How many milliseconds the lap in progress has been running, counted from the moment
     /// that we saw the car cross the finish line (an approximation).
     pub lap_ms: Option<u32>,
+    /// The mini sectors of the lap in progress; empty when there is none.
+    pub minis: [Vec<Mini>; 3],
+    /// Best time per sector before the lap in progress: `best_sectors` counts this lap already.
+    pub to_beat: [Option<f64>; 3],
+    /// The lap completed in the last few seconds.
+    pub finished: Option<FinishedLap>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -137,6 +194,12 @@ struct Progress {
     /// Lap just completed (number, running clock in ms, track time) that is waiting for the
     /// official time.
     lap_timer: Option<(u32, i64, i64)>,
+    /// Position and mini sectors as last seen.
+    position: u32,
+    minis: [Vec<Mini>; 3],
+    to_beat: [Option<f64>; 3],
+    /// The lap just completed, and the track time of that.
+    finished: Option<(i64, FinishedLap)>,
 }
 
 fn min(a: Option<f64>, b: Option<f64>) -> Option<f64> {
@@ -221,6 +284,7 @@ impl QualiTracker {
             let raw: [String; 3] = std::array::from_fn(|i| {
                 text(item(line.get("Sectors"), i).and_then(|s| s.get("Value"))).trim().to_string()
             });
+            let minis = minis(line);
             let last_lap_raw = text(line.pointer("/LastLapTime/Value")).trim().to_string();
             let tla_now = text(d.and_then(|d| d.get("Tla"))).trim().to_string();
             let log = &mut self.log;
@@ -240,8 +304,20 @@ impl QualiTracker {
                     ..Progress::default()
                 };
             }
-            if laps > p.laps {
+            let lap_began = laps > p.laps;
+            if lap_began {
                 let jumped = laps > p.laps + 1;
+                p.finished = track.filter(|_| p.seen_start && !jumped).map(|now| {
+                    // The first sectors may show the new lap already; the last one can still change now.
+                    let mut driven = std::mem::take(&mut p.minis);
+                    for (seen, now) in driven[2].iter_mut().zip(&minis[2]) {
+                        if *now != Mini::None {
+                            *seen = *now;
+                        }
+                    }
+                    let sectors = [p.sectors[0], p.sectors[1], None];
+                    (now, FinishedLap { time: None, sectors, to_beat: p.to_beat, minis: driven, from: p.position })
+                });
                 // Measurement: the running clock at the moment that the lap was completed.
                 p.lap_timer = match (jumped, p.seen_start, p.lap_start, track) {
                     (false, true, Some(start), Some(now)) => Some((p.laps + 1, now - start, now)),
@@ -269,6 +345,9 @@ impl QualiTracker {
                 if let (Some(official), Some((lap, timer, at))) = (lap_seconds(&last_lap_raw), p.lap_timer.take()) {
                     log.push(measurement(&who(), lap, "lap", official, timer, at));
                 }
+                if let Some((_, lap)) = p.finished.as_mut().filter(|(_, lap)| lap.time.is_none()) {
+                    lap.time = lap_seconds(&last_lap_raw);
+                }
                 p.last_lap_raw = last_lap_raw;
             }
             for (i, value) in raw.iter().enumerate() {
@@ -278,6 +357,11 @@ impl QualiTracker {
                 if let Some(t) = lap_seconds(value) {
                     p.best[i] = min(p.best[i], Some(t));
                     // Sector 3 belongs to the lap just completed, not to the one in progress.
+                    if i == 2
+                        && let Some((_, lap)) = &mut p.finished
+                    {
+                        lap.sectors[2] = Some(t);
+                    }
                     if i < 2 && p.seen_start {
                         p.sectors[i] = Some(t);
                         // Measurement: the running clock at the moment that the sector time
@@ -291,6 +375,10 @@ impl QualiTracker {
                 }
             }
             p.raw = raw;
+            p.position = position;
+            if p.finished.as_ref().is_some_and(|(at, _)| track.is_none_or(|t| !(0..FINISHED_MS).contains(&(t - at)))) {
+                p.finished = None;
+            }
 
             let phase = if stopped {
                 Phase::Stopped
@@ -306,6 +394,16 @@ impl QualiTracker {
             let stat = stats.and_then(|s| s.get(num)).and_then(|s| s.get("BestSectors"));
             let best_sectors: [Option<f64>; 3] =
                 std::array::from_fn(|i| min(p.best[i], item(stat, i).and_then(|s| lap_seconds(text(s.get("Value"))))));
+            // Each sector keeps the best time from before it was driven; sector 3 of the lap
+            // before can arrive just after the finish line.
+            if lap_began {
+                p.to_beat = best_sectors;
+            } else if p.sectors[0].is_none() {
+                p.to_beat = [p.to_beat[0], best_sectors[1], best_sectors[2]];
+            } else if p.sectors[1].is_none() {
+                p.to_beat[2] = best_sectors[2];
+            }
+            p.minis = if phase == Phase::Lap { minis } else { Default::default() };
             let best = match part {
                 Some(part) => item(line.get("BestLapTimes"), part as usize - 1)
                     .and_then(|b| lap_seconds(text(b.get("Value"))))
@@ -343,6 +441,9 @@ impl QualiTracker {
                     (Phase::Lap, Some(start), Some(now)) => u32::try_from(now - start).ok().filter(|ms| *ms < 600_000),
                     _ => None,
                 },
+                minis: p.minis.clone(),
+                to_beat: p.to_beat,
+                finished: p.finished.as_ref().map(|(_, lap)| lap.clone()),
             });
         }
         let all = cars.len();
@@ -582,6 +683,67 @@ mod lap_time_tests {
         // Without track time no lap time; nor when scrubbed forward.
         assert_eq!(lap(&mut t, None, 4, false).cars[0].lap_ms, None);
         assert_eq!(lap(&mut t, Some(400_000), 7, false).cars[0].lap_ms, None);
+    }
+
+    /// One car: the lap count, position, three sector times, their mini sectors and the last lap time.
+    fn driven(laps: u32, position: u32, sectors: [&str; 3], minis: [[u32; 2]; 3], last: &str) -> Value {
+        let sectors: Vec<Value> = sectors
+            .iter()
+            .zip(minis)
+            .map(|(v, m)| json!({ "Value": v, "Segments": { "0": { "Status": m[0] }, "1": { "Status": m[1] } } }))
+            .collect();
+        json!({
+            "SessionInfo": { "Type": "Qualifying", "Name": "Qualifying" },
+            "TimingData": { "SessionPart": 2, "Lines": { "23": {
+                "Position": position.to_string(), "NumberOfLaps": laps, "LastLapTime": { "Value": last }, "Sectors": sectors
+            } } },
+            "TimingStats": { "Lines": { "23": { "BestSectors": [{ "Value": "28.500" }, { "Value": "30.000" }, { "Value": "29.500" }] } } }
+        })
+    }
+
+    #[test]
+    fn a_lap_shows_its_mini_sectors_and_what_it_has_to_beat() {
+        let mut t = QualiTracker::default();
+        let none = [[0, 0]; 3];
+        t.update(&driven(3, 12, ["", "", ""], none, ""), Some(0));
+        t.update(&driven(4, 12, ["", "", ""], none, ""), Some(100_000));
+        let minis = [[2049, 2051], [2048, 0], [0, 0]];
+        let c = t.update(&driven(4, 12, ["28.400", "", ""], minis, ""), Some(130_000)).unwrap().cars.remove(0);
+        assert_eq!(c.minis[0], [Mini::Own, Mini::Best]);
+        assert_eq!(c.minis[1], [Mini::Slower, Mini::None]);
+        assert_eq!(c.best_sectors[0], Some(28.4));
+        assert_eq!(c.to_beat, [Some(28.5), Some(30.0), Some(29.5)], "the best from before this lap");
+        // Other codes were driven too, but are no improvement.
+        assert_eq!(
+            [Some(2050), Some(2064), Some(0), None].map(mini),
+            [Mini::Slower, Mini::Slower, Mini::None, Mini::None]
+        );
+    }
+
+    #[test]
+    fn a_finished_lap_stays_for_five_seconds() {
+        let mut t = QualiTracker::default();
+        let done = [[2049, 2049], [2049, 2048], [2049, 0]];
+        t.update(&driven(3, 12, ["", "", ""], [[0, 0]; 3], "1:40.000"), Some(0));
+        t.update(&driven(4, 12, ["", "", ""], [[0, 0]; 3], "1:40.000"), Some(100_000));
+        t.update(&driven(4, 12, ["28.400", "30.100", ""], done, "1:40.000"), Some(180_000));
+        // The last mini sector, the lap time and the new position come at the finish line.
+        let over = [[2048, 0], [0, 0], [2049, 2051]];
+        let c = t
+            .update(&driven(5, 8, ["28.400", "30.100", "29.300"], over, "1:27.800"), Some(188_000))
+            .unwrap()
+            .cars
+            .remove(0);
+        let lap = c.finished.unwrap();
+        assert_eq!((lap.time, lap.from, c.position), (Some(87.8), 12, 8));
+        assert_eq!(lap.sectors, [Some(28.4), Some(30.1), Some(29.3)]);
+        assert_eq!(lap.to_beat, [Some(28.5), Some(30.0), Some(29.5)]);
+        assert_eq!(lap.minis, [[Mini::Own, Mini::Own], [Mini::Own, Mini::Slower], [Mini::Own, Mini::Best]]);
+        let mut at = |ms| {
+            t.update(&driven(5, 8, ["28.400", "30.100", "29.300"], over, "1:27.800"), Some(ms)).unwrap().cars.remove(0)
+        };
+        assert!(at(192_900).finished.is_some());
+        assert!(at(193_000).finished.is_none());
     }
 
     fn timed(laps: u32, s1: &str, s2: &str, last: &str) -> Value {

@@ -28,48 +28,50 @@
 <text x="208" y="280" class="n">--bad</text><text x="208" y="295" class="h">#ff8a7a</text>
 <rect x="400" y="224" width="168" height="40" rx="2" fill="#4fd08a" stroke="#808080" stroke-opacity=".5"/>
 <text x="400" y="280" class="n">--closing</text><text x="400" y="295" class="h">#4fd08a</text>
-<rect x="592" y="224" width="168" height="40" rx="2" fill="#1f5e37" stroke="#808080" stroke-opacity=".5"/>
-<text x="592" y="280" class="n">--good-bg</text><text x="592" y="295" class="h">#1f5e37</text>
-<rect x="784" y="224" width="168" height="40" rx="2" fill="#b8f5c9" stroke="#808080" stroke-opacity=".5"/>
-<text x="784" y="280" class="n">--good-soft</text><text x="784" y="295" class="h">#b8f5c9</text>
-<rect x="16" y="316" width="168" height="40" rx="2" fill="#5e4c13" stroke="#808080" stroke-opacity=".5"/>
-<text x="16" y="372" class="n">--doubt-bg</text><text x="16" y="387" class="h">#5e4c13</text>
-<rect x="208" y="316" width="168" height="40" rx="2" fill="#ffe9a0" stroke="#808080" stroke-opacity=".5"/>
-<text x="208" y="372" class="n">--doubt-soft</text><text x="208" y="387" class="h">#ffe9a0</text>
-<rect x="400" y="316" width="168" height="40" rx="2" fill="#6b2a1c" stroke="#808080" stroke-opacity=".5"/>
-<text x="400" y="372" class="n">--bad-bg</text><text x="400" y="387" class="h">#6b2a1c</text>
-<rect x="592" y="316" width="168" height="40" rx="2" fill="#ffc9b8" stroke="#808080" stroke-opacity=".5"/>
-<text x="592" y="372" class="n">--bad-soft</text><text x="592" y="387" class="h">#ffc9b8</text>
-<rect x="784" y="316" width="168" height="40" rx="2" fill="#8fb0ee" stroke="#808080" stroke-opacity=".5"/>
-<text x="784" y="372" class="n">--focus</text><text x="784" y="387" class="h">#8fb0ee</text>
-<rect x="16" y="408" width="168" height="40" rx="2" fill="#4f7fd6" stroke="#808080" stroke-opacity=".5"/>
-<text x="16" y="464" class="n">--control-on</text><text x="16" y="479" class="h">#4f7fd6</text>
-<rect x="208" y="408" width="168" height="40" rx="2" fill="#f0a82a" stroke="#808080" stroke-opacity=".5"/>
-<text x="208" y="464" class="n">--pit-orange</text><text x="208" y="479" class="h">#f0a82a</text>
-<rect x="400" y="408" width="168" height="40" rx="2" fill="#f0d62a" stroke="#808080" stroke-opacity=".5"/>
-<text x="400" y="464" class="n">--flag-yellow</text><text x="400" y="479" class="h">#f0d62a</text>
-<rect x="592" y="408" width="168" height="40" rx="2" fill="#e5090a" stroke="#808080" stroke-opacity=".5"/>
-<text x="592" y="464" class="n">--flag-red</text><text x="592" y="479" class="h">#e5090a</text>
-<rect x="784" y="408" width="168" height="40" rx="2" fill="#00a651" stroke="#808080" stroke-opacity=".5"/>
-<text x="784" y="464" class="n">--flag-green</text><text x="784" y="479" class="h">#00a651</text>
-<rect x="16" y="500" width="168" height="40" rx="2" fill="#1e73be" stroke="#808080" stroke-opacity=".5"/>
-<text x="16" y="556" class="n">--flag-blue</text><text x="16" y="571" class="h">#1e73be</text>
-<rect x="208" y="500" width="168" height="40" rx="2" fill="#1b1c27" stroke="#808080" stroke-opacity=".5"/>
-<text x="208" y="556" class="n">--ink</text><text x="208" y="571" class="h">#1b1c27</text>
-<rect x="400" y="500" width="168" height="40" rx="2" fill="#e5090a" stroke="#808080" stroke-opacity=".5"/>
-<text x="400" y="556" class="n">--tyre-soft</text><text x="400" y="571" class="h">#e5090a</text>
-<rect x="592" y="500" width="168" height="40" rx="2" fill="#f0d62a" stroke="#808080" stroke-opacity=".5"/>
-<text x="592" y="556" class="n">--tyre-medium</text><text x="592" y="571" class="h">#f0d62a</text>
-<rect x="784" y="500" width="168" height="40" rx="2" fill="#ffffff" stroke="#808080" stroke-opacity=".5"/>
-<text x="784" y="556" class="n">--tyre-hard</text><text x="784" y="571" class="h">#ffffff</text>
-<rect x="16" y="592" width="168" height="40" rx="2" fill="#00a651" stroke="#808080" stroke-opacity=".5"/>
-<text x="16" y="648" class="n">--tyre-intermediate</text><text x="16" y="663" class="h">#00a651</text>
-<rect x="208" y="592" width="168" height="40" rx="2" fill="#1e73be" stroke="#808080" stroke-opacity=".5"/>
-<text x="208" y="648" class="n">--tyre-wet</text><text x="208" y="663" class="h">#1e73be</text>
-<rect x="400" y="592" width="168" height="40" rx="2" fill="#b138dd" stroke="#808080" stroke-opacity=".5"/>
-<text x="400" y="648" class="n">--rain-purple</text><text x="400" y="663" class="h">#b138dd</text>
-<rect x="592" y="592" width="168" height="40" rx="2" fill="#ffd400" stroke="#808080" stroke-opacity=".5"/>
-<text x="592" y="648" class="n">--placing</text><text x="592" y="663" class="h">#ffd400</text>
+<rect x="592" y="224" width="168" height="40" rx="2" fill="#c78bff" stroke="#808080" stroke-opacity=".5"/>
+<text x="592" y="280" class="n">--fastest</text><text x="592" y="295" class="h">#c78bff</text>
+<rect x="784" y="224" width="168" height="40" rx="2" fill="#1f5e37" stroke="#808080" stroke-opacity=".5"/>
+<text x="784" y="280" class="n">--good-bg</text><text x="784" y="295" class="h">#1f5e37</text>
+<rect x="16" y="316" width="168" height="40" rx="2" fill="#b8f5c9" stroke="#808080" stroke-opacity=".5"/>
+<text x="16" y="372" class="n">--good-soft</text><text x="16" y="387" class="h">#b8f5c9</text>
+<rect x="208" y="316" width="168" height="40" rx="2" fill="#5e4c13" stroke="#808080" stroke-opacity=".5"/>
+<text x="208" y="372" class="n">--doubt-bg</text><text x="208" y="387" class="h">#5e4c13</text>
+<rect x="400" y="316" width="168" height="40" rx="2" fill="#ffe9a0" stroke="#808080" stroke-opacity=".5"/>
+<text x="400" y="372" class="n">--doubt-soft</text><text x="400" y="387" class="h">#ffe9a0</text>
+<rect x="592" y="316" width="168" height="40" rx="2" fill="#6b2a1c" stroke="#808080" stroke-opacity=".5"/>
+<text x="592" y="372" class="n">--bad-bg</text><text x="592" y="387" class="h">#6b2a1c</text>
+<rect x="784" y="316" width="168" height="40" rx="2" fill="#ffc9b8" stroke="#808080" stroke-opacity=".5"/>
+<text x="784" y="372" class="n">--bad-soft</text><text x="784" y="387" class="h">#ffc9b8</text>
+<rect x="16" y="408" width="168" height="40" rx="2" fill="#8fb0ee" stroke="#808080" stroke-opacity=".5"/>
+<text x="16" y="464" class="n">--focus</text><text x="16" y="479" class="h">#8fb0ee</text>
+<rect x="208" y="408" width="168" height="40" rx="2" fill="#4f7fd6" stroke="#808080" stroke-opacity=".5"/>
+<text x="208" y="464" class="n">--control-on</text><text x="208" y="479" class="h">#4f7fd6</text>
+<rect x="400" y="408" width="168" height="40" rx="2" fill="#f0a82a" stroke="#808080" stroke-opacity=".5"/>
+<text x="400" y="464" class="n">--pit-orange</text><text x="400" y="479" class="h">#f0a82a</text>
+<rect x="592" y="408" width="168" height="40" rx="2" fill="#f0d62a" stroke="#808080" stroke-opacity=".5"/>
+<text x="592" y="464" class="n">--flag-yellow</text><text x="592" y="479" class="h">#f0d62a</text>
+<rect x="784" y="408" width="168" height="40" rx="2" fill="#e5090a" stroke="#808080" stroke-opacity=".5"/>
+<text x="784" y="464" class="n">--flag-red</text><text x="784" y="479" class="h">#e5090a</text>
+<rect x="16" y="500" width="168" height="40" rx="2" fill="#00a651" stroke="#808080" stroke-opacity=".5"/>
+<text x="16" y="556" class="n">--flag-green</text><text x="16" y="571" class="h">#00a651</text>
+<rect x="208" y="500" width="168" height="40" rx="2" fill="#1e73be" stroke="#808080" stroke-opacity=".5"/>
+<text x="208" y="556" class="n">--flag-blue</text><text x="208" y="571" class="h">#1e73be</text>
+<rect x="400" y="500" width="168" height="40" rx="2" fill="#1b1c27" stroke="#808080" stroke-opacity=".5"/>
+<text x="400" y="556" class="n">--ink</text><text x="400" y="571" class="h">#1b1c27</text>
+<rect x="592" y="500" width="168" height="40" rx="2" fill="#e5090a" stroke="#808080" stroke-opacity=".5"/>
+<text x="592" y="556" class="n">--tyre-soft</text><text x="592" y="571" class="h">#e5090a</text>
+<rect x="784" y="500" width="168" height="40" rx="2" fill="#f0d62a" stroke="#808080" stroke-opacity=".5"/>
+<text x="784" y="556" class="n">--tyre-medium</text><text x="784" y="571" class="h">#f0d62a</text>
+<rect x="16" y="592" width="168" height="40" rx="2" fill="#ffffff" stroke="#808080" stroke-opacity=".5"/>
+<text x="16" y="648" class="n">--tyre-hard</text><text x="16" y="663" class="h">#ffffff</text>
+<rect x="208" y="592" width="168" height="40" rx="2" fill="#00a651" stroke="#808080" stroke-opacity=".5"/>
+<text x="208" y="648" class="n">--tyre-intermediate</text><text x="208" y="663" class="h">#00a651</text>
+<rect x="400" y="592" width="168" height="40" rx="2" fill="#1e73be" stroke="#808080" stroke-opacity=".5"/>
+<text x="400" y="648" class="n">--tyre-wet</text><text x="400" y="663" class="h">#1e73be</text>
+<rect x="592" y="592" width="168" height="40" rx="2" fill="#b138dd" stroke="#808080" stroke-opacity=".5"/>
+<text x="592" y="648" class="n">--rain-purple</text><text x="592" y="663" class="h">#b138dd</text>
+<rect x="784" y="592" width="168" height="40" rx="2" fill="#ffd400" stroke="#808080" stroke-opacity=".5"/>
+<text x="784" y="648" class="n">--placing</text><text x="784" y="663" class="h">#ffd400</text>
 <text x="16" y="718" class="t">Settings window, dark (config.css)</text>
 <rect x="16" y="732" width="168" height="40" rx="2" fill="#141621" stroke="#808080" stroke-opacity=".5"/>
 <text x="16" y="788" class="n">--c-bg</text><text x="16" y="803" class="h">#141621</text>

@@ -145,6 +145,11 @@ fn recorded_qualifying_fills_the_knockout_board() {
     assert_eq!((board.cars.len(), board.out.len()), (22, 0));
     assert_eq!(board.cars.iter().filter(|c| c.best.is_some()).count(), 16, "cars with a lap time");
     assert!(board.cars.iter().all(|c| c.best_sectors.iter().any(Option::is_some)), "best sectors");
+    // Flying laps: a lap in progress has its mini sectors.
+    let mut tracker = QualiTracker::default();
+    let states = read(&fixtures().join("made-up-quali.jsonl.gz"));
+    let mut cars = states.iter().filter_map(|s| tracker.update(s, None)).flat_map(|q| q.cars);
+    assert!(cars.any(|c| c.minis.iter().all(|m| !m.is_empty())), "mini sectors");
 }
 
 /// The made-up practice: no parts and no cut-off, but there are laps for Potential.
