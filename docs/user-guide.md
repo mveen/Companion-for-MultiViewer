@@ -48,7 +48,7 @@ restart**, and only when it is signed with the project's own key.
   circuit with your drivers or all cars on it. A larger window shows more racing numbers. You can turn the circuit; a compass shows where north is. Where
   race control numbers the sectors differently (Suzuka and Abu Dhabi), the map names the sectors with a flag.
 - **Crash detection**: invisible until a car stops on track, then flashes the driver's name. With **Reduce motion** on
-  in macOS it stays red instead.
+  in macOS it stays red instead. If a car's signal is lost, the alert can wait for the yellow flag.
 - **Rain radar**: rain around the circuit over the last 10 minutes and the next hour, with a 3-hour outlook.
 - **Moments**: the race control list, filtered by incidents, penalties or your drivers. In a replay, click a row to
   rewind every screen to just before it. In a narrow window the buttons become icons; hold the mouse over one for its name.
