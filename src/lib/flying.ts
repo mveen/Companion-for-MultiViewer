@@ -1,7 +1,7 @@
 // The laps in progress for the Flying laps window, and the bar of mini sectors that the knockout
 // board can show too. Who is on a flying lap and what it would give comes from quali.ts.
 import type { Mini, Quali, QualiCar } from "./coreTypes";
-import { buildBoard, outlook, pushed } from "./quali";
+import { buildBoard, outlook, pushed, signed } from "./quali";
 
 /** Colour of a sector or mini sector: fastest of everyone, the driver's own best, or slower. */
 export type Tone = "best" | "own" | "slower";
@@ -14,6 +14,8 @@ export type FlyingSector = {
   diff: number | null;
   tone: Tone | null;
   blocks: Block[];
+  /** While he is in it: the same difference so far, estimated. */
+  running: number | null;
 };
 
 export type FlyingRow = {
@@ -31,6 +33,8 @@ export type FlyingRow = {
   margin: number | null;
   /** Above the cut-off now, but pushed below it if the flying laps go as expected. */
   atRisk: boolean;
+  /** Seconds against his best sectors so far, with the estimate for the sector he is in. */
+  total: number | null;
   /** Sectors completed. */
   done: number;
   sectors: FlyingSector[];
@@ -84,7 +88,7 @@ function sectorsOf(
     const time = times[i] ?? null;
     const best = toBeat[i];
     const tone = time === null ? null : toneOf(time, best, fastest[i]);
-    return { time, diff: time === null || best === null ? null : time - best, tone, blocks: blocksOf(m, tone) };
+    return { time, diff: time === null || best === null ? null : time - best, tone, blocks: blocksOf(m, tone), running: null };
   });
 }
 
@@ -103,6 +107,21 @@ export function lapSectors(car: QualiCar, quali: Quali, done: number): FlyingSec
   // A sector that has not begun can still show the lap before.
   for (const sector of sectors.slice(done + 1)) sector.blocks = sector.blocks.map(() => "none");
   return sectors;
+}
+
+/** The difference over the whole lap so far; unknown as long as nothing is known about a sector. */
+function totalOf(sectors: readonly FlyingSector[], done: number): number | null {
+  const running = sectors[done]?.running ?? null;
+  const diffs = sectors.slice(0, done).map((s) => s.diff);
+  if ((done === 0 && running === null) || diffs.includes(null)) return null;
+  return diffs.reduce<number>((sum, d) => sum + (d ?? 0), running ?? 0);
+}
+
+/** "~ −0.1": an estimate, so no more than one decimal. */
+export function estimated(seconds: number): { text: string; tone: Tone | null } {
+  const tenths = Math.round(seconds * 10);
+  if (tenths === 0) return { text: "~ 0.0", tone: null };
+  return { text: `~ ${signed(tenths / 10, 1)}`, tone: tenths < 0 ? "own" : "slower" };
 }
 
 export function buildFlying(quali: Quali): Flying {
@@ -131,6 +150,7 @@ export function buildFlying(quali: Quali): Flying {
         good: car.position <= through,
         margin: margin(lap.time, knockout ? reference : pole),
         atRisk: atRisk.has(car),
+        total: null,
         done: 3,
         sectors: allDriven(sectorsOf(lap.sectors, lap.toBeat, lap.minis, fastest)),
       });
@@ -138,6 +158,8 @@ export function buildFlying(quali: Quali): Flying {
     }
     const { now, place } = of(car);
     if (now.kind !== "flying") continue;
+    const sectors = lapSectors(car, quali, now.done);
+    if (sectors[now.done]) sectors[now.done].running = car.running;
     rows.push({
       car,
       finished: false,
@@ -147,8 +169,9 @@ export function buildFlying(quali: Quali): Flying {
       good: place !== null && place <= through,
       margin: margin(now.estimate, reference),
       atRisk: atRisk.has(car),
+      total: totalOf(sectors, now.done),
       done: now.done,
-      sectors: lapSectors(car, quali, now.done),
+      sectors,
     });
   }
   const driven = (row: FlyingRow) => row.sectors.flatMap((s) => s.blocks).filter((b) => b !== "none").length;

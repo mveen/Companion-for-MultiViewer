@@ -1,9 +1,9 @@
-//! Where the cars are on track, for the crash detection and the circuit view of the
-//! sector window.
+//! Where the cars are on track, for the crash detection, the circuit view of the sector window
+//! and the running difference in the flying laps window.
 //!
 //! A separate query to MultiViewer: a MultiViewer that does not know the positions must not
-//! hold up the other data. The map wants them with every measurement, the crash detection has
-//! enough with twice a second.
+//! hold up the other data. The crash detection has enough with twice a second, the windows want
+//! them with every measurement.
 
 use crate::common::utc_seconds;
 use crate::multiviewer::{Link, MultiViewer};
@@ -24,10 +24,21 @@ const CRASH_EVERY: Duration = Duration::from_millis(500);
 const TOGETHER: Duration = Duration::from_millis(100);
 
 static WANTED: AtomicBool = AtomicBool::new(false);
+static TIMING: AtomicBool = AtomicBool::new(false);
 
 /// The sector window shows cars on the map (or no longer does).
 pub fn set_wanted(wanted: bool) {
     WANTED.store(wanted, Ordering::Relaxed);
+}
+
+/// The flying laps window is open (or no longer).
+pub fn set_timing(open: bool) {
+    TIMING.store(open, Ordering::Relaxed);
+}
+
+/// Is the flying laps window open now?
+pub fn timing() -> bool {
+    TIMING.load(Ordering::Relaxed)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -49,17 +60,19 @@ pub struct CarPositions {
     pub cars: Vec<CarPosition>,
 }
 
-/// The newest measurement in `Position`: `{ Position: [{ Timestamp, Entries: { "1": { X, Y } } }] }`.
-pub fn newest(position: &Value) -> Option<CarPositions> {
-    let samples = position.get("Position")?.as_array()?;
-    let (at, entries) = samples
-        .iter()
-        .filter_map(|s| {
-            let at = utc_seconds(s.get("Timestamp")?.as_str()?)?;
-            Some(((at * 1000.0).round() as i64, s.get("Entries")?.as_object()?))
-        })
-        .max_by_key(|(at, _)| *at)?;
-    let mut cars: Vec<CarPosition> = entries
+/// The measurements in `Position`, oldest first: `{ Position: [{ Timestamp, Entries: { "1": { X, Y } } }] }`.
+pub fn samples(position: &Value) -> Vec<CarPositions> {
+    let samples = position.get("Position").and_then(Value::as_array);
+    let mut all: Vec<CarPositions> = samples.into_iter().flatten().filter_map(sample).collect();
+    all.sort_by_key(|s| s.at);
+    all
+}
+
+fn sample(raw: &Value) -> Option<CarPositions> {
+    let at = (utc_seconds(raw.get("Timestamp")?.as_str()?)? * 1000.0).round() as i64;
+    let mut cars: Vec<CarPosition> = raw
+        .get("Entries")?
+        .as_object()?
         .iter()
         .filter_map(|(number, e)| {
             let axis = |name: &str| e.get(name)?.as_f64().filter(|n| n.abs() < 1.0e6).map(|n| n.round() as i32);
@@ -83,30 +96,33 @@ pub fn wanted() -> bool {
 pub struct Positions {
     asked: Option<Instant>,
     failed: Option<Instant>,
-    pending: Option<JoinHandle<Result<Option<CarPositions>, ()>>>,
+    pending: Option<JoinHandle<Result<Vec<CarPositions>, ()>>>,
     latest: Option<CarPositions>,
 }
 
 impl Positions {
-    /// The positions that arrived since the last call.
-    pub async fn fetch(&mut self, mv: &MultiViewer) -> Option<CarPositions> {
+    /// The positions of one answer that arrived since the last call, oldest first; an answer can repeat
+    /// earlier ones. `always`: ask with every measurement, not only as often as the crash detection needs.
+    pub async fn fetch(&mut self, mv: &MultiViewer, always: bool) -> Vec<CarPositions> {
         let mut wait = Duration::ZERO;
         if self.pending.is_none() {
             if self.failed.is_some_and(|at| at.elapsed() < RETRY)
-                || (!wanted() && self.asked.is_some_and(|at| at.elapsed() < CRASH_EVERY))
+                || (!always && self.asked.is_some_and(|at| at.elapsed() < CRASH_EVERY))
             {
-                return None;
+                return Vec::new();
             }
             self.asked = Some(Instant::now());
             self.pending = Some(tokio::spawn(ask(mv.link())));
             wait = TOGETHER;
         }
-        let answer = tokio::time::timeout(wait, self.pending.as_mut()?).await.ok()?;
+        let Some(pending) = self.pending.as_mut() else { return Vec::new() };
+        let Ok(answer) = tokio::time::timeout(wait, pending).await else { return Vec::new() };
         self.pending = None;
         let positions = answer.unwrap_or(Err(()));
         self.failed = positions.is_err().then(Instant::now);
-        self.latest = positions.unwrap_or_default();
-        self.latest.clone()
+        let positions = positions.unwrap_or_default();
+        self.latest = positions.last().cloned();
+        positions
     }
 
     /// The last known positions, for the map: they stay while a slow answer is on its way.
@@ -124,10 +140,10 @@ impl Positions {
     }
 }
 
-async fn ask(link: Link) -> Result<Option<CarPositions>, ()> {
+async fn ask(link: Link) -> Result<Vec<CarPositions>, ()> {
     match link.ask(QUERY).await {
         Ok(body) if body.get("errors").is_none() => {
-            Ok(body.pointer("/data/f1LiveTimingState/Position").and_then(newest))
+            Ok(body.pointer("/data/f1LiveTimingState/Position").map(samples).unwrap_or_default())
         }
         _ => Err(()),
     }
@@ -139,18 +155,19 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn the_newest_sample_counts_and_cars_without_a_signal_are_left_out() {
+    fn samples_come_in_order_and_cars_without_a_signal_are_left_out() {
         let position = json!({ "Position": [
             { "Timestamp": "2025-08-31T14:10:00.500Z", "Entries": { "16": { "Status": "OnTrack", "X": 1500, "Y": 2700, "Z": 5 } } },
             { "Timestamp": "2025-08-31T14:10:00.1840000Z", "Entries": { "16": { "X": 1, "Y": 1 } } },
         ] });
-        let p = newest(&position).unwrap();
-        assert_eq!(p.at % 100_000, 500);
+        let all = samples(&position);
+        assert_eq!(all.iter().map(|p| p.at % 1_000).collect::<Vec<_>>(), [184, 500]);
+        let p = &all[1];
         assert_eq!(p.cars, [CarPosition { number: "16".into(), x: 1500, y: 2700 }]);
 
         let odd = json!({ "Position": [{ "Timestamp": "2025-08-31T14:10:00Z",
             "Entries": { "1": { "X": 0, "Y": 0 }, "4": { "X": "a", "Y": 2 }, "81": { "X": -12.6, "Y": 0 }, "5": null } }] });
-        assert_eq!(newest(&odd).unwrap().cars, [CarPosition { number: "81".into(), x: -13, y: 0 }]);
+        assert_eq!(samples(&odd)[0].cars, [CarPosition { number: "81".into(), x: -13, y: 0 }]);
     }
 
     #[test]
@@ -162,7 +179,7 @@ mod tests {
             json!({ "Position": [{ "Entries": {} }] }),
             json!({ "Position": "x" }),
         ] {
-            assert_eq!(newest(&value), None, "{value}");
+            assert_eq!(samples(&value), [], "{value}");
         }
     }
 }

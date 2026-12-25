@@ -382,6 +382,11 @@ export type QualiCar = {
   minis: [Array<Mini>, Array<Mini>, Array<Mini>],
   /** Best time per sector before the lap in progress: `best_sectors` counts this lap already. */
   toBeat: [number | null, number | null, number | null],
+  /**
+   * Seconds against `to_beat` within the sector he is in now, estimated from the positions
+   * (`lap_delta`); negative = faster.
+   */
+  running: number | null,
   /** The lap completed in the last few seconds. */
   finished: FinishedLap | null,
 };

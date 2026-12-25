@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Mini } from "./coreTypes";
-import { buildFlying } from "./flying";
+import { buildFlying, estimated } from "./flying";
 import type { Quali, QualiCar } from "./quali";
 
 const EMPTY: Mini[] = ["none", "none", "none"];
@@ -9,7 +9,7 @@ function car(n: number, best: number | null, extra: Partial<QualiCar> = {}): Qua
   return {
     number: String(n), tla: `C${n}`, name: `CAR ${n}`, colour: "", position: n, best, sessionBest: best, knockedOut: false,
     phase: "pit", afterOutLap: false, sectors: [null, null], bestSectors: [28, 30, 29], lapMs: null,
-    minis: [[], [], []], toBeat: [28, 30, 29], finished: null, ...extra,
+    minis: [[], [], []], toBeat: [28, 30, 29], running: null, finished: null, ...extra,
   };
 }
 
@@ -33,6 +33,25 @@ describe("laps in progress", () => {
     // 27.8 + 30.1 + 29 = 86.9: P1, 0.6 inside the cut-off of 87.5.
     expect(row).toMatchObject({ place: 1, good: true, finished: false, done: 2 });
     expect(row.margin).toBeCloseTo(0.6, 6);
+  });
+
+  it("runs along within the sector he is in, and over the lap", () => {
+    const rowOf = (extra: Partial<QualiCar>) => buildFlying(quali({ 3: { phase: "lap", afterOutLap: true, ...extra } })).rows[0];
+    expect(rowOf({ sectors: [27.8, null], running: 0.12 }).sectors.map((s) => s.running)).toEqual([null, 0.12, null]);
+    expect(rowOf({ sectors: [27.8, null], running: 0.12 }).total).toBeCloseTo(-0.08, 6);
+    expect(rowOf({ sectors: [27.8, null] }).total).toBeCloseTo(-0.2, 6);
+    expect(rowOf({ running: -0.3 }).total).toBeCloseTo(-0.3, 6);
+    expect(rowOf({}).total).toBeNull();
+    expect(rowOf({ sectors: [27.8, null], toBeat: [null, 30, 29], running: 0.1 }).total).toBeNull();
+  });
+
+  it("shows an estimate with one decimal", () => {
+    expect([-0.12, 0.26, 0.04, -0.04].map(estimated)).toEqual([
+      { text: "~ −0.1", tone: "own" },
+      { text: "~ +0.3", tone: "slower" },
+      { text: "~ 0.0", tone: null },
+      { text: "~ 0.0", tone: null },
+    ]);
   });
 
   it("green is his own best, when someone else is faster", () => {

@@ -461,7 +461,7 @@ export const en = {
   "flying.faster": "{n} faster",
   "flying.slower": "{n} slower",
   "flying.afterS1": "known after S1",
-  "flying.note": "Closest to the finish line first. Behind a sector time: the difference to the driver’s own best sector before this lap. Purple = fastest of everyone, green = own best, yellow = slower, white = where the car is now. Expected = if the driver matches their best remaining sectors.",
+  "flying.note": "Closest to the finish line first. Behind a sector time: the difference to the driver’s own best sector before this lap. Purple = fastest of everyone, green = own best, yellow = slower, white = where the car is now. Expected = if the driver matches their best remaining sectors. ~ = an estimate from the positions of the cars, until the sector time is there.",
   "config.window.flying": "Flying laps",
   "config.window.flying.hint": "Qualifying: every lap in progress, with sector times and whether it will be enough",
   "window.potential": "Potential",

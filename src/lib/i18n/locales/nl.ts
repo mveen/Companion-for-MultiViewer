@@ -460,7 +460,7 @@ export const nl: Record<MessageKey, string> = {
   "flying.faster": "{n} sneller",
   "flying.slower": "{n} langzamer",
   "flying.afterS1": "na S1 bekend",
-  "flying.note": "Wie het dichtst bij de finish is, staat bovenaan. Achter een sectortijd: het verschil met de eigen beste sector van vóór deze ronde. Paars = snelste van allemaal, groen = eigen beste, geel = langzamer, wit = waar de auto nu rijdt. Verwacht = als de coureur zijn beste resterende sectoren evenaart.",
+  "flying.note": "Wie het dichtst bij de finish is, staat bovenaan. Achter een sectortijd: het verschil met de eigen beste sector van vóór deze ronde. Paars = snelste van allemaal, groen = eigen beste, geel = langzamer, wit = waar de auto nu rijdt. Verwacht = als de coureur zijn beste resterende sectoren evenaart. ~ = een schatting uit de posities van de auto’s, tot de sectortijd er is.",
   "config.window.flying": "Snelle rondes",
   "config.window.flying.hint": "Kwalificatie: elke lopende ronde, met sectortijden en of het genoeg wordt",
   "window.potential": "Potentieel",

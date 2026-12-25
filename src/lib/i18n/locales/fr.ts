@@ -461,7 +461,7 @@ export const fr: Record<MessageKey, string> = {
   "flying.faster": "{n} plus vite",
   "flying.slower": "{n} moins vite",
   "flying.afterS1": "connu après S1",
-  "flying.note": "Le plus proche de l’arrivée en premier. Après un temps de secteur : l’écart avec le meilleur secteur du pilote avant ce tour. Violet = le plus rapide de tous, vert = record personnel, jaune = plus lent, blanc = où se trouve la voiture. Prévu = si le pilote égale ses meilleurs secteurs restants.",
+  "flying.note": "Le plus proche de l’arrivée en premier. Après un temps de secteur : l’écart avec le meilleur secteur du pilote avant ce tour. Violet = le plus rapide de tous, vert = record personnel, jaune = plus lent, blanc = où se trouve la voiture. Prévu = si le pilote égale ses meilleurs secteurs restants. ~ = une estimation d’après la position des voitures, en attendant le temps du secteur.",
   "config.window.flying": "Tours lancés",
   "config.window.flying.hint": "Qualifications : chaque tour en cours, avec les temps par secteur et s’il suffira",
   "window.potential": "Potentiel",
