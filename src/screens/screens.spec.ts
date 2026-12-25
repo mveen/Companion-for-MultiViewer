@@ -8,6 +8,8 @@ import { preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cameBack, crashed, flags, onCircuit, practised, quali, race, safetyCar, sync, waiting, type Capture } from "./data";
 import { SUPPORTED_LOCALES } from "../lib/i18n/core";
+import { LINE_MIN_WIDTH, lineHeight, PANEL_MIN_HEIGHT } from "../lib/driverLine";
+import type { PitBoard, PitStop } from "../lib/coreTypes";
 import type { Field } from "../lib/race";
 import { MAP_WINDOW } from "../lib/trackMap";
 import { minSize, type WindowName } from "../lib/windows";
@@ -76,7 +78,7 @@ type Opened = { page: Page; context: BrowserContext; problems: string[] };
 
 async function open(name: string, locale: string, data: Capture, away: unknown = null, settings: object = {}, answers: object = {}): Promise<Opened> {
   const config = windows.find((w) => w.url === `/${name}`)!;
-  const context = await browser.newContext({ viewport: { width: config.width, height: config.height } });
+  const context = await browser.newContext({ viewport: { width: config.width, height: config.height }, screen: { width: 1440, height: 900 } });
   const page = await context.newPage();
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(`error: ${e.message}`));
@@ -295,11 +297,13 @@ it.concurrent("resizes a window while it is being placed, until it is locked", a
   const last = async () => (await calls("set_window_bounds")).at(-1)?.args;
   await page.locator(".handle").last().waitFor();
   expect(await page.locator(".handle").count()).toBe(8);
-  const min = { minW: minSize("driver").width, minH: minSize("driver").height };
+  const min = { minW: minSize("driver").width, minH: PANEL_MIN_HEIGHT };
+  // Once by itself, to see whether the window fits its view.
+  await expect.poll(async () => (await calls("window_bounds")).length).toBe(1);
   await page.mouse.move(width - 5, height - 5);
   await page.mouse.down();
   // The size it starts from has to come back from the core.
-  await expect.poll(async () => (await calls("window_bounds")).length).toBe(1);
+  await expect.poll(async () => (await calls("window_bounds")).length).toBe(2);
   await page.mouse.move(width + 35, height + 15);
   await expect.poll(last).toEqual({ x: 0, y: 0, w: width + 40, h: height + 20, ...min });
   await page.mouse.up();
@@ -445,6 +449,110 @@ describe("the phone in the windows on the Mac", () => {
     await page.evaluate(() => (window as unknown as FakeWindow).__emit("director-remote", { hold: true }));
     await page.getByRole("button", { name: "Release" }).waitFor();
     await expect.poll(told).toMatchObject({ held: true });
+    await check(opened);
+  });
+});
+
+describe("My driver as a line over the video", () => {
+  const send = (page: Page, name: string, payload: unknown) =>
+    page.evaluate(([n, p]) => (window as unknown as FakeWindow).__emit(n as string, p), [name, payload] as const);
+  const openLine = async (locale: string, data: Capture, width: number, answers: object = {}) => {
+    const opened = await open("driver", locale, data, null, { driverViews: ["line"] }, answers);
+    await opened.page.setViewportSize({ width, height: lineHeight(width) });
+    await opened.page.locator(".who").waitFor();
+    return opened;
+  };
+  const field = race.shared.field as Field;
+  const me = field.cars.find((c) => c.number === "44")!;
+  const other = field.cars.find((c) => c.position === me.position - 1)!;
+  const tag = ({ number, tla, colour }: { number: string; tla: string; colour: string }) => ({ number, tla, colour });
+  const pass = { id: "pass", at: race.at, lap: field.lap, tag: "overtake", text: "", detected: true, drivers: [tag(me), tag(other)], position: other.position };
+  const penalty = { utc: "", lap: field.lap, message: "5 SECOND TIME PENALTY FOR CAR 44 (HAM)", kind: "timePenalty", drivers: [tag(me)] };
+
+  it.concurrent("takes the size of a line when it opens as large as a panel", async ({ expect }) => {
+    const opened = await open("driver", "en", race, null, { driverViews: ["line"] });
+    const sizes = () => opened.page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "set_window_bounds").map((c) => c.args));
+    await expect.poll(sizes).toMatchObject([{ w: 640, h: lineHeight(640) }]);
+    await check(opened);
+  });
+
+  it.concurrent.for(SUPPORTED_LOCALES)("shows everything within the window, wide and narrow (%s)", async (locale, { expect }) => {
+    for (const width of [LINE_MIN_WIDTH, 330, 400, 560, 640, 900, 1300]) {
+      const opened = await openLine(locale, race, width);
+      const { page } = opened;
+      await send(page, "moments", [...(race.shared.moments as unknown[]), pass]);
+      await page.locator(".news").waitFor();
+      await page.evaluate(async () => void (await document.fonts.ready));
+      const cut = await page.evaluate(() =>
+        [...document.querySelectorAll(".bar, .cell, .cell *")]
+          .filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && !e.matches(".name"))
+          .map((e) => `${e.className}: ${e.textContent}`),
+      );
+      expect(cut, String(width)).toEqual([]);
+      const boxes = await page.locator(".bar").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().bottom <= innerHeight && b.getBoundingClientRect().right <= innerWidth));
+      expect(boxes, String(width)).toEqual([true, true]);
+      await check(opened);
+    }
+  });
+
+  it.concurrent("shows an overtake for a moment", async ({ expect }) => {
+    const opened = await openLine("en", race, 800);
+    const { page } = opened;
+    expect(await page.locator(".news").count()).toBe(0);
+    await send(page, "moments", [...(race.shared.moments as unknown[]), pass]);
+    await page.getByText(`HAM passes ${other.tla} for P${other.position}`).waitFor();
+    await page.clock.fastForward(6500);
+    await expect.poll(() => page.locator(".news").count()).toBe(0);
+    await check(opened);
+  });
+
+  it.concurrent("shows a pit stop for as long as it takes, and then what it cost", async ({ expect }) => {
+    const opened = await openLine("en", race, 800);
+    const { page } = opened;
+    const board = race.shared.pits as PitBoard;
+    const stop: PitStop = {
+      ...tag(me), id: "own", name: me.name, lap: 12, at: race.at, pitLane: null, official: false, stationary: null, compoundBefore: "MEDIUM", ageBefore: 12,
+      compoundAfter: "", newAfter: null, positionBefore: 4, positionAfter: null, gapBefore: 10, neutralised: false, stage: "inLane", loss: null, pitLaneStart: false, penalty: null,
+    };
+    await send(page, "pits", { ...board, stops: [...board.stops, stop], now: race.at + 14_200 });
+    await page.getByText("In the pits · 14 s").waitFor();
+    await page.getByText(/^rejoins around P\d+/).waitFor();
+    await page.clock.fastForward(9000);
+    expect(await page.locator(".news").count()).toBe(1);
+    await send(page, "pits", { ...board, stops: [...board.stops, { ...stop, stage: "outLap", pitLane: 22.1, official: true }], now: null });
+    await page.getByText("22.1 s").waitFor();
+    await page.getByText(`P4 → P${me.position}`).waitFor();
+    await page.clock.fastForward(6500);
+    await expect.poll(() => page.locator(".news").count()).toBe(0);
+    await check(opened);
+  });
+
+  it.concurrent.each([false, true])("leaves the Safety Car and penalties to the race control window when that is open (%s)", async (racecontrol) => {
+    const opened = await openLine("en", race, 800, { overlay_visibility: { driver1: true, racecontrol } });
+    const { page } = opened;
+    await page.waitForTimeout(100);
+    await send(page, "raceControl", penalty);
+    if (racecontrol) await page.waitForTimeout(200);
+    else await page.getByText("5 s penalty").waitFor();
+    expect(await page.locator(".news").count()).toBe(racecontrol ? 0 : 1);
+    await page.clock.fastForward(6500);
+    await send(page, "field", safetyCar.shared.field);
+    await send(page, "pits", safetyCar.shared.pits);
+    await send(page, "snapshot", safetyCar.shared.snapshot);
+    if (racecontrol) await page.waitForTimeout(200);
+    else await page.getByText(/Stop now: P5 → P\d+/).waitFor();
+    expect(await page.locator(".news").count()).toBe(racecontrol ? 0 : 1);
+    await check(opened);
+  });
+
+  it.concurrent("is chosen per window, which then can be placed", async ({ expect }) => {
+    const opened = await open("config", "en", race, null, {}, { overlay_visibility: { driver1: true } });
+    const { page } = opened;
+    await page.locator("#tile-driver .pick").click();
+    await page.getByLabel("Show as: My driver 1").selectOption("line");
+    const calls = () => page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "set_placing").map((c) => c.args));
+    await expect.poll(calls).toEqual([{ label: "driver1", placing: true }]);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings")!).driverViews)).toEqual(["line", "panel", "panel", "panel"]);
     await check(opened);
   });
 });
@@ -614,7 +722,7 @@ describe("the configuration window", () => {
     await pitLoss.press("ArrowDown");
     expect((await saved()).pitLoss).toBe(39.5);
     await page.locator("#tile-driver .pick").click();
-    await page.locator("#details select").nth(1).selectOption("16");
+    await page.locator("#details select").nth(2).selectOption("16");
     expect((await saved()).drivers).toEqual(["44", "16", "", ""]);
     await page.getByRole("button", { name: "Dark" }).click();
     expect((await saved()).appearance).toBe("dark");

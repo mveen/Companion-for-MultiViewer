@@ -4,6 +4,7 @@
 // ends up in it by itself; the type of SETTINGS asks for a decision about each one.
 // Pure functions; ProblemReport.svelte shows and copies the text. The report is in English,
 // whatever the language of the app, for whoever reads the issue.
+import { DRIVER_VIEWS } from "./driverLine";
 import type { BuildInfo } from "./buildInfo";
 import { versionLabel } from "./buildInfo";
 import { PROFILE_KINDS, readDataIssues, readSessionType, tileState } from "./configView";
@@ -61,6 +62,7 @@ const SETTINGS: { [K in keyof Settings]: (value: Settings[K]) => string } = {
   syncLead: (v) => (SCREEN_TITLES.includes(v) ? v : "another screen"),
   jumpSeconds: number,
   drivers: (v) => `${v.filter(Boolean).length} chosen`,
+  driverViews: (v) => v.map(oneOf(DRIVER_VIEWS)).join(", "),
   battle: (v) => changed(v, DEFAULT_SETTINGS.battle, number),
   qualiRows: number,
   qualiLapBars: onOff,

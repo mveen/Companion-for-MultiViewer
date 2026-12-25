@@ -56,6 +56,9 @@ restart**, and only when it is signed with the project's own key.
 - **My driver** (up to four windows): position, tyres and wear, gaps, penalties and messages of the driver you choose.
   During a pit stop it shows the time in the pit lane and where the car should rejoin; under a Safety Car or VSC whether
   a stop now would cost places. It also compares the race with the long runs in practice.
+  In the settings, **Line** makes a window one line over the video: position, tyre and the gaps ahead and behind, with a
+  pit stop, overtake, Safety Car or penalty below it for a moment. With **Race control message** open, the line leaves
+  Safety Cars and penalties to that window. The same driver can be a line and a panel at once.
 - **Battle radar**: the fights now and the fights coming, with rules you can adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying lap can still change that.
   **Show flying laps as a bar** in its settings adds their mini sectors, also of drivers higher up.
@@ -73,7 +76,7 @@ restart**, and only when it is signed with the project's own key.
 
 Click a name and that driver lights up in every window: a strip in his team colour, or a line under his name in a row
 about others. **My driver** shows him too, until you click him again or press **✕ Clicked** there. If no My driver window
-is open, one opens for you to place. With more of them, the first one changes, unless one shows him already. In Moments and
+is open, one opens for you to place. With more of them, the first one changes, unless one shows him already; a line only when no panel is open. In Moments and
 in the table of Long runs a click does something else, so there he only lights up.
 
 ### Pit stops
