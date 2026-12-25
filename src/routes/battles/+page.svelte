@@ -118,7 +118,7 @@
     padding-left: 0.9em;
   }
   .cars {
-    width: 40%;
+    width: 36%;
     white-space: normal;
   }
   .pos {
