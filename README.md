@@ -44,7 +44,7 @@ Open only the ones you need, put them where you like, and save the arrangement.
 - **Sector overview**: the flags on the real shape of the circuit, with your drivers on it, or as a
   small row of blocks.
 - **Crash detection**: the driver’s name as soon as a car stops. Companion watches the cars itself,
-  so it does not wait for a message.
+  so it usually does not wait for a message.
 - **Rain radar**: rain at the circuit for the last 10 minutes and the next hour, and the outlook for
   three hours.
 
