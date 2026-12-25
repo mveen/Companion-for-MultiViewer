@@ -91,9 +91,9 @@ class Core {
     return this.run(() => invoke("bring_window_here", { label }));
   }
 
-  /** "Always on top" of the configuration window itself: the same choice as in the menu. */
-  setOnTop(on: boolean) {
-    return this.run(() => invoke("set_on_top", { label: "config", on }));
+  /** "Always on top" of a window, normally the configuration window itself: the same choice as in the menu. */
+  setOnTop(on: boolean, label: WindowLabel | "config" = "config") {
+    return this.run(() => invoke("set_on_top", { label, on }));
   }
 
   /** `skip`: windows that "open" leaves closed, next to the driver windows without a driver. */
