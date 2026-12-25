@@ -40,6 +40,8 @@
   /** The window changes its size too, so an open one is there to be placed. */
   function setView(slot: number, label: DriverLabel, view: DriverView) {
     settings.update({ driverViews: settings.value.driverViews.map((v, i) => (i === slot ? view : v)) });
+    // A line belongs over the video; as a panel this window may have been set to go behind others.
+    if (view === "line" && core.onTop[label] === false) void core.setOnTop(true, label);
     if (core.visible[label]) void core.place(label);
   }
 </script>

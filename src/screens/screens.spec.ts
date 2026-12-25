@@ -549,13 +549,14 @@ describe("My driver as a line over the video", () => {
     await check(opened);
   });
 
-  it.concurrent("is chosen per window, which then can be placed", async ({ expect }) => {
-    const opened = await open("config", "en", race, null, {}, { overlay_visibility: { driver1: true } });
+  it.concurrent("is chosen per window, which then stays on top and can be placed", async ({ expect }) => {
+    const opened = await open("config", "en", race, null, {}, { overlay_visibility: { driver1: true }, on_top_state: { driver1: false }, set_on_top: null });
     const { page } = opened;
     await page.locator("#tile-driver .pick").click();
     await page.getByLabel("Show as: My driver 1").selectOption("line");
-    const calls = () => page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "set_placing").map((c) => c.args));
-    await expect.poll(calls).toEqual([{ label: "driver1", placing: true }]);
+    const calls = (command: string) => page.evaluate((name) => (window as unknown as FakeWindow).__calls.filter((c) => c.command === name).map((c) => c.args), command);
+    await expect.poll(() => calls("set_placing")).toEqual([{ label: "driver1", placing: true }]);
+    expect(await calls("set_on_top")).toEqual([{ label: "driver1", on: true }]);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("companion.settings")!).driverViews)).toEqual(["line", "panel", "panel", "panel"]);
     await check(opened);
   });
