@@ -27,6 +27,8 @@
 //!   its telemetry has been frozen for that long too, that is an alert. If a yellow flag has
 //!   just come out, `STILL_CAUTION_MS` is already enough. The position alone is not enough:
 //!   it can stall by itself while the car is driving.
+//! - If the car sends nothing any more, its position is made up and may keep moving (Räikkönen,
+//!   Abu Dhabi 2018). Then a yellow flag is enough, after `LOST_MS` (`Motion::Lost`, races only).
 //!
 //! This file makes the decision (`CrashDetector::update`). Around it:
 //! - `reading`: gets cars, speeds and drivers from the MultiViewer data.
@@ -61,7 +63,7 @@ pub const SAMPLES_TO_RECOVER: u32 = 4;
 pub const START_GRACE_MS: u64 = 10_000;
 /// A jump in measurement time larger than this (seconds) is rewinding or fast-forwarding.
 pub const SEEK_JUMP_SECS: f64 = 10.0;
-/// If more cars freeze at the same time, only `STILL_MS` applies.
+/// If more cars freeze or lose their signal at the same time, only `STILL_MS` applies.
 const MAX_CONFIRMED: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +165,8 @@ pub struct CrashDetector {
     /// (track time in ms).
     track_code: Option<String>,
     caution_at: Option<i64>,
+    /// When a moving car last came back after a while without a signal (track time in ms).
+    dropout_at: Option<i64>,
 }
 
 impl Default for CrashDetector {
@@ -195,6 +199,7 @@ impl CrashDetector {
             telemetry: HashMap::new(),
             track_code: None,
             caution_at: None,
+            dropout_at: None,
         }
     }
 
@@ -220,6 +225,7 @@ impl CrashDetector {
         self.telemetry.clear();
         self.track_code = None;
         self.caution_at = None;
+        self.dropout_at = None;
     }
 
     /// The same, after a time we did not see: a car first has to drive before it can be reported.
@@ -371,6 +377,7 @@ impl CrashDetector {
             .collect();
         let count = |wanted: Motion| motions.values().filter(|m| **m == wanted).count();
         let (stuck, confirmed) = (count(Motion::Stuck), count(Motion::Confirmed));
+        let few_lost = is_race && self.recently_lost(now_track) <= MAX_CONFIRMED;
         let feed_hangs = stuck >= 5 || (stuck >= 2 && stuck * 2 >= motions.len());
 
         let is_race_session = is_race;
@@ -401,8 +408,9 @@ impl CrashDetector {
             }
 
             let motion = motions.get(&driver.number).copied().unwrap_or(Motion::Unknown);
-            let stuck =
-                !feed_hangs && (motion == Motion::Stuck || (motion == Motion::Confirmed && confirmed <= MAX_CONFIRMED));
+            let stuck = !feed_hangs
+                && (motion == Motion::Stuck || (motion == Motion::Confirmed && confirmed <= MAX_CONFIRMED))
+                || motion == Motion::Lost && few_lost;
             let weird = stuck || rpm == Some(0.0) || speed <= limit;
             if weird {
                 track.ok = 0;

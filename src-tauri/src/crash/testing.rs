@@ -14,10 +14,12 @@ pub(super) struct Car {
     pub(super) pit_out: bool,
     pub(super) retired: bool,
     pub(super) stopped: bool,
+    /// Sends nothing any more: throttle and brake on 104.
+    pub(super) lost: bool,
 }
 
 pub(super) fn car(num: &'static str, speed: f64) -> Car {
-    Car { num, rpm: 10_500.0, speed, in_pit: false, pit_out: false, retired: false, stopped: false }
+    Car { num, rpm: 10_500.0, speed, in_pit: false, pit_out: false, retired: false, stopped: false, lost: false }
 }
 
 pub(super) fn driver_list(cars: &[Car]) -> Value {
@@ -53,7 +55,11 @@ pub(super) fn state_with_messages(
     let mut channels = serde_json::Map::new();
     let mut lines = serde_json::Map::new();
     for c in cars {
-        channels.insert(c.num.to_string(), json!({ "Channels": { "0": c.rpm, "2": c.speed, "3": 5 } }));
+        let pedal = if c.lost { 104 } else { 0 };
+        channels.insert(
+            c.num.to_string(),
+            json!({ "Channels": { "0": c.rpm, "2": c.speed, "3": 5, "4": pedal, "5": pedal } }),
+        );
         lines.insert(
             c.num.to_string(),
             json!({ "InPit": c.in_pit, "PitOut": c.pit_out,
