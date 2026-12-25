@@ -1,7 +1,7 @@
 //! Whether a car really stands still, from its position and frozen telemetry together. After a hard
 //! impact the telemetry can keep giving the old speed.
 
-use super::reading::channel;
+use super::reading::{SPEED_LIMIT_RACE, channel};
 use super::{CrashDetector, SEEK_JUMP_SECS, utc_millis};
 use crate::model::{RaceControlMessage, messages};
 use crate::positions::CarPositions;
@@ -29,6 +29,22 @@ const PLACE_STEP_MS: i64 = 400;
 /// If the positions are further behind the telemetry than this, we do not use them.
 const POSITION_LAG_MS: i64 = 5_000;
 
+/// Throttle and brake go from 0 to 100; both on this value means that the car no longer sends anything.
+/// Its position is then made up: Räikkönen (Abu Dhabi 2018) kept driving round for 20 seconds
+/// after he had stopped.
+const NO_SIGNAL: f64 = 104.0;
+/// Without a signal a car is reported once this has lasted this long and a yellow flag has come out.
+/// The three below keep signal loss of moving cars out: no false alert in 120 races and sprints of
+/// 2023 to 2026 (OpenF1).
+pub(super) const LOST_MS: i64 = 10_000;
+/// That flag must come within this time of losing the signal: Russell (Bahrain 2025) drove on for
+/// half an hour without one.
+const LOST_CAUTION_MS: i64 = 60_000;
+/// A moving car that was without a signal for `DROPOUT_MS` and came back: for `DROPOUT_MEMORY_MS` a
+/// lost signal then says nothing (China 2026: the whole field, all race long).
+const DROPOUT_MS: i64 = 5_000;
+const DROPOUT_MEMORY_MS: i64 = 600_000;
+
 /// Where a car is and since when it has been (almost) standing still there (track time in ms).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Place {
@@ -47,6 +63,8 @@ pub(super) struct Place {
 pub(super) struct Telemetry {
     speed: f64,
     rpm: Option<f64>,
+    /// The car sends nothing any more (`NO_SIGNAL`).
+    lost: bool,
     since: i64,
 }
 
@@ -62,6 +80,8 @@ pub(super) enum Motion {
     Confirmed,
     /// Is standing still while the telemetry has been frozen for a long time too.
     Stuck,
+    /// The signal is gone and a yellow flag has come out: the position says nothing.
+    Lost,
 }
 
 impl CrashDetector {
@@ -94,9 +114,14 @@ impl CrashDetector {
                 continue;
             };
             let rpm = channel(cars, number, 0);
-            let known = self.telemetry.entry(number.clone()).or_insert(Telemetry { speed, rpm, since: now });
-            if known.speed != speed || known.rpm != rpm {
-                *known = Telemetry { speed, rpm, since: now };
+            let lost = [4, 5].iter().all(|&pedal| channel(cars, number, pedal) == Some(NO_SIGNAL));
+            let fresh = Telemetry { speed, rpm, lost, since: now };
+            let known = self.telemetry.entry(number.clone()).or_insert(fresh);
+            if known.speed != speed || known.rpm != rpm || known.lost != lost {
+                if known.lost && known.speed > SPEED_LIMIT_RACE && now - known.since >= DROPOUT_MS {
+                    self.dropout_at = Some(now);
+                }
+                *known = fresh;
             }
         }
     }
@@ -115,7 +140,31 @@ impl CrashDetector {
         self.caution_at = self.caution_at.max(flagged).max(changed.then_some(now));
     }
 
+    /// The number of cars that lost their signal just now, while driving.
+    pub(super) fn recently_lost(&self, now: Option<i64>) -> usize {
+        let Some(now) = now else { return 0 };
+        let recent = STILL_CAUTION_MS..=LOST_CAUTION_MS;
+        self.telemetry
+            .values()
+            .filter(|t| t.lost && t.speed > SPEED_LIMIT_RACE && recent.contains(&(now - t.since)))
+            .count()
+    }
+
+    /// The signal has been gone for a while, and a yellow flag came out around that time.
+    fn lost_under_yellow(&self, telemetry: &Telemetry, now: i64) -> bool {
+        let around = telemetry.since - CAUTION_BEFORE_MS..=telemetry.since + LOST_CAUTION_MS;
+        telemetry.lost
+            && now - telemetry.since >= LOST_MS
+            && self.caution_at.is_some_and(|at| around.contains(&at))
+            && self.dropout_at.is_none_or(|at| now - at > DROPOUT_MEMORY_MS)
+    }
+
     pub(super) fn motion(&self, number: &str, now: Option<i64>) -> Motion {
+        if let (Some(telemetry), Some(now)) = (self.telemetry.get(number), now)
+            && self.lost_under_yellow(telemetry, now)
+        {
+            return Motion::Lost;
+        }
         let (Some(place), Some(telemetry), Some(now)) = (self.places.get(number), self.telemetry.get(number), now)
         else {
             return Motion::Unknown;
@@ -299,6 +348,70 @@ mod tests {
                 cars.iter().enumerate().map(|(i, c)| (c.num, if i < 3 { x } else { s as i32 * 600 }, 0)).collect();
             assert!(second(&mut rig, &cars, &places).is_empty(), "{s}");
         }
+    }
+
+    /// Räikkönen, Abu Dhabi 2018: without a signal his position keeps driving round. `lost` cars lose
+    /// their signal at second 0, the yellow flag comes at `flag`. Gives the seconds with an alert.
+    fn lost_signal(rig: &mut Rig, lost: &[&'static str], flag: u32, seconds: u32) -> Vec<u32> {
+        let mut reported = Vec::new();
+        for s in 0..seconds {
+            if s == flag {
+                let message = yellow(rig);
+                rig.messages.push(message);
+            }
+            let cars: Vec<Car> =
+                ["1", "7", "8", "9", "44"]
+                    .iter()
+                    .map(|n| {
+                        if lost.contains(n) { Car { rpm: 8_717.0, lost: true, ..car(n, 120.0) } } else { driving(n, s) }
+                    })
+                    .collect();
+            let places: Vec<_> = cars.iter().map(|c| (c.num, s as i32 * 600, 0)).collect();
+            if !second(rig, &cars, &places).is_empty() {
+                reported.push(s);
+            }
+        }
+        reported
+    }
+
+    #[test]
+    fn a_lost_signal_under_yellow_is_reported_while_the_position_keeps_moving() {
+        let mut rig = Rig::race();
+        lost_signal(&mut rig, &[], 99, 5);
+        // The flag came 21 seconds after the signal was lost.
+        let reported = lost_signal(&mut rig, &["7"], 21, 45);
+        assert_eq!(reported, (21..45).collect::<Vec<_>>());
+        assert_eq!(rig.det.alerts()[0].number, "7");
+        assert!(rig.det.is_standing("7"));
+        // With the flag at once, we wait until signal loss is less likely.
+        let mut rig = Rig::race();
+        lost_signal(&mut rig, &[], 99, 5);
+        assert!(matches!(lost_signal(&mut rig, &["7"], 1, 20)[0], 9..=11));
+    }
+
+    #[test]
+    fn a_lost_signal_alone_is_no_crash() {
+        // Russell, Bahrain 2025: half an hour without a signal, but no flag. Nor does a much later one count.
+        for flag in [999, 70] {
+            let mut rig = Rig::race();
+            assert!(lost_signal(&mut rig, &["7"], flag, 90).is_empty(), "{flag}");
+        }
+        // More cars at once: the connection falters.
+        let mut rig = Rig::race();
+        assert!(lost_signal(&mut rig, &["7", "8", "9"], 3, 30).is_empty());
+        // Only races have been checked.
+        let mut rig = Rig::new("Started", "Qualifying", "1");
+        lost_signal(&mut rig, &[], 999, 15);
+        assert!(lost_signal(&mut rig, &["7"], 3, 30).is_empty());
+    }
+
+    #[test]
+    fn a_lost_signal_says_nothing_if_moving_cars_lose_it_too() {
+        // China 2026: cars came back after 5 to 20 seconds, all race long.
+        let mut rig = Rig::race();
+        lost_signal(&mut rig, &["8"], 999, 8);
+        lost_signal(&mut rig, &[], 999, 5);
+        assert!(lost_signal(&mut rig, &["7"], 3, 30).is_empty());
     }
 
     #[test]
