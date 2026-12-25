@@ -38,7 +38,7 @@ export const WINDOWS = [
   { name: "pits", min: { width: 360, height: 200 }, group: "battles", usefulIn: ["race"] },
   { name: "tyres", min: { width: 420, height: 160 }, group: "battles", usefulIn: ["race", "practice"] },
   { name: "crossover", min: { width: 440, height: 200 }, group: "battles", usefulIn: ALL },
-  { name: "driver", min: { width: 260, height: 280 }, group: "drivers", usefulIn: ALL },
+  { name: "driver", min: { width: 260, height: 74 }, group: "drivers", usefulIn: ALL },
   { name: "longruns", min: { width: 480, height: 300 }, group: "drivers", usefulIn: ["practice"] },
   { name: "quali", min: { width: 420, height: 160 }, group: "drivers", usefulIn: ["qualifying"] },
   { name: "flying", min: { width: 560, height: 130 }, group: "drivers", usefulIn: ["qualifying"] },

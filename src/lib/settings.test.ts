@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { DriverView } from "./driverLine";
 import {
   CRASH_SECONDS_MAX,
   CRASH_SECONDS_MIN,
@@ -11,7 +12,7 @@ import {
 
 describe("normalizeSettings", () => {
   it("keeps valid values", () => {
-    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, qualiLapBars: true, pitLoss: 23.5, pitDriver: "16", scLossShare: 50, vscLossShare: 70, pitLossOwn: { "39": { normal: 24.5, vsc: 15 } }, textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, pauseAll: "", back: "Super+Shift+KeyJ" }, skipLeadIn: 45, directorTriggers: { stopped: false, start: true, pit: false, pitExit: true, lastLap: false, quali: false, teammates: true, battle: true, lapping: false, rain: true, quiet: true }, tyresShowRule: false, sectorsView: "circuit" as const, sectorsDrivers: "all" as const, sectorsTurn: { "46": 165 }, lights: { ...DEFAULT_SETTINGS.lights, enabled: true, group: "g-1", base: { kind: "scene" as const, id: "s-1", smart: false } } };
+    const s = { raceControlDisplaySeconds: 7, raceControlShowLap: true, crashDisplaySeconds: 45, radarCircuit: 10, radarRangeKm: 150 as const, syncEnabled: false, syncLead: "INTERNATIONAL", jumpSeconds: 30, drivers: ["1", "", "44", ""], driverViews: ["line", "panel", "panel", "line"] as DriverView[], battle: { ...DEFAULT_SETTINGS.battle, nowGap: 0.8 }, qualiRows: 6, qualiLapBars: true, pitLoss: 23.5, pitDriver: "16", scLossShare: 50, vscLossShare: 70, pitLossOwn: { "39": { normal: 24.5, vsc: 15 } }, textSize: 18, textFollowsWindow: { ...DEFAULT_SETTINGS.textFollowsWindow, driver: true, quali: false }, appearance: "light" as const, autoProfile: false, checkUpdates: false, shortcuts: { ...DEFAULT_SETTINGS.shortcuts, pauseAll: "", back: "Super+Shift+KeyJ" }, skipLeadIn: 45, directorTriggers: { stopped: false, start: true, pit: false, pitExit: true, lastLap: false, quali: false, teammates: true, battle: true, lapping: false, rain: true, quiet: true }, tyresShowRule: false, sectorsView: "circuit" as const, sectorsDrivers: "all" as const, sectorsTurn: { "46": 165 }, lights: { ...DEFAULT_SETTINGS.lights, enabled: true, group: "g-1", base: { kind: "scene" as const, id: "s-1", smart: false } } };
     expect(normalizeSettings(s)).toEqual(s);
   });
 
@@ -19,6 +20,11 @@ describe("normalizeSettings", () => {
     const turn = (sectorsTurn: unknown) => normalizeSettings({ sectorsTurn }).sectorsTurn;
     expect(turn({ "46": 12.4, "55": 0, "7": 400, "39": -999, "9": "x", bad: 5 })).toEqual({ "46": 12, "7": 180, "39": -180 });
     expect(turn(null)).toEqual({});
+  });
+
+  it("shows a driver as a panel unless a line was chosen", () => {
+    expect(normalizeSettings({}).driverViews).toEqual(["panel", "panel", "panel", "panel"]);
+    expect(normalizeSettings({ driverViews: ["line", "map", 3] }).driverViews).toEqual(["line", "panel", "panel", "panel"]);
   });
 
   it("falls back to blocks and my drivers in the sector overview", () => {

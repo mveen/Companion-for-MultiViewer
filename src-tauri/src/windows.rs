@@ -19,10 +19,10 @@ const WINDOWS: [(&str, f64, f64); 19] = [
     ("longruns", 480.0, 300.0),
     ("crossover", 440.0, 200.0),
     ("director", 360.0, 300.0),
-    ("driver1", 260.0, 280.0),
-    ("driver2", 260.0, 280.0),
-    ("driver3", 260.0, 280.0),
-    ("driver4", 260.0, 280.0),
+    ("driver1", 260.0, 74.0),
+    ("driver2", 260.0, 74.0),
+    ("driver3", 260.0, 74.0),
+    ("driver4", 260.0, 74.0),
 ];
 
 /// Labels of the overlay windows.
@@ -85,7 +85,7 @@ mod tests {
     #[test]
     fn every_overlay_has_its_smallest_size() {
         assert_eq!(min_size("racecontrol"), (200.0, 28.0));
-        assert_eq!(min_size("driver4"), (260.0, 280.0));
+        assert_eq!(min_size("driver4"), (260.0, 74.0));
         assert_eq!(min_size("unknown"), (200.0, 120.0));
     }
 

@@ -2,9 +2,10 @@
   // The page of one window: what it is, whether it is open, and its settings.
   import { fitsFilter, type WindowFilter } from "../configView";
   import { BRING_ICON, MOVE_ICON, TILE_ICONS } from "../configIcons";
+  import { DRIVER_VIEWS, type DriverView } from "../driverLine";
   import { i18n } from "../i18n/i18n.svelte";
   import { settings } from "../settings.svelte";
-  import { usefulIn, type WindowName } from "../windows";
+  import { usefulIn, type DriverLabel, type WindowName } from "../windows";
   import { core } from "./core.svelte";
   import DriverSelect from "./DriverSelect.svelte";
   import Icon from "./Icon.svelte";
@@ -34,6 +35,12 @@
 
   function setDriver(slot: number, number: string) {
     settings.update({ drivers: settings.value.drivers.map((n, i) => (i === slot ? number : n)) });
+  }
+
+  /** The window changes its size too, so an open one is there to be placed. */
+  function setView(slot: number, label: DriverLabel, view: DriverView) {
+    settings.update({ driverViews: settings.value.driverViews.map((v, i) => (i === slot ? view : v)) });
+    if (core.visible[label]) void core.place(label);
   }
 </script>
 
@@ -65,6 +72,15 @@
           <span id="s-{label}" class="slot">{i18n.t("config.driverSlot", { n: slot + 1 })}</span>
           <div class="inline">
             <DriverSelect value={number} labelledby={`s-${label}`} none={i18n.t("config.noDriver")} onchange={(n) => setDriver(slot, n)} />
+            <div class="select">
+              <select
+                aria-label={`${i18n.t("config.driverView")}: ${i18n.t("config.window.driver")} ${slot + 1}`}
+                value={settings.value.driverViews[slot]}
+                onchange={(e) => setView(slot, label, DRIVER_VIEWS.find((v) => v === e.currentTarget.value) ?? "panel")}
+              >
+                {#each DRIVER_VIEWS as v (v)}<option value={v}>{i18n.t(`config.driverView.${v}`)}</option>{/each}
+              </select>
+            </div>
             {#if core.visible[label]}
               <button class="ghost icon" aria-label={`${i18n.t("config.bringHere")}: ${i18n.t("config.window.driver")} ${slot + 1}`} title={`${i18n.t("config.bringHere")}: ${i18n.t("config.bringHere.hint")}`} onclick={() => core.bringHere(label)}><Icon d={BRING_ICON} size={18} /></button>
               <button class={["ghost icon", { active: core.placing.includes(label) }]} aria-label={`${i18n.t("config.move")}: ${i18n.t("config.window.driver")} ${slot + 1}`} title={i18n.t("config.move")} onclick={() => core.place(label)}><Icon d={MOVE_ICON} size={18} /></button>
@@ -79,6 +95,7 @@
           </div>
         </div>
       {/each}
+      <p class="muted note">{i18n.t("config.driverView.note")}</p>
     {:else}
       <div class="row">
         {#if core.visible[name]}
@@ -131,6 +148,9 @@
     font-size: 13px;
     color: var(--c-warn-text);
     background: var(--c-warn-bg);
+  }
+  .note {
+    padding: 10px 0 14px;
   }
   .row > .slot {
     flex: none;

@@ -3,6 +3,7 @@
 
 import { DEFAULT_TRIGGERS, normalizeTriggers, type Triggers } from "./director";
 import { DEFAULT_LIGHTS, normalizeLights, type LightsSettings } from "./lights";
+import { DRIVER_VIEWS, type DriverView } from "./driverLine";
 import type { BattleRules } from "./race";
 import { circuitByKey, type CircuitChoice } from "./radar/circuits";
 import { RANGES_KM, type RangeKm } from "./radar/geo";
@@ -30,6 +31,8 @@ export type Settings = {
   jumpSeconds: number;
   /** Racing number per "my driver" window; empty = not chosen. */
   drivers: string[];
+  /** The look of each "my driver" window: everything about him, or one line over the video. */
+  driverViews: DriverView[];
   battle: BattleRules;
   /** Knockout board: rows shown above and below the cut-off line. */
   qualiRows: number;
@@ -155,6 +158,7 @@ export const DEFAULT_SETTINGS: Settings = {
   syncLead: "F1 LIVE",
   jumpSeconds: 15,
   drivers: ["", "", "", ""],
+  driverViews: ["panel", "panel", "panel", "panel"],
   battle: {
     nowGap: 1.0,
     dropGap: 1.5,
@@ -246,6 +250,10 @@ export function normalizeSettings(raw: unknown): Settings {
     drivers: Array.from({ length: DRIVER_SLOTS }, (_, i) => {
       const number = Array.isArray(input.drivers) ? input.drivers[i] : "";
       return typeof number === "string" && /^\d{1,3}$/.test(number) ? number : "";
+    }),
+    driverViews: Array.from({ length: DRIVER_SLOTS }, (_, i) => {
+      const view: unknown = Array.isArray(input.driverViews) ? input.driverViews[i] : undefined;
+      return DRIVER_VIEWS.find((v) => v === view) ?? "panel";
     }),
     battle: battleRules(input.battle),
     qualiRows: clampInt(input.qualiRows, QUALI_ROWS_MIN, QUALI_ROWS_MAX, DEFAULT_SETTINGS.qualiRows),

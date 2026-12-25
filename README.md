@@ -67,7 +67,7 @@ Open only the ones you need, put them where you like, and save the arrangement.
 
 ### Drivers and pace
 
-- **My driver**: position, gaps, tyres, penalties and messages of your favourite; up to four at once.
+- **My driver**: position, gaps, tyres, penalties and messages of your favourite; up to four at once, each as a panel or as one line over the video.
 - **Long runs**: the race simulations hidden in free practice.
 - **Knockout board**: in qualifying, who is out, and who can still save themselves.
 - **Flying laps**: every qualifying lap in progress, with sector times, and whether it will be enough.

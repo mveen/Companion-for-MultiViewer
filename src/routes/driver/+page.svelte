@@ -4,6 +4,8 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
   import { clickedSlot } from "../../lib/clicked";
+  import DriverLine from "../../lib/DriverLine.svelte";
+  import { fitView, LINE_MIN_WIDTH, PANEL_MIN_HEIGHT } from "../../lib/driverLine";
   import { clickDriver, driverName } from "../../lib/driverName";
   import { penaltyText, trendText } from "../../lib/driverText";
   import { listenAll } from "../../lib/events";
@@ -15,6 +17,7 @@
   import { currentStop, rejoinAfterEntry, type Rejoin } from "../../lib/pits";
   import { placeWithPenalties } from "../../lib/penalties";
   import { momentText } from "../../lib/missed";
+  import { isPlacing } from "../../lib/placing";
   import { closingRate, isNeutralised, messagesFor, openPenalties, seconds } from "../../lib/race";
   import { readableColour } from "../../lib/rcm";
   import { settings } from "../../lib/settings.svelte";
@@ -32,7 +35,9 @@
 
   // The driver you clicked in any window takes the place of your own for a while.
   let open = $state<readonly boolean[]>([]);
-  const guest = $derived(clickedSlot(live.clicked, settings.value.drivers, open) === slot);
+  let raceControlOpen = $state(false);
+  const view = $derived(settings.value.driverViews[slot] ?? "panel");
+  const guest = $derived(clickedSlot(live.clicked, settings.value.drivers, open, settings.value.driverViews) === slot);
   const number = $derived(guest ? live.clicked! : (settings.value.drivers[slot] ?? ""));
   const connected = $derived(live.connection?.kind === "connected");
   const field = $derived(connected ? live.field : null);
@@ -66,7 +71,10 @@
     });
     const look = () =>
       invoke<Record<string, boolean>>("overlay_visibility")
-        .then((v) => (open = DRIVER_LABELS.map((l) => v[l] === true)))
+        .then((v) => {
+          open = DRIVER_LABELS.map((l) => v[l] === true);
+          raceControlOpen = v.racecontrol === true;
+        })
         .catch(() => {});
     const stopLooking = listenAll({ "overlay-visibility": () => void look() });
     void look();
@@ -77,6 +85,33 @@
       setDriverMenu(null);
     };
   });
+
+  // A line needs another size than a panel.
+  async function fit() {
+    try {
+      const [x, y, width, height] = await invoke<number[]>("window_bounds");
+      const { availLeft: left, availTop: top, availWidth, availHeight } = screen as Screen & { availLeft?: number; availTop?: number };
+      const room = left === undefined || top === undefined ? null : { x: left, y: top, width: availWidth, height: availHeight };
+      const next = fitView(view, { x, y, width, height }, room);
+      if (next) await invoke("set_window_bounds", { x: next.x, y: next.y, w: next.width, h: next.height, minW: MIN.width, minH: MIN.height });
+    } catch (e) {
+      console.error("could not fit the window to its view", e);
+    }
+  }
+  $effect(() => {
+    void view;
+    void fit();
+  });
+  // A setup can give an open window the size of the other view. While it is being placed the size is the user's.
+  let later: ReturnType<typeof setTimeout> | undefined;
+  function resized() {
+    clearTimeout(later);
+    later = setTimeout(() => {
+      invoke("placing_state")
+        .then((state) => (isPlacing(state, label) ? undefined : fit()))
+        .catch(() => {});
+    }, 300);
+  }
 
   const lapText = $derived(
     field?.race && field.lap !== null && field.totalLaps !== null
@@ -141,12 +176,21 @@
   const messages = $derived(connected ? messagesFor(live.moments, number, 4) : []);
 </script>
 
+<svelte:window onresize={resized} />
+
+{#if view === "line"}
+  <DriverLine
+    {label} name={i18n.t("window.driver")} min={{ width: LINE_MIN_WIDTH, height: MIN.height }} {number} {waiting} {car} race={field?.race === true}
+    {ahead} {behind} {aheadRate} {behindRate} {own} {laneTime} rejoins={expected ? rejoinText(expected) : ""}
+    {phase} stop={scLadder?.stop ?? null} {penaltyPlace} {raceControlOpen} back={guest ? () => clickDriver(number) : null}
+  />
+{:else}
 <Panel
   {label}
   name={i18n.t(guest ? "driver.clicked" : "window.driver")}
   guest={guest ? { hint: i18n.t("driver.back"), back: () => clickDriver(number) } : null}
   {badge}
-  min={MIN} right={lapText} scale={[27, 38]}
+  min={{ width: MIN.width, height: PANEL_MIN_HEIGHT }} right={lapText} scale={[27, 38]}
 >
   {#if waiting || !car || !field}
     <p class="empty">{waiting}</p>
@@ -272,6 +316,7 @@
     </ul>
   {/if}
 </Panel>
+{/if}
 
 <style>
   h2,

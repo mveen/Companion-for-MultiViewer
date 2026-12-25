@@ -28,7 +28,7 @@ Updated on 25 December 2026. **Priority:** 1 = now, 2 = next, 3 = when it fits.
 
 | # | Prio | What is missing | First step |
 | --- | --- | --- | --- |
-| O5 | 2 | The [feature page](releasing.md#the-feature-page) does not show **Flying laps** yet, and still counts fifteen windows | Add it with a picture and correct the count, together with the next release |
+| O5 | 2 | The [feature page](releasing.md#the-feature-page) does not show **Flying laps** and My driver as a **line** yet, and still counts fifteen windows | Add them with a picture and correct the count, together with the next release |
 | O4 | 2 | One person, one Mac and one key can publish | Describe who could take over, and try once to restore the key from its backup |
 
 ## Users
