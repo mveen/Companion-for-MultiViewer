@@ -63,6 +63,38 @@ fn minis(line: &Value) -> [Vec<Mini>; 3] {
     })
 }
 
+/// What the mini sectors say about the lap a car is on. F1 leaves them as they are at the finish
+/// line and clears them once the first one of the new lap is done, so while the last one still
+/// has a colour they belong to the lap before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Around {
+    /// Nothing was driven, everything was, or the car is right between two sectors.
+    Unclear,
+    /// The lap began in the pit lane.
+    OutLap,
+    /// On its way, with this many sectors completed.
+    Sectors(usize),
+}
+
+/// The first mini sector of an out lap: driven in the pit lane.
+const IN_PIT_LANE: u32 = 2064;
+
+fn around(line: &Value, minis: &[Vec<Mini>; 3]) -> Around {
+    let driven = |m: Option<&Mini>| m.is_some_and(|m| *m != Mini::None);
+    let Some(now) = minis.iter().rposition(|sector| sector.iter().any(|m| *m != Mini::None)) else {
+        return Around::Unclear;
+    };
+    // At the end of a sector its time can still be that of the lap before.
+    if driven(minis[now].last()) {
+        return Around::Unclear;
+    }
+    let first = item(line.get("Sectors"), 0).and_then(|s| item(s.get("Segments"), 0));
+    if number(first.and_then(|s| s.get("Status"))) == Some(IN_PIT_LANE) {
+        return Around::OutLap;
+    }
+    Around::Sectors(now)
+}
+
 /// A lap that was just completed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -219,6 +251,9 @@ pub struct QualiTracker {
     log: Vec<String>,
 }
 
+/// Further apart than this, the moment a lap was seen to begin was not its real start.
+const START_SLACK_MS: i64 = 3_000;
+
 /// One measurement line: what the running clock showed when the official time arrived. `who`:
 /// part, number and abbreviation, such as "Q2 #23 ALB".
 fn measurement(who: &str, lap: u32, what: &str, official: f64, timer_ms: i64, track: i64) -> String {
@@ -284,7 +319,8 @@ impl QualiTracker {
             let raw: [String; 3] = std::array::from_fn(|i| {
                 text(item(line.get("Sectors"), i).and_then(|s| s.get("Value"))).trim().to_string()
             });
-            let minis = minis(line);
+            let mut minis = minis(line);
+            let around = around(line, &minis);
             let last_lap_raw = text(line.pointer("/LastLapTime/Value")).trim().to_string();
             let tla_now = text(d.and_then(|d| d.get("Tla"))).trim().to_string();
             let log = &mut self.log;
@@ -306,7 +342,8 @@ impl QualiTracker {
             }
             let lap_began = laps > p.laps;
             if lap_began {
-                let jumped = laps > p.laps + 1;
+                // One lap further but already past the first sector: the replay jumped as well.
+                let jumped = laps > p.laps + 1 || matches!(around, Around::Sectors(1..));
                 p.finished = track.filter(|_| p.seen_start && !jumped).map(|now| {
                     // The first sectors may show the new lap already; the last one can still change now.
                     let mut driven = std::mem::take(&mut p.minis);
@@ -367,15 +404,40 @@ impl QualiTracker {
                         // Measurement: the running clock at the moment that the sector time
                         // arrived.
                         let official = if i == 0 { Some(t) } else { p.sectors[0].map(|s1| s1 + t) };
-                        if let (Some(official), Some(start), Some(now)) = (official, p.lap_start, track) {
-                            let what = if i == 0 { "S1" } else { "S1+S2" };
-                            log.push(measurement(&who(), p.laps + 1, what, official, now - start, now));
+                        if let (Some(official), Some(now)) = (official, track) {
+                            let start = now - (official * 1000.0).round() as i64;
+                            match p.lap_start {
+                                Some(seen) if (seen - start).abs() <= START_SLACK_MS => {
+                                    let what = if i == 0 { "S1" } else { "S1+S2" };
+                                    log.push(measurement(&who(), p.laps + 1, what, official, now - seen, now));
+                                }
+                                // The start was missed, or came late while the timing caught up after a jump.
+                                _ => p.lap_start = Some(start),
+                            }
                         }
                     }
                 }
             }
             p.raw = raw;
             p.position = position;
+            // Just connected or jumped: the mini sectors say how far this lap is, so there is no need to
+            // wait for the finish line.
+            let mut joined = false;
+            if !p.seen_start && !p.out_lap && !in_pit && !stopped {
+                match around {
+                    Around::OutLap => p.out_lap = true,
+                    Around::Sectors(done) => {
+                        joined = true;
+                        p.seen_start = true;
+                        p.sectors = std::array::from_fn(|i| (i < done).then(|| lap_seconds(&p.raw[i])).flatten());
+                    }
+                    Around::Unclear => {}
+                }
+            }
+            // Still those of the lap before.
+            if p.sectors[1].is_none() && minis[2].last().is_some_and(|m| *m != Mini::None) {
+                minis = minis.map(|sector| vec![Mini::None; sector.len()]);
+            }
             if p.finished.as_ref().is_some_and(|(at, _)| track.is_none_or(|t| !(0..FINISHED_MS).contains(&(t - at)))) {
                 p.finished = None;
             }
@@ -396,7 +458,12 @@ impl QualiTracker {
                 std::array::from_fn(|i| min(p.best[i], item(stat, i).and_then(|s| lap_seconds(text(s.get("Value"))))));
             // Each sector keeps the best time from before it was driven; sector 3 of the lap
             // before can arrive just after the finish line.
-            if lap_began {
+            if joined {
+                // A best sector that was set on this lap says nothing about the one before it.
+                p.to_beat = std::array::from_fn(|i| {
+                    best_sectors[i].filter(|best| p.sectors.get(i).copied().flatten().is_none_or(|t| t > *best))
+                });
+            } else if lap_began {
                 p.to_beat = best_sectors;
             } else if p.sectors[0].is_none() {
                 p.to_beat = [p.to_beat[0], best_sectors[1], best_sectors[2]];
@@ -718,6 +785,68 @@ mod lap_time_tests {
             [Some(2050), Some(2064), Some(0), None].map(mini),
             [Mini::Slower, Mini::Slower, Mini::None, Mini::None]
         );
+    }
+
+    #[test]
+    fn after_a_jump_the_mini_sectors_say_which_lap_it_is() {
+        let join = |minis, sectors| {
+            let mut t = QualiTracker::default();
+            let c = t.update(&driven(5, 12, sectors, minis, ""), Some(100_000)).unwrap().cars.remove(0);
+            (t, c)
+        };
+        // In the last sector: the first two belong to this lap, sector 3 to the one before.
+        let (mut t, c) = join([[2049, 2049], [2049, 2048], [2049, 0]], ["28.500", "30.100", "31.000"]);
+        assert_eq!((c.phase, c.sectors), (Phase::Lap, [Some(28.5), Some(30.1)]));
+        // His best S1 can be from this very lap, so there is nothing to compare it with.
+        assert_eq!(c.to_beat, [None, Some(30.0), Some(29.5)]);
+        assert_eq!(c.lap_ms, None);
+        let over = driven(6, 8, ["28.500", "30.100", "29.300"], [[2049, 2049], [2049, 2048], [2049, 2051]], "1:27.900");
+        assert_eq!(t.update(&over, Some(110_000)).unwrap().cars[0].finished.as_ref().unwrap().time, Some(87.9));
+
+        // In sector 2: its time is still that of the lap before, and the clock follows from the next sector.
+        let (mut t, c) = join([[2049, 2049], [2049, 0], [0, 0]], ["28.400", "30.900", "31.000"]);
+        assert_eq!((c.phase, c.sectors), (Phase::Lap, [Some(28.4), None]));
+        let next = driven(5, 12, ["28.400", "30.000", "31.000"], [[2049, 2049], [2049, 2049], [0, 0]], "");
+        assert_eq!(t.update(&next, Some(120_000)).unwrap().cars[0].lap_ms, Some(58_400));
+
+        // The first mini sector was in the pit lane: an out lap.
+        assert_eq!(join([[2064, 2049], [2049, 0], [0, 0]], ["", "", ""]).1.phase, Phase::OutLap);
+        // Everything driven or nothing at all: it could be either lap. The same between two sectors.
+        for minis in [[[2049, 2049]; 3], [[0, 0]; 3], [[2049, 2049], [0, 0], [0, 0]]] {
+            assert_eq!(join(minis, ["28.400", "30.900", "31.000"]).1.phase, Phase::Unknown, "{minis:?}");
+        }
+    }
+
+    #[test]
+    fn a_new_lap_does_not_show_the_mini_sectors_of_the_one_before() {
+        let mut t = QualiTracker::default();
+        let full = [[2049, 2049]; 3];
+        t.update(&driven(3, 12, ["28.4", "30.1", ""], full, ""), Some(0));
+        // F1 clears them only once the first one of the new lap is done.
+        let c = t.update(&driven(4, 12, ["28.4", "30.1", "29.3"], full, ""), Some(1_000)).unwrap().cars.remove(0);
+        assert_eq!((c.phase, c.minis), (Phase::Lap, [vec![Mini::None; 2], vec![Mini::None; 2], vec![Mini::None; 2]]));
+        let first = [[2049, 0], [0, 0], [0, 0]];
+        let c = t.update(&driven(4, 12, ["28.4", "30.1", "29.3"], first, ""), Some(4_000)).unwrap().cars.remove(0);
+        assert_eq!(c.minis[0], [Mini::Own, Mini::None]);
+    }
+
+    #[test]
+    fn one_lap_further_but_halfway_round_was_a_jump() {
+        let mut t = QualiTracker::default();
+        t.update(&driven(3, 12, ["", "", ""], [[0, 0]; 3], ""), Some(0));
+        let halfway = [[2049, 2049], [2049, 0], [0, 0]];
+        let c = t.update(&driven(4, 12, ["28.4", "", ""], halfway, ""), Some(1_000)).unwrap().cars.remove(0);
+        assert_eq!((c.phase, c.sectors, c.lap_ms), (Phase::Lap, [Some(28.4), None], None));
+    }
+
+    #[test]
+    fn a_clock_that_started_too_late_is_put_right_at_the_next_sector() {
+        let mut t = QualiTracker::default();
+        t.update(&driven(3, 12, ["", "", ""], [[2049, 2049]; 3], ""), Some(0));
+        // After a jump the timing catches up: the lap count comes seconds after the finish.
+        t.update(&driven(4, 12, ["", "", ""], [[2049, 0], [0, 0], [0, 0]], ""), Some(20_000));
+        let c = t.update(&driven(4, 12, ["28.400", "", ""], [[2049, 2049], [0, 0], [0, 0]], ""), Some(30_000));
+        assert_eq!(c.unwrap().cars[0].lap_ms, Some(28_400));
     }
 
     #[test]

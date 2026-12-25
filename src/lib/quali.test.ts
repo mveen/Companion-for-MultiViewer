@@ -167,6 +167,12 @@ describe("buildBoard", () => {
     expect(row?.threat).toBe(true);
   });
 
+  it("sees a push lap in the first mini sectors, also without an out lap before it", () => {
+    const lap = (minis: QualiCar["minis"][0]) => nowFor(car(1, 88, { phase: "lap", minis: [minis, ["none"], ["none"]] })).kind;
+    expect(lap(["slower", "own", "best", "none"])).toBe("flying");
+    expect(lap(["slower", "own", "slower", "none"])).toBe("none");
+  });
+
   it("gives the flying cars above the first row only when asked", () => {
     const flying = q2({ 2: { phase: "lap", sectors: [28, null] }, 3: { phase: "outLap" }, 9: { phase: "lap", sectors: [28, null] } });
     expect(buildBoard(flying, 4, true).above.map((r) => r.car.number)).toEqual(["2"]);
