@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cameBack, crashed, flags, onCircuit, practised, quali, race, safetyCar, sync, waiting, type Capture } from "./data";
 import { SUPPORTED_LOCALES } from "../lib/i18n/core";
 import { LINE_MIN_WIDTH, lineHeight, PANEL_MIN_HEIGHT } from "../lib/driverLine";
-import type { PitBoard, PitStop } from "../lib/coreTypes";
+import type { PitBoard, PitStop, Quali } from "../lib/coreTypes";
 import type { Field } from "../lib/race";
 import { MAP_WINDOW } from "../lib/trackMap";
 import { minSize, type WindowName } from "../lib/windows";
@@ -26,6 +26,10 @@ type Screen = {
   emptyWhileWaiting?: boolean;
 };
 
+// Two drivers for whom the core can say how the sector they are in is going.
+const cars = (quali.shared.quali as Quali).cars.map((c) => ({ ...c, running: { HAM: 0.12, RUS: -0.19 }[c.tla] ?? null }));
+const estimating: Capture = { ...quali, shared: { ...quali.shared, quali: { ...(quali.shared.quali as Quali), cars } } };
+
 // One entry per folder in src/routes; a new window without an entry fails the test.
 const SCREENS: Record<string, Screen> = {
   battles: { data: race, shows: ["LEC"] },
@@ -34,7 +38,7 @@ const SCREENS: Record<string, Screen> = {
   crossover: { data: race, shows: ["S1", "S3"] },
   director: { data: race, shows: ["LEC"] },
   driver: { data: race, shows: ["Hamilton", "Ferrari"] },
-  flying: { data: quali, shows: ["S1", "S3"] },
+  flying: { data: estimating, shows: ["S1", "~ −0.2", "~ +0.1"] },
   longruns: { data: practised, shows: ["VER", "HAM"] },
   missed: { data: race, shows: ["HAM"], away: cameBack, emptyWhileWaiting: true },
   moments: { data: flags, shows: ["COL"] },

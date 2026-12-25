@@ -15,7 +15,7 @@ function car(n: number, best: number | null, extra: Partial<QualiCar> = {}): Qua
     sectors: [null, null],
     bestSectors: [28, 30, 29],
     sessionBest: null,
-    lapMs: null, minis: [[], [], []], toBeat: [null, null, null], finished: null,
+    lapMs: null, minis: [[], [], []], toBeat: [null, null, null], running: null, finished: null,
     ...extra,
   };
 }

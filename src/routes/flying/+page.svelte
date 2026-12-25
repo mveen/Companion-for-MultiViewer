@@ -1,6 +1,6 @@
 <script lang="ts">
   import { driverName, driverRow } from "../../lib/driverName";
-  import { buildFlying, type FlyingRow } from "../../lib/flying";
+  import { buildFlying, estimated, type FlyingRow } from "../../lib/flying";
   import { i18n } from "../../lib/i18n/i18n.svelte";
   import LapBar from "../../lib/LapBar.svelte";
   import LapClock from "../../lib/LapClock.svelte";
@@ -54,6 +54,11 @@
   }
 </script>
 
+{#snippet estimate(seconds: number)}
+  {const shown = $derived(estimated(seconds))}
+  <span class="diff {shown.tone}">{shown.text}</span>
+{/snippet}
+
 <Panel label="flying" name={title} min={MIN} {right} scale={[62, 22]}>
   {#if message || !flying}
     <p class="empty">{message}</p>
@@ -83,6 +88,8 @@
                     {#if sector.time !== null}
                       <b class={sector.tone}>{lapTime(sector.time)}</b>
                       {#if sector.diff !== null}<span class="diff {sector.tone}">{signed(sector.diff)}</span>{/if}
+                    {:else if sector.running !== null}
+                      {@render estimate(sector.running)}
                     {:else}
                       <span class="muted">{!row.finished && row.done === i ? i18n.t("flying.here") : "–"}</span>
                     {/if}
@@ -93,6 +100,7 @@
               <td class="lap">
                 {#if row.finished}{row.time === null ? "–" : lapTime(row.time)}
                 {:else if row.car.lapMs !== null}<LapClock lapMs={row.car.lapMs} paused={quali?.paused === true} />{/if}
+                {#if row.total !== null}<div>{@render estimate(row.total)}</div>{/if}
               </td>
               <td class="place">
                 <span class={["chip", { good: row.good, bad: row.place !== null && !row.good }]}
@@ -155,6 +163,8 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 0.4em;
+    /* The bars stay level when there is only a small difference. */
+    min-height: 1.5em;
     margin-bottom: 0.35em;
   }
   .diff {

@@ -84,7 +84,7 @@ flowchart LR
 | Part | Files in `src-tauri/src` |
 | --- | --- |
 | Connection with MultiViewer | `client`, `multiviewer`, `graphql`, `contract`, `publish` |
-| The session and its calculations | `session`, `model`, `timing`, `laps`, `quali`, `pits`, `tyres`, `passes`, `crash`, `positions`, `weekend` |
+| The session and its calculations | `session`, `model`, `timing`, `laps`, `quali`, `lap_delta`, `pits`, `tyres`, `passes`, `crash`, `positions`, `weekend` |
 | Other data | `circuits`, `openf1`, `lap_archive`, `weekend_fetch`, `timeline`, `pit_topics` |
 | Steering MultiViewer | `sync`, `director`, `desktops`, `shortcuts`, `away` |
 | Windows and menus | `windows`, `clicked` (the driver you clicked), `placement`, `places`, `geometry`, `on_top`, `window_menu`, `app_menu`, `zoom`, `profiles`, `profile_windows` |

@@ -13,6 +13,7 @@ pub mod geometry;
 pub mod graphql;
 pub mod hue;
 pub mod lap_archive;
+pub mod lap_delta;
 pub mod lap_log;
 pub mod laps;
 pub mod lights;
@@ -217,9 +218,11 @@ pub(crate) fn overlays_changed(app: &AppHandle) {
 
 /// Whether at least one overlay is visible.
 fn any_overlay_visible(app: &AppHandle) -> bool {
-    windows::OVERLAYS
-        .iter()
-        .any(|label| app.get_webview_window(label).and_then(|w| w.is_visible().ok()).unwrap_or(false))
+    windows::OVERLAYS.iter().any(|label| is_visible(app, label))
+}
+
+fn is_visible(app: &AppHandle, label: &str) -> bool {
+    app.get_webview_window(label).and_then(|w| w.is_visible().ok()).unwrap_or(false)
 }
 
 /// Which overlay windows are visible now.
@@ -343,11 +346,14 @@ pub fn run() {
             let lights_need = lights.clone();
             let phone = app.state::<phone_task::Phone>().inner().clone();
             let demand = client::Demand {
-                need: Box::new(move || client::Need {
-                    // A phone that is watching needs the same as an overlay.
-                    overlay: phone.watching() || any_overlay_visible(&visible_app),
-                    lights: lights_need.wants_live(),
-                    crashes: lights_need.wants_crashes(),
+                need: Box::new(move || {
+                    positions::set_timing(is_visible(&visible_app, "flying"));
+                    client::Need {
+                        // A phone that is watching needs the same as an overlay.
+                        overlay: phone.watching() || any_overlay_visible(&visible_app),
+                        lights: lights_need.wants_live(),
+                        crashes: lights_need.wants_crashes(),
+                    }
                 }),
                 wake: app.state::<OverlayWake>().0.clone(),
                 idle_interval: client::IDLE_INTERVAL,

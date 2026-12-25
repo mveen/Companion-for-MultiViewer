@@ -16,7 +16,7 @@ function car(n: number, best: number | null, bestSectors: QualiCar["bestSectors"
     sectors: [null, null],
     bestSectors,
     sessionBest: null,
-    lapMs: null, minis: [[], [], []], toBeat: [null, null, null], finished: null,
+    lapMs: null, minis: [[], [], []], toBeat: [null, null, null], running: null, finished: null,
     ...extra,
   };
 }

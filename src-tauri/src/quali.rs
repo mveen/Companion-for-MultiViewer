@@ -141,6 +141,9 @@ pub struct QualiCar {
     pub minis: [Vec<Mini>; 3],
     /// Best time per sector before the lap in progress: `best_sectors` counts this lap already.
     pub to_beat: [Option<f64>; 3],
+    /// Seconds against `to_beat` within the sector he is in now, estimated from the positions
+    /// (`lap_delta`); negative = faster.
+    pub running: Option<f64>,
     /// The lap completed in the last few seconds.
     pub finished: Option<FinishedLap>,
 }
@@ -276,6 +279,11 @@ impl QualiTracker {
     pub fn reset(&mut self) {
         self.cars.clear();
         self.session.clear();
+    }
+
+    /// Which session this is about.
+    pub fn session(&self) -> &str {
+        &self.session
     }
 
     /// The measurement lines since last time.
@@ -510,6 +518,7 @@ impl QualiTracker {
                 },
                 minis: p.minis.clone(),
                 to_beat: p.to_beat,
+                running: None,
                 finished: p.finished.as_ref().map(|(_, lap)| lap.clone()),
             });
         }

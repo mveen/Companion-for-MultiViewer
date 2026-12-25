@@ -461,7 +461,7 @@ export const de: Record<MessageKey, string> = {
   "flying.faster": "{n} schneller",
   "flying.slower": "{n} langsamer",
   "flying.afterS1": "nach S1",
-  "flying.note": "Wer dem Ziel am nächsten ist, steht oben. Hinter einer Sektorzeit: der Unterschied zum eigenen besten Sektor vor dieser Runde. Lila = schnellster von allen, grün = eigene Bestzeit, gelb = langsamer, weiß = wo das Auto jetzt ist. Erwartet = wenn der Fahrer seine besten übrigen Sektoren fährt.",
+  "flying.note": "Wer dem Ziel am nächsten ist, steht oben. Hinter einer Sektorzeit: der Unterschied zum eigenen besten Sektor vor dieser Runde. Lila = schnellster von allen, grün = eigene Bestzeit, gelb = langsamer, weiß = wo das Auto jetzt ist. Erwartet = wenn der Fahrer seine besten übrigen Sektoren fährt. ~ = eine Schätzung aus den Positionen der Autos, bis die Sektorzeit da ist.",
   "config.window.flying": "Schnelle Runden",
   "config.window.flying.hint": "Qualifying: jede laufende Runde, mit Sektorzeiten und ob sie reicht",
   "window.potential": "Potenzial",

@@ -5,6 +5,7 @@ use crate::circuits::Circuits;
 use crate::common::epoch_ms;
 use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::lap_archive::LapArchive;
+use crate::lap_delta::LapDelta;
 use crate::laps::LapMemory;
 use crate::model::{
     ConnectionState, MessageTracker, Snapshot, TrackState, circuit_ref, displayable_messages, sector_overview,
@@ -18,7 +19,7 @@ use crate::pits::PitLog;
 use crate::positions::{self, Positions};
 use crate::profiles::session_type;
 use crate::publish::{EventSink, Publisher};
-use crate::quali::QualiTracker;
+use crate::quali::{self, QualiTracker};
 use crate::sync::{TrackHint, track_now};
 use crate::timing::{Field, LapTracker, MomentLog, parse_field};
 use crate::tyres;
@@ -65,6 +66,7 @@ pub struct Session {
     laps: LapTracker,
     passes: PassTracker,
     quali: QualiTracker,
+    lap_delta: LapDelta,
     pit_log: PitLog,
     field_sent: Option<Instant>,
     pits_sent: Option<Instant>,
@@ -88,6 +90,7 @@ impl Session {
             laps: LapTracker::default(),
             passes: PassTracker::default(),
             quali: QualiTracker::default(),
+            lap_delta: LapDelta::default(),
             pit_log: PitLog::default(),
             field_sent: None,
             pits_sent: None,
@@ -97,6 +100,7 @@ impl Session {
     /// The only place where the memory starts again.
     pub fn reset(&mut self, why: Reset) {
         self.positions.reset();
+        self.lap_delta.interrupt();
         match why {
             Reset::Gap | Reset::NoSession => self.detector.reset(),
             Reset::Unwatched | Reset::Jump => self.detector.reset_unseen(),
@@ -166,8 +170,15 @@ impl Session {
             out.session_type(session);
         }
         // Only if someone uses them.
-        if cars && let Some(positions) = self.positions.fetch(mv).await {
-            self.detector.note_positions(&positions);
+        if cars {
+            let timing = positions::timing() && quali::is_qualifying(&state);
+            let positions = self.positions.fetch(mv, timing || positions::wanted()).await;
+            if let Some(newest) = positions.last() {
+                self.detector.note_positions(newest);
+            }
+            if timing {
+                self.lap_delta.note(&positions);
+            }
         }
         let on_map = self.positions.latest().filter(|_| cars && positions::wanted()).cloned();
         out.set("positions", |s| &mut s.positions, on_map);
@@ -187,7 +198,10 @@ impl Session {
         crate::away::note_track(track);
         let overtakes = self.passes.update(&field, underway, neutralised, track);
         // Every measurement, because the knockout board tracker must see every sector time.
-        let quali = self.quali.update(&state, track);
+        let mut quali = self.quali.update(&state, track);
+        if let Some(quali) = quali.as_mut().filter(|q| !q.practice) {
+            self.lap_delta.update(self.quali.session(), quali);
+        }
         crate::lap_log::write(&self.quali.take_log());
         if due(self.field_sent) {
             let tyres = tyres::board(&state, &field, &self.lap_memory, tyres::FUEL_S_PER_LAP);
