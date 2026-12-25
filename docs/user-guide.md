@@ -51,7 +51,7 @@ restart**, and only when it is signed with the project's own key.
   in macOS it stays red instead.
 - **Rain radar**: rain around the circuit over the last 10 minutes and the next hour, with a 3-hour outlook.
 - **Moments**: the race control list, filtered by incidents, penalties or your drivers. In a replay, click a row to
-  rewind every screen to just before it.
+  rewind every screen to just before it. In a narrow window the buttons become icons; hold the mouse over one for its name.
 - **What I missed**: invisible until you come back from [stepping away](#stepping-away), then one line over the video.
 - **My driver** (up to four windows): position, tyres and wear, gaps, penalties and messages of the driver you choose.
   During a pit stop it shows the time in the pit lane and where the car should rejoin; under a Safety Car or VSC whether
