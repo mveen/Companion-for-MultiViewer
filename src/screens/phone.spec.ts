@@ -8,6 +8,7 @@ import process from "node:process";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { race, safetyCar, sync, waiting } from "./data";
+import { digitWidths } from "./digits";
 import { SUPPORTED_LOCALES } from "../lib/i18n/core";
 import { hello, seal, sessionKeys, unseal, type Use } from "../lib/phone/seal";
 
@@ -416,7 +417,7 @@ describe("the page on the phone", () => {
     });
   });
 
-  it("does not move with Reduce motion on, and has no text under 11 px", async () => {
+  it("does not move with Reduce motion on, has no text under 11 px and digits of equal width", async () => {
     await withPhone(replay(race.shared), PORTRAIT, async (page) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await text(page, "Hamilton");
@@ -430,6 +431,7 @@ describe("the page on the phone", () => {
         [...document.querySelectorAll("main *")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11).map((e) => e.textContent),
       );
       expect(small).toEqual([]);
+      expect(await page.evaluate(digitWidths)).toEqual([1, 1, 1, 1]);
     });
   });
 });
