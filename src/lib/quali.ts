@@ -10,6 +10,14 @@ export type { Quali, QualiCar } from "./coreTypes";
  */
 export const PUSH_SLACK = 1.02;
 
+/** Is every sector so far that of a push lap, against the best ones? */
+export function pushed(sectors: readonly (number | null)[], best: readonly (number | null)[]): boolean {
+  return sectors.every((s, i) => {
+    const b = best[i] ?? null;
+    return s === null || b === null || s <= b * PUSH_SLACK;
+  });
+}
+
 export type Now =
   | { kind: "pit"; noTime: boolean }
   | { kind: "outLap" }
@@ -42,6 +50,8 @@ export type Board = {
   rows: Row[];
   /** The cut-off line goes after this many rows; null = no line on screen. */
   lineAfter: number | null;
+  /** Asked for with `above`: cars on a flying lap that are higher up than the first row. */
+  above: Row[];
   /** The board starts at this position: it stays empty until that many cars have a time (or stopped). */
   firstShown: number;
 };
@@ -66,11 +76,7 @@ export function nowFor(car: QualiCar): Now {
     done.push(s);
   }
   if (done.length === 0) return car.afterOutLap ? { kind: "flying", done: 0, estimate: null } : { kind: "none" };
-  const pushing = done.every((s, i) => {
-    const best = car.bestSectors[i];
-    return best === null || s <= best * PUSH_SLACK;
-  });
-  if (!pushing) return { kind: "slow" };
+  if (!pushed(done, car.bestSectors)) return { kind: "slow" };
   const rest = car.bestSectors.slice(done.length);
   if (rest.some((s) => s === null)) return { kind: "flying", done: done.length, estimate: null };
   const estimate = [...done, ...(rest as number[])].reduce((sum, s) => sum + s, 0);
@@ -97,6 +103,16 @@ function placeFor(now: Now, car: QualiCar, others: readonly Projection[]): numbe
   return 1 + others.filter((o) => o.car !== car && (o.fromEstimate ? o.time < mine : o.time <= mine)).length;
 }
 
+/** Per car what it is doing, and the position its flying lap would give. */
+export function outlook(cars: readonly QualiCar[]): (car: QualiCar) => { now: Now; place: number | null } {
+  const nows = new Map(cars.map((car) => [car, nowFor(car)]));
+  const projections = cars.map((car) => project(car, nows.get(car) as Now));
+  return (car) => {
+    const now = nows.get(car) as Now;
+    return { now, place: placeFor(now, car, projections) };
+  };
+}
+
 /**
  * The rows around the cut-off: `around` above the line and everyone below it (all
  * possible knock-outs). Above the line a car is at risk when the flying laps, as
@@ -107,11 +123,11 @@ function placeFor(now: Now, car: QualiCar, others: readonly Projection[]): numbe
  * line sits right under the last timed car and every car without a time is listed.
  * At the start of a part the board stays empty until a car at the first shown
  * position has a time. In Q3 (no knockout) everyone against pole.
+ * `above`: also give the cars on a flying lap that are higher up than the first row.
  */
-export function buildBoard(quali: Quali, around: number): Board {
+export function buildBoard(quali: Quali, around: number, above = false): Board {
   const timed = quali.cars.filter((car) => car.best !== null);
-  const nows = new Map(quali.cars.map((car) => [car, nowFor(car)]));
-  const projections = quali.cars.map((car) => project(car, nows.get(car) as Now));
+  const of = outlook(quali.cars);
   const stopped = quali.cars.filter((car) => car.best === null && car.phase === "stopped");
   const knockout = quali.through !== null && quali.through < quali.cars.length;
   if (!knockout) {
@@ -119,8 +135,7 @@ export function buildBoard(quali: Quali, around: number): Board {
     // Q3: all cars right away, without a time in the order of the timing feed.
     const waiting = quali.cars.filter((car) => car.best === null && car.phase !== "stopped");
     const rows = [...timed, ...waiting, ...stopped].map((car, i) => {
-      const now = nows.get(car) as Now;
-      const place = placeFor(now, car, projections);
+      const { now, place } = of(car);
       return {
         car,
         margin: best !== null && car.best !== null ? car.best - best : null,
@@ -130,7 +145,7 @@ export function buildBoard(quali: Quali, around: number): Board {
         atRisk: false,
       };
     });
-    return { part: quali.part, through: quali.through, knockout: false, reference: best, rows, lineAfter: null, firstShown: 1 };
+    return { part: quali.part, through: quali.through, knockout: false, reference: best, rows, lineAfter: null, above: [], firstShown: 1 };
   }
   const through = quali.through as number;
   const waiting = quali.cars.filter((car) => car.best === null && car.phase !== "stopped");
@@ -138,7 +153,7 @@ export function buildBoard(quali: Quali, around: number): Board {
   // The board starts once the car `around` places above the cut-off has a time.
   const start = Math.max(0, through - around);
   if (timed.length <= start) {
-    return { part: quali.part, through: quali.through, knockout: true, reference: null, rows: [], lineAfter: null, firstShown: start + 1 };
+    return { part: quali.part, through: quali.through, knockout: true, reference: null, rows: [], lineAfter: null, above: [], firstShown: start + 1 };
   }
   const reference = timed[through - 1]?.best ?? null;
   // Everyone below the line is out if the session ended now.
@@ -146,8 +161,7 @@ export function buildBoard(quali: Quali, around: number): Board {
   // Always `around` rows above the line, also while the line sits higher up.
   const from = Math.max(0, line - around);
   const all = cars.map((car, i) => {
-    const now = nows.get(car) as Now;
-    const place = placeFor(now, car, projections);
+    const { now, place } = of(car);
     return { car, now, place, threat: i >= line && place !== null && place <= through };
   });
   // The order if every flying lap goes as estimated (a tie stays with the earlier time).
@@ -156,15 +170,24 @@ export function buildBoard(quali: Quali, around: number): Board {
     .sort((a, b) => a.time - b.time || a.i - b.i)
     .map((p) => p.i);
   const atRisk = (i: number) => i < line && all.some((c) => c.threat) && projected.indexOf(i) >= through;
-  const rows: Row[] = all.slice(from).map(({ car, now, place, threat }, k) => ({
+  const rows: Row[] = all.map(({ car, now, place, threat }, i) => ({
     car,
     margin: reference !== null && car.best !== null ? reference - car.best : null,
     now,
     place,
     threat,
-    atRisk: atRisk(from + k),
+    atRisk: atRisk(i),
   }));
-  return { part: quali.part, through: quali.through, knockout: true, reference, rows, lineAfter: line - from, firstShown: start + 1 };
+  return {
+    part: quali.part,
+    through: quali.through,
+    knockout: true,
+    reference,
+    rows: rows.slice(from),
+    lineAfter: line - from,
+    above: above ? rows.slice(0, from).filter((row) => row.now.kind === "flying") : [],
+    firstShown: start + 1,
+  };
 }
 
 /** 87.702 → "1:27.702". */

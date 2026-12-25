@@ -32,6 +32,7 @@ const SCREENS: Record<string, Screen> = {
   crossover: { data: race, shows: ["S1", "S3"] },
   director: { data: race, shows: ["LEC"] },
   driver: { data: race, shows: ["Hamilton", "Ferrari"] },
+  flying: { data: quali, shows: ["S1", "S3"] },
   longruns: { data: practised, shows: ["VER", "HAM"] },
   missed: { data: race, shows: ["HAM"], away: cameBack, emptyWhileWaiting: true },
   moments: { data: flags, shows: ["COL"] },
@@ -317,6 +318,13 @@ it.concurrent.each([true, false])("shows the two-compound column only when wante
   await check(opened);
 });
 
+it.concurrent.each([true, false])("the knockout board shows a bar per flying lap only when wanted (%s)", async (qualiLapBars) => {
+  const opened = await open("quali", "en", quali, null, { qualiLapBars });
+  await opened.page.getByText("Hamilton").first().waitFor();
+  expect((await opened.page.locator(".lap").count()) > 0).toBe(qualiLapBars);
+  await check(opened);
+});
+
 describe("the sector overview as a circuit", () => {
   const visible = { overlay_visibility: { sectors: true } };
   const first = (onCircuit.shared.field as { cars: { tla: string; number: string }[] }).cars[0];
@@ -565,7 +573,7 @@ describe("the configuration window", () => {
     // Only one driver is chosen, and that window is open already.
     await page.getByRole("button", { name: "All", exact: true }).click();
     const shown = await sent(page, () => page.getByRole("button", { name: "Show all" }).click());
-    expect(shown).toHaveLength(13);
+    expect(shown).toHaveLength(14);
     expect(JSON.stringify(shown)).not.toContain("driver");
     expect(await sent(page, () => page.locator("header").getByRole("switch").click())).toEqual([["set_on_top", { label: "config", on: false }]]);
     await go(page, "sync");

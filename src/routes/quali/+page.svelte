@@ -1,10 +1,12 @@
 <script lang="ts">
   import { driverName, driverRow } from "../../lib/driverName";
   import { i18n } from "../../lib/i18n/i18n.svelte";
+  import { lapSectors } from "../../lib/flying";
+  import LapBar from "../../lib/LapBar.svelte";
+  import LapClock from "../../lib/LapClock.svelte";
   import { live } from "../../lib/live.svelte";
   import Panel from "../../lib/Panel.svelte";
-  import { buildBoard, lapNow, lapTime, marginTone, runningTime, signed, type Row } from "../../lib/quali";
-  import { onMount } from "svelte";
+  import { buildBoard, lapTime, marginTone, signed, type Row } from "../../lib/quali";
   import { formatRemaining } from "../../lib/sectors";
   import { settings } from "../../lib/settings.svelte";
   import { waitingKey } from "../../lib/windowData";
@@ -15,21 +17,11 @@
   const connected = $derived(live.connection?.kind === "connected");
   // In practice the core sends the cars for the Potential window only.
   const quali = $derived(connected && live.quali?.practice !== true ? live.quali : null);
-  const board = $derived(quali && quali.part !== null ? buildBoard(quali, settings.value.qualiRows) : null);
+  // Optional: a bar of mini sectors for each flying lap, also of cars higher up than the board shows.
+  const bars = $derived(settings.value.qualiLapBars);
+  const board = $derived(quali && quali.part !== null ? buildBoard(quali, settings.value.qualiRows, bars) : null);
   // No knockout (Q3, or fewer cars than places): everyone against pole.
   const pole = $derived(board !== null && !board.knockout);
-
-  // The running lap time: the core sends it twice a second, here it runs on smoothly.
-  let receivedAt = $state(performance.now());
-  let tick = $state(performance.now());
-  $effect(() => {
-    void live.quali;
-    receivedAt = performance.now();
-  });
-  onMount(() => {
-    const timer = setInterval(() => (tick = performance.now()), 100);
-    return () => clearInterval(timer);
-  });
 
   const message = $derived.by(() => {
     const key = waitingKey(live.connection, live.field !== null);
@@ -49,19 +41,6 @@
     if (board?.through && board.knockout) parts.push(i18n.t("quali.through", { n: board.through }));
     return parts.join(" · ");
   });
-
-  // The running time sits still on its decimal point: the font has no tabular
-  // figures, so each part is a box as wide as the widest digits it can hold.
-  const WHOLE_GHOSTS = Array.from({ length: 10 }, (_, d) => `${d}:${d}${d}`);
-  const TENTH_GHOSTS = Array.from({ length: 10 }, (_, d) => String(d));
-
-  /** "1:02.3" → ["1:02", "3"]; null when there is no running time. */
-  function running(row: Row): [string, string] | null {
-    const ms = lapNow(row.car.lapMs, receivedAt, tick, quali?.paused === true);
-    if (ms === null) return null;
-    const [whole, tenth] = runningTime(ms / 1000).split(".");
-    return [whole, tenth ?? "0"];
-  }
 
   /** The sector the driver is in now (S1 to S3), and where the lap would put them. */
   function sectorText(row: Row): string {
@@ -100,6 +79,28 @@
   </tr>
 {/snippet}
 
+{#snippet line(row: Row, below: boolean, extra = false)}
+  <tr class={{ below, extra }} {...driverRow(row.car.number, row.car.colour)}>
+    <td class="pos">P{row.car.position}</td>
+    <td class="driver">
+      <b {...driverName(row.car.number, row.car.colour)}>{row.car.name}</b>
+    </td>
+    <td class={{ muted: row.car.best === null }}>{row.car.best === null ? i18n.t("quali.noTime") : lapTime(row.car.best)}</td>
+    <td class="margin {tone(row)}">
+      {#if row.margin === null}–{:else if pole}{row.margin === 0 ? "" : signed(row.margin)}{:else}{signed(row.margin)}{/if}
+    </td>
+    <td class="now">
+      {#if nowText(row)}
+        <span class={["state", row.now.kind, { threat: row.threat }]}
+          >{nowText(row)}{#if row.now.kind === "flying"}{#if row.car.lapMs !== null}{" "}<LapClock lapMs={row.car.lapMs} paused={quali?.paused === true} />{/if}{sectorText(row)}{/if}</span
+        >
+      {/if}
+      {#if row.atRisk}<span class="risk">{i18n.t("quali.atRisk")}</span>{/if}
+      {#if bars && quali && row.now.kind === "flying"}<div class="bar"><LapBar sectors={lapSectors(row.car, quali, row.now.done)} /></div>{/if}
+    </td>
+  </tr>
+{/snippet}
+
 <Panel label="quali" name={title} min={MIN} {right} scale={[46, 24]}>
   {#if message || !board}
     <p class="empty">{message}</p>
@@ -115,35 +116,10 @@
         </tr>
       </thead>
       <tbody>
+        {#each board.above as row (row.car.number)}{@render line(row, false, true)}{/each}
         {#each board.rows as row, i (row.car.number)}
           {#if board.lineAfter === i}{@render cutoff(board.reference)}{/if}
-          <tr class={{ below: board.lineAfter !== null && i >= board.lineAfter }} {...driverRow(row.car.number, row.car.colour)}>
-            <td class="pos">P{row.car.position}</td>
-            <td class="driver">
-              <b {...driverName(row.car.number, row.car.colour)}>{row.car.name}</b>
-            </td>
-            <td class={{ muted: row.car.best === null }}>{row.car.best === null ? i18n.t("quali.noTime") : lapTime(row.car.best)}</td>
-            <td class="margin {tone(row)}">
-              {#if row.margin === null}–{:else if pole}{row.margin === 0 ? "" : signed(row.margin)}{:else}{signed(row.margin)}{/if}
-            </td>
-            <td class="now">
-              {#if nowText(row)}
-                <span class={["state", row.now.kind, { threat: row.threat }]}
-                  >{nowText(row)}{#if row.now.kind === "flying"}{const time = $derived(running(row))}{#if time !== null}
-                      <span class="clock whole"
-                        >{#each WHOLE_GHOSTS as ghost (ghost)}<span class="ghost" aria-hidden="true">{ghost}</span>{/each}<span
-                          >{time[0]}</span
-                        ></span
-                      >.<span class="clock tenth"
-                        >{#each TENTH_GHOSTS as ghost (ghost)}<span class="ghost" aria-hidden="true">{ghost}</span>{/each}<span
-                          >{time[1]}</span
-                        ></span
-                      >{/if}{sectorText(row)}{/if}</span
-                >
-              {/if}
-              {#if row.atRisk}<span class="risk">{i18n.t("quali.atRisk")}</span>{/if}
-            </td>
-          </tr>
+          {@render line(row, board.lineAfter !== null && i >= board.lineAfter)}
         {/each}
         {#if board.lineAfter === board.rows.length}{@render cutoff(board.reference)}{/if}
       </tbody>
@@ -153,23 +129,6 @@
 </Panel>
 
 <style>
-  /* The running lap time in boxes as wide as the widest digits, lined up on the
-     decimal point: the font has no tabular figures, so without it the time wobbles. */
-  .clock {
-    display: inline-grid;
-  }
-  .clock.whole {
-    justify-items: end;
-  }
-  .clock.tenth {
-    justify-items: start;
-  }
-  .clock > span {
-    grid-area: 1 / 1;
-  }
-  .ghost {
-    visibility: hidden;
-  }
   table {
     width: 100%;
     border-collapse: collapse;
@@ -247,6 +206,16 @@
     color: var(--ink);
     font-size: var(--size-small);
     font-weight: 700;
+  }
+  .bar {
+    margin-top: 0.35em;
+  }
+  /* Higher up than the rest of the board, only here because of a flying lap. */
+  .extra td {
+    background: var(--panel-raised);
+  }
+  .extra:has(+ tr:not(.extra)) td {
+    border-bottom: 2px dashed var(--text-muted);
   }
   .line td {
     padding: 0.15em 0;

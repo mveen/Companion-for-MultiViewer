@@ -280,7 +280,7 @@ describe("qualifying", () => {
   function qcar(n: number, best: number | null, extra: Partial<QualiCar> = {}): QualiCar {
     return {
       number: String(n), tla: `C${n}`, name: "", colour: "", position: n, best, knockedOut: false, phase: "pit",
-      afterOutLap: false, sectors: [null, null], bestSectors: [28, 30, 29], sessionBest: null, lapMs: null, ...extra,
+      afterOutLap: false, sectors: [null, null], bestSectors: [28, 30, 29], sessionBest: null, lapMs: null, minis: [[], [], []], toBeat: [null, null, null], finished: null, ...extra,
     };
   }
 

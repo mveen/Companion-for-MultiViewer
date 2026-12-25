@@ -41,6 +41,7 @@ export const WINDOWS = [
   { name: "driver", min: { width: 260, height: 280 }, group: "drivers", usefulIn: ALL },
   { name: "longruns", min: { width: 480, height: 300 }, group: "drivers", usefulIn: ["practice"] },
   { name: "quali", min: { width: 420, height: 160 }, group: "drivers", usefulIn: ["qualifying"] },
+  { name: "flying", min: { width: 560, height: 130 }, group: "drivers", usefulIn: ["qualifying"] },
   { name: "potential", min: { width: 520, height: 180 }, group: "drivers", usefulIn: ["qualifying", "practice"] },
   { name: "moments", min: { width: 300, height: 220 }, group: "replay", usefulIn: ALL },
   { name: "missed", min: { width: 320, height: 60 }, group: "replay", usefulIn: ALL },

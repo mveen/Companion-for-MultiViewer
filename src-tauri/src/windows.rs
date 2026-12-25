@@ -3,7 +3,7 @@
 /// The overlay windows: label (as in `tauri.conf.json`) and smallest width and height in
 /// logical points. The settings window (`config`) is deliberately not among them.
 /// The windows themselves read `src/lib/windows.ts`; `windows.test.ts` compares the lists.
-const WINDOWS: [(&str, f64, f64); 18] = [
+const WINDOWS: [(&str, f64, f64); 19] = [
     ("racecontrol", 200.0, 28.0),
     ("sectors", 160.0, 60.0),
     ("crash", 200.0, 120.0),
@@ -12,6 +12,7 @@ const WINDOWS: [(&str, f64, f64); 18] = [
     ("missed", 320.0, 60.0),
     ("battles", 420.0, 120.0),
     ("quali", 420.0, 160.0),
+    ("flying", 560.0, 130.0),
     ("potential", 520.0, 180.0),
     ("pits", 360.0, 200.0),
     ("tyres", 420.0, 160.0),

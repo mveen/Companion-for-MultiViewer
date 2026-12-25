@@ -58,6 +58,9 @@ restart**, and only when it is signed with the project's own key.
   a stop now would cost places. It also compares the race with the long runs in practice.
 - **Battle radar**: the fights now and the fights coming, with rules you can adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying lap can still change that.
+  **Show flying laps as a bar** in its settings adds their mini sectors, also of drivers higher up.
+- **Flying laps**: every qualifying lap in progress, closest to the finish line first: mini sectors, sector times against
+  the driver's own best, the place it should give, and the difference to the cut-off (in Q3: to pole).
 - **Potential**: in qualifying and practice, each driver's best three sectors added up, and the theoretical pole.
 - **Pit stops**: every stop, who wins the undercut, and where every car would rejoin if it pitted now.
 - **Tyre wear**: per driver how much time each lap costs on the current set, and a warning when the lap times climb.

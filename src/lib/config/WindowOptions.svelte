@@ -168,6 +168,13 @@
   </div>
 {:else if name === "quali"}
   <StepRow id="s-quali" text={i18n.t("config.qualiRows")} value={settings.value.qualiRows} min={QUALI_ROWS_MIN} max={QUALI_ROWS_MAX} set={(n) => settings.update({ qualiRows: n })} />
+  <div class="row">
+    <span id="s-lapbars">
+      {i18n.t("config.qualiLapBars")}
+      <small class="row-note">{i18n.t("config.qualiLapBars.note")}</small>
+    </span>
+    <Switch on={settings.value.qualiLapBars} labelledby="s-lapbars" onclick={() => settings.update({ qualiLapBars: !settings.value.qualiLapBars })} />
+  </div>
 {:else if name === "battles"}
   <details>
     <summary>{i18n.t("config.rules")}</summary>
