@@ -1,0 +1,29 @@
+/*
+  The digits 0 to 9 in every window, from Inter. Those of Lexend and Lexend Exa differ in width and have no
+  tabular form, so `tabular-nums` does nothing there and times would not line up. Letters and signs keep
+  the font that comes next in the list. Unbounded has tabular digits of its own.
+*/
+@font-face {
+  font-family: "Digits";
+  font-weight: 400;
+  src: url("@fontsource/inter/files/inter-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+30-39;
+}
+@font-face {
+  font-family: "Digits";
+  font-weight: 500;
+  src: url("@fontsource/inter/files/inter-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+30-39;
+}
+@font-face {
+  font-family: "Digits";
+  font-weight: 600;
+  src: url("@fontsource/inter/files/inter-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+30-39;
+}
+@font-face {
+  font-family: "Digits";
+  font-weight: 700;
+  src: url("@fontsource/inter/files/inter-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+30-39;
+}

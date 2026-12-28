@@ -13,6 +13,7 @@ import type { PitBoard, PitStop, Quali } from "../lib/coreTypes";
 import type { Field } from "../lib/race";
 import { MAP_WINDOW } from "../lib/trackMap";
 import { minSize, type WindowName } from "../lib/windows";
+import { digitWidths } from "./digits";
 import { installFakeCore, type FakeCore, type FakeWindow } from "./fakeCore";
 
 type Screen = {
@@ -1068,6 +1069,14 @@ async function openWithData(name: string, locale = "en"): Promise<Opened> {
   for (const text of screen.shows) await opened.page.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 5000 });
   return opened;
 }
+
+describe("digits of equal width", () => {
+  it.concurrent.each(Object.keys(SCREENS))("in %s", async (name) => {
+    const opened = await openWithData(name);
+    expect(await opened.page.evaluate(digitWidths)).toEqual([1, 1, 1, 1]);
+    await check(opened);
+  });
+});
 
 describe("text of at least 11 px", () => {
   // Where the user made the text grow with the window, a small window has smaller text: only their usual size counts.

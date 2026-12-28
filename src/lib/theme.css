@@ -1,7 +1,7 @@
 /*
   The look of all windows in one place: dark panels, F1 red as the one accent,
   sharp corners and flag colours as F1 TV shows them. Fonts are bundled with the app
-  (open source, SIL OFL): Unbounded for names, Lexend Exa for everything else.
+  (open source, SIL OFL): Unbounded for names, Lexend Exa for everything else, with the digits of Inter.
 */
 @import "@fontsource/unbounded/latin-700.css";
 @import "@fontsource/unbounded/latin-ext-700.css";
@@ -10,10 +10,11 @@
 @import "@fontsource/lexend-exa/latin-700.css";
 @import "@fontsource/lexend-exa/latin-ext-400.css";
 @import "@fontsource/lexend-exa/latin-ext-700.css";
+@import "./digits.css";
 
 :root {
   --font-display: "Unbounded", "Lexend Exa", -apple-system, "Helvetica Neue", sans-serif;
-  --font-ui: "Lexend Exa", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-ui: "Digits", "Lexend Exa", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
 
   /* Panels */
   --panel: #1b1c27;

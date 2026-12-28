@@ -74,7 +74,8 @@ Rules:
 
 - **Unbounded** 700 for names and titles, **Lexend Exa** for the overlays, **Lexend** for longer texts. All
   are open source and inside the app; nothing is loaded from the internet.
-- Numbers that change use `font-variant-numeric: tabular-nums`, so columns stand still.
+- The digits come from **Inter** in every window (`digits.css`): those of Lexend and Lexend Exa differ in width. Numbers
+  that change use `font-variant-numeric: tabular-nums`, so columns stand still **(test)**.
 - Sizes in an overlay are in `em`, relative to one text size per window:
 
   | Mode | For | How it works |

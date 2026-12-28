@@ -42,7 +42,7 @@ them. If you hold rights to this data and object, [open an issue](../CONTRIBUTIN
 
 ## Fonts, icons and packages
 
-- [Unbounded, Lexend and Lexend Exa](https://fontsource.org/): SIL Open Font License 1.1.
+- [Unbounded, Lexend, Lexend Exa and Inter](https://fontsource.org/): SIL Open Font License 1.1.
 - [Tabler Icons](https://tabler.io/icons) (MIT) and [Lucide](https://lucide.dev/) (ISC). The icons of race
   control messages and the app icon were drawn for this project.
 - All packages with their licence texts are listed in the app under **About Companion**. The list is

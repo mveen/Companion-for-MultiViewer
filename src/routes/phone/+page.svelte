@@ -169,7 +169,7 @@
     background: var(--panel);
     color: var(--text);
     /* Narrower than the font of the windows: a phone has less room. */
-    --font-ui: "Lexend", system-ui, sans-serif;
+    --font-ui: "Digits", "Lexend", system-ui, sans-serif;
     font: 16px/1.4 var(--font-ui);
     /* An iPhone only counts a touch next to a button when the place looks clickable. */
     cursor: pointer;

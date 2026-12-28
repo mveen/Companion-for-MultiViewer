@@ -69,7 +69,7 @@
 }
 body {
   margin: 0;
-  font-family: "Lexend", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  font-family: "Digits", "Lexend", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   font-size: 14px;
   line-height: 1.45;
   background: var(--c-bg);
