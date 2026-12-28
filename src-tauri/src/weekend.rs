@@ -243,7 +243,13 @@ pub struct Session {
     pub runs: BTreeMap<String, Vec<LongRun>>,
     #[serde(default)]
     pub drivers: BTreeMap<String, Driver>,
+    /// Best time per sector of each driver; `None` if it was stored before Companion kept these.
+    #[serde(default)]
+    pub best_sectors: Option<BestSectors>,
 }
+
+/// Per racing number the best time in each sector.
+pub type BestSectors = BTreeMap<String, [f64; 3]>;
 
 /// The whole weekend, as it is stored on disk.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -263,6 +269,21 @@ impl Store {
         self.sessions.iter_mut().find(|s| s.key == key)
     }
 
+    /// The best sectors of the last practice or qualifying session before this one.
+    pub fn sectors_before(&self, meeting: u64, current: u64, start_ms: Option<i64>) -> Option<&BestSectors> {
+        if self.meeting != Some(meeting) {
+            return None;
+        }
+        let start = start_ms.or_else(|| self.sessions.iter().find(|s| s.key == current)?.start_ms)?;
+        self.sessions
+            .iter()
+            .filter(|s| s.key != current && matches!(s.kind, Kind::Practice | Kind::Qualifying))
+            .filter(|s| s.start_ms.is_some_and(|at| at < start))
+            .max_by_key(|s| s.start_ms)?
+            .best_sectors
+            .as_ref()
+    }
+
     /// New list of sessions from the archive: known data stays.
     pub fn set_sessions(&mut self, meeting: u64, list: Vec<Session>) {
         if self.meeting != Some(meeting) {
@@ -277,6 +298,7 @@ impl Store {
                     s.state = o.state;
                     s.runs = o.runs;
                     s.drivers = o.drivers;
+                    s.best_sectors = o.best_sectors;
                 }
                 s
             })
@@ -477,6 +499,7 @@ mod tests {
             neutralised: false,
             yellow: false,
             source: Source::Archive,
+            end_ms: None,
         }
     }
 
@@ -578,7 +601,22 @@ mod tests {
             state: State::Waiting,
             runs: BTreeMap::new(),
             drivers: BTreeMap::new(),
+            best_sectors: None,
         }
+    }
+
+    #[test]
+    fn the_best_sectors_come_from_the_last_session_before_this_one() {
+        let mut store = Store::default();
+        let list = [(1, "Practice 1"), (2, "Sprint Qualifying"), (3, "Sprint"), (4, "Qualifying"), (5, "Practice 3")];
+        store.set_sessions(7, list.iter().map(|(key, name)| session(*key, name, *key as i64)).collect());
+        for s in &mut store.sessions {
+            s.best_sectors = Some(BestSectors::from([("44".to_string(), [s.key as f64; 3])]));
+        }
+        assert_eq!(store.sectors_before(7, 4, None).unwrap()["44"][0], 2.0);
+        assert_eq!(store.sectors_before(7, 2, None).unwrap()["44"][0], 1.0);
+        assert_eq!(store.sectors_before(7, 1, None), None);
+        assert_eq!(store.sectors_before(8, 4, None), None, "another weekend");
     }
 
     #[test]
@@ -651,7 +689,7 @@ mod tests {
     fn the_practice_that_is_on_now_adds_its_own_runs() {
         let state = serde_json::json!({ "SessionInfo": { "Path": "p" }, "TimingData": { "Lines": { "44": { "NumberOfLaps": 15 } } } });
         let mut memory = LapMemory::default();
-        memory.update(&state, crate::model::TrackState::AllClear);
+        memory.update(&state, crate::model::TrackState::AllClear, None);
         memory.merge_archive("p", practice().into_iter().map(|l| ("44".to_string(), l)).collect());
         let stint = |compound: &str| Stint { compound: compound.into(), new: None, start_laps: None, total_laps: None };
         let driver = Driver {

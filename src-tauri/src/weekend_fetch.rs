@@ -2,14 +2,14 @@
 //! the weekend memory (`weekend`), and stores them on disk so that it does not have to be
 //! done again.
 //!
-//! Per weekend at most one list of sessions, and per free practice laps, stints, race control
+//! Per weekend at most one list of sessions, and per free practice (or sprint qualifying) laps, stints, race control
 //! and drivers (four requests). Together 13 requests per weekend if all goes well (OpenF1 allows 30 per
 //! minute, and 3 per second: `OpenF1` sees to that). Only if an overlay is open.
 //!
 //! What we send: only the number of the weekend and of the sessions. No data about the user.
 
 use crate::openf1::{self, OpenF1};
-use crate::weekend::{self, Driver, Kind, READY_AFTER_END_MS, Session, State, Store};
+use crate::weekend::{self, BestSectors, Driver, Kind, READY_AFTER_END_MS, Session, State, Store};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -80,6 +80,7 @@ pub fn parse_sessions(rows: &Value) -> Vec<Session> {
                 state: State::Waiting,
                 runs: BTreeMap::new(),
                 drivers: BTreeMap::new(),
+                best_sectors: None,
             })
         })
         .collect()
@@ -109,26 +110,39 @@ pub fn wanted(store: &Store, meeting: u64, current: u64, now_ms: i64) -> bool {
     if store.meeting != Some(meeting) || store.sessions.is_empty() {
         return true;
     }
-    let current_start = store.sessions.iter().find(|s| s.key == current).and_then(|s| s.start_ms);
-    store.sessions.iter().any(|s| fetchable(s, current, current_start, now_ms))
+    let now_on = store.sessions.iter().find(|s| s.key == current);
+    store.sessions.iter().any(|s| fetchable(s, current, now_on, now_ms))
 }
 
-/// Only free practice sessions: those contain the long runs.
-fn fetchable(s: &Session, current: u64, current_start: Option<i64>, now_ms: i64) -> bool {
-    if s.kind != Kind::Practice || s.key == current || s.state == State::Archive {
+/// Free practice, for the long runs and the best sectors. Before the qualifying of a sprint weekend
+/// also the sprint qualifying, for its best sectors.
+fn fetchable(s: &Session, current: u64, now_on: Option<&Session>, now_ms: i64) -> bool {
+    let useful = s.kind == Kind::Practice
+        || (s.kind == Kind::Qualifying && now_on.is_some_and(|now| now.kind == Kind::Qualifying));
+    if !useful || s.key == current || (s.state == State::Archive && s.best_sectors.is_some()) {
         return false;
     }
-    if let (Some(a), Some(b)) = (s.start_ms, current_start)
+    if let (Some(a), Some(b)) = (s.start_ms, now_on.and_then(|now| now.start_ms))
         && a >= b
     {
         return false;
     }
     match s.end_ms {
         Some(end) => {
-            now_ms >= end + READY_AFTER_END_MS && (s.state == State::Waiting || now_ms < end + GIVE_UP_AFTER_END_MS)
+            now_ms >= end + READY_AFTER_END_MS && (s.state != State::Missing || now_ms < end + GIVE_UP_AFTER_END_MS)
         }
         None => false,
     }
+}
+
+/// The best time in each sector, of the drivers who have all three.
+fn best_sectors(laps: &BTreeMap<String, Vec<crate::laps::LapRecord>>) -> BestSectors {
+    laps.iter()
+        .filter_map(|(number, laps)| {
+            let best = |i: usize| laps.iter().filter_map(|lap| lap.sectors[i]).min_by(f64::total_cmp);
+            Some((number.clone(), [best(0)?, best(1)?, best(2)?]))
+        })
+        .collect()
 }
 
 /// Fetches one session and fills it in. `Err`: try again later.
@@ -146,8 +160,11 @@ async fn fill(openf1: &OpenF1, s: &mut Session, fuel: f64) -> Result<(), String>
     for (number, record) in openf1::records(&laps, &stints, &control) {
         per_driver.entry(number).or_default().push(record);
     }
+    s.best_sectors = Some(best_sectors(&per_driver));
+    let practice = s.kind == Kind::Practice;
     s.runs = per_driver
         .iter()
+        .filter(|_| practice)
         .map(|(number, list)| {
             let mut refs: Vec<&crate::laps::LapRecord> = list.iter().collect();
             refs.sort_by_key(|r| r.lap);
@@ -200,8 +217,8 @@ async fn run(w: &SharedWeekend, openf1: &OpenF1, meeting: u64, current: u64, now
     let todo: Vec<Session> = {
         let mut inner = w.lock().unwrap_or_else(|e| e.into_inner());
         inner.store.set_sessions(meeting, list);
-        let current_start = inner.store.sessions.iter().find(|s| s.key == current).and_then(|s| s.start_ms);
-        inner.store.sessions.iter().filter(|s| fetchable(s, current, current_start, now_ms)).cloned().collect()
+        let now_on = inner.store.sessions.iter().find(|s| s.key == current);
+        inner.store.sessions.iter().filter(|s| fetchable(s, current, now_on, now_ms)).cloned().collect()
     };
     for mut s in todo {
         fill(openf1, &mut s, crate::tyres::FUEL_S_PER_LAP).await?;
@@ -280,13 +297,16 @@ mod tests {
         // Different weekend: always the list first.
         assert!(wanted(&store, 2, 10, fp1_end));
         store.session_mut(9).unwrap().state = State::Archive;
+        // Stored by an older Companion, without the best sectors: once more.
+        assert!(wanted(&store, 1, 10, fp1_end + 48 * hour));
+        store.session_mut(9).unwrap().best_sectors = Some(BestSectors::new());
         // FP3 starts after FP2: do not fetch it in a replay of FP2 (spoilers).
         assert!(!wanted(&store, 1, 10, fp1_end + 48 * hour));
         // Nothing in the archive: stop trying after 6 hours.
         store.session_mut(9).unwrap().state = State::Missing;
         assert!(wanted(&store, 1, 10, fp1_end + 2 * hour));
         assert!(!wanted(&store, 1, 10, fp1_end + 7 * hour));
-        // A qualifying session has no long runs: do not fetch it.
+        // A qualifying session has no long runs: only fetched before another one.
         let mut store = Store::default();
         store.set_sessions(
             1,
@@ -296,6 +316,8 @@ mod tests {
             ])),
         );
         assert!(!wanted(&store, 1, 13, utc_ms("2026-08-22T15:00:00Z").unwrap() + 2 * hour));
+        store.session_mut(13).unwrap().kind = Kind::Qualifying;
+        assert!(wanted(&store, 1, 13, utc_ms("2026-08-22T15:00:00Z").unwrap() + 2 * hour));
     }
 
     /// Real OpenF1 data (network): `cargo test --lib real_weekend -- --ignored --nocapture`.
@@ -325,6 +347,7 @@ mod tests {
             );
             if s.kind == Kind::Practice {
                 total += s.runs.len();
+                assert!(s.best_sectors.as_ref().is_some_and(|best| best.len() > 10), "best sectors of {}", s.name);
                 let mut best: Vec<(f64, String, &weekend::LongRun)> =
                     s.runs.iter().flat_map(|(n, runs)| runs.iter().map(move |r| (r.average, n.clone(), r))).collect();
                 best.sort_by(|a, b| a.0.total_cmp(&b.0));

@@ -351,7 +351,7 @@ describe("the flying laps", () => {
 
   it.concurrent("say which place is expected and which is real, and slide away when done", async ({ expect }) => {
     const [first, second] = q2.cars;
-    const state = (finished: object | null) => withCars((c) => (c === first ? { ...running, sectors: [28, 30], toBeat: [28.1, 30.1, 29], bestSectors: [28, 30, 29], finished } : c === second ? running : { phase: "pit", finished: null }));
+    const state = (finished: object | null) => withCars((c) => (c === first ? { ...running, sectors: [28, 30], toBeat: [28.1, 30.1, 29], bestSectors: [28, 30, 29], rest: 29, finished } : c === second ? running : { phase: "pit", finished: null }));
     const lap = { time: 86.9, from: 3, sectors: [28, 30, 28.9], toBeat: [28.1, 30.1, 29], minis: [[], [], []] };
     const opened = await openQuali("en", state(null));
     const { page } = opened;

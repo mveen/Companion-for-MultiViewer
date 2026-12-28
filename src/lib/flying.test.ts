@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withRest } from "./qualiTesting";
 import type { Mini } from "./coreTypes";
 import { buildFlying, estimated } from "./flying";
 import type { Quali, QualiCar } from "./quali";
@@ -6,11 +7,11 @@ import type { Quali, QualiCar } from "./quali";
 const EMPTY: Mini[] = ["none", "none", "none"];
 
 function car(n: number, best: number | null, extra: Partial<QualiCar> = {}): QualiCar {
-  return {
+  return withRest({
     number: String(n), tla: `C${n}`, name: `CAR ${n}`, colour: "", position: n, best, sessionBest: best, knockedOut: false,
     phase: "pit", afterOutLap: false, sectors: [null, null], bestSectors: [28, 30, 29], lapMs: null,
-    minis: [[], [], []], toBeat: [28, 30, 29], running: null, finished: null, ...extra,
-  };
+    minis: [[], [], []], toBeat: [28, 30, 29], running: null, rest: null, finished: null, ...extra,
+  });
 }
 
 /** Three cars, two go through: 87.0, 87.5, 88.0. */

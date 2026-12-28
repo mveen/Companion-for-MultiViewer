@@ -22,7 +22,7 @@ export type Now =
   | { kind: "pit"; noTime: boolean }
   | { kind: "outLap" }
   | { kind: "stopped" }
-  /** `done`: sectors finished; `estimate`: expected lap time (sectors so far plus the driver's best remaining ones). */
+  /** `done`: sectors finished; `estimate`: expected lap time (sectors so far plus what the core expects of the rest). */
   | { kind: "flying"; done: number; estimate: number | null }
   | { kind: "slow" }
   | { kind: "none" };
@@ -85,30 +85,41 @@ export function nowFor(car: QualiCar): Now {
   }
   if (done.length === 0) return car.afterOutLap || improving(car) ? { kind: "flying", done: 0, estimate: null } : { kind: "none" };
   if (!pushed(done, car.bestSectors)) return { kind: "slow" };
-  const rest = car.bestSectors.slice(done.length);
-  if (rest.some((s) => s === null)) return { kind: "flying", done: done.length, estimate: null };
-  const estimate = [...done, ...(rest as number[])].reduce((sum, s) => sum + s, 0);
+  const estimate = car.rest === null ? null : done.reduce((sum, s) => sum + s, car.rest);
   return { kind: "flying", done: done.length, estimate };
 }
 
-/** What a car's time will be if its flying lap goes as estimated. */
-type Projection = { car: QualiCar; time: number; fromEstimate: boolean };
+/** What a car's time will be if its flying lap goes as estimated; `done`: the sectors finished on that lap. */
+type Projection = { car: QualiCar; time: number; fromEstimate: boolean; done: number };
 
 function project(car: QualiCar, now: Now): Projection {
   const estimate = now.kind === "flying" && now.estimate !== null ? now.estimate : Infinity;
   const best = car.best ?? Infinity;
-  return { car, time: Math.min(best, estimate), fromEstimate: estimate < best };
+  return { car, time: Math.min(best, estimate), fromEstimate: estimate < best, done: now.kind === "flying" ? now.done : 0 };
+}
+
+/** Is a car on a flying lap at the finish line before `car`, who has finished `done` sectors? */
+function finishesFirst(other: Projection, car: QualiCar, done: number): boolean {
+  if (other.car.lapMs !== null && car.lapMs !== null) return other.car.lapMs > car.lapMs;
+  return other.done > done;
 }
 
 /**
- * The position `car`'s flying lap would give, against the other cars' times and
- * their flying laps as estimated (two cars on a flying lap can't both take P1);
- * null without an estimate. An existing time beats an equal estimate.
+ * The position `car`'s flying lap would give at the finish line: against the other cars' times, and
+ * against the flying laps, as estimated, of those who finish first. Null without an estimate. An
+ * existing time beats an equal estimate.
  */
 function placeFor(now: Now, car: QualiCar, others: readonly Projection[]): number | null {
   if (now.kind !== "flying" || now.estimate === null) return null;
   const mine = Math.min(now.estimate, car.best ?? Infinity);
-  return 1 + others.filter((o) => o.car !== car && (o.fromEstimate ? o.time < mine : o.time <= mine)).length;
+  return (
+    1 +
+    others.filter((o) => {
+      if (o.car === car) return false;
+      const set = o.car.best !== null && o.car.best <= mine;
+      return set || (o.fromEstimate && o.time < mine && finishesFirst(o, car, now.done));
+    }).length
+  );
 }
 
 /** Per car what it is doing, and the position its flying lap would give. */

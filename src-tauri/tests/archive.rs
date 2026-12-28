@@ -121,9 +121,9 @@ fn state(session: u64, laps: u32, ended: u32) -> Value {
 
 /// Watching a session from lap 1, then jumping to lap 6.
 fn jumped(memory: &mut LapMemory, session: u64, ended: u32) -> Value {
-    memory.update(&state(session, 1, ended), TrackState::AllClear);
+    memory.update(&state(session, 1, ended), TrackState::AllClear, None);
     let now = state(session, 6, ended);
-    memory.update(&now, TrackState::AllClear);
+    memory.update(&now, TrackState::AllClear, None);
     now
 }
 

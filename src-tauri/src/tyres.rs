@@ -271,6 +271,7 @@ mod tests {
             neutralised: false,
             yellow: false,
             source: Source::Seen,
+            end_ms: None,
         }
     }
 

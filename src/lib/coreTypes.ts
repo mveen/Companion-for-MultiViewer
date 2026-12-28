@@ -373,6 +373,8 @@ export type QualiCar = {
   sectors: [number | null, number | null],
   /** Best time per sector in this session. */
   bestSectors: [number | null, number | null, number | null],
+  /** Expected seconds for the sectors still to come on a flying lap (`lap_estimate`). */
+  rest: number | null,
   /**
    * How many milliseconds the lap in progress has been running, counted from the moment
    * that we saw the car cross the finish line (an approximation).

@@ -1,7 +1,7 @@
 //! The qualifying knockout board: who is in this part (Q1, Q2, Q3), their best time, and for
 //! each car what it is doing now (pits, warm-up lap, lap in progress) with the sector times
-//! of the lap in progress. The rules (cut-off line, margins, estimate) are in
-//! `src/lib/quali.ts`; only the data is here.
+//! of the lap in progress. The rules (cut-off line, margins, expected place)
+//! are in `src/lib/quali.ts`; only the data is here.
 //! The Flying laps window also gets the mini sectors, and a lap that was just completed.
 //! Also in free practice, for the Potential window (ideal lap): there without a part and
 //! without a cut-off line (`practice`).
@@ -134,6 +134,8 @@ pub struct QualiCar {
     pub sectors: [Option<f64>; 2],
     /// Best time per sector in this session.
     pub best_sectors: [Option<f64>; 3],
+    /// Expected seconds for the sectors still to come on a flying lap (`lap_estimate`).
+    pub rest: Option<f64>,
     /// How many milliseconds the lap in progress has been running, counted from the moment
     /// that we saw the car cross the finish line (an approximation).
     pub lap_ms: Option<u32>,
@@ -512,6 +514,7 @@ impl QualiTracker {
                 after_out_lap: p.after_out_lap && phase == Phase::Lap,
                 sectors: if phase == Phase::Lap { p.sectors } else { [None; 2] },
                 best_sectors,
+                rest: None,
                 lap_ms: match (phase, p.lap_start, track) {
                     (Phase::Lap, Some(start), Some(now)) => u32::try_from(now - start).ok().filter(|ms| *ms < 600_000),
                     _ => None,

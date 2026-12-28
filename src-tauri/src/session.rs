@@ -6,6 +6,7 @@ use crate::common::epoch_ms;
 use crate::crash::{CrashAlert, CrashConfig, CrashDetector};
 use crate::lap_archive::LapArchive;
 use crate::lap_delta::LapDelta;
+use crate::lap_estimate;
 use crate::laps::LapMemory;
 use crate::model::{
     ConnectionState, MessageTracker, Snapshot, TrackState, circuit_ref, displayable_messages, sector_overview,
@@ -19,7 +20,7 @@ use crate::pits::PitLog;
 use crate::positions::{self, Positions};
 use crate::profiles::session_type;
 use crate::publish::{EventSink, Publisher};
-use crate::quali::{self, QualiTracker};
+use crate::quali::{self, Quali, QualiTracker};
 use crate::sync::{TrackHint, track_now};
 use crate::timing::{Field, LapTracker, MomentLog, parse_field};
 use crate::tyres;
@@ -192,9 +193,9 @@ impl Session {
             car.stopped = cars && self.detector.is_standing(&car.number);
         }
         self.laps.update(&mut field, neutralised);
-        self.lap_memory.update(&state, track_state);
-        self.archive.fill(&state, &mut self.lap_memory, active);
         let track = self.track_time(&state);
+        self.lap_memory.update(&state, track_state, track);
+        self.archive.fill(&state, &mut self.lap_memory, active);
         crate::away::note_track(track);
         let overtakes = self.passes.update(&field, underway, neutralised, track);
         // Every measurement, because the knockout board tracker must see every sector time.
@@ -208,6 +209,9 @@ impl Session {
             out.set("tyres", |s| &mut s.tyres, Some(tyres));
             out.set("weekend", |s| &mut s.weekend, self.weekend_board(&state, &field, active));
             out.set("field", |s| &mut s.field, Some(field));
+            if let Some(quali) = quali.as_mut().filter(|q| !q.practice) {
+                self.estimate_laps(&state, quali);
+            }
             out.set("quali", |s| &mut s.quali, quali);
             self.field_sent = Some(Instant::now());
         }
@@ -260,6 +264,14 @@ impl Session {
             .as_ref()
             .and_then(TrackHint::now)
             .or_else(|| state.get("liveTimingClock").and_then(|c| track_now(c, epoch_ms())))
+    }
+
+    /// What the flying laps should become, also from the last session before this one.
+    fn estimate_laps(&self, state: &Value, quali: &mut Quali) {
+        let known = self.weekend.lock().unwrap_or_else(|e| e.into_inner());
+        let before = session_keys(state)
+            .and_then(|(meeting, key, _, start_ms)| known.store.sectors_before(meeting, key, start_ms));
+        lap_estimate::fill(quali, &self.lap_memory, before);
     }
 
     /// The weekend board: earlier sessions from the archive (which we fill in if needed), the

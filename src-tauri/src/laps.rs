@@ -62,6 +62,8 @@ pub struct LapRecord {
     /// Yellow flag somewhere on the circuit during the lap.
     pub yellow: bool,
     pub source: Source,
+    /// Track time (ms since 1970) at the finish line; after a jump, when we first saw the lap.
+    pub end_ms: Option<i64>,
 }
 
 impl LapRecord {
@@ -140,8 +142,8 @@ impl LapMemory {
         self.session.as_deref()
     }
 
-    /// Processes one measurement. `track`: the current track status.
-    pub fn update(&mut self, state: &Value, track: TrackState) {
+    /// Processes one measurement. `track`: the current track status; `now`: the track time, if known.
+    pub fn update(&mut self, state: &Value, track: TrackState, now: Option<i64>) {
         let Some(session) = session_id(state) else { return };
         if self.session.as_deref() != Some(session.as_str()) {
             self.cars.clear();
@@ -157,12 +159,12 @@ impl LapMemory {
             let laps = number(line.get("NumberOfLaps")).unwrap_or(0);
             let in_pit = flag(line.get("InPit"));
             let pit_out = flag(line.get("PitOut"));
-            let now = Flags { pit_in: in_pit, pit_out, neutralised: neutral, yellow };
+            let flags = Flags { pit_in: in_pit, pit_out, neutralised: neutral, yellow };
             let car = self.cars.entry(num.clone()).or_default();
             match car.last {
                 None => {
                     car.watched = false;
-                    car.flags = now;
+                    car.flags = flags;
                 }
                 Some(prev) if laps == prev => {
                     // Still in the pits from the stop at the start of the lap: that belongs
@@ -185,7 +187,7 @@ impl LapMemory {
                     f.neutralised |= neutral;
                     f.yellow |= yellow;
                     let source = if car.watched { Source::Seen } else { Source::Partial };
-                    let record = record(state, num, line, laps, f, source);
+                    let record = LapRecord { end_ms: now, ..record(state, num, line, laps, f, source) };
                     store(car, record);
                     // Over the line in the pit lane: the next lap starts in the pits.
                     car.flags = Flags { pit_in: false, pit_out: in_pit || pit_out, neutralised: neutral, yellow };
@@ -196,14 +198,15 @@ impl LapMemory {
                     // Jumped. Forward: the last lap is in the state, but we do not know what
                     // happened during that lap. Back: throw nothing away.
                     if laps > prev && laps > 0 {
-                        let record = record(state, num, line, laps, now, Source::Partial);
+                        let record =
+                            LapRecord { end_ms: now, ..record(state, num, line, laps, flags, Source::Partial) };
                         store(car, record);
                         car.refresh = REFRESH;
                     } else {
                         car.refresh = 0;
                     }
                     car.watched = false;
-                    car.flags = now;
+                    car.flags = flags;
                 }
             }
             car.last = Some(laps);
@@ -305,6 +308,7 @@ fn record(state: &Value, num: &str, line: &Value, lap: u32, f: Flags, source: So
         neutralised: f.neutralised,
         yellow: f.yellow,
         source,
+        end_ms: None,
     }
 }
 
@@ -367,7 +371,7 @@ mod tests {
     fn drive(m: &mut LapMemory, from: u32, to: u32) {
         for lap in from..=to {
             for _ in 0..4 {
-                m.update(&state(lap, &format!("1:3{}.000", lap % 10), false, medium(lap)), TrackState::AllClear);
+                m.update(&state(lap, &format!("1:3{}.000", lap % 10), false, medium(lap)), TrackState::AllClear, None);
             }
         }
     }
@@ -444,15 +448,15 @@ mod tests {
         let mut m = LapMemory::default();
         drive(&mut m, 5, 7);
         // Lap 8 ends in the pit lane.
-        m.update(&state(7, "1:37.000", true, medium(7)), TrackState::AllClear);
-        m.update(&state(8, "1:58.000", true, medium(8)), TrackState::AllClear);
+        m.update(&state(7, "1:37.000", true, medium(7)), TrackState::AllClear, None);
+        m.update(&state(8, "1:58.000", true, medium(8)), TrackState::AllClear, None);
         let two = json!([{ "Compound": "MEDIUM", "New": "true", "StartLaps": 0, "TotalLaps": 8 },
                          { "Compound": "HARD", "New": "true", "StartLaps": 0, "TotalLaps": 0 }]);
-        m.update(&state(8, "1:58.000", true, two.clone()), TrackState::AllClear);
-        m.update(&state(8, "1:58.000", false, two.clone()), TrackState::AllClear);
-        m.update(&state(9, "1:59.000", false, two.clone()), TrackState::SafetyCar);
-        m.update(&state(10, "1:50.000", false, two.clone()), TrackState::AllClear);
-        m.update(&state(11, "1:30.000", false, two), TrackState::AllClear);
+        m.update(&state(8, "1:58.000", true, two.clone()), TrackState::AllClear, None);
+        m.update(&state(8, "1:58.000", false, two.clone()), TrackState::AllClear, None);
+        m.update(&state(9, "1:59.000", false, two.clone()), TrackState::SafetyCar, None);
+        m.update(&state(10, "1:50.000", false, two.clone()), TrackState::AllClear, None);
+        m.update(&state(11, "1:30.000", false, two), TrackState::AllClear, None);
         let laps = m.laps("16");
         let get = |lap: u32| laps.iter().find(|r| r.lap == lap).unwrap();
         assert!(get(8).pit_in && !get(8).pit_out);
@@ -470,7 +474,7 @@ mod tests {
         drive(&mut m, 5, 9);
         let mut other = state(3, "1:40.000", false, medium(3));
         other["SessionInfo"]["Path"] = json!("2026/y/Race/");
-        m.update(&other, TrackState::AllClear);
+        m.update(&other, TrackState::AllClear, None);
         assert!(m.laps("16").is_empty());
         assert_eq!(m.session(), Some("2026/y/Race/"));
     }
