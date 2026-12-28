@@ -398,7 +398,7 @@ export const nl: Record<MessageKey, string> = {
   "config.driverView": "Tonen als",
   "config.driverView.panel": "Paneel",
   "config.driverView.line": "Regel",
-  "config.driverView.note": "Regel: één regel over de video. Een pitstop, inhaalactie, Safety Car of straf verschijnt er even onder.",
+  "config.driverView.note": "Regel: één regel over de video. Een pitstop, inhaalactie, Safety Car of straf verschijnt er even onder. In een heel laag venster komt dat even op de plek van de tijdsverschillen.",
   "config.noDriver": "Geen coureur",
   "config.jumpSeconds": "Begin vóór het moment (seconden)",
   "config.rules": "Regels voor gevechten",

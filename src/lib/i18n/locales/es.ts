@@ -399,7 +399,7 @@ export const es: Record<MessageKey, string> = {
   "config.driverView": "Mostrar como",
   "config.driverView.panel": "Panel",
   "config.driverView.line": "Línea",
-  "config.driverView.note": "Línea: una sola línea sobre el vídeo. Una parada, un adelantamiento, el Safety Car o una sanción aparece un momento debajo.",
+  "config.driverView.note": "Línea: una sola línea sobre el vídeo. Una parada, un adelantamiento, el Safety Car o una sanción aparece un momento debajo. En una ventana muy baja, eso ocupa un momento el lugar de las diferencias.",
   "config.noDriver": "Sin piloto",
   "config.jumpSeconds": "Empezar antes del momento (segundos)",
   "config.rules": "Reglas de los duelos",

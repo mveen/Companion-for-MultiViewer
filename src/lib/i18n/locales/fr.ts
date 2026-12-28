@@ -399,7 +399,7 @@ export const fr: Record<MessageKey, string> = {
   "config.driverView": "Afficher en",
   "config.driverView.panel": "Panneau",
   "config.driverView.line": "Ligne",
-  "config.driverView.note": "Ligne : une seule ligne sur la vidéo. Un arrêt, un dépassement, la Safety Car ou une pénalité s’affiche brièvement dessous.",
+  "config.driverView.note": "Ligne : une seule ligne sur la vidéo. Un arrêt, un dépassement, la Safety Car ou une pénalité s’affiche brièvement dessous. Dans une fenêtre très basse, cela remplace un moment les écarts.",
   "config.noDriver": "Aucun pilote",
   "config.jumpSeconds": "Commencer avant le moment (secondes)",
   "config.rules": "Règles des duels",
