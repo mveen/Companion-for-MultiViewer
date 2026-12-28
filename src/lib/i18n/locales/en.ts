@@ -399,7 +399,7 @@ export const en = {
   "config.driverView": "Show as",
   "config.driverView.panel": "Panel",
   "config.driverView.line": "Line",
-  "config.driverView.note": "Line: one line over the video. A pit stop, overtake, Safety Car or penalty shows below it for a moment.",
+  "config.driverView.note": "Line: one line over the video. A pit stop, overtake, Safety Car or penalty shows below it for a moment. In a very low window that takes the place of the gaps.",
   "config.noDriver": "No driver",
   "config.jumpSeconds": "Start before the moment (seconds)",
   "config.rules": "Battle rules",

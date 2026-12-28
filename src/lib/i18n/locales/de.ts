@@ -399,7 +399,7 @@ export const de: Record<MessageKey, string> = {
   "config.driverView": "Zeigen als",
   "config.driverView.panel": "Panel",
   "config.driverView.line": "Zeile",
-  "config.driverView.note": "Zeile: eine Zeile über dem Video. Boxenstopp, Überholmanöver, Safety Car oder Strafe erscheinen kurz darunter.",
+  "config.driverView.note": "Zeile: eine Zeile über dem Video. Boxenstopp, Überholmanöver, Safety Car oder Strafe erscheinen kurz darunter. In einem sehr niedrigen Fenster stehen sie kurz anstelle der Abstände.",
   "config.noDriver": "Kein Fahrer",
   "config.jumpSeconds": "Beginn vor dem Moment (Sekunden)",
   "config.rules": "Regeln für Kämpfe",
