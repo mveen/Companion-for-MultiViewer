@@ -603,6 +603,57 @@ describe("My driver as a line over the video", () => {
     await check(opened);
   });
 
+  // As low as the strip that the TV picture leaves free above its timing tower.
+  it.concurrent.for(SUPPORTED_LOCALES)("puts everything on one row in a low window (%s)", async (locale, { expect }) => {
+    const far = { ...race, shared: { ...race.shared, field: { ...field, cars: field.cars.map((c) => ({ ...c, position: c.position + 10, tyreAge: 31, gap: c.gap === null ? null : 28.8 })) } } };
+    for (const [width, height] of [[LINE_MIN_WIDTH, minSize("driver").height], [400, 26], [526, 26], [640, 27], [900, 27], [900, 40], [1300, 60]]) {
+      const opened = await openLine(locale, far, width);
+      const { page } = opened;
+      await page.setViewportSize({ width, height });
+      await page.locator("main.low").waitFor();
+      await page.evaluate(async () => void (await document.fonts.ready));
+      const cut = () => page.evaluate(() =>
+        [...document.querySelectorAll(".bar, .cell, .cell *")]
+          .filter((e) => (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && !e.matches(".name")) || e.getBoundingClientRect().bottom > innerHeight + 1)
+          .map((e) => `${e.className}: ${e.textContent}`),
+      );
+      const size = `${width} x ${height}`;
+      expect(await cut(), size).toEqual([]);
+      expect((await page.locator("main").innerText()).match(/28\.8 s/g), size).toHaveLength(2);
+      await send(page, "moments", [...(race.shared.moments as unknown[]), pass]);
+      await page.locator(".news").waitFor();
+      expect(await cut(), size).toEqual([]);
+      expect(await page.locator(".bar").count(), size).toBe(1);
+      await page.clock.fastForward(6500);
+      await expect.poll(() => page.locator(".news").count()).toBe(0);
+      expect((await page.locator("main").innerText()).match(/28\.8 s/g), size).toHaveLength(2);
+      await check(opened);
+    }
+  });
+
+  it.concurrent("says in a low window that the live timing stands still, instead of old gaps", async ({ expect }) => {
+    const opened = await openLine("en", { ...race, shared: { ...race.shared, dataIssues: ["stalled"] } }, LINE_MIN_WIDTH);
+    await opened.page.setViewportSize({ width: LINE_MIN_WIDTH, height: minSize("driver").height });
+    await expect.poll(async () => (await opened.page.locator("main").innerText()).replace(/\s+/g, " ")).toMatch(/^P\d+ HAM Old data$/);
+    await check(opened);
+  });
+
+  it.concurrent("can still be locked and dragged when it is as low as it goes", async ({ expect }) => {
+    const opened = await openLine("en", race, 526, { placing_state: ["driver1"] });
+    const { page } = opened;
+    const { height } = minSize("driver");
+    await page.setViewportSize({ width: 526, height });
+    const done = page.getByRole("button", { name: "Done" });
+    const box = (await done.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    // Left of the button, halfway up: no handle there, so the window itself moves.
+    expect(await page.evaluate((y) => document.elementFromPoint(60, y)?.closest(".handle") ?? null, height / 2)).toBeNull();
+    await done.click();
+    await expect.poll(() => page.locator(".handle").count()).toBe(0);
+    await check(opened);
+  });
+
   it.concurrent("is chosen per window, which then stays on top and can be placed", async ({ expect }) => {
     const opened = await open("config", "en", race, null, {}, { overlay_visibility: { driver1: true }, on_top_state: { driver1: false }, set_on_top: null });
     const { page } = opened;

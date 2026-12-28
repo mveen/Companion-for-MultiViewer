@@ -19,6 +19,9 @@ const lineText = (width: number) => Math.min(28, Math.max(11, width * 0.018));
 /** Room for the line and the bar below it. */
 export const lineHeight = (width: number) => Math.ceil(lineText(width) * 6.7);
 
+/** Is there no room for the bar below the line? Then the line shows everything on one row. */
+export const isLow = (height: number) => height < lineHeight(0);
+
 export type Area = { x: number; y: number; width: number; height: number };
 
 /**

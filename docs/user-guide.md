@@ -58,7 +58,8 @@ restart**, and only when it is signed with the project's own key.
   a stop now would cost places. It also compares the race with the long runs in practice.
   In the settings, **Line** makes a window one line over the video: position, tyre and the gaps ahead and behind, with a
   pit stop, overtake, Safety Car or penalty below it for a moment. With **Race control message** open, the line leaves
-  Safety Cars and penalties to that window. The same driver can be a line and a panel at once. Choosing **Line** switches **Always on top** on.
+  Safety Cars and penalties to that window. Make the window as low as it goes and everything stands on one row, which fits
+  above the timing tower of the broadcast; the news then takes the place of the gaps for a moment. The same driver can be a line and a panel at once. Choosing **Line** switches **Always on top** on.
 - **Battle radar**: the fights now and the fights coming, with rules you can adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying lap can still change that.
   **Show flying laps as a bar** in its settings adds their mini sectors, also of drivers higher up.

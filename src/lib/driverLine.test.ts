@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DisplayMessage, Moment } from "./coreTypes";
-import { fitView, gapChange, LINE_MIN_WIDTH, lineHeight, newPass, PANEL_MIN_HEIGHT, penaltyIn } from "./driverLine";
+import { fitView, gapChange, isLow, LINE_MIN_WIDTH, lineHeight, newPass, PANEL_MIN_HEIGHT, penaltyIn } from "./driverLine";
 import { minSize } from "./windows";
 
 const screen = { x: 0, y: 25, width: 1440, height: 875 };
@@ -21,6 +21,12 @@ describe("the size of a My driver window", () => {
   });
   it("gets the room its texts need", () => {
     expect(fitView("line", { ...line, width: 260 }, screen)).toMatchObject({ width: LINE_MIN_WIDTH });
+  });
+  it("may be made as low as one row, and stays so", () => {
+    const low = { ...line, width: 526, height: 26 };
+    expect(fitView("line", low, screen)).toBeNull();
+    expect(isLow(low.height)).toBe(true);
+    for (const width of [LINE_MIN_WIDTH, 640, 1400]) expect(isLow(lineHeight(width))).toBe(false);
   });
   it("becomes a panel that does not hang off the screen", () => {
     expect(fitView("panel", line, screen)).toEqual({ x: 100, y: 460, width: 310, height: 440 });
