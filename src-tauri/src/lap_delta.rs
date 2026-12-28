@@ -297,6 +297,7 @@ mod tests {
                     minis: Default::default(),
                     to_beat: self.to_beat,
                     running: None,
+                    rest: None,
                     finished: last.map(lap),
                 };
                 let mut quali = Quali { cars: vec![car], ..Quali::default() };

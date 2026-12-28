@@ -243,7 +243,13 @@ pub struct Session {
     pub runs: BTreeMap<String, Vec<LongRun>>,
     #[serde(default)]
     pub drivers: BTreeMap<String, Driver>,
+    /// Best time per sector of each driver; `None` if it was stored before Companion kept these.
+    #[serde(default)]
+    pub best_sectors: Option<BestSectors>,
 }
+
+/// Per racing number the best time in each sector.
+pub type BestSectors = BTreeMap<String, [f64; 3]>;
 
 /// The whole weekend, as it is stored on disk.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -251,6 +257,19 @@ pub struct Session {
 pub struct Store {
     pub meeting: Option<u64>,
     pub sessions: Vec<Session>,
+    /// Best sectors that Companion saw itself: OpenF1 is closed around a live session.
+    #[serde(default)]
+    pub watched: Vec<Watched>,
+}
+
+/// A practice or qualifying session that was shown in MultiViewer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Watched {
+    pub meeting: u64,
+    pub key: u64,
+    pub start_ms: i64,
+    pub best_sectors: BestSectors,
 }
 
 impl Store {
@@ -261,6 +280,29 @@ impl Store {
 
     pub fn session_mut(&mut self, key: u64) -> Option<&mut Session> {
         self.sessions.iter_mut().find(|s| s.key == key)
+    }
+
+    /// Keeps what was seen of a session, of one weekend. `false`: nothing new.
+    pub fn watch(&mut self, seen: Watched) -> bool {
+        if seen.best_sectors.is_empty() || self.watched.contains(&seen) {
+            return false;
+        }
+        self.watched.retain(|w| w.meeting == seen.meeting && w.key != seen.key);
+        self.watched.push(seen);
+        true
+    }
+
+    /// The best sectors of the last practice or qualifying session before this one that we know. The
+    /// archive goes before what we saw ourselves, which can be half a session.
+    pub fn sectors_before(&self, meeting: u64, current: u64, start_ms: Option<i64>) -> Option<&BestSectors> {
+        let archive = self.sessions.iter().filter(|_| self.meeting == Some(meeting));
+        let start = start_ms.or_else(|| archive.clone().find(|s| s.key == current)?.start_ms)?;
+        let watched = self.watched.iter().filter(|w| w.meeting == meeting).map(|w| (w.start_ms, &w.best_sectors));
+        let archived = archive
+            .filter(|s| matches!(s.kind, Kind::Practice | Kind::Qualifying))
+            .filter_map(|s| Some((s.start_ms?, s.best_sectors.as_ref()?)));
+        // The last one wins if two start together: the archive.
+        watched.chain(archived).filter(|(at, _)| *at < start).max_by_key(|(at, _)| *at).map(|(_, best)| best)
     }
 
     /// New list of sessions from the archive: known data stays.
@@ -277,6 +319,7 @@ impl Store {
                     s.state = o.state;
                     s.runs = o.runs;
                     s.drivers = o.drivers;
+                    s.best_sectors = o.best_sectors;
                 }
                 s
             })
@@ -477,6 +520,7 @@ mod tests {
             neutralised: false,
             yellow: false,
             source: Source::Archive,
+            end_ms: None,
         }
     }
 
@@ -578,7 +622,48 @@ mod tests {
             state: State::Waiting,
             runs: BTreeMap::new(),
             drivers: BTreeMap::new(),
+            best_sectors: None,
         }
+    }
+
+    #[test]
+    fn the_best_sectors_come_from_the_last_session_before_this_one() {
+        let mut store = Store::default();
+        let list = [(1, "Practice 1"), (2, "Sprint Qualifying"), (3, "Sprint"), (4, "Qualifying"), (5, "Practice 3")];
+        store.set_sessions(7, list.iter().map(|(key, name)| session(*key, name, *key as i64)).collect());
+        for s in &mut store.sessions {
+            s.best_sectors = Some(BestSectors::from([("44".to_string(), [s.key as f64; 3])]));
+        }
+        assert_eq!(store.sectors_before(7, 4, None).unwrap()["44"][0], 2.0);
+        assert_eq!(store.sectors_before(7, 2, None).unwrap()["44"][0], 1.0);
+        assert_eq!(store.sectors_before(7, 1, None), None);
+        assert_eq!(store.sectors_before(8, 4, None), None, "another weekend");
+    }
+
+    #[test]
+    fn a_session_we_saw_helps_when_the_archive_is_closed() {
+        let seen = |meeting: u64, key: u64, time: f64| Watched {
+            meeting,
+            key,
+            start_ms: key as i64,
+            best_sectors: BestSectors::from([("44".to_string(), [time; 3])]),
+        };
+        let mut store = Store::default();
+        assert!(store.watch(seen(7, 1, 30.0)));
+        assert!(!store.watch(seen(7, 1, 30.0)), "nothing new");
+        assert!(store.watch(seen(7, 1, 29.0)));
+        assert!(store.watch(seen(7, 4, 28.0)));
+        let before = |store: &Store, key: i64| store.sectors_before(7, 4, Some(key)).map(|best| best["44"][0]);
+        assert_eq!(before(&store, 4), Some(29.0), "not the session itself");
+        assert_eq!(before(&store, 1), None, "nor what came later");
+        // The archive has the whole session.
+        store.set_sessions(7, vec![session(1, "Practice 3", 1)]);
+        assert_eq!(before(&store, 4), Some(29.0));
+        store.sessions[0].best_sectors = Some(BestSectors::from([("44".to_string(), [27.0; 3])]));
+        assert_eq!(before(&store, 4), Some(27.0));
+        // Next weekend.
+        assert!(store.watch(seen(8, 9, 31.0)));
+        assert_eq!(store.watched.len(), 1);
     }
 
     #[test]
@@ -651,7 +736,7 @@ mod tests {
     fn the_practice_that_is_on_now_adds_its_own_runs() {
         let state = serde_json::json!({ "SessionInfo": { "Path": "p" }, "TimingData": { "Lines": { "44": { "NumberOfLaps": 15 } } } });
         let mut memory = LapMemory::default();
-        memory.update(&state, crate::model::TrackState::AllClear);
+        memory.update(&state, crate::model::TrackState::AllClear, None);
         memory.merge_archive("p", practice().into_iter().map(|l| ("44".to_string(), l)).collect());
         let stint = |compound: &str| Stint { compound: compound.into(), new: None, start_laps: None, total_laps: None };
         let driver = Driver {

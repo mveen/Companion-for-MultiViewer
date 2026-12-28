@@ -17,7 +17,7 @@ tracking.
 | --- | --- | --- | --- | --- |
 | **MultiViewer on your Mac** | `127.0.0.1:10101` | All timing data, and moving the video | All the time while Companion runs | Nothing leaves your Mac |
 | **MultiViewer circuit data** | `api.multiviewer.app` | The shape of the circuit and its sectors | Once per circuit while the app runs | Circuit number and year |
-| **[OpenF1](https://openf1.org/)** | `api.openf1.org` | Lap times and race control messages of finished sessions | In a replay when laps are missing or you use a spoiler-free jump; in a race weekend for earlier practice sessions | Session or weekend number; or year, circuit and session name |
+| **[OpenF1](https://openf1.org/)** | `api.openf1.org` | Lap times and race control messages of finished sessions | In a replay when laps are missing or you use a spoiler-free jump; in a race weekend for earlier practice and sprint qualifying sessions | Session or weekend number; or year, circuit and session name |
 | **Update check** | `github.com`, `release-assets.githubusercontent.com` | Is there a newer version? | At startup (can be switched off) and when you ask | A request for one small file, and for the download if you install it |
 | **[LibreWXR](https://librewxr.net/)** | `api.librewxr.net` | Radar images | While the rain radar is open | Position of the circuit |
 | **[Open-Meteo](https://open-meteo.com/)** | `api.open-meteo.com` | Rain outlook | While the rain radar is open | Position of the circuit |
@@ -56,7 +56,7 @@ Everything stays on your Mac, in these folders. To remove it all, quit Companion
 | `crash.log` | If Companion itself crashes: where and why |
 
 **Cache**, in `~/Library/Caches/com.mveen.companion-for-multiviewer`: `weekend.json`, the long runs
-of the current race weekend.
+and best sectors of the current race weekend, also of sessions you watched.
 
 **Web storage of the windows**, in `~/Library/WebKit/com.mveen.companion-for-multiviewer`:
 
@@ -71,7 +71,7 @@ of the current race weekend.
 whether the screen stays on.
 
 **Export settings** writes your settings to one file, where you choose. The Hue and phone keys and
-the logs are left out. Timing data is kept in memory only, except for the long runs above.
+the logs are left out. Timing data is kept in memory only, except for the long runs and best sectors above.
 
 ## If you report something
 

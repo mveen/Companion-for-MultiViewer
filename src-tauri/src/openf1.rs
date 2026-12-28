@@ -172,11 +172,13 @@ pub fn records(laps: &Value, stint_rows: &Value, control: &Value) -> Vec<(String
         let pit_in =
             stint.is_some_and(|s| s.end == Some(lap) && list.is_some_and(|v| v.iter().any(|o| o.number > s.number)));
         let sector = |k: &str| l.get(k).and_then(Value::as_f64).filter(|v| *v > 0.0);
+        let time = l.get("lap_duration").and_then(Value::as_f64).filter(|v| *v > 0.0);
+        let start = l.get("date_start").and_then(Value::as_str).and_then(crate::weekend_fetch::utc_ms);
         out.push((
             driver,
             LapRecord {
                 lap,
-                time: l.get("lap_duration").and_then(Value::as_f64).filter(|v| *v > 0.0),
+                time,
                 sectors: [sector("duration_sector_1"), sector("duration_sector_2"), sector("duration_sector_3")],
                 compound: stint.map(|s| s.compound.clone()).unwrap_or_default(),
                 new: stint.and_then(|s| s.age_at_start).map(|a| a == 0),
@@ -189,6 +191,7 @@ pub fn records(laps: &Value, stint_rows: &Value, control: &Value) -> Vec<(String
                 neutralised: neutral.contains(&lap),
                 yellow: false,
                 source: Source::Archive,
+                end_ms: start.zip(time).map(|(start, time)| start + (time * 1000.0) as i64),
             },
         ));
     }
@@ -387,7 +390,7 @@ mod tests {
     fn laps_become_records_with_tyres_and_pit_laps() {
         let laps = json!([
             { "driver_number": 16, "lap_number": 1, "lap_duration": null, "is_pit_out_lap": false },
-            { "driver_number": 16, "lap_number": 2, "lap_duration": 81.234, "duration_sector_1": 30.1,
+            { "driver_number": 16, "lap_number": 2, "lap_duration": 81.234, "date_start": "2026-08-23T13:00:00.500000+00:00", "duration_sector_1": 30.1,
               "duration_sector_2": 25.0, "duration_sector_3": 26.134, "is_pit_out_lap": false },
             { "driver_number": 16, "lap_number": 3, "lap_duration": 99.0, "is_pit_out_lap": false },
             { "driver_number": 16, "lap_number": 4, "lap_duration": 102.0, "is_pit_out_lap": true },
@@ -407,6 +410,7 @@ mod tests {
         assert_eq!(r[0].0, "16");
         assert_eq!(get(1).time, None);
         assert_eq!(get(2).time, Some(81.234));
+        assert_eq!(get(2).end_ms.map(|at| at % 100_000), Some(81_234));
         assert_eq!(get(2).sectors, [Some(30.1), Some(25.0), Some(26.134)]);
         assert_eq!(get(2).compound, "MEDIUM");
         assert_eq!(get(2).stint, Some(0));

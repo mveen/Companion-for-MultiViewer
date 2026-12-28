@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withRest } from "./qualiTesting";
 import {
   candidates,
   chosenShot,
@@ -278,10 +279,10 @@ describe("rain", () => {
 
 describe("qualifying", () => {
   function qcar(n: number, best: number | null, extra: Partial<QualiCar> = {}): QualiCar {
-    return {
+    return withRest({
       number: String(n), tla: `C${n}`, name: "", colour: "", position: n, best, knockedOut: false, phase: "pit",
-      afterOutLap: false, sectors: [null, null], bestSectors: [28, 30, 29], sessionBest: null, lapMs: null, minis: [[], [], []], toBeat: [null, null, null], running: null, finished: null, ...extra,
-    };
+      afterOutLap: false, sectors: [null, null], bestSectors: [28, 30, 29], sessionBest: null, lapMs: null, minis: [[], [], []], toBeat: [null, null, null], running: null, rest: null, finished: null, ...extra,
+    });
   }
 
   it("a flying lap that gets a car through the cut-off", () => {

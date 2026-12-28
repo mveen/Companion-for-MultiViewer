@@ -14,6 +14,7 @@ pub mod graphql;
 pub mod hue;
 pub mod lap_archive;
 pub mod lap_delta;
+pub mod lap_estimate;
 pub mod lap_log;
 pub mod laps;
 pub mod lights;
