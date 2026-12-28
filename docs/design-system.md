@@ -127,7 +127,7 @@ Rules:
 
 | Part | For | File |
 | --- | --- | --- |
-| `Panel` | Frame of every data window: title bar, label, content, placement mode | `src/lib/Panel.svelte` |
+| `Panel` | Frame of every data window: title bar, label, content, placement mode; with `hug` it ends below its content | `src/lib/Panel.svelte` |
 | `PlacementFrame` | The yellow frame, also for windows without a panel | `src/lib/PlacementFrame.svelte` |
 | `Tyre` | Tyre with its compound letter and colour | `src/lib/Tyre.svelte` |
 | `PenaltyTag`, `LapBar` | An open time penalty behind a name; the mini sectors of a lap in progress | `src/lib` |
