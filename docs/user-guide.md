@@ -69,8 +69,8 @@ restart**, and only when it is signed with the project's own key.
   should give; it fills in when the place is real. Green gets through (in Q3: pole), red falls short. Sectors still to
   come are estimated from the driver's own best ones, the last fast laps of the others, and the session before (usually
   Practice 3, only when the weather is alike). Over 28 dry qualifying sessions of 2026 the place was right or one off 82%
-  of the time; in rain it is less sure. Practice comes from [OpenF1](https://openf1.org), which is closed from half an
-  hour before a live session: open a window earlier, at least 45 minutes after practice. From a
+  of the time; in rain it is less sure. Companion remembers practice if it was open while MultiViewer showed it, and
+  otherwise asks [OpenF1](https://openf1.org), which is closed from half an hour before a live session. From a
   driver's second fast lap on, `~ −0.1` is the difference so far, estimated from the positions of the cars. In four
   qualifying sessions, half were within 0.03 s of the official sector time, nine in ten within 0.1 s.
 - **Potential**: in qualifying and practice, each driver's best three sectors added up, and the theoretical pole.

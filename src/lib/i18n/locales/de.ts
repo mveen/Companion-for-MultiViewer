@@ -932,7 +932,7 @@ export const de: Record<MessageKey, string> = {
   "about.store.jumps": "Wann „Bildschirme synchron halten“ die Player versetzt hat, und um wie viel.",
   "about.store.laptimer": "Messungen der laufenden Rundenzeit auf der K.-o.-Tafel, um die Genauigkeit zu prüfen.",
   "about.store.crash": "Falls Companion selbst abstürzt: wo und warum, damit der Fehler gefunden werden kann.",
-  "about.store.weekend": "Die Longruns und besten Sektoren des aktuellen Rennwochenendes von OpenF1, damit sie nicht erneut geholt werden müssen. Nur ein Wochenende; kann gelöscht werden.",
+  "about.store.weekend": "Die Longruns und besten Sektoren des aktuellen Rennwochenendes von OpenF1 und aus den Sessions, die du gesehen hast, damit sie nicht erneut geholt werden müssen. Nur ein Wochenende; kann gelöscht werden.",
   "about.store.settings": "Deine Einstellungen aus diesem Fenster.",
   "about.store.locale": "Die Sprache, die du gewählt hast.",
   "about.store.lastSetup": "Das Fenster-Setup, das du zuletzt geöffnet hast.",

@@ -932,7 +932,7 @@ export const en = {
   "about.store.jumps": "When Keep screens in sync moved the players, and by how much.",
   "about.store.laptimer": "Measurements of the running lap time on the knockout board, to check its accuracy.",
   "about.store.crash": "If Companion itself crashes: where and why, so the error can be found.",
-  "about.store.weekend": "The long runs and best sectors of the current race weekend from OpenF1, so they are not fetched again. Only one weekend; safe to delete.",
+  "about.store.weekend": "The long runs and best sectors of the current race weekend from OpenF1 and from the sessions you watched, so they are not fetched again. Only one weekend; safe to delete.",
   "about.store.settings": "Your settings from this window.",
   "about.store.locale": "The language you chose.",
   "about.store.lastSetup": "The window setup you opened last.",

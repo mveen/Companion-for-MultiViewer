@@ -5,6 +5,7 @@ use companion_for_multiviewer_lib::lap_archive::LapArchive;
 use companion_for_multiviewer_lib::laps::LapMemory;
 use companion_for_multiviewer_lib::model::TrackState;
 use companion_for_multiviewer_lib::openf1::{self, OpenF1, SessionRef};
+use companion_for_multiviewer_lib::quali::QualiTracker;
 use companion_for_multiviewer_lib::weekend::State;
 use companion_for_multiviewer_lib::weekend_fetch::{self, SharedWeekend};
 use serde_json::{Value, json};
@@ -337,5 +338,18 @@ async fn earlier_practice_sessions_survive_an_error_and_a_restart() {
     wait_until("the second practice", || again.lock().unwrap().store.sessions[1].state == State::Archive).await;
     let asked = openf1.asked().split_off(before);
     assert!(asked.iter().all(|q| !q.ends_with("session_key=1")), "{asked:?}");
+
+    // What Companion saw itself is there after a restart too, also when OpenF1 has nothing.
+    let seen = json!({
+        "SessionInfo": { "Name": "Practice 3", "Type": "Practice" },
+        "TimingData": { "Lines": { "4": { "Position": "1" } } },
+        "TimingStats": { "Lines": { "4": { "BestSectors": [{ "Value": "20.1" }, { "Value": "25.2" }, { "Value": "30.3" }] } } },
+    });
+    let practice = QualiTracker::default().update(&seen, None).unwrap();
+    weekend_fetch::watch(&again, 9, 4, now_ms, &practice);
+    let restarted = SharedWeekend::default();
+    weekend_fetch::tick(&restarted, &connection, 9, 5, now_ms, false);
+    let store = restarted.lock().unwrap().store.clone();
+    assert_eq!(store.sectors_before(9, 5, Some(now_ms + 1)).unwrap()["4"], [20.1, 25.2, 30.3]);
     std::fs::remove_dir_all(dir).unwrap();
 }

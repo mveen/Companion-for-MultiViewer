@@ -56,7 +56,7 @@ Everything stays on your Mac, in these folders. To remove it all, quit Companion
 | `crash.log` | If Companion itself crashes: where and why |
 
 **Cache**, in `~/Library/Caches/com.mveen.companion-for-multiviewer`: `weekend.json`, the long runs
-and best sectors of the current race weekend.
+and best sectors of the current race weekend, also of sessions you watched.
 
 **Web storage of the windows**, in `~/Library/WebKit/com.mveen.companion-for-multiviewer`:
 

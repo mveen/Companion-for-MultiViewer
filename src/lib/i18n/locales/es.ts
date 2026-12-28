@@ -932,7 +932,7 @@ export const es: Record<MessageKey, string> = {
   "about.store.jumps": "Cuándo «Mantener las pantallas sincronizadas» movió los reproductores, y cuánto.",
   "about.store.laptimer": "Mediciones del tiempo de la vuelta en curso en la tabla de eliminación, para comprobar su precisión.",
   "about.store.crash": "Si el propio Companion falla: dónde y por qué, para poder encontrar el error.",
-  "about.store.weekend": "Las tandas largas y los mejores sectores del fin de semana de carrera actual, de OpenF1, para no tener que obtenerlas de nuevo. Solo un fin de semana; se puede borrar.",
+  "about.store.weekend": "Las tandas largas y los mejores sectores del fin de semana de carrera actual, de OpenF1 y de las sesiones que viste, para no tener que obtenerlas de nuevo. Solo un fin de semana; se puede borrar.",
   "about.store.settings": "Tus ajustes de esta ventana.",
   "about.store.locale": "El idioma que elegiste.",
   "about.store.lastSetup": "La última configuración de ventanas que abriste.",

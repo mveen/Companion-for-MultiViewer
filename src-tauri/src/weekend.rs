@@ -257,6 +257,19 @@ pub type BestSectors = BTreeMap<String, [f64; 3]>;
 pub struct Store {
     pub meeting: Option<u64>,
     pub sessions: Vec<Session>,
+    /// Best sectors that Companion saw itself: OpenF1 is closed around a live session.
+    #[serde(default)]
+    pub watched: Vec<Watched>,
+}
+
+/// A practice or qualifying session that was shown in MultiViewer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Watched {
+    pub meeting: u64,
+    pub key: u64,
+    pub start_ms: i64,
+    pub best_sectors: BestSectors,
 }
 
 impl Store {
@@ -269,19 +282,27 @@ impl Store {
         self.sessions.iter_mut().find(|s| s.key == key)
     }
 
-    /// The best sectors of the last practice or qualifying session before this one.
-    pub fn sectors_before(&self, meeting: u64, current: u64, start_ms: Option<i64>) -> Option<&BestSectors> {
-        if self.meeting != Some(meeting) {
-            return None;
+    /// Keeps what was seen of a session, of one weekend. `false`: nothing new.
+    pub fn watch(&mut self, seen: Watched) -> bool {
+        if seen.best_sectors.is_empty() || self.watched.contains(&seen) {
+            return false;
         }
-        let start = start_ms.or_else(|| self.sessions.iter().find(|s| s.key == current)?.start_ms)?;
-        self.sessions
-            .iter()
-            .filter(|s| s.key != current && matches!(s.kind, Kind::Practice | Kind::Qualifying))
-            .filter(|s| s.start_ms.is_some_and(|at| at < start))
-            .max_by_key(|s| s.start_ms)?
-            .best_sectors
-            .as_ref()
+        self.watched.retain(|w| w.meeting == seen.meeting && w.key != seen.key);
+        self.watched.push(seen);
+        true
+    }
+
+    /// The best sectors of the last practice or qualifying session before this one that we know. The
+    /// archive goes before what we saw ourselves, which can be half a session.
+    pub fn sectors_before(&self, meeting: u64, current: u64, start_ms: Option<i64>) -> Option<&BestSectors> {
+        let archive = self.sessions.iter().filter(|_| self.meeting == Some(meeting));
+        let start = start_ms.or_else(|| archive.clone().find(|s| s.key == current)?.start_ms)?;
+        let watched = self.watched.iter().filter(|w| w.meeting == meeting).map(|w| (w.start_ms, &w.best_sectors));
+        let archived = archive
+            .filter(|s| matches!(s.kind, Kind::Practice | Kind::Qualifying))
+            .filter_map(|s| Some((s.start_ms?, s.best_sectors.as_ref()?)));
+        // The last one wins if two start together: the archive.
+        watched.chain(archived).filter(|(at, _)| *at < start).max_by_key(|(at, _)| *at).map(|(_, best)| best)
     }
 
     /// New list of sessions from the archive: known data stays.
@@ -617,6 +638,32 @@ mod tests {
         assert_eq!(store.sectors_before(7, 2, None).unwrap()["44"][0], 1.0);
         assert_eq!(store.sectors_before(7, 1, None), None);
         assert_eq!(store.sectors_before(8, 4, None), None, "another weekend");
+    }
+
+    #[test]
+    fn a_session_we_saw_helps_when_the_archive_is_closed() {
+        let seen = |meeting: u64, key: u64, time: f64| Watched {
+            meeting,
+            key,
+            start_ms: key as i64,
+            best_sectors: BestSectors::from([("44".to_string(), [time; 3])]),
+        };
+        let mut store = Store::default();
+        assert!(store.watch(seen(7, 1, 30.0)));
+        assert!(!store.watch(seen(7, 1, 30.0)), "nothing new");
+        assert!(store.watch(seen(7, 1, 29.0)));
+        assert!(store.watch(seen(7, 4, 28.0)));
+        let before = |store: &Store, key: i64| store.sectors_before(7, 4, Some(key)).map(|best| best["44"][0]);
+        assert_eq!(before(&store, 4), Some(29.0), "not the session itself");
+        assert_eq!(before(&store, 1), None, "nor what came later");
+        // The archive has the whole session.
+        store.set_sessions(7, vec![session(1, "Practice 3", 1)]);
+        assert_eq!(before(&store, 4), Some(29.0));
+        store.sessions[0].best_sectors = Some(BestSectors::from([("44".to_string(), [27.0; 3])]));
+        assert_eq!(before(&store, 4), Some(27.0));
+        // Next weekend.
+        assert!(store.watch(seen(8, 9, 31.0)));
+        assert_eq!(store.watched.len(), 1);
     }
 
     #[test]

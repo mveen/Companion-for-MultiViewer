@@ -932,7 +932,7 @@ export const fr: Record<MessageKey, string> = {
   "about.store.jumps": "Quand « Garder les écrans synchronisés » a déplacé les lecteurs, et de combien.",
   "about.store.laptimer": "Des mesures du temps du tour en cours sur le tableau d’élimination, pour vérifier sa précision.",
   "about.store.crash": "Si Companion lui-même plante : où et pourquoi, pour pouvoir trouver l’erreur.",
-  "about.store.weekend": "Les longs relais et meilleurs secteurs du week-end de course en cours, venus d’OpenF1, pour ne pas les récupérer à nouveau. Un seul week-end ; peut être supprimé.",
+  "about.store.weekend": "Les longs relais et meilleurs secteurs du week-end de course en cours, venus d’OpenF1 et des séances regardées, pour ne pas les récupérer à nouveau. Un seul week-end ; peut être supprimé.",
   "about.store.settings": "Vos réglages de cette fenêtre.",
   "about.store.locale": "La langue que vous avez choisie.",
   "about.store.lastSetup": "La dernière configuration de fenêtres ouverte.",

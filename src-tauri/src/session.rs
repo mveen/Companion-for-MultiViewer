@@ -209,7 +209,7 @@ impl Session {
             out.set("tyres", |s| &mut s.tyres, Some(tyres));
             out.set("weekend", |s| &mut s.weekend, self.weekend_board(&state, &field, active));
             out.set("field", |s| &mut s.field, Some(field));
-            if let Some(quali) = quali.as_mut().filter(|q| !q.practice) {
+            if let Some(quali) = quali.as_mut() {
                 self.estimate_laps(&state, quali);
             }
             out.set("quali", |s| &mut s.quali, quali);
@@ -266,8 +266,15 @@ impl Session {
             .or_else(|| state.get("liveTimingClock").and_then(|c| track_now(c, epoch_ms())))
     }
 
-    /// What the flying laps should become, also from the last session before this one.
+    /// What the flying laps in qualifying should become, also from the last session before this one.
+    /// Remembers this one for the next.
     fn estimate_laps(&self, state: &Value, quali: &mut Quali) {
+        if let Some((meeting, key, _, Some(start_ms))) = session_keys(state) {
+            weekend_fetch::watch(&self.weekend, meeting, key, start_ms, quali);
+        }
+        if quali.practice {
+            return;
+        }
         let known = self.weekend.lock().unwrap_or_else(|e| e.into_inner());
         let before = session_keys(state)
             .and_then(|(meeting, key, _, start_ms)| known.store.sectors_before(meeting, key, start_ms));

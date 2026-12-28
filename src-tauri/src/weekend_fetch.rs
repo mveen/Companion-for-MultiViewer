@@ -9,7 +9,8 @@
 //! What we send: only the number of the weekend and of the sessions. No data about the user.
 
 use crate::openf1::{self, OpenF1};
-use crate::weekend::{self, BestSectors, Driver, Kind, READY_AFTER_END_MS, Session, State, Store};
+use crate::quali::Quali;
+use crate::weekend::{self, BestSectors, Driver, Kind, READY_AFTER_END_MS, Session, State, Store, Watched};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -18,6 +19,8 @@ use std::time::{Duration, Instant};
 
 /// After an attempt, only try again after this time (even if sessions are still missing).
 const RETRY: Duration = Duration::from_secs(5 * 60);
+/// What we see ourselves goes to disk at most this often.
+const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// A session that is still not in the archive this long after the end is left alone.
 const GIVE_UP_AFTER_END_MS: i64 = 6 * 60 * 60 * 1000;
 
@@ -44,6 +47,18 @@ pub struct Inner {
     pub store: Store,
     in_flight: bool,
     last_attempt: Option<(u64, Instant)>,
+    /// Something we saw is not on disk yet.
+    unsaved: bool,
+    last_save: Option<Instant>,
+}
+
+impl Inner {
+    fn load_once(&mut self) {
+        if !self.loaded {
+            self.store = load();
+            self.loaded = true;
+        }
+    }
 }
 
 pub type SharedWeekend = Arc<Mutex<Inner>>;
@@ -177,14 +192,32 @@ async fn fill(openf1: &OpenF1, s: &mut Session, fuel: f64) -> Result<(), String>
     Ok(())
 }
 
+/// Remembers the best sectors of the practice or qualifying session that is on now.
+pub fn watch(w: &SharedWeekend, meeting: u64, key: u64, start_ms: i64, quali: &Quali) {
+    let best_sectors = quali
+        .cars
+        .iter()
+        .chain(&quali.out)
+        .filter_map(|car| match car.best_sectors {
+            [Some(a), Some(b), Some(c)] => Some((car.number.clone(), [a, b, c])),
+            _ => None,
+        })
+        .collect();
+    let mut inner = w.lock().unwrap_or_else(|e| e.into_inner());
+    inner.load_once();
+    inner.unsaved |= inner.store.watch(Watched { meeting, key, start_ms, best_sectors });
+    if inner.unsaved && inner.last_save.is_none_or(|at| at.elapsed() >= SAVE_EVERY) {
+        save(&inner.store);
+        inner.unsaved = false;
+        inner.last_save = Some(Instant::now());
+    }
+}
+
 /// Every measurement: loads the file the first time and, if needed, starts fetching in the
 /// background.
 pub fn tick(w: &SharedWeekend, openf1: &OpenF1, meeting: u64, current: u64, now_ms: i64, active: bool) {
     let mut inner = w.lock().unwrap_or_else(|e| e.into_inner());
-    if !inner.loaded {
-        inner.store = load();
-        inner.loaded = true;
-    }
+    inner.load_once();
     if !active || inner.in_flight || !wanted(&inner.store, meeting, current, now_ms) {
         return;
     }

@@ -39,7 +39,6 @@ Updated on 25 December 2026. **Priority:** 1 = now, 2 = next, 3 = when it fits.
 | U4 | 2 | The phone page was never tried on a real iPhone | Find a tester |
 | U7 | 3 | On the circuit map, cars close together in a small window have no room for their number and differ only by team colour; the numbers were only tried with made-up positions | Look at it during a real race |
 | U8 | 3 | The running difference (`~`) in **Flying laps** was only checked with recorded positions and a fake qualifying, not next to a real MultiViewer | Watch a qualifying session on the Mac |
-| U9 | 2 | Whoever starts Companion just before a live qualifying has no Practice 3 for the expected place: OpenF1 is closed then | Keep the best sectors of a practice that was watched in Companion |
 
 ## Data and terms
 

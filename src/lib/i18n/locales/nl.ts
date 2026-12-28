@@ -931,7 +931,7 @@ export const nl: Record<MessageKey, string> = {
   "about.store.jumps": "Wanneer Schermen synchroon houden de spelers verzette, en hoeveel.",
   "about.store.laptimer": "Metingen van de lopende rondetijd op het afvalbord, om de nauwkeurigheid te controleren.",
   "about.store.crash": "Als Companion zelf crasht: waar en waarom, zodat de fout te vinden is.",
-  "about.store.weekend": "De long runs en beste sectoren van het huidige raceweekend van OpenF1, zodat ze niet opnieuw opgehaald hoeven te worden. Alleen één weekend; mag weg.",
+  "about.store.weekend": "De long runs en beste sectoren van het huidige raceweekend van OpenF1 en van de sessies die je bekeek, zodat ze niet opnieuw opgehaald hoeven te worden. Alleen één weekend; mag weg.",
   "about.store.settings": "Je instellingen uit dit venster.",
   "about.store.locale": "De taal die je koos.",
   "about.store.lastSetup": "De vensteropstelling die je het laatst opende.",
