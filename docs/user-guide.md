@@ -62,8 +62,11 @@ restart**, and only when it is signed with the project's own key.
 - **Battle radar**: the fights now and the fights coming, with rules you can adjust in the settings window.
 - **Knockout board**: in qualifying, who is out, by how much, and who on a flying lap can still change that.
   **Show flying laps as a bar** in its settings adds their mini sectors, also of drivers higher up.
-- **Flying laps**: every qualifying lap in progress, closest to the finish line first: mini sectors, sector times against
-  the driver's own best, the place it should give, and the difference to the cut-off (in Q3: to pole). From a
+- **Flying laps**: every qualifying lap in progress as a narrow tower, closest to the finish line first: the running lap
+  time, mini sectors, and sector times against the driver's own best before this lap. Purple is the fastest of everyone,
+  green the driver's own best, yellow slower, white where the car is now. **EXP** in an outline is the place the lap
+  should give if the driver matches their best remaining sectors; it fills in when the place is real. Green gets
+  through (in Q3: pole), red falls short. From a
   driver's second fast lap on, `~ −0.1` is the difference so far, estimated from the positions of the cars. In four
   qualifying sessions, half were within 0.03 s of the official sector time, nine in ten within 0.1 s.
 - **Potential**: in qualifying and practice, each driver's best three sectors added up, and the theoretical pole.

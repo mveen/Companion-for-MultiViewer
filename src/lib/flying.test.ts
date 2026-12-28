@@ -30,19 +30,14 @@ describe("laps in progress", () => {
     // The fastest S1 of everyone; S2 slower than his own.
     expect(row.sectors.map((s) => s.tone)).toEqual(["best", "slower", null]);
     expect(row.sectors[2].blocks).toEqual(["own", "here", "none"]);
-    // 27.8 + 30.1 + 29 = 86.9: P1, 0.6 inside the cut-off of 87.5.
+    // 27.8 + 30.1 + 29 = 86.9: P1.
     expect(row).toMatchObject({ place: 1, good: true, finished: false, done: 2 });
-    expect(row.margin).toBeCloseTo(0.6, 6);
   });
 
-  it("runs along within the sector he is in, and over the lap", () => {
+  it("runs along within the sector he is in, and nowhere else", () => {
     const rowOf = (extra: Partial<QualiCar>) => buildFlying(quali({ 3: { phase: "lap", afterOutLap: true, ...extra } })).rows[0];
     expect(rowOf({ sectors: [27.8, null], running: 0.12 }).sectors.map((s) => s.running)).toEqual([null, 0.12, null]);
-    expect(rowOf({ sectors: [27.8, null], running: 0.12 }).total).toBeCloseTo(-0.08, 6);
-    expect(rowOf({ sectors: [27.8, null] }).total).toBeCloseTo(-0.2, 6);
-    expect(rowOf({ running: -0.3 }).total).toBeCloseTo(-0.3, 6);
-    expect(rowOf({}).total).toBeNull();
-    expect(rowOf({ sectors: [27.8, null], toBeat: [null, 30, 29], running: 0.1 }).total).toBeNull();
+    expect(rowOf({}).sectors.map((s) => s.running)).toEqual([null, null, null]);
   });
 
   it("shows an estimate with one decimal", () => {
@@ -62,11 +57,10 @@ describe("laps in progress", () => {
     expect(buildFlying(out).rows[0].sectors[0].tone).toBe("own");
   });
 
-  it("a lap that is not fast enough says how much is missing", () => {
+  it("a lap that is not fast enough is not good", () => {
     // 28.5 + 30 + 29.1 = 87.6
     const [row] = buildFlying(quali({ 3: { phase: "lap", sectors: [28.5, null], bestSectors: [28.4, 30, 29.1] } })).rows;
     expect(row).toMatchObject({ place: 3, good: false });
-    expect(row.margin).toBeCloseTo(-0.1, 6);
   });
 
   it("puts whoever is closest to the finish line first, and lists the out laps", () => {
@@ -79,7 +73,7 @@ describe("laps in progress", () => {
     const { rows, outLap } = buildFlying(q);
     expect(rows.map((r) => r.car.number)).toEqual(["2", "1"]);
     // No sector yet: nothing to expect.
-    expect(rows[0]).toMatchObject({ place: null, time: null, margin: null, done: 0 });
+    expect(rows[0]).toMatchObject({ place: null, time: null, done: 0 });
     expect(outLap.map((c) => c.number)).toEqual(["3"]);
   });
 
@@ -98,15 +92,10 @@ describe("laps in progress", () => {
     expect(row.sectors.map((s) => s.blocks)).toEqual([["slower"], ["here"], ["none"]]);
   });
 
-  it("warns who is pushed out by the others", () => {
-    const { rows } = buildFlying(quali({ 2: { phase: "lap", afterOutLap: true }, 3: { phase: "lap", sectors: [27.5, null] } }));
-    expect(rows.map((r) => [r.car.number, r.atRisk])).toEqual([["3", false], ["2", true]]);
-  });
-
   it("before anyone has a time it still expects a place", () => {
     const q = quali({ 3: { phase: "lap", sectors: [28, null] } });
     q.cars = q.cars.map((c) => ({ ...c, best: null }));
-    expect(buildFlying(q).rows[0]).toMatchObject({ place: 1, good: true, margin: null });
+    expect(buildFlying(q).rows[0]).toMatchObject({ place: 1, good: true });
   });
 });
 
@@ -116,8 +105,7 @@ describe("just finished", () => {
   it("comes first, with the official time and the new position", () => {
     const q = quali({ 1: { best: 86.8, finished: lap(86.8, 3) }, 2: { phase: "lap", sectors: [28, 30] } });
     const [row] = buildFlying(q).rows;
-    expect(row).toMatchObject({ finished: true, time: 86.8, place: 1, from: 3, good: true });
-    expect(row.margin).toBeCloseTo(0.7, 6);
+    expect(row).toMatchObject({ finished: true, time: 86.8, place: 1, good: true });
   });
 
   it("has no blocks that look as if they were not driven", () => {
@@ -125,9 +113,10 @@ describe("just finished", () => {
     expect(buildFlying(quali({ 1: { finished: missed } })).rows[0].sectors[2].blocks).toEqual(["best", "unknown"]);
   });
 
-  it("a new pole is measured against the best of the others", () => {
-    const [row] = buildFlying(quali({ 1: { best: 86.8, finished: lap(86.8, 2) } }, { part: 3, through: null })).rows;
-    expect(row.margin).toBeCloseTo(0.7, 6);
+  it("in Q3 only pole is good, and the fastest time is there to compare with", () => {
+    const flying = buildFlying(quali({ 1: { best: 86.8, finished: lap(86.8, 2) } }, { part: 3, through: null }));
+    expect(flying).toMatchObject({ pole: 86.8, rows: [{ place: 1, good: true }] });
+    expect(buildFlying(quali()).pole).toBeNull();
   });
 
   it("a slow lap does not count", () => {

@@ -22,19 +22,11 @@ export type FlyingRow = {
   car: QualiCar;
   /** The lap is over: `time` is official and `place` is the real position. */
   finished: boolean;
-  /** The position before the finished lap. */
-  from: number | null;
   /** Official lap time once finished, otherwise the expected one. */
   time: number | null;
   place: number | null;
   /** Does that place get the driver through (Q3: pole)? */
   good: boolean;
-  /** How much faster than the cut-off (Q3: than pole); negative = short. */
-  margin: number | null;
-  /** Above the cut-off now, but pushed below it if the flying laps go as expected. */
-  atRisk: boolean;
-  /** Seconds against his best sectors so far, with the estimate for the sector he is in. */
-  total: number | null;
   /** Sectors completed. */
   done: number;
   sectors: FlyingSector[];
@@ -109,14 +101,6 @@ export function lapSectors(car: QualiCar, quali: Quali, done: number): FlyingSec
   return sectors;
 }
 
-/** The difference over the whole lap so far; unknown as long as nothing is known about a sector. */
-function totalOf(sectors: readonly FlyingSector[], done: number): number | null {
-  const running = sectors[done]?.running ?? null;
-  const diffs = sectors.slice(0, done).map((s) => s.diff);
-  if ((done === 0 && running === null) || diffs.includes(null)) return null;
-  return diffs.reduce<number>((sum, d) => sum + (d ?? 0), running ?? 0);
-}
-
 /** "~ −0.1": an estimate, so no more than one decimal. */
 export function estimated(seconds: number): { text: string; tone: Tone | null } {
   const tenths = Math.round(seconds * 10);
@@ -125,32 +109,19 @@ export function estimated(seconds: number): { text: string; tone: Tone | null } 
 }
 
 export function buildFlying(quali: Quali): Flying {
-  const board = buildBoard(quali, quali.cars.length);
-  const atRisk = new Set(board.rows.filter((r) => r.atRisk).map((r) => r.car));
-  const knockout = quali.through !== null;
   const through = quali.through ?? 1;
-  // With fewer cars than places there is no cut-off to compare with.
-  const reference = knockout === board.knockout ? board.reference : null;
   const of = outlook(quali.cars);
   const fastest = fastestSectors(quali);
-  const margin = (time: number | null, toBeat: number | null) => (time === null || toBeat === null ? null : toBeat - time);
   const rows: FlyingRow[] = [];
   for (const car of quali.cars) {
     const lap = car.finished;
     if (lap && pushed(lap.sectors, lap.toBeat)) {
-      // On pole now: then the time to beat was the best of the others.
-      const others = quali.cars.filter((c) => c !== car && c.best !== null).map((c) => c.best as number);
-      const pole = others.length > 0 ? Math.min(...others) : null;
       rows.push({
         car,
         finished: true,
-        from: lap.from > 0 ? lap.from : null,
         time: lap.time,
         place: car.position,
         good: car.position <= through,
-        margin: margin(lap.time, knockout ? reference : pole),
-        atRisk: atRisk.has(car),
-        total: null,
         done: 3,
         sectors: allDriven(sectorsOf(lap.sectors, lap.toBeat, lap.minis, fastest)),
       });
@@ -160,21 +131,9 @@ export function buildFlying(quali: Quali): Flying {
     if (now.kind !== "flying") continue;
     const sectors = lapSectors(car, quali, now.done);
     if (sectors[now.done]) sectors[now.done].running = car.running;
-    rows.push({
-      car,
-      finished: false,
-      from: null,
-      time: now.estimate,
-      place,
-      good: place !== null && place <= through,
-      margin: margin(now.estimate, reference),
-      atRisk: atRisk.has(car),
-      total: totalOf(sectors, now.done),
-      done: now.done,
-      sectors,
-    });
+    rows.push({ car, finished: false, time: now.estimate, place, good: place !== null && place <= through, done: now.done, sectors });
   }
   const driven = (row: FlyingRow) => row.sectors.flatMap((s) => s.blocks).filter((b) => b !== "none").length;
   rows.sort((a, b) => b.done - a.done || driven(b) - driven(a) || (b.car.lapMs ?? 0) - (a.car.lapMs ?? 0));
-  return { part: quali.part, through: quali.through, pole: knockout ? null : reference, rows, outLap: quali.cars.filter((c) => c.phase === "outLap") };
+  return { part: quali.part, through: quali.through, pole: quali.through === null ? buildBoard(quali, quali.cars.length).reference : null, rows, outLap: quali.cars.filter((c) => c.phase === "outLap") };
 }

@@ -39,7 +39,7 @@ const SCREENS: Record<string, Screen> = {
   crossover: { data: race, shows: ["S1", "S3"] },
   director: { data: race, shows: ["LEC"] },
   driver: { data: race, shows: ["Hamilton", "Ferrari"] },
-  flying: { data: estimating, shows: ["S1", "~ −0.2", "~ +0.1"] },
+  flying: { data: estimating, shows: ["P?", "~ −0.2", "~ +0.1"] },
   longruns: { data: practised, shows: ["VER", "HAM"] },
   missed: { data: race, shows: ["HAM"], away: cameBack, emptyWhileWaiting: true },
   moments: { data: flags, shows: ["COL"] },
@@ -332,6 +332,59 @@ it.concurrent.each([true, false])("the knockout board shows a bar per flying lap
   await opened.page.getByText("Hamilton").first().waitFor();
   expect((await opened.page.locator(".lap").count()) > 0).toBe(qualiLapBars);
   await check(opened);
+});
+
+describe("the flying laps", () => {
+  const q2 = quali.shared.quali as Quali;
+  const withCars = (change: (c: Quali["cars"][number]) => object) => ({ ...quali.shared.quali as Quali, cars: q2.cars.map((c) => ({ ...c, ...change(c) })) });
+  const running = { phase: "lap", afterOutLap: true, lapMs: 78_700, finished: null } as const;
+  const openQuali = (locale: string, data: Quali) => open("flying", locale, { ...quali, shared: { ...quali.shared, quali: data } });
+
+  it.concurrent.for(SUPPORTED_LOCALES)("leave room for the longest name and the lap time at the usual size (%s)", async (locale, { expect }) => {
+    const opened = await openQuali(locale, withCars(() => ({ ...running, name: "VERSTAPPEN" })));
+    const { page } = opened;
+    await page.locator("li .lap").first().waitFor();
+    const cut = await page.locator("h1, li .name, li .name b, li .times").evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+    expect(cut).toEqual([]);
+    await check(opened);
+  });
+
+  it.concurrent("say which place is expected and which is real, and slide away when done", async ({ expect }) => {
+    const [first, second] = q2.cars;
+    const state = (finished: object | null) => withCars((c) => (c === first ? { ...running, sectors: [28, 30], toBeat: [28.1, 30.1, 29], bestSectors: [28, 30, 29], finished } : c === second ? running : { phase: "pit", finished: null }));
+    const lap = { time: 86.9, from: 3, sectors: [28, 30, 28.9], toBeat: [28.1, 30.1, 29], minis: [[], [], []] };
+    const opened = await openQuali("en", state(null));
+    const { page } = opened;
+    const place = page.locator("li .place").first();
+    const send = (payload: unknown) => page.evaluate((p) => (window as unknown as FakeWindow).__emit("quali", p), payload);
+    await expect.poll(() => place.innerText()).toMatch(/^EXP\s*P\d+$/);
+    // Straight away, before the animations are over: the light on the pole lap and the place that pops.
+    const played = await page.evaluate((p) => {
+      (window as unknown as FakeWindow).__emit("quali", p);
+      return new Promise<string[]>((done) =>
+        requestAnimationFrame(() => done(document.getAnimations().map((a) => (a.effect as KeyframeEffect).target!.className.replace(/ ?svelte-\S+/, "")))),
+      );
+    }, state(lap));
+    expect(played).toEqual(expect.arrayContaining(["light best", expect.stringMatching(/^place/)]));
+    await expect.poll(() => place.innerText()).toMatch(/^P\d+$/);
+    expect(await page.locator("li").first().innerText()).toContain("1:26.900");
+    await send(withCars((c) => (c === second ? running : { phase: "pit", finished: null })));
+    await expect.poll(() => page.locator("li").count()).toBe(1);
+    await check(opened);
+  });
+
+  it.concurrent("end below the last driver, but not while the window is being placed", async ({ expect }) => {
+    const opened = await openQuali("en", withCars((c) => (c === q2.cars[0] ? running : { phase: "pit", finished: null })));
+    const { page } = opened;
+    await page.locator("li").waitFor();
+    const share = () => page.locator(".body").evaluate((e) => e.getBoundingClientRect().height / innerHeight);
+    expect(await share()).toBeLessThan(0.5);
+    expect(await page.locator("main").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+    await page.mouse.click(20, 15);
+    await page.locator(".handle").first().waitFor();
+    expect(await page.locator("main").evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+    await check(opened);
+  });
 });
 
 describe("the sector overview as a circuit", () => {

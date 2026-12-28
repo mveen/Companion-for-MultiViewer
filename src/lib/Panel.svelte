@@ -21,6 +21,7 @@
     guest = null,
     scale = [26, 30],
     interactive = false,
+    hug = false,
     children,
   }: {
     label: string;
@@ -34,6 +35,8 @@
     /** Window width and height measured in text sizes. */
     scale?: [number, number];
     interactive?: boolean;
+    /** The panel stops below its content; what is left of the window is see-through. */
+    hug?: boolean;
     children: Snippet;
   } = $props();
 
@@ -68,7 +71,7 @@
   });
 </script>
 
-<main data-tauri-drag-region {onwheel}>
+<main class={{ hug: hug && !place.placing }} data-tauri-drag-region {onwheel}>
   <div class={["body", { interactive, placing: place.placing, fixed: !follows }]} style="font-size: {fontSize}" data-tauri-drag-region>
     <header data-tauri-drag-region>
       <div class="title">
@@ -99,6 +102,17 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+  }
+  .hug {
+    background: transparent;
+  }
+  .hug .body {
+    height: auto;
+    max-height: 100%;
+    background: var(--panel);
+  }
+  .hug .content {
+    flex: 0 1 auto;
   }
   /* The user lets the text grow and shrink with the window: then everything keeps its proportions. */
   .body:not(.fixed) {

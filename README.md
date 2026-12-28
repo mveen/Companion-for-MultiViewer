@@ -78,7 +78,7 @@ Open only the ones you need, put them where you like, and save the arrangement.
   <img src="website/img/quali.webp" alt="Q2 with the cut-off under P10 and Hadjar on course for P7" width="400">
 </p>
 <p><img src="website/img/line-pass.webp" alt="My driver as one line: Leclerc in P5, and below it that he passes Hamilton" width="740"></p>
-<p><img src="website/img/flying.webp" alt="Flying laps in Q2: Hadjar heads for P8 and would go through, Sainz falls short" width="740"></p>
+<p><img src="website/img/flying.webp" alt="Flying laps in Q2: Hadjar heads for P8 and would go through, Sainz falls short" width="370"></p>
 
 ### Replay and camera
 
