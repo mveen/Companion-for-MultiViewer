@@ -144,4 +144,30 @@
     cursor: nesw-resize;
     border-bottom-left-radius: 10px;
   }
+  /* A low window: everything within its height, with room left in the middle to drag. */
+  @media (max-height: 56px) {
+    .panel {
+      top: 0;
+      bottom: 0;
+      height: fit-content;
+      margin-block: auto;
+      padding: 1px 6px;
+      font-size: 11px;
+    }
+    .panel button {
+      padding: 1px 8px;
+    }
+    .handle.n,
+    .handle.s {
+      height: 5px;
+    }
+    .handle.ne,
+    .handle.nw,
+    .handle.se,
+    .handle.sw {
+      width: 12px;
+      height: 50%;
+      max-height: 24px;
+    }
+  }
 </style>

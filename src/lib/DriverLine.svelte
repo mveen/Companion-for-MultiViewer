@@ -1,10 +1,11 @@
 <script lang="ts">
   // My driver as one line over the video. The line always stays; a second bar below it shows for a
-  // moment what happens to him: a pit stop, an overtake, the Safety Car or a penalty.
+  // moment what happens to him: a pit stop, an overtake, the Safety Car or a penalty. A window without
+  // room for a second bar shows that in the line itself, in place of the gaps.
   import { onMount } from "svelte";
   import type { Car, Moment } from "./coreTypes";
   import { DisplayQueue } from "./displayQueue";
-  import { gapChange, newPass, penaltyIn } from "./driverLine";
+  import { gapChange, isLow, newPass, penaltyIn } from "./driverLine";
   import { driverName } from "./driverName";
   import { penaltyText } from "./driverText";
   import { i18n } from "./i18n/i18n.svelte";
@@ -123,8 +124,13 @@
     return null;
   });
 
+  let height = $state(innerHeight);
+  const low = $derived(isLow(height));
+  const shown = $derived(place.placing ? null : bar);
+
   const team = $derived(car?.colour ? readableColour(car.colour) : "var(--text)");
   const best = $derived(race ? null : (live.quali?.cars.concat(live.quali.out).find((c) => c.number === number)?.sessionBest ?? null));
+  const tyreAge = $derived(car && car.tyreAge !== null ? i18n.t(car.tyreAge === 1 ? "driver.tyreAgeOne" : "driver.tyreAge", { n: car.tyreAge }) : "");
   const status = $derived(
     !car ? "" : car.out ? i18n.t("driver.out") : car.stopped ? i18n.t("crash.stopped") : !race && car.inPit ? i18n.t("driver.inPit") : "",
   );
@@ -133,7 +139,7 @@
 {#snippet gap(title: string, other: Car | null, none: string, seconds: number | null | undefined, rate: number | undefined, threat: boolean)}
   <div class="cell">
     {#if other}
-      <span class="small">{title} <b {...driverName(other.number)}>{other.tla}</b></span>
+      <span class="small"><span class="side">{title}</span><span class="arrow" title={title}>{threat ? "↓" : "↑"}</span> <b {...driverName(other.number)}>{other.tla}</b></span>
       <span class="value">
         <strong>{typeof seconds === "number" ? `${seconds.toFixed(1)} s` : "–"}</strong>
         <small class={{ good: !threat && (rate ?? 0) >= 0.05, bad: threat && (rate ?? 0) >= 0.05 }}>
@@ -146,8 +152,15 @@
   </div>
 {/snippet}
 
-<main data-tauri-drag-region>
-  <div class={["bar", { placing: place.placing }]} style="--stripe: {team}">
+{#snippet newsText(news: NonNullable<typeof bar>)}
+  <strong>{#each news.title as part, i (i)}<span style={part.colour ? `color: ${readableColour(part.colour)}` : ""}>{part.text}</span>{/each}</strong>
+  {#if news.sub}<span class="small">{news.sub}</span>{/if}
+{/snippet}
+
+<svelte:window bind:innerHeight={height} />
+
+<main data-tauri-drag-region class={{ low }}>
+  <div class={["bar", { telling: low && shown, placing: place.placing }]} style="--stripe: {team}">
     {#if waiting || !car}
       <div class="cell"><span class="small">{waiting}</span></div>
     {:else}
@@ -158,24 +171,25 @@
         <span class="name short" {...driverName(car.number, car.colour)}>{car.tla}</span>
         <span class="tyre">
           <Tyre compound={car.compound} />
-          {#if car.tyreAge !== null}<span class="small age">{i18n.t(car.tyreAge === 1 ? "driver.tyreAgeOne" : "driver.tyreAge", { n: car.tyreAge })}</span>{/if}
+          {#if tyreAge}<span class="small age">{tyreAge}</span><span class="small laps" title={tyreAge}>{car.tyreAge}</span>{/if}
         </span>
       </div>
+      {#if low && shown}
+        <div class="cell news {shown.tone}" role="status">{@render newsText(shown)}</div>
+      {:else}
       {#if live.stalled}<div class="cell"><span class="small">{i18n.t("panel.stalled")}</span></div>{/if}
       {#if status}<div class="cell wide"><strong>{status}</strong></div>
-      {:else if race}
+      {:else if race && !(low && live.stalled)}
         {@render gap(i18n.t("driver.ahead"), ahead, i18n.t("driver.leader"), car.gap, aheadRate, false)}
         {@render gap(i18n.t("driver.behind"), behind, i18n.t("driver.last"), behind?.gap, behindRate, true)}
       {/if}
       {#if best !== null}<div class="cell"><span class="small">{i18n.t("quali.best")}</span><strong>{lapTime(best)}</strong></div>{/if}
+      {/if}
     {/if}
   </div>
-  {#if bar && !place.placing}
-    <div class="bar news {bar.tone}" role="status">
-      <div class="cell">
-        <strong>{#each bar.title as part, i (i)}<span style={part.colour ? `color: ${readableColour(part.colour)}` : ""}>{part.text}</span>{/each}</strong>
-        {#if bar.sub}<span class="small">{bar.sub}</span>{/if}
-      </div>
+  {#if shown && !low}
+    <div class="bar news {shown.tone}" role="status">
+      <div class="cell">{@render newsText(shown)}</div>
     </div>
   {/if}
   {#if place.placing}<PlacementFrame {name} {min} onfinish={place.finish} />{/if}
@@ -250,7 +264,9 @@
   .name.long {
     flex: 0 1 auto;
   }
-  .short {
+  .short,
+  .laps,
+  .arrow {
     display: none;
   }
   .tyre {
@@ -303,6 +319,44 @@
   .news.penalty {
     --stripe: var(--flag-red);
   }
+  /* Too low for two rows of text: everything next to each other, over the full height. */
+  .low {
+    font-size: clamp(11px, min(1.8cqw, 42cqh), 28px);
+  }
+  .low .bar {
+    height: min(100%, 2.4em);
+  }
+  .low .cell:not(.who) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.6em;
+  }
+  .low .cell > :global(*) {
+    flex-shrink: 0;
+  }
+  .low .cell > .name.long,
+  .low .news > .small {
+    flex-shrink: 1;
+  }
+  .low .unit,
+  .telling .age,
+  .telling .name.long {
+    display: none;
+  }
+  .telling .name.short {
+    display: inline;
+  }
+  .low .telling .laps {
+    display: none;
+  }
+  .telling .who {
+    flex: none;
+  }
+  .telling .news {
+    flex: 1;
+    border-left: 0.3em solid var(--stripe);
+  }
   /* Less room: a short name and no age of the tyre, then no tyre. */
   @container (max-width: 46em) {
     .name.long,
@@ -324,6 +378,39 @@
   }
   @container (max-width: 28em) {
     small {
+      display: none;
+    }
+  }
+  /* On one row the texts need more width. */
+  @container (max-width: 72em) {
+    .low .name.long {
+      display: none;
+    }
+    .low .name.short {
+      display: inline;
+    }
+  }
+  @container (max-width: 54em) {
+    .low .age {
+      display: none;
+    }
+    .low .laps {
+      display: inline;
+    }
+  }
+  @container (max-width: 42em) {
+    .low .cell {
+      padding: 0 0.55em;
+    }
+    .low .side {
+      display: none;
+    }
+    .low .arrow {
+      display: inline;
+    }
+  }
+  @container (max-width: 30em) {
+    .telling .name.short {
       display: none;
     }
   }
