@@ -43,6 +43,8 @@ them. If you hold rights to this data and object, [open an issue](../CONTRIBUTIN
 ## Fonts, icons and packages
 
 - [Unbounded, Lexend, Lexend Exa and Inter](https://fontsource.org/): SIL Open Font License 1.1.
+- Fonts you add yourself stay on your Mac. Whether you may use one is between you and its maker; Companion comes with
+  none of the fonts of Formula 1.
 - [Tabler Icons](https://tabler.io/icons) (MIT) and [Lucide](https://lucide.dev/) (ISC). The icons of race
   control messages and the app icon were drawn for this project.
 - All packages with their licence texts are listed in the app under **About Companion**. The list is

@@ -104,6 +104,7 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
       on_top_state: {},
       window_bounds: [0, 0, config.width, config.height],
       setups_state: { setups: [], screens: [] },
+      own_fonts: {},
       set_shortcuts: {},
       set_menu_texts: null,
       set_crash_display_seconds: null,
@@ -127,6 +128,18 @@ async function open(name: string, locale: string, data: Capture, away: unknown =
   await page.goto(`${base}${name}`);
   return { page, context, problems };
 }
+
+/** A font of the app itself, as if you chose the file. */
+const fontFile = (font: string, weight: number) =>
+  readFileSync(new URL(`node_modules/@fontsource/${font}/files/${font}-latin-${weight}-normal.woff2`, root)).toString("base64");
+
+/** Lets the core answer with these fonts from now on, and say that they changed. */
+const changeFonts = (page: Page, own: object) =>
+  page.evaluate((own) => {
+    const fake = window as unknown as FakeWindow;
+    fake.__answers.own_fonts = own;
+    fake.__emit("fonts-changed", null);
+  }, own);
 
 /** Mistakes that show up as text: a missing translation, a value that is not there. */
 async function check({ page, context, problems }: Opened) {
@@ -868,6 +881,43 @@ describe("the configuration window", () => {
     await check(opened);
   });
 
+  it.concurrent("lets you choose your own fonts, and go back", async ({ expect }) => {
+    const font = { name: "Mine", data: fontFile("lexend-exa", 400) };
+    const opened = await openConfig({ open_font: font, save_font: null });
+    const { page } = opened;
+    await go(page, "text");
+    const digits = page.getByRole("group", { name: "Digits" });
+    await digits.getByText("Inter (default)").waitFor();
+    expect(await digits.getByRole("button", { name: "Back to default" }).isDisabled()).toBe(true);
+    expect(await sent(page, () => digits.getByRole("button", { name: "Choose a file" }).click())).toContainEqual(["save_font", { role: "digits", font }]);
+    // The core saves it and tells every window.
+    await changeFonts(page, { digits: font });
+    await digits.getByText("Mine").waitFor();
+    await digits.getByText("not every digit is equally wide").waitFor();
+    expect(await sent(page, () => page.getByRole("button", { name: "All fonts back to default" }).click())).toEqual([["save_font", { role: "digits", font: null }]]);
+    await changeFonts(page, {});
+    await digits.getByText("Inter (default)").waitFor();
+    expect(await digits.getByText("not every digit is equally wide").count()).toBe(0);
+    await check(opened);
+  });
+
+  it.concurrent("keeps the font there was when a file cannot be used", async ({ expect }) => {
+    for (const [answer, says] of [
+      [{ name: "Broken", data: btoa("\0\x01\0\0nothing") }, "not a font Companion can use"],
+      [{ fails: "notFont" }, "not a font Companion can use"],
+      [{ fails: "tooLarge" }, "larger than 5 MB"],
+    ] as const) {
+      const opened = await openConfig({ open_font: answer, save_font: null });
+      const { page } = opened;
+      await go(page, "text");
+      const calls = await sent(page, () => page.getByRole("group", { name: "Other text" }).getByRole("button", { name: "Choose a file" }).click());
+      expect(calls.map(([command]) => command)).toEqual(["open_font"]);
+      await page.getByText(says).waitFor();
+      expect(opened.problems.splice(0).filter((p) => !/font|OTS/i.test(p))).toEqual([]);
+      await check(opened);
+    }
+  });
+
   it.concurrent("shows the list or a page in a narrow window, without sideways scrolling", async ({ expect }) => {
     for (const locale of SUPPORTED_LOCALES) {
       const opened = await open("config", locale, race, null, {}, { ...answers, lights_status: hue, lights_rooms: rooms });
@@ -1145,6 +1195,36 @@ describe("the configuration window", () => {
     expect(await page.locator("main").innerText()).toContain("no MultiViewer screen is open");
     expect(await sent(page, () => menu("import-settings"))).toContainEqual(["open_backup", { filter: "Companion settings" }]);
     await page.locator("#tile-tyres").waitFor();
+    await check(opened);
+  });
+});
+
+describe("your own fonts", () => {
+  const width = (page: Page) => page.locator(".name").first().evaluate((name) => name.getBoundingClientRect().width);
+
+  it.concurrent("are in an overlay window from the start, and follow a change", async ({ expect }) => {
+    const opened = await open("racecontrol", "en", flags, null, {}, { own_fonts: { names: { name: "Mine", data: fontFile("lexend", 400) } } });
+    const { page } = opened;
+    const mine = () => page.evaluate(() => [...document.fonts].filter((f) => f.family.includes("Own")).map((f) => `${f.family.replaceAll('"', "")} ${f.status}`));
+    await expect.poll(mine).toEqual(["Own names loaded"]);
+    await changeFonts(page, { digits: { name: "Other", data: fontFile("unbounded", 700) }, text: { name: "Damaged", data: "AAAA" } });
+    await expect.poll(mine).toEqual(["Own digits loaded"]);
+    await changeFonts(page, {});
+    await expect.poll(mine).toEqual([]);
+    opened.problems.splice(0);
+    await check(opened);
+  });
+
+  it.concurrent("change what you see", async ({ expect }) => {
+    const opened = await open("tyres", "en", race);
+    const { page } = opened;
+    await page.getByText("HAM").first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await width(page);
+    await changeFonts(page, { names: { name: "Narrow", data: fontFile("inter", 400) } });
+    await expect.poll(() => width(page)).not.toBe(before);
+    await changeFonts(page, {});
+    await expect.poll(() => width(page)).toBe(before);
     await check(opened);
   });
 });

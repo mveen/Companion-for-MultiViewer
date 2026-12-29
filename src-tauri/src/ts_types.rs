@@ -32,6 +32,8 @@ fn every_type(types: &mut Types) {
     types.visit::<crate::phone_task::DirectorRemote>();
     // The answers of commands.
     types.visit::<crate::backup::Opened>();
+    types.visit::<crate::fonts::FontRole>();
+    types.visit::<crate::fonts::OwnFont>();
     types.visit::<crate::director::Screen>();
     types.visit::<crate::director::Cut>();
     types.visit::<crate::hue::Found>();

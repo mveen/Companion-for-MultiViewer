@@ -160,6 +160,9 @@ export type FinishedLap = {
 /** A sector where a flag is waving now. Sectors that are not in the list are clear. */
 export type FlaggedSector = { sector: number, flag: SectorFlag, };
 
+/** What a font is used for (`src/lib/ownFonts.ts`). */
+export type FontRole = "names" | "text" | "digits";
+
 /** A Bridge we found. */
 export type FoundBridge = { id: string, address: string, };
 
@@ -267,6 +270,13 @@ export type OpenedBackup = { name: string, text: string, };
 
 /** A window was shown or hidden (event `overlay-visibility`). */
 export type OverlayVisibility = { label: string, visible: boolean, };
+
+export type OwnFont = {
+  /** Name of the file it came from, without the extension. */
+  name: string,
+  /** The file itself, in base64. */
+  data: string,
+};
 
 export type PhoneDoor = {
   interface: string, address: string,

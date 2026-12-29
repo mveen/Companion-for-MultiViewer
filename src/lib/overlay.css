@@ -1,6 +1,13 @@
 /* Shared look of all overlay windows. */
 @import "./theme.css";
 
+/* First the fonts the user chose (ownFonts.ts); one that is not there is passed over. Only here: the settings
+   window stays readable whatever you choose. */
+:root {
+  --font-display: "Own names", var(--default-names);
+  --font-ui: "Own digits", "Digits", "Own text", var(--default-text);
+}
+
 html,
 body {
   margin: 0;

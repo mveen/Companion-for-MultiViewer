@@ -55,6 +55,7 @@ the app. The oldest releases have none of these files.
 | A fake Hue Bridge | The certificate’s fingerprint is stored at pairing and must match from then on; only addresses in your own network | `src-tauri/src/hue.rs` |
 | Stolen keys | The Hue and phone keys are readable only by your user account and left out of exports | `src-tauri/src/storage.rs` |
 | A damaged or hostile settings file | Only known file names, valid JSON and at most 2 MB are restored, all or nothing | `src-tauri/src/backup.rs` |
+| A damaged or hostile font file | Only a font you choose yourself, at most 5 MB; the browser part of macOS checks it, as with a font on a website | `src-tauri/src/fonts.rs` |
 | Vulnerable packages | `npm audit` and `cargo audit` every Monday and when a lock file changes; versions are locked | `.github/workflows/audit.yml` |
 | Secrets in the repository | None are stored here. The update key is only on the maintainer’s Mac; publishing is by hand | [Releasing](docs/releasing.md) |
 

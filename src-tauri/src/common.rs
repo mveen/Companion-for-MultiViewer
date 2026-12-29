@@ -23,6 +23,20 @@ pub fn normalise(title: &str) -> String {
     title.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase()
 }
 
+/// Bytes as text, for a policy or a JSON file.
+pub fn base64(bytes: &[u8]) -> String {
+    const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for part in bytes.chunks(3) {
+        let n = (0..3).fold(0u32, |n, i| (n << 8) | u32::from(part.get(i).copied().unwrap_or(0)));
+        for i in 0..4 {
+            let sign = SIGNS[(n >> (18 - 6 * i)) as usize & 63] as char;
+            out.push(if i <= part.len() { sign } else { '=' });
+        }
+    }
+    out
+}
+
 /// Rounds to thousandths, as in F1 timing.
 pub fn round3(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
@@ -76,6 +90,11 @@ mod tests {
         assert_eq!(median(&[]), None);
         assert_eq!(median(&[3.0, 1.0, 9.0]), Some(3.0));
         assert_eq!(median(&[4.0, 1.0, 9.0, 2.0]), Some(3.0));
+    }
+
+    #[test]
+    fn bytes_become_base64() {
+        assert_eq!([base64(b"M"), base64(b"Ma"), base64(b"Man")], ["TQ==", "TWE=", "TWFu"]);
     }
 
     #[test]

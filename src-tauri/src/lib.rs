@@ -9,6 +9,7 @@ pub mod contract;
 pub mod crash;
 pub mod desktops;
 pub mod director;
+pub mod fonts;
 pub mod geometry;
 pub mod graphql;
 pub mod hue;
@@ -425,6 +426,9 @@ pub fn run() {
             backup::save_backup,
             backup::open_backup,
             backup::apply_backup,
+            fonts::own_fonts,
+            fonts::open_font,
+            fonts::save_font,
             lights_task::set_lights_config,
             lights_task::lights_status,
             lights_task::lights_find,

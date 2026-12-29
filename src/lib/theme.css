@@ -13,8 +13,10 @@
 @import "./digits.css";
 
 :root {
-  --font-display: "Unbounded", "Lexend Exa", -apple-system, "Helvetica Neue", sans-serif;
-  --font-ui: "Digits", "Lexend Exa", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --default-names: "Unbounded", "Lexend Exa", -apple-system, "Helvetica Neue", sans-serif;
+  --default-text: "Lexend Exa", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-display: var(--default-names);
+  --font-ui: "Digits", var(--default-text);
 
   /* Panels */
   --panel: #1b1c27;

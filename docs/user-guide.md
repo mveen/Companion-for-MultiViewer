@@ -229,9 +229,13 @@ settings. The bar at the top says whether MultiViewer is running and whether a s
 - **Appearance** of the settings window: Auto (follows macOS), Light or Dark.
 - **Language**: English, Dutch, German, French or Spanish.
 - **Text size**: per window, text either grows with the window or stays fixed. All windows with fixed text share one size.
+- **Fonts**, under **Text and fonts**: which font is used for names and big answers, for other text and for digits, with an
+  example. **Choose a file…** puts your own TTF, OTF, WOFF or WOFF2 file (up to 5 MB) in its place in every overlay window,
+  also after a restart. **Back to default** undoes that. A font can be wider or taller: if text no longer fits,
+  make the window larger.
 - **Setup**: save the open windows, with their place and size, under a name. A setup can open by itself when a new
   practice, qualifying or race session starts.
-- **Export settings** and **Import settings**: everything in one file, as a backup or for another Mac. If an import goes
+- **Export settings** and **Import settings**: everything except your own fonts in one file, as a backup or for another Mac. If an import goes
   wrong, your old settings stay.
 - **Shortcuts**: change, switch off or reset each key.
 - **About Companion**: every connection, everything that is stored, and all open-source packages with their licences.
