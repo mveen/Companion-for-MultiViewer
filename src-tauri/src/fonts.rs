@@ -16,7 +16,7 @@ use tauri_plugin_dialog::DialogExt;
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum FontRole {
-    /// Drivers, positions and the big answers.
+    /// Drivers, the circuit and large numbers.
     Names,
     /// All other text.
     Text,
