@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "config",
-  "description": "Configuration window: opens and arranges other windows, settings, setups and backups, pairs with a Philips Hue Bridge and with your phone, checks for and installs updates, reads the logs for a problem report",
+  "description": "Configuration window: opens and arranges other windows, settings, fonts, setups and backups, pairs with a Philips Hue Bridge and with your phone, checks for and installs updates, reads the logs for a problem report",
   "windows": [
     "config"
   ],
@@ -36,6 +36,9 @@
     "allow-save-backup",
     "allow-open-backup",
     "allow-apply-backup",
+    "allow-own-fonts",
+    "allow-open-font",
+    "allow-save-font",
     "allow-set-lights-config",
     "allow-lights-status",
     "allow-lights-find",

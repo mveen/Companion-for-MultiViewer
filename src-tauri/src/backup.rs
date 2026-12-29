@@ -14,7 +14,7 @@ use tauri_plugin_dialog::DialogExt;
 
 /// The settings files in the Application Support folder that go into a backup.
 /// The logs are not included: those are not a setting. Neither are `hue-bridge.json` and
-/// `phone.json`: they hold keys.
+/// `phone.json`: they hold keys. `own-fonts.json` stays out too: many fonts may not be passed on.
 pub const FILES: [&str; 5] =
     ["window-positions.json", "window-setups.json", "always-on-top.json", "zoom.json", "config-window.json"];
 

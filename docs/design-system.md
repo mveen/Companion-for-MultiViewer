@@ -76,6 +76,8 @@ Rules:
   are open source and inside the app; nothing is loaded from the internet.
 - The digits come from **Inter** in every window (`digits.css`): those of Lexend and Lexend Exa differ in width. Numbers
   that change use `font-variant-numeric: tabular-nums`, so columns stand still **(test)**.
+- The user can replace the three fonts of the overlays (`ownFonts.ts`). So always use `--font-display` or `--font-ui` there,
+  and leave room for a wider font. The settings window and the phone page keep theirs, to stay readable.
 - Sizes in an overlay are in `em`, relative to one text size per window:
 
   | Mode | For | How it works |

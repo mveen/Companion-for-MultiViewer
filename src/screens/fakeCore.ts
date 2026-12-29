@@ -12,6 +12,8 @@ export type FakeCore = {
 
 export type FakeWindow = {
   __emit: (event: string, payload: unknown) => number;
+  /** What each command answers; a test can change it. */
+  __answers: Record<string, unknown>;
   __unknownCommands: string[];
   /** Every command of the app the page called, with what it sent along. */
   __calls: { command: string; args: unknown }[];
@@ -61,6 +63,7 @@ export function installFakeCore({ label, answers, storage }: FakeCore) {
   Object.assign(window, {
     __TAURI_INTERNALS__: internals,
     __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+    __answers: answers,
     __unknownCommands: unknown,
     __calls: calls,
     __emitted: emitted,

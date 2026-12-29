@@ -38,6 +38,7 @@
     "allow-set-placing",
     "allow-window-bounds",
     "allow-set-window-bounds",
-    "allow-show-window-menu"
+    "allow-show-window-menu",
+    "allow-own-fonts"
   ]
 }

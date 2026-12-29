@@ -117,6 +117,7 @@ export const STORED: StoredItem[] = [
   { place: "support", name: "always-on-top.json", text: "about.store.onTop" },
   { place: "support", name: "zoom.json", text: "about.store.zoom" },
   { place: "support", name: "config-window.json", text: "about.store.configSize" },
+  { place: "support", name: "own-fonts.json", text: "about.store.fonts" },
   { place: "support", name: "hue-bridge.json", text: "about.store.hue" },
   { place: "support", name: "phone.json", text: "about.store.phone" },
   { place: "logs", name: "jumps.log", text: "about.store.jumps" },

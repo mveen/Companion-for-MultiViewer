@@ -44,6 +44,7 @@ Everything stays on your Mac, in these folders. To remove it all, quit Companion
 | `window-setups.json` | Your named setups; a damaged file is kept as `window-setups.damaged.json` |
 | `always-on-top.json` | Which windows stay on top |
 | `zoom.json`, `config-window.json` | Zoom and size of the settings window |
+| `own-fonts.json` | A copy of the font files you chose for the overlay windows |
 | `hue-bridge.json` | Address and key of your Hue Bridge; only your user account can read it |
 | `phone.json` | Whether Phone is on, and its key; only your user account can read it |
 
@@ -70,8 +71,8 @@ and best sectors of the current race weekend, also of sessions you watched.
 **On a paired phone**, in its browser: `companion.phone`, with the key, the driver you chose and
 whether the screen stays on.
 
-**Export settings** writes your settings to one file, where you choose. The Hue and phone keys and
-the logs are left out. Timing data is kept in memory only, except for the long runs and best sectors above.
+**Export settings** writes your settings to one file, where you choose. The Hue and phone keys,
+your own fonts and the logs are left out. Timing data is kept in memory only, except for the long runs and best sectors above.
 
 ## If you report something
 

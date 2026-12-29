@@ -10,6 +10,7 @@
 //!   sent (`phone_seal`). Only the page itself is open: it holds nothing;
 //! - only the commands from `Act`. MultiViewer itself stays out of reach.
 
+use crate::common;
 use crate::phone_seal::{self, Id, RANDOM, Sealer, Sessions, Stream};
 use http_body_util::{BodyExt, Channel, Full, Limited, combinators::BoxBody};
 use hyper::body::{Bytes, Incoming};
@@ -311,26 +312,13 @@ fn policy(html: &str) -> String {
         let Some((code, _)) = rest.split_once("</script>") else { continue };
         if !tag.contains("src=") {
             let digest = ring::digest::digest(&ring::digest::SHA256, code.as_bytes());
-            hashes.push_str(&format!(" 'sha256-{}'", base64(digest.as_ref())));
+            hashes.push_str(&format!(" 'sha256-{}'", common::base64(digest.as_ref())));
         }
     }
     format!(
         "default-src 'none'; script-src 'self'{hashes}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
          media-src data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for part in bytes.chunks(3) {
-        let n = (0..3).fold(0u32, |n, i| (n << 8) | u32::from(part.get(i).copied().unwrap_or(0)));
-        for i in 0..4 {
-            let sign = SIGNS[(n >> (18 - 6 * i)) as usize & 63] as char;
-            out.push(if i <= part.len() { sign } else { '=' });
-        }
-    }
-    out
 }
 
 impl<H: Host> Server<H> {
@@ -606,7 +594,6 @@ mod tests {
 
     #[test]
     fn the_page_may_only_run_its_own_scripts() {
-        assert_eq!([base64(b"M"), base64(b"Ma"), base64(b"Man")], ["TQ==", "TWE=", "TWFu"]);
         let text = policy("<script src=\"/a.js\"></script><script>1</script>");
         // sha256("1")
         assert!(text.contains("script-src 'self' 'sha256-a4ayc/80/OGda4BO/1o/V0etpOqiLx1JwB5S3beHW0s=';"), "{text}");
