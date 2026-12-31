@@ -833,6 +833,36 @@ describe("the configuration window", () => {
     await check(opened);
   });
 
+  it.concurrent("starts MultiViewer once, and only if it is not running", async () => {
+    const starts = (page: Page) => page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "start_multiviewer").length);
+    const say = (page: Page, connection: object) => page.evaluate((payload) => (window as unknown as FakeWindow).__emit("connection", payload), connection);
+    const away = { ...race, shared: { ...race.shared, connection: { kind: "disconnected", reason: "refused" } } };
+    const opened = await open("config", "en", away, null, {}, { ...answers, start_multiviewer: null });
+    const { page } = opened;
+    await page.getByText("MultiViewer is starting…").waitFor();
+    // It installs an update first.
+    await page.clock.fastForward(31_000);
+    await page.getByText("may be installing an update").waitFor();
+    await say(page, { kind: "waitingForSession" });
+    await page.getByText("No session open").waitFor();
+    // You close it: it stays closed, with a button to start it again.
+    await say(page, { kind: "disconnected", reason: "refused" });
+    expect(await starts(page)).toBe(1);
+    await page.evaluate(() => ((window as unknown as FakeWindow).__answers.start_multiviewer = { fails: "notFound" }));
+    await page.getByRole("button", { name: "Start MultiViewer" }).click();
+    await page.getByText("could not find MultiViewer").waitFor();
+    expect(await starts(page)).toBe(2);
+    await check(opened);
+
+    const off = await open("config", "en", away, null, { startMultiViewer: false }, answers);
+    await off.page.getByRole("button", { name: "Start MultiViewer" }).waitFor();
+    expect(await starts(off.page)).toBe(0);
+    await check(off);
+    const running = await openConfig();
+    expect(await starts(running.page)).toBe(0);
+    await check(running);
+  });
+
   it.concurrent("shows every choice for the session in full", async () => {
     for (const locale of SUPPORTED_LOCALES) {
       const opened = await open("config", locale, race, null, {}, answers);

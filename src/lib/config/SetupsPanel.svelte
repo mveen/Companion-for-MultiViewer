@@ -107,6 +107,10 @@
   {/if}
 
   <div class="row">
+    <span id="setup-start">{i18n.t("config.setup.start")}<small class="row-note">{i18n.t("config.setup.startHint")}</small></span>
+    <Switch on={settings.value.startMultiViewer} labelledby="setup-start" onclick={() => settings.update({ startMultiViewer: !settings.value.startMultiViewer })} />
+  </div>
+  <div class="row">
     <span id="setup-auto">{i18n.t("config.setup.auto")}<small class="row-note">{i18n.t("config.setup.autoHint")}</small></span>
     <Switch on={settings.value.autoProfile} labelledby="setup-auto" onclick={() => settings.update({ autoProfile: !settings.value.autoProfile })} />
   </div>

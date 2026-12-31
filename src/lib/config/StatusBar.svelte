@@ -8,6 +8,7 @@
   import { settings } from "../settings.svelte";
   import { updater } from "../updater.svelte";
   import Icon from "./Icon.svelte";
+  import { multiviewer } from "./multiviewer.svelte";
   import { setups } from "./setups.svelte";
 
   type Bar = { tone: Tone; title: string; detail: string };
@@ -32,7 +33,12 @@
       const parts = dataBar.parts.map((key) => i18n.t(key)).join(", ");
       return { tone: "warn", title: i18n.t(dataBar.title), detail: i18n.t(dataBar.detail, { parts }) };
     }
-    if (c?.kind === "disconnected") return { tone: "warn", title: i18n.t("config.bar.notRunning"), detail: say(i18n.t("config.bar.waiting"), next) };
+    if (c?.kind === "disconnected") {
+      if (multiviewer.state === "starting") return { tone: "off", title: i18n.t("config.bar.starting"), detail: "" };
+      if (multiviewer.state === "slow") return { tone: "off", title: i18n.t("config.bar.starting"), detail: i18n.t("config.bar.slow") };
+      const what = i18n.t(multiviewer.state === "notFound" ? "config.bar.notFound" : "config.bar.waiting");
+      return { tone: "warn", title: i18n.t("config.bar.notRunning"), detail: say(what, next) };
+    }
     if (c?.kind === "waitingForSession") return { tone: "warn", title: i18n.t("config.bar.noSessionTitle"), detail: say(i18n.t("config.bar.noSession"), next) };
     if (c?.kind !== "connected") return { tone: "off", title: i18n.t("status.connecting"), detail: "" };
     const kind = readSessionType(live.sessionType)?.kind;
@@ -50,7 +56,8 @@
     <p class="title">{bar.title}</p>
     {#if bar.detail}<p>{bar.detail}</p>{/if}
   </div>
-  {#if dataBar?.updateHelps}<button class="link bar-action" onclick={() => void updater.look(true)}>{i18n.t("update.checkNow")}</button>{/if}
+  {#if dataBar?.updateHelps}<button class="link bar-action" onclick={() => void updater.look(true)}>{i18n.t("update.checkNow")}</button>
+  {:else if live.connection?.kind === "disconnected" && multiviewer.state !== "starting"}<button class="link bar-action" onclick={() => void multiviewer.start()}>{i18n.t("config.bar.start")}</button>{/if}
 </div>
 
 <style>

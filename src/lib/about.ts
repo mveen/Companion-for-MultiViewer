@@ -128,6 +128,7 @@ export const STORED: StoredItem[] = [
   { place: "webkit", name: "companion.locale", text: "about.store.locale" },
   { place: "webkit", name: "companion.lastSetup", text: "about.store.lastSetup" },
   { place: "webkit", name: "companion.setupSession", text: "about.store.setupSession" },
+  { place: "webkit", name: "companion.lookedForMultiViewer", text: "about.store.lookedForMultiViewer" },
   { place: "webkit", name: "companion.momentsFilter", text: "about.store.momentsFilter" },
   { place: "webkit", name: "companion.pitsTab", text: "about.store.pitsTab" },
   { place: "phone", name: "companion.phone", text: "about.store.onPhone" },

@@ -36,6 +36,7 @@ const COMMANDS: &[&str] = &[
     "delete_setup",
     "open_setup",
     "arrange_players",
+    "start_multiviewer",
     "read_settings_files",
     "save_backup",
     "open_backup",

@@ -66,6 +66,7 @@ and best sectors of the current race weekend, also of sessions you watched.
 | `companion.settings` | Your settings |
 | `companion.locale` | The language you chose |
 | `companion.lastSetup`, `companion.setupSession` | The setup you opened last, and for which session one opened by itself |
+| `companion.lookedForMultiViewer` | That Companion already looked whether MultiViewer had to start, until you quit |
 | `companion.momentsFilter`, `companion.pitsTab` | The filter and tab you chose |
 
 **On a paired phone**, in its browser: `companion.phone`, with the key, the driver you chose and

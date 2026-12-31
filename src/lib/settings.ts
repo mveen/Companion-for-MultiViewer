@@ -59,6 +59,8 @@ export type Settings = {
   appearance: Appearance;
   /** Open the matching window profile by itself when MultiViewer shows a new practice, qualifying or race session. */
   autoProfile: boolean;
+  /** Start MultiViewer together with Companion, if it is not running yet. */
+  startMultiViewer: boolean;
   /** Look for a newer version of Companion when it starts. Installing always waits for the user. */
   checkUpdates: boolean;
   /** Director: which kinds of moments it switches the onboard for. */
@@ -180,6 +182,7 @@ export const DEFAULT_SETTINGS: Settings = {
   textFollowsWindow: { ...TEXT_FOLLOWS },
   appearance: "auto",
   autoProfile: true,
+  startMultiViewer: true,
   checkUpdates: true,
   directorTriggers: { ...DEFAULT_TRIGGERS },
   shortcuts: { ...DEFAULT_SHORTCUTS },
@@ -270,6 +273,7 @@ export function normalizeSettings(raw: unknown): Settings {
     textFollowsWindow: normalizeFollows(input.textFollowsWindow),
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,
     autoProfile: typeof input.autoProfile === "boolean" ? input.autoProfile : DEFAULT_SETTINGS.autoProfile,
+    startMultiViewer: typeof input.startMultiViewer === "boolean" ? input.startMultiViewer : DEFAULT_SETTINGS.startMultiViewer,
     checkUpdates: typeof input.checkUpdates === "boolean" ? input.checkUpdates : DEFAULT_SETTINGS.checkUpdates,
     directorTriggers: normalizeTriggers(input.directorTriggers),
     shortcuts: normalizeShortcuts(input.shortcuts),
