@@ -86,7 +86,7 @@ flowchart LR
 | Connection with MultiViewer | `client`, `multiviewer`, `graphql`, `contract`, `publish` |
 | The session and its calculations | `session`, `model`, `timing`, `laps`, `quali`, `lap_estimate`, `lap_delta`, `pits`, `tyres`, `passes`, `crash`, `positions`, `weekend` |
 | Other data | `circuits`, `openf1`, `lap_archive`, `weekend_fetch`, `timeline`, `pit_topics` |
-| Steering MultiViewer | `sync`, `director`, `desktops`, `shortcuts`, `away` |
+| Steering MultiViewer | `sync`, `director`, `player_layout` (video windows in a setup), `desktops`, `shortcuts`, `away` |
 | Windows and menus | `windows`, `clicked` (the driver you clicked), `placement`, `places`, `geometry`, `fonts` (your own), `on_top`, `window_menu`, `app_menu`, `zoom`, `profiles`, `profile_windows` |
 | Own network | `phone`, `phone_seal` (its encryption) and `phone_task`, `hue`, `lights` and `lights_task` |
 | Files and logs | `storage`, `backup`, `lap_log`, `panic_log`, `problem_report` |

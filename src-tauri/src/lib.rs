@@ -33,6 +33,7 @@ pub mod pit_topics;
 pub mod pits;
 pub mod placement;
 pub mod places;
+pub mod player_layout;
 pub mod positions;
 pub mod problem_report;
 pub mod profile_windows;
@@ -422,6 +423,7 @@ pub fn run() {
             profile_windows::save_setup,
             profile_windows::delete_setup,
             profile_windows::open_setup,
+            profile_windows::arrange_players,
             backup::read_settings_files,
             backup::save_backup,
             backup::open_backup,

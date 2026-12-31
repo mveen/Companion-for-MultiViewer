@@ -5,7 +5,7 @@ What is not good enough yet: **only open work**. Something solved is taken off; 
 start as an [issue](https://github.com/mveen/Companion-for-MultiViewer/issues), and what comes back regularly is in
 [Testing](testing.md#regular-checks-by-hand).
 
-Updated on 25 December 2026. **Priority:** 1 = now, 2 = next, 3 = when it fits.
+Updated on 31 December 2026. **Priority:** 1 = now, 2 = next, 3 = when it fits.
 
 ## Security
 
@@ -39,6 +39,7 @@ Updated on 25 December 2026. **Priority:** 1 = now, 2 = next, 3 = when it fits.
 | U4 | 2 | The phone page was never tried on a real iPhone | Find a tester |
 | U7 | 3 | On the circuit map, cars close together in a small window have no room for their number and differ only by team colour; the numbers were only tried with made-up positions | Look at it during a real race |
 | U8 | 3 | The running difference (`~`) in **Flying laps** was only checked with recorded positions and a fake qualifying, not next to a real MultiViewer | Watch a qualifying session on the Mac |
+| U9 | 2 | Setups with MultiViewer’s video windows were only tried with a fake MultiViewer | Save and show one on the Mac: two screens, full screen, an onboard that is not open |
 
 ## Data and terms
 

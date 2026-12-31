@@ -1,10 +1,13 @@
 //! Saving, opening and removing setups. The rules are in `profiles.rs`.
 
+use crate::director::Director;
+use crate::player_layout::SavedPlayer;
 use crate::profiles::{self, Layout, Setups, Step, Summary};
+use crate::sync::Syncer;
 use crate::{placement, windows};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Default)]
 pub struct SavedSetups(Mutex<Setups>);
@@ -45,9 +48,17 @@ pub fn setups_state(app: AppHandle) -> Vec<Summary> {
 
 /// Saves the windows that are open now, with position and size and the current screens,
 /// under this name. An existing name is replaced. Without open windows: error
-/// `noWindows`; without a name: error `noName`.
+/// `noWindows`; without a name: error `noName`. `players`: MultiViewer's video windows too. If none is
+/// open, or MultiViewer does not answer, those that were saved under this name stay.
 #[tauri::command]
-pub fn save_setup(app: AppHandle, name: String, session: Option<String>) -> Result<(), String> {
+pub async fn save_setup(
+    app: AppHandle,
+    director: State<'_, Director>,
+    name: String,
+    session: Option<String>,
+    players: bool,
+) -> Result<(), String> {
+    let players = if players { video_windows(&app, &director, &name).await } else { Vec::new() };
     let mut layout = Layout::new();
     for label in windows::OVERLAYS {
         let Some(window) = app.get_webview_window(label) else { continue };
@@ -57,8 +68,31 @@ pub fn save_setup(app: AppHandle, name: String, session: Option<String>) -> Resu
         layout.insert(label.to_string(), placement::current_rect(&window)?);
     }
     let screens = placement::monitor_rects(&app);
-    let setups = profiles::saved(&lock(&app.state::<SavedSetups>()), &name, session, layout, screens)?;
+    let setups = profiles::saved(&lock(&app.state::<SavedSetups>()), &name, session, layout, screens, players)?;
     store(&app, setups)
+}
+
+async fn video_windows(app: &AppHandle, director: &Director, name: &str) -> Vec<SavedPlayer> {
+    let open = director.saved_players().await.unwrap_or_default();
+    if open.is_empty() { players_of(app, name) } else { open }
+}
+
+fn players_of(app: &AppHandle, name: &str) -> Vec<SavedPlayer> {
+    profiles::find(&lock(&app.state::<SavedSetups>()), name).map(|s| s.players.clone()).unwrap_or_default()
+}
+
+/// Puts MultiViewer's video windows as in the setup. Separate from `open_setup`, because loading video
+/// takes seconds. Gives the names of what could not be put in place; error `noPlayers` if
+/// no video is open yet.
+#[tauri::command]
+pub async fn arrange_players(
+    app: AppHandle,
+    director: State<'_, Director>,
+    syncer: State<'_, Syncer>,
+    name: String,
+) -> Result<Vec<String>, String> {
+    let monitors = placement::monitor_rects(&app);
+    director.arrange(&syncer, &players_of(&app, &name), &monitors).await
 }
 
 #[tauri::command]

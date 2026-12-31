@@ -72,6 +72,14 @@
       </div>
     </form>
     <p class="muted">{core.shownCount === 0 ? i18n.t("config.setup.saveFirst") : i18n.t("config.setup.saveHint")}</p>
+    <div class="row">
+      <span id="setup-players">
+        {i18n.t("config.setup.players")}
+        <small class="row-note">{setups.playersOpen.length > 0 ? i18n.t("config.setup.playersOpen", { names: setups.playersOpen.join(", ") }) : i18n.t("config.setup.playersNone")}</small>
+        <small class="row-note">{i18n.t("config.setup.playersHint")}</small>
+      </span>
+      <Switch on={setups.savePlayers} labelledby="setup-players" onclick={() => (setups.savePlayers = !setups.savePlayers)} />
+    </div>
   {:else if setups.mode === "delete" && setups.current}
     <div class="setup-row sub">
       <span>{i18n.t("config.setup.deleteAsk", { name: setups.current.name })}</span>
@@ -84,6 +92,18 @@
 
   {#if setups.mode === "none" && setups.current}
     <p class="muted">{setups.current.windows.map(windowName).join(", ")}</p>
+    {#if setups.current.players.length > 0}<p class="muted">{i18n.t("config.setup.playersList", { names: setups.current.players.join(", ") })}</p>{/if}
+  {/if}
+  {#if setups.arranging.state !== "idle"}
+    <p class={["say", { warn: setups.playersNeedAttention }]} role="status">
+      <span class="dot"></span>
+      <span>
+        {#if setups.arranging.state === "busy"}{i18n.t("config.setup.playersBusy")}
+        {:else if setups.arranging.state === "waiting"}{i18n.t("config.setup.playersWaiting")}
+        {:else if setups.arranging.state === "missing"}{i18n.t("config.setup.playersMissing", { names: setups.arranging.names.join(", ") })}
+        {:else}{i18n.t("config.setup.playersFailed")}{/if}
+      </span>
+    </p>
   {/if}
 
   <div class="row">

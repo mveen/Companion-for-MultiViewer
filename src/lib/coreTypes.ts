@@ -493,6 +493,8 @@ export type SetupSummary = {
   name: string, session: SetupKind | null,
   /** The windows, in the fixed order. */
   windows: Array<string>,
+  /** The feeds and drivers of MultiViewer's video windows. */
+  players: Array<string>,
   /** Saved with the same screens as now. */
   screensMatch: boolean,
 };

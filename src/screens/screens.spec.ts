@@ -739,14 +739,15 @@ describe("clicking a driver", () => {
 
 describe("the configuration window", () => {
   const setups = [
-    { name: "Beamer", session: "race", windows: ["racecontrol", "driver1"], screensMatch: true },
-    { name: "Laptop", session: null, windows: ["tyres"], screensMatch: true },
+    { name: "Beamer", session: "race", windows: ["racecontrol", "driver1"], players: [], screensMatch: true },
+    { name: "Laptop", session: null, windows: ["tyres"], players: ["F1 LIVE", "VER"], screensMatch: true },
   ];
   const answers = {
     overlay_visibility: { racecontrol: true, driver1: true },
     placing_state: ["racecontrol"],
     setups_state: setups,
     open_setup: null,
+    arrange_players: ["VER"],
     save_setup: null,
     delete_setup: null,
     set_overlay_visible: null,
@@ -818,13 +819,33 @@ describe("the configuration window", () => {
     await go(page, "setup");
     const list = page.locator(".setups select").first();
     await list.selectOption("Laptop");
-    expect(await sent(page, () => page.getByRole("button", { name: "Show these windows" }).click())).toEqual([["open_setup", { name: "Laptop" }]]);
+    expect(await sent(page, () => page.getByRole("button", { name: "Show these windows" }).click())).toEqual([
+      ["open_setup", { name: "Laptop" }],
+      ["arrange_players", { name: "Laptop" }],
+    ]);
+    await page.getByText("MultiViewer could not show: VER.").waitFor();
     await page.getByRole("button", { name: "Save as…" }).click();
     await page.locator("#setup-name").fill(" Office ");
-    expect(await sent(page, () => page.keyboard.press("Enter"))).toEqual([["save_setup", { name: "Office", session: null }]]);
+    expect(await sent(page, () => page.keyboard.press("Enter"))).toEqual([["save_setup", { name: "Office", session: null, players: true }]]);
     await list.selectOption("Laptop");
     await page.getByRole("button", { name: "Delete" }).click();
     expect(await sent(page, () => page.locator(".setups .danger").click())).toEqual([["delete_setup", { name: "Laptop" }]]);
+    await check(opened);
+  });
+
+  it.concurrent("puts MultiViewer's video windows in place as soon as a video is open", async () => {
+    const opened = await openConfig({ arrange_players: { fails: "noPlayers" } });
+    const { page } = opened;
+    const videos = (titles: string[]) => page.evaluate((payload) => (window as unknown as FakeWindow).__emit("sync", payload), { ...sync, titles });
+    await go(page, "setup");
+    await videos([]);
+    await page.locator(".setups select").first().selectOption("Laptop");
+    await page.getByRole("button", { name: "Show these windows" }).click();
+    const waits = page.getByText("Open a video in MultiViewer");
+    await waits.waitFor();
+    await page.evaluate(() => ((window as unknown as FakeWindow).__answers.arrange_players = []));
+    await videos(["F1 LIVE"]);
+    await waits.waitFor({ state: "detached" });
     await check(opened);
   });
 

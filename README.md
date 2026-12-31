@@ -100,7 +100,7 @@ Open only the ones you need, put them where you like, and save the arrangement.
 - **Phone** as a remote control and third screen, on your own Wi-Fi.
 - **Philips Hue lights** that follow the flags.
 - **Your own fonts** in the overlay windows, if you like others better.
-- **Setups** per session that open by themselves, and a backup of your settings in one file.
+- **Setups** per session that open by themselves, with MultiViewer’s video windows if you like, and a backup of your settings in one file.
 
 The [user guide](docs/user-guide.md) explains every window and setting. The pictures show
 sample data.

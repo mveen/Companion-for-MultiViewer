@@ -32,6 +32,7 @@
     "allow-save-setup",
     "allow-delete-setup",
     "allow-open-setup",
+    "allow-arrange-players",
     "allow-read-settings-files",
     "allow-save-backup",
     "allow-open-backup",
