@@ -83,7 +83,7 @@ Before a release, with a replay open. `npm run release` shows this list and asks
 
 1. Open every window; place one, lock it, quit and start again. It must return to its place.
 2. Jump with a click in **Moments** and with the shortcuts. All screens and windows must follow.
-3. Close and reopen MultiViewer while Companion runs.
+3. Start Companion with MultiViewer closed: it must start by itself. Close and reopen it while Companion runs.
 4. Switch desktops with a few windows open. **Bring here** must fetch a window from another desktop.
    A window closed on a second screen must come back in view after that screen is disconnected.
 5. If they changed: phone, lights, Director, setups with video windows, own fonts, import and export.

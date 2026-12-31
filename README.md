@@ -141,7 +141,7 @@ flowchart LR
   Core -->|sync and jump| MV
   Core -->|results| W["16 windows<br>(Svelte)"]
   Core -.->|if switched on| P["Phone, Hue lights<br>own network"]
-  Net["Open data<br>OpenF1, circuit shapes"] --> Core
+  Net["Internet<br>OpenF1, circuit shapes, F1 TV"] --> Core
   Rain["Radar and forecast<br>only for the rain radar"] --> W
 ```
 
