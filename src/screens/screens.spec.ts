@@ -840,6 +840,8 @@ describe("the configuration window", () => {
     const opened = await open("config", "en", away, null, {}, { ...answers, start_multiviewer: null });
     const { page } = opened;
     await page.getByText("MultiViewer is starting…").waitFor();
+    const asked = (page: Page) => page.evaluate(() => (window as unknown as FakeWindow).__calls.find((c) => c.command === "start_multiviewer")?.args);
+    expect(await asked(page)).toMatchObject({ live: true });
     // It installs an update first.
     await page.clock.fastForward(31_000);
     await page.getByText("may be installing an update").waitFor();
@@ -858,6 +860,10 @@ describe("the configuration window", () => {
     await off.page.getByRole("button", { name: "Start MultiViewer" }).waitFor();
     expect(await starts(off.page)).toBe(0);
     await check(off);
+    const withoutLive = await open("config", "en", away, null, { openLiveSession: false }, { ...answers, start_multiviewer: null });
+    await withoutLive.page.getByText("MultiViewer is starting…").waitFor();
+    expect(await asked(withoutLive.page)).toMatchObject({ live: false });
+    await check(withoutLive);
     const running = await openConfig();
     expect(await starts(running.page)).toBe(0);
     await check(running);

@@ -20,6 +20,7 @@ pub mod lap_log;
 pub mod laps;
 pub mod lights;
 pub mod lights_task;
+pub mod live_session;
 pub mod model;
 pub mod multiviewer;
 pub mod on_top;

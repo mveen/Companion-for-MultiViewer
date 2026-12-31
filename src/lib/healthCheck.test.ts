@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  attempt, CIRCUITS_URL, closedForLiveSession, explain, isNewer, ISSUES, issueBody, issueChanges, judgeCircuit, judgeDownload,
-  isGone, judgeFeed, judgeLap, judgeSeason, linksIn, judgeMapStyle, judgeMultiViewer, judgeOutlook, judgeRadar, judgeRainViewer, LABEL, MAP_STYLE_URL,
+  attempt, CIRCUITS_URL, closedForLiveSession, explain, F1TV_URL, isNewer, ISSUES, issueBody, issueChanges, judgeCircuit, judgeDownload,
+  isGone, judgeF1tv, judgeFeed, judgeLap, judgeSeason, linksIn, judgeMapStyle, judgeMultiViewer, judgeOutlook, judgeRadar, judgeRainViewer, LABEL, MAP_STYLE_URL,
   OPENF1_URL, parseVersion, RAINVIEWER_URL, runChecks, summary, tagFromRedirect, updateIssues,
   firstFeed,
 } from "../../tools/health-check.mjs";
@@ -16,6 +16,7 @@ const source = (path: string): string => readFileSync(new URL(`../../${path}`, i
 describe("the answers of the outside services", () => {
   it("asks at the addresses the app uses", () => {
     expect(source("src-tauri/src/openf1.rs")).toContain(`"${OPENF1_URL}"`);
+    expect(source("src-tauri/src/live_session.rs")).toContain(`"${F1TV_URL}"`);
     expect(source("src-tauri/src/circuits.rs")).toContain(`"${CIRCUITS_URL}"`);
     expect(source("src/lib/radar/basemap.ts")).toContain(`"${MAP_STYLE_URL}"`);
     expect(RAINVIEWER_URL).toBe(REAL_MANIFEST_URL);
@@ -36,6 +37,14 @@ describe("the answers of the outside services", () => {
     expect(closedForLiveSession(401, "Live F1 session in progress")).toBe(true);
     expect(closedForLiveSession(401, "Unauthorised")).toBe(false);
     expect(closedForLiveSession(500, "Live F1 session in progress")).toBe(false);
+  });
+
+  it("F1 TV: a Formula 1 session somewhere on the page", () => {
+    const page = (metadata: object) => ({ resultObj: { containers: [{ metadata: {} }, { metadata }] } });
+    const session = { contentId: 1000004712, contentSubtype: "REPLAY", emfAttributes: { Series: "FORMULA 1", sessionStartDate: 1639314000000, sessionEndDate: "1639321200000" } };
+    expect(judgeF1tv(page(session))).toEqual([]);
+    expect(judgeF1tv(page({ ...session, contentId: null }))).toHaveLength(1);
+    expect(judgeF1tv(null)).toHaveLength(1);
   });
 
   it("circuit data: a line, a rotation and every marshal sector", () => {

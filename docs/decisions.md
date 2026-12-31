@@ -92,3 +92,9 @@ old recordings of race data. Someone who can change the traffic can still replac
 Both sides described the same data by hand and had drifted apart. [ts-rs](https://github.com/Aleph-Alpha/ts-rs) now makes
 the TypeScript side with `npm run types`; it is only used in the tests. The alternative, `specta`, had no finished version
 for Tauri 2. Which command gives which type is still written by hand.
+
+## 17. The live session from F1 TV’s start page (December 2026)
+
+MultiViewer can only open a session by its number, and has no way to ask which one is live. Its own list of sessions is
+closed to other apps and OpenF1 does not know the numbers, so only F1 TV is left. The page is not documented and may
+change; then nothing opens. It can be switched off.

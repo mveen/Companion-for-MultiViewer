@@ -61,6 +61,8 @@ export type Settings = {
   autoProfile: boolean;
   /** Start MultiViewer together with Companion, if it is not running yet. */
   startMultiViewer: boolean;
+  /** After Companion started MultiViewer: open the session that is live on F1 TV. */
+  openLiveSession: boolean;
   /** Look for a newer version of Companion when it starts. Installing always waits for the user. */
   checkUpdates: boolean;
   /** Director: which kinds of moments it switches the onboard for. */
@@ -183,6 +185,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: "auto",
   autoProfile: true,
   startMultiViewer: true,
+  openLiveSession: true,
   checkUpdates: true,
   directorTriggers: { ...DEFAULT_TRIGGERS },
   shortcuts: { ...DEFAULT_SHORTCUTS },
@@ -274,6 +277,7 @@ export function normalizeSettings(raw: unknown): Settings {
     appearance: APPEARANCES.find((a) => a === input.appearance) ?? DEFAULT_SETTINGS.appearance,
     autoProfile: typeof input.autoProfile === "boolean" ? input.autoProfile : DEFAULT_SETTINGS.autoProfile,
     startMultiViewer: typeof input.startMultiViewer === "boolean" ? input.startMultiViewer : DEFAULT_SETTINGS.startMultiViewer,
+    openLiveSession: typeof input.openLiveSession === "boolean" ? input.openLiveSession : DEFAULT_SETTINGS.openLiveSession,
     checkUpdates: typeof input.checkUpdates === "boolean" ? input.checkUpdates : DEFAULT_SETTINGS.checkUpdates,
     directorTriggers: normalizeTriggers(input.directorTriggers),
     shortcuts: normalizeShortcuts(input.shortcuts),

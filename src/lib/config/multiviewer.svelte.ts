@@ -18,7 +18,7 @@ class MultiViewer {
     clearTimeout(this.#timer);
     this.state = "starting";
     try {
-      await invoke("start_multiviewer");
+      await invoke("start_multiviewer", { live: settings.value.openLiveSession });
       this.#timer = setTimeout(() => (this.state = "slow"), STARTING_MS);
     } catch {
       this.state = "notFound";
