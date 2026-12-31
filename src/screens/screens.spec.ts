@@ -833,6 +833,28 @@ describe("the configuration window", () => {
     await check(opened);
   });
 
+  it.concurrent("shows every choice for the session in full", async () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const opened = await open("config", locale, race, null, {}, answers);
+      const { page } = opened;
+      await go(page, "setup");
+      await page.locator(".setups .group .ghost").first().click();
+      for (const width of [420, 1100]) {
+        await page.setViewportSize({ width, height: 900 });
+        const cut = await page.locator(".session-select select").evaluate((select: HTMLSelectElement) => {
+          const style = getComputedStyle(select);
+          const pen = document.createElement("canvas").getContext("2d")!;
+          pen.font = style.font;
+          const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return [...select.options].map((o) => o.text).filter((text) => pen.measureText(text).width > room + 1);
+        });
+        expect(cut, `${locale}, ${width} wide`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), locale).toBe(true);
+      }
+      await check(opened);
+    }
+  });
+
   it.concurrent("puts MultiViewer's video windows in place as soon as a video is open", async () => {
     const opened = await openConfig({ arrange_players: { fails: "noPlayers" } });
     const { page } = opened;

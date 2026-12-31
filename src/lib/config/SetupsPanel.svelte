@@ -142,7 +142,13 @@
   .setup-select {
     flex: 1 1 200px;
   }
+  /* As wide as its longest choice, in every language. */
   .session-select {
-    flex: 0 1 190px;
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .session-select select {
+    width: auto;
+    max-width: 100%;
   }
 </style>
