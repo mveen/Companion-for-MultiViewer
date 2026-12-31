@@ -10,6 +10,7 @@ from others. What is sent to each service is in [PRIVACY.md](../PRIVACY.md).
 | MultiViewer’s local API | All timing data | Data from Formula 1, through MultiViewer; for your own use | Free app, not open source |
 | MultiViewer’s public API | Shape of the circuits | No published licence known to us | Free service |
 | [OpenF1](https://openf1.org/) | Laps and messages of finished sessions | CC BY-NC-SA 4.0, non-commercial | Open source |
+| F1 TV’s start page | The number of the live session | No published terms for this address | Commercial |
 | [LibreWXR](https://librewxr.net/) | Rain radar | CC BY 4.0; Italian radar CC BY-SA 4.0 | Open source |
 | [Open-Meteo](https://open-meteo.com/) | Rain outlook | CC BY 4.0, free for non-commercial use | Open source |
 | [OpenFreeMap](https://openfreemap.org/) | Map | © OpenStreetMap contributors (ODbL) | Open source |

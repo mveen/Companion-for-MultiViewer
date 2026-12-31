@@ -833,6 +833,64 @@ describe("the configuration window", () => {
     await check(opened);
   });
 
+  it.concurrent("starts MultiViewer once, and only if it is not running", async () => {
+    const starts = (page: Page) => page.evaluate(() => (window as unknown as FakeWindow).__calls.filter((c) => c.command === "start_multiviewer").length);
+    const say = (page: Page, connection: object) => page.evaluate((payload) => (window as unknown as FakeWindow).__emit("connection", payload), connection);
+    const away = { ...race, shared: { ...race.shared, connection: { kind: "disconnected", reason: "refused" } } };
+    const opened = await open("config", "en", away, null, {}, { ...answers, start_multiviewer: null });
+    const { page } = opened;
+    await page.getByText("MultiViewer is starting…").waitFor();
+    const asked = (page: Page) => page.evaluate(() => (window as unknown as FakeWindow).__calls.find((c) => c.command === "start_multiviewer")?.args);
+    expect(await asked(page)).toMatchObject({ live: true });
+    // It installs an update first.
+    await page.clock.fastForward(31_000);
+    await page.getByText("may be installing an update").waitFor();
+    await say(page, { kind: "waitingForSession" });
+    await page.getByText("No session open").waitFor();
+    // You close it: it stays closed, with a button to start it again.
+    await say(page, { kind: "disconnected", reason: "refused" });
+    expect(await starts(page)).toBe(1);
+    await page.evaluate(() => ((window as unknown as FakeWindow).__answers.start_multiviewer = { fails: "notFound" }));
+    await page.getByRole("button", { name: "Start MultiViewer" }).click();
+    await page.getByText("could not find MultiViewer").waitFor();
+    expect(await starts(page)).toBe(2);
+    await check(opened);
+
+    const off = await open("config", "en", away, null, { startMultiViewer: false }, answers);
+    await off.page.getByRole("button", { name: "Start MultiViewer" }).waitFor();
+    expect(await starts(off.page)).toBe(0);
+    await check(off);
+    const withoutLive = await open("config", "en", away, null, { openLiveSession: false }, { ...answers, start_multiviewer: null });
+    await withoutLive.page.getByText("MultiViewer is starting…").waitFor();
+    expect(await asked(withoutLive.page)).toMatchObject({ live: false });
+    await check(withoutLive);
+    const running = await openConfig();
+    expect(await starts(running.page)).toBe(0);
+    await check(running);
+  });
+
+  it.concurrent("shows every choice for the session in full", async () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const opened = await open("config", locale, race, null, {}, answers);
+      const { page } = opened;
+      await go(page, "setup");
+      await page.locator(".setups .group .ghost").first().click();
+      for (const width of [420, 1100]) {
+        await page.setViewportSize({ width, height: 900 });
+        const cut = await page.locator(".session-select select").evaluate((select: HTMLSelectElement) => {
+          const style = getComputedStyle(select);
+          const pen = document.createElement("canvas").getContext("2d")!;
+          pen.font = style.font;
+          const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return [...select.options].map((o) => o.text).filter((text) => pen.measureText(text).width > room + 1);
+        });
+        expect(cut, `${locale}, ${width} wide`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), locale).toBe(true);
+      }
+      await check(opened);
+    }
+  });
+
   it.concurrent("puts MultiViewer's video windows in place as soon as a video is open", async () => {
     const opened = await openConfig({ arrange_players: { fails: "noPlayers" } });
     const { page } = opened;

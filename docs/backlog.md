@@ -40,6 +40,7 @@ Updated on 31 December 2026. **Priority:** 1 = now, 2 = next, 3 = when it fits.
 | U7 | 3 | On the circuit map, cars close together in a small window have no room for their number and differ only by team colour; the numbers were only tried with made-up positions | Look at it during a real race |
 | U8 | 3 | The running difference (`~`) in **Flying laps** was only checked with recorded positions and a fake qualifying, not next to a real MultiViewer | Watch a qualifying session on the Mac |
 | U9 | 2 | Setups with MultiViewer’s video windows were only tried with a fake MultiViewer | Save and show one on the Mac: two screens, full screen, an onboard that is not open |
+| U10 | 2 | Opening the live session after starting MultiViewer was only tried with a made-up live session: the start page of F1 TV was real, but nothing was live, and the links were never tried in MultiViewer | Start Companion with MultiViewer closed during the test days in Bahrain, from 24 February 2027 |
 
 ## Data and terms
 

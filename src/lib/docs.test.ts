@@ -51,6 +51,7 @@ describe("the documentation matches the code", () => {
       multiviewer: "MultiViewer, on your Mac",
       circuits: "MultiViewer’s public API",
       openf1: "OpenF1",
+      f1tv: "F1 TV",
       updates: "GitHub",
       librewxr: "LibreWXR",
       openmeteo: "Open-Meteo",

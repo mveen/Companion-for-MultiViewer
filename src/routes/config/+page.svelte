@@ -15,6 +15,7 @@
   import { core } from "../../lib/config/core.svelte";
   import DirectorHelp from "../../lib/DirectorHelp.svelte";
   import ImportDialog from "../../lib/config/ImportDialog.svelte";
+  import { multiviewer } from "../../lib/config/multiviewer.svelte";
   import { setups } from "../../lib/config/setups.svelte";
   import SetupsPanel from "../../lib/config/SetupsPanel.svelte";
   import { shortcutStatus } from "../../lib/config/shortcutStatus.svelte";
@@ -51,6 +52,7 @@
 
   // Here and not in their own parts: these also go on while another view is open.
   $effect(() => shortcutStatus.register());
+  $effect(() => multiviewer.startAutomatically());
   $effect(() => setups.openAutomatically());
   $effect(() => setups.arrangeWhenOpen());
   // The lights follow their settings, whichever view or window is open.

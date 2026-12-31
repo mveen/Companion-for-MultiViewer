@@ -45,6 +45,7 @@ export const LABEL = "health-check";
 // The app's own addresses, as far as they cannot be imported here. A test compares them with the code.
 export const OPENF1_URL = "https://api.openf1.org/v1";
 export const CIRCUITS_URL = "https://api.multiviewer.app/api/v1/circuits";
+export const F1TV_URL = "https://f1tv.formula1.com/2.0/A/ENG/WEB_DASH/ALL/PAGE/395/F1_TV_Pro_Annual/2";
 export const RAINVIEWER_URL = "https://api.rainviewer.com/public/weather-maps.json";
 export const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
 /** MultiViewer's own list of versions; Homebrew follows the same one. */
@@ -70,6 +71,17 @@ export function judgeLap(body) {
   const wrong = numbers.filter((k) => !isNumber(lap[k]));
   if (typeof lap.is_pit_out_lap !== "boolean") wrong.push("is_pit_out_lap");
   return wrong.map((k) => `Field \`${k}\` is missing or has another form.`);
+}
+
+/** The start page has Formula 1 sessions, live or not, with the fields src-tauri/src/live_session.rs reads. */
+export function judgeF1tv(body) {
+  const whole = (v) => /^\d+$/.test(String(v));
+  const good = (item) => {
+    const { contentId, contentSubtype, emfAttributes: emf } = item.metadata ?? {};
+    return typeof contentSubtype === "string" && emf?.Series === "FORMULA 1" && [contentId, emf.sessionStartDate, emf.sessionEndDate].every(whole);
+  };
+  const found = (v) => v !== null && typeof v === "object" && (good(v) || Object.values(v).some(found));
+  return found(body) ? [] : ["No Formula 1 session with a number, a start and an end."];
 }
 
 /** The same demands as `track_shape` in src-tauri/src/circuits.rs. */
@@ -231,6 +243,7 @@ const service = (name, use, code) => ({
 
 export const ISSUES = {
   openf1: service("OpenF1", "missing laps in a replay, long runs and moments", "src-tauri/src/openf1.rs"),
+  f1tv: service("F1 TV", "opening the live session in MultiViewer", "src-tauri/src/live_session.rs"),
   circuits: service("MultiViewer circuit data", "the shape and marshal sectors of the circuit", "src-tauri/src/circuits.rs"),
   radar: service("LibreWXR", "the rain radar", "src/lib/radar/frames.ts"),
   rainviewer: service("RainViewer", "the radar of the past at five circuits", "src/lib/radar/rainviewer.ts"),
@@ -392,6 +405,7 @@ const LINKS = { issues: ["links"], run: checkLinks };
 
 const CHECKS = [
   { issues: ["openf1"], run: checkOpenF1 },
+  jsonCheck("f1tv", F1TV_URL, judgeF1tv),
   jsonCheck("circuits", CIRCUITS_URL + CIRCUIT, judgeCircuit),
   jsonCheck("radar", MANIFEST_URL, (body) => judgeRadar(body, Date.now())),
   jsonCheck("rainviewer", RAINVIEWER_URL, (body) => judgeRainViewer(body, Date.now())),

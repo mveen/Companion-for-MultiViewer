@@ -232,6 +232,11 @@ impl Director {
         Ok(parse_players(&self.post(PLAYERS, Value::Null).await?))
     }
 
+    /// The windows of MultiViewer as macOS knows them, all kinds.
+    pub(crate) fn system_windows(&self) -> Vec<SystemWindow> {
+        (self.windows)()
+    }
+
     fn chosen(&self) -> Option<String> {
         self.screen.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }

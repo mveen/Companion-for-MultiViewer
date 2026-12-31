@@ -19,7 +19,7 @@ export const BACKUP_KEYS = [
 ] as const;
 
 /** Web storage keys kept out on purpose: they only matter for the session that is running now. */
-export const NOT_BACKED_UP = ["companion.setupSession"] as const;
+export const NOT_BACKED_UP = ["companion.setupSession", "companion.lookedForMultiViewer"] as const;
 
 /** Must be the same list as `FILES` in src-tauri/src/backup.rs (checked by backup.test.ts). */
 export const BACKUP_FILES = [

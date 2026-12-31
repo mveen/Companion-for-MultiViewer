@@ -28,6 +28,7 @@ flowchart TB
   subgraph Web["Internet"]
     Circ["MultiViewer circuit data"]
     OF["OpenF1"]
+    FT["F1 TV: which session is live"]
     GH["GitHub: updates"]
     Rain["LibreWXR, Open-Meteo,<br>OpenFreeMap, RainViewer"]
   end
@@ -37,6 +38,7 @@ flowchart TB
   C --> Hue
   C --> Circ
   C --> OF
+  C --> FT
   C --> GH
   C -->|rain radar window only| Rain
 ```
@@ -86,7 +88,7 @@ flowchart LR
 | Connection with MultiViewer | `client`, `multiviewer`, `graphql`, `contract`, `publish` |
 | The session and its calculations | `session`, `model`, `timing`, `laps`, `quali`, `lap_estimate`, `lap_delta`, `pits`, `tyres`, `passes`, `crash`, `positions`, `weekend` |
 | Other data | `circuits`, `openf1`, `lap_archive`, `weekend_fetch`, `timeline`, `pit_topics` |
-| Steering MultiViewer | `sync`, `director`, `player_layout` (video windows in a setup), `desktops`, `shortcuts`, `away` |
+| Steering MultiViewer | `sync`, `director`, `player_layout` (video windows in a setup), `desktops`, `shortcuts`, `away`, `start_multiviewer`, `live_session` (which one is live on F1 TV) |
 | Windows and menus | `windows`, `clicked` (the driver you clicked), `placement`, `places`, `geometry`, `fonts` (your own), `on_top`, `window_menu`, `app_menu`, `zoom`, `profiles`, `profile_windows` |
 | Own network | `phone`, `phone_seal` (its encryption) and `phone_task`, `hue`, `lights` and `lights_task` |
 | Files and logs | `storage`, `backup`, `lap_log`, `panic_log`, `problem_report` |
@@ -137,6 +139,7 @@ such as `placement.rs` (its rules are in `places.rs`) and `phone_task.rs`, conne
 | MultiViewer changed its API | Falls back to a simpler question, and names what is missing |
 | One failed answer from OpenF1 | Asked once more after 2 seconds, unless you are waiting for it |
 | OpenF1 or the circuit data unreachable | The window works with less, for example blocks instead of the map |
+| F1 TV unreachable or changed | No session opens by itself; you choose it in MultiViewer |
 | Several windows need OpenF1 at once | All questions wait for the same turns in `openf1.rs`, half a second apart, without holding up the measurements |
 | Importing settings fails halfway | Everything is written next to the real files first, then swapped by renaming; the old files and the stored choices of the windows come back |
 | The app stops while saving | Files are written to a temporary file first, so the old one stays whole |

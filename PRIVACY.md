@@ -18,6 +18,7 @@ tracking.
 | **MultiViewer on your Mac** | `127.0.0.1:10101` | All timing data, and moving the video | All the time while Companion runs | Nothing leaves your Mac |
 | **MultiViewer circuit data** | `api.multiviewer.app` | The shape of the circuit and its sectors | Once per circuit while the app runs | Circuit number and year |
 | **[OpenF1](https://openf1.org/)** | `api.openf1.org` | Lap times and race control messages of finished sessions | In a replay when laps are missing or you use a spoiler-free jump; in a race weekend for earlier practice and sprint qualifying sessions | Session or weekend number; or year, circuit and session name |
+| **F1 TV** | `f1tv.formula1.com` | Which session is live now | Once after Companion has started MultiViewer (can be switched off) | A request for the public start page with the name `companion`, without your account |
 | **Update check** | `github.com`, `release-assets.githubusercontent.com` | Is there a newer version? | At startup (can be switched off) and when you ask | A request for one small file, and for the download if you install it |
 | **[LibreWXR](https://librewxr.net/)** | `api.librewxr.net` | Radar images | While the rain radar is open | Position of the circuit |
 | **[Open-Meteo](https://open-meteo.com/)** | `api.open-meteo.com` | Rain outlook | While the rain radar is open | Position of the circuit |
@@ -66,6 +67,7 @@ and best sectors of the current race weekend, also of sessions you watched.
 | `companion.settings` | Your settings |
 | `companion.locale` | The language you chose |
 | `companion.lastSetup`, `companion.setupSession` | The setup you opened last, and for which session one opened by itself |
+| `companion.lookedForMultiViewer` | That Companion already looked whether MultiViewer had to start, until you quit |
 | `companion.momentsFilter`, `companion.pitsTab` | The filter and tab you chose |
 
 **On a paired phone**, in its browser: `companion.phone`, with the key, the driver you chose and

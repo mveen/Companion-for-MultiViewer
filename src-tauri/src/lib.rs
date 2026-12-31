@@ -20,6 +20,7 @@ pub mod lap_log;
 pub mod laps;
 pub mod lights;
 pub mod lights_task;
+pub mod live_session;
 pub mod model;
 pub mod multiviewer;
 pub mod on_top;
@@ -43,6 +44,7 @@ pub mod quali;
 pub mod reading;
 pub mod session;
 pub mod shortcuts;
+pub mod start_multiviewer;
 pub mod storage;
 pub mod sync;
 pub mod timeline;
@@ -424,6 +426,7 @@ pub fn run() {
             profile_windows::delete_setup,
             profile_windows::open_setup,
             profile_windows::arrange_players,
+            start_multiviewer::start_multiviewer,
             backup::read_settings_files,
             backup::save_backup,
             backup::open_backup,

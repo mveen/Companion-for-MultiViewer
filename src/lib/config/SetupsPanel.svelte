@@ -107,6 +107,14 @@
   {/if}
 
   <div class="row">
+    <span id="setup-start">{i18n.t("config.setup.start")}<small class="row-note">{i18n.t("config.setup.startHint")}</small></span>
+    <Switch on={settings.value.startMultiViewer} labelledby="setup-start" onclick={() => settings.update({ startMultiViewer: !settings.value.startMultiViewer })} />
+  </div>
+  <div class="row">
+    <span id="setup-live">{i18n.t("config.setup.live")}<small class="row-note">{i18n.t("config.setup.liveHint")}</small></span>
+    <Switch on={settings.value.openLiveSession} labelledby="setup-live" onclick={() => settings.update({ openLiveSession: !settings.value.openLiveSession })} />
+  </div>
+  <div class="row">
     <span id="setup-auto">{i18n.t("config.setup.auto")}<small class="row-note">{i18n.t("config.setup.autoHint")}</small></span>
     <Switch on={settings.value.autoProfile} labelledby="setup-auto" onclick={() => settings.update({ autoProfile: !settings.value.autoProfile })} />
   </div>
@@ -142,7 +150,13 @@
   .setup-select {
     flex: 1 1 200px;
   }
+  /* As wide as its longest choice, in every language. */
   .session-select {
-    flex: 0 1 190px;
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .session-select select {
+    width: auto;
+    max-width: 100%;
   }
 </style>

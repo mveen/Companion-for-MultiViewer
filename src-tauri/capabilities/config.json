@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "config",
-  "description": "Configuration window: opens and arranges other windows, settings, fonts, setups and backups, pairs with a Philips Hue Bridge and with your phone, checks for and installs updates, reads the logs for a problem report",
+  "description": "Configuration window: opens and arranges other windows, settings, fonts, setups and backups, starts MultiViewer, pairs with a Philips Hue Bridge and with your phone, checks for and installs updates, reads the logs for a problem report",
   "windows": [
     "config"
   ],
@@ -33,6 +33,7 @@
     "allow-delete-setup",
     "allow-open-setup",
     "allow-arrange-players",
+    "allow-start-multiviewer",
     "allow-read-settings-files",
     "allow-save-backup",
     "allow-open-backup",

@@ -223,7 +223,9 @@ A place on a screen that is not connected is kept until you place the window som
 ## Settings window
 
 The list on the left holds everything you can set, with a switch per window to show or hide it. Click a line to see its
-settings. The bar at the top says whether MultiViewer is running and whether a session is open.
+settings. The bar at the top says whether MultiViewer is running and whether a session is open. If it is not running,
+Companion starts it once at its own start, and opens the page of the session that is live, with Live Timing. You can switch
+both off under **Setup**, or use **Start MultiViewer** in the bar.
 
 - **All**, **Race**, **Qualifying** and **Practice** choose which windows are listed; **Show these** opens them all.
 - **Appearance** of the settings window: Auto (follows macOS), Light or Dark.
