@@ -3,6 +3,7 @@
 use companion_for_multiviewer_lib::desktops::SystemWindow;
 use companion_for_multiviewer_lib::director::Director;
 use companion_for_multiviewer_lib::geometry::Rect;
+use companion_for_multiviewer_lib::player_layout::SavedPlayer;
 use companion_for_multiviewer_lib::sync::{Syncer, Timing};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -23,6 +24,7 @@ struct P {
     volume: f64,
     bounds: Value,
     on_top: bool,
+    fullscreen: bool,
 }
 
 struct Mock {
@@ -71,7 +73,7 @@ impl Mock {
         let time = loaded.then(|| self.started.elapsed().as_secs_f64() + p.ahead);
         json!({
             "id": p.id, "type": if p.onboard { "OBC" } else { "ADDITIONAL" },
-            "fullscreen": false, "alwaysOnTop": p.on_top, "maintainAspectRatio": true, "bounds": p.bounds,
+            "fullscreen": p.fullscreen, "alwaysOnTop": p.on_top, "maintainAspectRatio": true, "bounds": p.bounds,
             "state": { "paused": false, "muted": p.muted, "volume": p.volume, "live": false,
                        "currentTime": time, "interpolatedCurrentTime": time },
             "driverData": if p.onboard { json!({ "tla": p.tla }) } else { Value::Null },
@@ -92,6 +94,7 @@ fn feed(id: &str, title: &str) -> P {
         volume: 100.0,
         bounds: json!({ "x": 0, "y": 0, "width": 1280, "height": 720 }),
         on_top: false,
+        fullscreen: false,
     }
 }
 
@@ -148,11 +151,12 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                     if query.contains("playerCreate") {
                         let input = &v["input"];
                         let tla = input["driverTla"].as_str().unwrap_or("").to_string();
-                        m.log.push(format!("create {tla}"));
+                        let title = input["streamTitle"].as_str().unwrap_or("").to_string();
+                        m.log.push(format!("create {tla}{title}"));
                         let new_id = m.next.to_string();
                         m.next += 1;
                         if let Some(after) = m.appear_after {
-                            let mut p = onboard(&new_id, &tla);
+                            let mut p = if tla.is_empty() { feed(&new_id, &title) } else { onboard(&new_id, &tla) };
                             p.ahead = m.new_ahead;
                             p.muted = false;
                             p.volume = 100.0;
@@ -183,6 +187,23 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                             p.muted = muted;
                         }
                         json!({ "data": { "playerSetMuted": true } })
+                    } else if query.contains("playerSetBounds") {
+                        let bounds = v["bounds"].clone();
+                        if let Some(p) = m.players.iter_mut().find(|p| p.id == id) {
+                            // As on a Mac: a window in full screen does not move.
+                            if !p.fullscreen {
+                                p.bounds = bounds.clone();
+                            }
+                        }
+                        m.log.push(format!("bounds {id} {},{}", bounds["x"], bounds["y"]));
+                        json!({ "data": { "playerSetBounds": bounds } })
+                    } else if query.contains("playerSetFullscreen") {
+                        let on = v["on"].as_bool().unwrap_or(false);
+                        m.log.push(format!("fullscreen {id} {on}"));
+                        if let Some(p) = m.players.iter_mut().find(|p| p.id == id) {
+                            p.fullscreen = on;
+                        }
+                        json!({ "data": { "playerSetFullscreen": on } })
                     } else if query.contains("playerSetVolume") {
                         let volume = v["v"].as_f64().unwrap_or(0.0);
                         m.log.push(format!("volume {id} {volume}"));
@@ -207,7 +228,7 @@ async fn server(mock: Arc<Mutex<Mock>>) -> String {
                         if m.ignore_syncs > 0 {
                             m.ignore_syncs -= 1;
                         } else {
-                            for p in m.players.iter_mut().filter(|p| p.onboard) {
+                            for p in m.players.iter_mut().filter(|p| p.id != id) {
                                 p.ahead = 0.3;
                             }
                         }
@@ -419,4 +440,67 @@ async fn two_onboards_never_stay_open_when_the_old_one_does_not_close() {
     mock.lock().unwrap().refuse_deletes = 2;
     assert_eq!(director.cut(&syncer, "LEC").await.unwrap_err(), "notClosed");
     assert_eq!(ids(&mock), ["1", "2"]);
+}
+
+// --- The video windows in a setup (player_layout.rs) ---
+
+fn screens() -> [Rect; 1] {
+    [Rect::new(0.0, 0.0, 1920.0, 1080.0)]
+}
+
+/// The setup: F1 LIVE on the left, VER and the data channel on the right.
+async fn saved() -> Vec<SavedPlayer> {
+    let (_, director, _) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER"), feed("3", "DATA")]).await;
+    director.saved_players().await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_setup_moves_what_is_open_opens_what_is_missing_and_closes_the_rest() {
+    let mut main = feed("5", "F1 LIVE");
+    main.bounds = json!({ "x": 300, "y": 200, "width": 800, "height": 450 });
+    let (mock, director, syncer) = setup(vec![onboard("4", "LEC"), main]).await;
+    mock.lock().unwrap().new_ahead = -3600.0;
+    assert!(director.arrange(&syncer, &saved().await, &screens()).await.unwrap().is_empty());
+    let done = log(&mock);
+    assert_eq!(done[..3], ["bounds 5 0,0", "create VER", "create DATA"]);
+    assert_eq!(done.last().unwrap(), "delete 4", "closed only when all is there");
+    let m = mock.lock().unwrap();
+    let mut now: Vec<_> = m.players.iter().map(|p| (p.title.as_str(), p.muted, p.volume)).collect();
+    now.sort_by_key(|p| p.0);
+    assert_eq!(now, [("DATA", false, 100.0), ("F1 LIVE", false, 100.0), ("VER", true, 40.0)], "sound as saved");
+    assert!(m.players.iter().all(|p| p.ahead.abs() < 1.0), "at the same moment as the main feed");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_setup_that_is_already_there_changes_nothing() {
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("2", "VER"), feed("3", "DATA")]).await;
+    assert!(director.arrange(&syncer, &saved().await, &screens()).await.unwrap().is_empty());
+    assert_eq!(log(&mock), Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_in_full_screen_leaves_it_before_it_moves() {
+    let mut main = feed("1", "F1 LIVE");
+    main.fullscreen = true;
+    main.bounds = json!({ "x": 0, "y": 0, "width": 1920, "height": 1080 });
+    let (mock, director, syncer) = setup(vec![main]).await;
+    assert!(director.arrange(&syncer, &saved().await[..1], &screens()).await.unwrap().is_empty());
+    assert_eq!(log(&mock), ["fullscreen 1 false", "bounds 1 0,0"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_closes_when_a_window_does_not_come() {
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE"), onboard("4", "LEC")]).await;
+    mock.lock().unwrap().appear_after = None;
+    assert_eq!(director.arrange(&syncer, &saved().await, &screens()).await.unwrap(), ["VER", "DATA"]);
+    assert_eq!(mock.lock().unwrap().players.len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_setup_waits_for_a_first_video_and_one_without_video_leaves_them_alone() {
+    let (_, director, syncer) = setup(vec![]).await;
+    assert_eq!(director.arrange(&syncer, &saved().await, &screens()).await.unwrap_err(), "noPlayers");
+    let (mock, director, syncer) = setup(vec![feed("1", "F1 LIVE")]).await;
+    assert!(director.arrange(&syncer, &[], &screens()).await.unwrap().is_empty());
+    assert_eq!(log(&mock), Vec::<String>::new());
 }

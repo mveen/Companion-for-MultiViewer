@@ -1,9 +1,10 @@
 //! Setups: a name chosen by the user ("Laptop + beamer"), with which
-//! overlay windows are open, their position and size, the screens at that moment and
+//! overlay windows are open, their position and size, if wanted MultiViewer's video windows, the screens at that moment and
 //! optionally the kind of session for which the setup opens by itself. Pure logic without
 //! Tauri, so it can be checked with `cargo test`. The window part is in `profile_windows.rs`.
 
 use crate::geometry::{self, Rect};
+use crate::player_layout::{self, SavedPlayer};
 use crate::windows;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -51,6 +52,9 @@ pub struct Setup {
     /// The screens at the time of saving, to see whether this setup fits the current screens.
     #[serde(default)]
     pub screens: Vec<Rect>,
+    /// MultiViewer's video windows. Empty: this setup leaves them alone.
+    #[serde(default)]
+    pub players: Vec<SavedPlayer>,
 }
 
 pub type Setups = Vec<Setup>;
@@ -91,13 +95,14 @@ pub fn saved(
     session: Option<String>,
     layout: Layout,
     screens: Vec<Rect>,
+    players: Vec<SavedPlayer>,
 ) -> Result<Setups, String> {
     let name = clean_name(name).ok_or("noName")?;
     if layout.is_empty() {
         return Err("noWindows".to_string());
     }
     let mut setups = setups.to_vec();
-    upsert(&mut setups, Setup { name, session: session.filter(|k| is_kind(k)), windows: layout, screens });
+    upsert(&mut setups, Setup { name, session: session.filter(|k| is_kind(k)), windows: layout, screens, players });
     Ok(setups)
 }
 
@@ -152,7 +157,8 @@ pub fn parse(text: &str) -> Setups {
             .into_iter()
             .filter(|r| r.x.is_finite() && r.y.is_finite() && r.w > 0.0 && r.h > 0.0)
             .collect();
-        setups.push(Setup { name, session, windows, screens });
+        let players = player_layout::parse(value.get("players"));
+        setups.push(Setup { name, session, windows, screens, players });
     }
     setups
 }
@@ -175,6 +181,8 @@ pub struct Summary {
     pub session: Option<SetupKind>,
     /// The windows, in the fixed order.
     pub windows: Vec<String>,
+    /// The feeds and drivers of MultiViewer's video windows.
+    pub players: Vec<String>,
     /// Saved with the same screens as now.
     pub screens_match: bool,
 }
@@ -190,6 +198,7 @@ pub fn summary(setups: &[Setup], screens: &[Rect]) -> Vec<Summary> {
                 .filter(|label| s.windows.contains_key(**label))
                 .map(|label| (*label).to_string())
                 .collect(),
+            players: s.players.iter().map(|p| p.name().to_string()).collect(),
             screens_match: same_screens(&s.screens, screens),
         })
         .collect()
@@ -263,9 +272,11 @@ mod tests {
     #[test]
     fn the_open_windows_are_saved_under_a_name() {
         let layout = || Layout::from([("pits".to_string(), Rect::new(1.0, 2.0, 300.0, 200.0))]);
-        let save = |list: &[Setup], name, session: &str| saved(list, name, Some(session.to_string()), layout(), vec![]);
+        let save = |list: &[Setup], name, session: &str| {
+            saved(list, name, Some(session.to_string()), layout(), vec![], vec![])
+        };
         assert_eq!(save(&[], "  ", "race").unwrap_err(), "noName");
-        assert_eq!(saved(&[], "Home", None, Layout::new(), vec![]).unwrap_err(), "noWindows");
+        assert_eq!(saved(&[], "Home", None, Layout::new(), vec![], vec![]).unwrap_err(), "noWindows");
         let one = save(&[], " Home ", "race").unwrap();
         assert_eq!((one[0].name.as_str(), one[0].session.as_deref()), ("Home", Some("race")));
         // The same name again replaces it; an unknown kind of session does not count.
@@ -319,13 +330,16 @@ mod tests {
     fn setup(name: &str, session: Option<&str>) -> Setup {
         let mut windows = Layout::new();
         windows.insert("sectors".into(), Rect::new(40.0, 60.0, 300.0, 130.0));
-        Setup { name: name.into(), session: session.map(str::to_string), windows, screens: screen() }
+        Setup { name: name.into(), session: session.map(str::to_string), windows, screens: screen(), players: vec![] }
     }
 
     #[test]
     fn setups_round_trip_in_their_order() {
         let mut setups = vec![setup("Laptop only", None), setup("Beamer + laptop", Some("race"))];
         setups[1].windows.insert("driver2".into(), Rect::new(410.0, 160.0, 310.0, 440.0));
+        let ver = serde_json::json!([{ "tla": "VER", "place": { "x": 0, "y": 0, "w": 640, "h": 360 } }]);
+        setups[1].players = player_layout::parse(Some(&ver));
+        assert_eq!(summary(&setups, &[])[1].players, ["VER"]);
         assert_eq!(parse(&serialize(&setups)), setups);
     }
 

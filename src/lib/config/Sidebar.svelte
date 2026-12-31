@@ -32,7 +32,7 @@
   const lightsNow = $derived(lightsLine(lights.status, settings.value.lights));
   /** What a page is set to now, and whether it needs you. */
   const now = $derived<Record<GeneralPage, { text: string; warn: boolean }>>({
-    setup: { text: setups.current?.name ?? "", warn: setups.needsAttention },
+    setup: { text: setups.current?.name ?? "", warn: setups.needsAttention || setups.playersNeedAttention },
     sync: {
       text: i18n.t(settings.value.syncEnabled ? "sync.on" : "sync.off"),
       warn: live.connection?.kind === "connected" && syncChip(settings.value.syncEnabled, live.sync?.state).tone === "warn",

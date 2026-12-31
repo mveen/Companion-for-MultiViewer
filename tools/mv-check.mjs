@@ -45,6 +45,10 @@ const MUTATIONS = {
   playerDelete: ["id"],
   playerSetMuted: ["id", "muted"],
   playerSetVolume: ["id", "volume"],
+  // Setups with the video windows of MultiViewer (player_layout.rs).
+  playerSetBounds: ["id", "bounds"],
+  playerSetFullscreen: ["id", "fullscreen"],
+  playerSetAlwaysOnTop: ["id", "alwaysOnTop"],
 };
 
 // Not every MultiViewer knows these; Companion then works without (only that part stays empty).

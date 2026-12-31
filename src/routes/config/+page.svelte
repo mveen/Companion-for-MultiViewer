@@ -52,6 +52,7 @@
   // Here and not in their own parts: these also go on while another view is open.
   $effect(() => shortcutStatus.register());
   $effect(() => setups.openAutomatically());
+  $effect(() => setups.arrangeWhenOpen());
   // The lights follow their settings, whichever view or window is open.
   $effect(() => lights.send());
   // The menu bar is made by the app itself: give it its texts, again when the language changes.

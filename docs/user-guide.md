@@ -234,7 +234,10 @@ settings. The bar at the top says whether MultiViewer is running and whether a s
   also after a restart. **Back to default** undoes that. A font can be wider or taller: if text no longer fits,
   make the window larger.
 - **Setup**: save the open windows, with their place and size, under a name. A setup can open by itself when a new
-  practice, qualifying or race session starts.
+  practice, qualifying or race session starts. It can also hold MultiViewer’s **video windows**: Companion moves those that
+  are open, opens what is missing and closes the rest. One video has to be open, so that it knows which broadcast. Live
+  Timing, the track map and other windows can only be saved in
+  [MultiViewer itself](https://multiviewer.app/docs/configuration/setups).
 - **Export settings** and **Import settings**: everything except your own fonts in one file, as a backup or for another Mac. If an import goes
   wrong, your old settings stay.
 - **Shortcuts**: change, switch off or reset each key.

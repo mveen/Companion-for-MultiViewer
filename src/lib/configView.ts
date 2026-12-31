@@ -67,6 +67,7 @@ export function readSetups(value: unknown): SetupSummary[] {
         name: v.name,
         session: PROFILE_KINDS.find((k) => k === v.session) ?? null,
         windows: Array.isArray(v.windows) ? v.windows.filter((l): l is string => typeof l === "string") : [],
+        players: Array.isArray(v.players) ? v.players.filter((l): l is string => typeof l === "string") : [],
         screensMatch: v.screensMatch === true,
       },
     ];

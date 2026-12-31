@@ -54,14 +54,14 @@ describe("setups", () => {
   it("reads setups and skips odd entries", () => {
     expect(
       readSetups([
-        { name: "Laptop only", session: null, windows: ["sectors", 5], screensMatch: true },
+        { name: "Laptop only", session: null, windows: ["sectors", 5], players: ["F1 LIVE", 5], screensMatch: true },
         { name: "", windows: [] },
         "x",
         { name: "TV", session: "party", windows: "x" },
       ]),
     ).toEqual([
-      { name: "Laptop only", session: null, windows: ["sectors"], screensMatch: true },
-      { name: "TV", session: null, windows: [], screensMatch: false },
+      { name: "Laptop only", session: null, windows: ["sectors"], players: ["F1 LIVE"], screensMatch: true },
+      { name: "TV", session: null, windows: [], players: [], screensMatch: false },
     ]);
     expect(readSetups(null)).toEqual([]);
   });
@@ -81,10 +81,10 @@ describe("setups", () => {
 
 describe("opening a setup by itself", () => {
   const setups = readSetups([
-    { name: "Beamer + laptop (Quali)", session: "qualifying", windows: ["quali"], screensMatch: false },
-    { name: "TV + laptop (Quali)", session: "qualifying", windows: ["quali"], screensMatch: true },
-    { name: "Laptop only", session: null, windows: ["sectors"], screensMatch: true },
-    { name: "Beamer race", session: "race", windows: ["battles"], screensMatch: false },
+    { name: "Beamer + laptop (Quali)", session: "qualifying", windows: ["quali"], players: [], screensMatch: false },
+    { name: "TV + laptop (Quali)", session: "qualifying", windows: ["quali"], players: [], screensMatch: true },
+    { name: "Laptop only", session: null, windows: ["sectors"], players: [], screensMatch: true },
+    { name: "Beamer race", session: "race", windows: ["battles"], players: [], screensMatch: false },
   ]);
   const quali = { kind: "qualifying" as const, id: "9551|q" };
 
@@ -120,7 +120,7 @@ describe("opening a setup by itself", () => {
   });
 
   it("a setup marked later in the same session still opens", () => {
-    const later = [...setups, { name: "Laptop VT", session: "practice" as const, windows: ["sectors"], screensMatch: true }];
+    const later = [...setups, { name: "Laptop VT", session: "practice" as const, windows: ["sectors"], players: [], screensMatch: true }];
     expect(autoStatus({ kind: "practice", id: "p" }, null, true, later)).toEqual({ state: "open", kind: "practice", name: "Laptop VT" });
   });
 

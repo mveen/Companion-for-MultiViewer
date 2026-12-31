@@ -178,9 +178,11 @@ pub struct Director {
     url: String,
     http: reqwest::Client,
     screen: Arc<Mutex<Option<String>>>,
-    busy: Arc<tokio::sync::Mutex<()>>,
-    appear_max: Duration,
-    play_max: Duration,
+    /// Also held while `player_layout` arranges the video windows.
+    pub(crate) busy: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) appear_max: Duration,
+    pub(crate) play_max: Duration,
+    pub(crate) poll: Duration,
     after_sync: Duration,
     windows: fn() -> Vec<SystemWindow>,
 }
@@ -194,6 +196,7 @@ impl Director {
             busy: Arc::default(),
             appear_max: APPEAR_MAX,
             play_max: PLAY_MAX,
+            poll: POLL,
             after_sync: AFTER_SYNC,
             windows: desktops::multiviewer_windows,
         }
@@ -215,7 +218,7 @@ impl Director {
         Director { windows, ..self }
     }
 
-    async fn post(&self, query: &str, variables: Value) -> Result<Value, String> {
+    pub(crate) async fn post(&self, query: &str, variables: Value) -> Result<Value, String> {
         let body = json!({ "query": query, "variables": variables });
         let response = self.http.post(&self.url).json(&body).send().await.map_err(|e| e.to_string())?;
         let body = graphql::read(response).await?;
@@ -225,7 +228,7 @@ impl Director {
         }
     }
 
-    async fn players(&self) -> Result<Vec<MvPlayer>, String> {
+    pub(crate) async fn players(&self) -> Result<Vec<MvPlayer>, String> {
         Ok(parse_players(&self.post(PLAYERS, Value::Null).await?))
     }
 
@@ -291,10 +294,7 @@ impl Director {
         }
         let mut input = create_input(&old, &content, tla);
         input["alwaysOnTop"] = json!(false);
-        if let Err(e) = self
-            .post("mutation($input: PlayerCreateInput!) { playerCreate(input: $input) }", json!({ "input": input }))
-            .await
-        {
+        if let Err(e) = self.create(input).await {
             self.restore_old(&old).await;
             return Err(e);
         }
@@ -329,14 +329,7 @@ impl Director {
         }
         // Sound as the old onboard had it, so that an engine does not suddenly roar through the room.
         let _ = self.set_muted(&fresh.id, old.muted).await;
-        if let Some(volume) = old.volume {
-            let _ = self
-                .post(
-                    "mutation($id: ID!, $v: Float!) { playerSetVolume(id: $id, volume: $v) }",
-                    json!({ "id": fresh.id, "v": volume }),
-                )
-                .await;
-        }
+        let _ = self.set_volume(&fresh.id, old.volume).await;
         // Only now on screen: on top of the old one, then the old one goes.
         let _ = self.set_on_top(&fresh.id, true).await;
         tokio::time::sleep(REVEAL_PAUSE).await;
@@ -351,7 +344,18 @@ impl Director {
         Ok(Cut { tla: tla.to_string(), ms: started.elapsed().as_millis() as u64, seeked })
     }
 
-    async fn set_on_top(&self, id: &str, on: bool) -> Result<Value, String> {
+    pub(crate) async fn create(&self, input: Value) -> Result<(), String> {
+        let query = "mutation($input: PlayerCreateInput!) { playerCreate(input: $input) }";
+        self.post(query, json!({ "input": input })).await.map(|_| ())
+    }
+
+    pub(crate) async fn set_volume(&self, id: &str, volume: Option<f64>) -> Result<(), String> {
+        let Some(volume) = volume else { return Ok(()) };
+        let query = "mutation($id: ID!, $v: Float!) { playerSetVolume(id: $id, volume: $v) }";
+        self.post(query, json!({ "id": id, "v": volume })).await.map(|_| ())
+    }
+
+    pub(crate) async fn set_on_top(&self, id: &str, on: bool) -> Result<Value, String> {
         self.post(
             "mutation($id: ID!, $on: Boolean) { playerSetAlwaysOnTop(id: $id, alwaysOnTop: $on) }",
             json!({ "id": id, "on": on }),
@@ -359,7 +363,7 @@ impl Director {
         .await
     }
 
-    async fn set_muted(&self, id: &str, muted: bool) -> Result<Value, String> {
+    pub(crate) async fn set_muted(&self, id: &str, muted: bool) -> Result<Value, String> {
         self.post(
             "mutation($id: ID!, $m: Boolean) { playerSetMuted(id: $id, muted: $m) }",
             json!({ "id": id, "m": muted }),
@@ -391,7 +395,7 @@ impl Director {
         Some(a - b)
     }
 
-    async fn sync(&self, lead: &str) {
+    pub(crate) async fn sync(&self, lead: &str) {
         let _ = self.post("mutation($id: ID!) { playerSync(id: $id) }", json!({ "id": lead })).await;
         tokio::time::sleep(self.after_sync).await;
     }
@@ -428,7 +432,7 @@ impl Director {
 
     /// Closes a player, with a second attempt if needed. If it is already gone (the user closed
     /// it), that is fine too.
-    async fn close(&self, id: &str) -> bool {
+    pub(crate) async fn close(&self, id: &str) -> bool {
         for _ in 0..2 {
             if self.delete(id).await.is_ok() {
                 return true;
@@ -451,7 +455,7 @@ impl Director {
     ) -> Result<(MvPlayer, bool), (Option<String>, String)> {
         let start = Instant::now();
         let fresh = loop {
-            tokio::time::sleep(POLL).await;
+            tokio::time::sleep(self.poll).await;
             let players = self.players().await.unwrap_or_default();
             if let Some(p) = players.into_iter().find(|p| p.onboard && p.tla == tla && !known.contains(&p.id)) {
                 break p;
@@ -469,12 +473,12 @@ impl Director {
 
     /// Waits until the picture of player `id` is running: the time moves on two measurements in a
     /// row. Live, or if everything is paused, a known time is enough.
-    async fn wait_moving(&self, id: &str, max: Duration) -> Option<MvPlayer> {
+    pub(crate) async fn wait_moving(&self, id: &str, max: Duration) -> Option<MvPlayer> {
         let start = Instant::now();
         let mut last: Option<f64> = None;
         let mut steady = 0u32;
         while start.elapsed() < max {
-            tokio::time::sleep(POLL).await;
+            tokio::time::sleep(self.poll).await;
             let players = self.players().await.unwrap_or_default();
             let Some(p) = players.iter().find(|p| p.id == id) else { continue };
             let all_paused = players.iter().any(|o| o.id != id && o.paused)
