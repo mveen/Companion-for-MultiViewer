@@ -53,6 +53,12 @@ pub fn has_session(state: &Value) -> bool {
         .any(|k| present(state.get(*k)).is_some())
 }
 
+/// Has the session not started yet? F1 only sends race control messages from the first one on. That
+/// can be as late as the green light at the start, while a replay already begins before it.
+fn before_start(state: &Value) -> bool {
+    state.pointer("/SessionStatus/Status").and_then(Value::as_str) == Some("Inactive")
+}
+
 /// What is not right in this one measurement. Empty if everything is there.
 pub fn check(state: &Value) -> Vec<Issue> {
     let mut issues = Vec::new();
@@ -91,7 +97,11 @@ pub fn check(state: &Value) -> Vec<Issue> {
     if !cars_ok {
         issues.push(Issue::CarData);
     }
-    if !state.pointer("/RaceControlMessages/Messages").is_some_and(|m| m.is_array() || m.is_object()) {
+    let control_ok = match present(state.pointer("/RaceControlMessages/Messages")) {
+        Some(m) => m.is_array() || m.is_object(),
+        None => before_start(state),
+    };
+    if !control_ok {
         issues.push(Issue::RaceControl);
     }
     issues
@@ -190,6 +200,24 @@ mod tests {
         s["TimingData"]["Lines"] = json!([{ "Position": "1" }]);
         s["SessionInfo"]["Meeting"]["Circuit"]["Key"] = json!("55");
         assert_eq!(check(&s), vec![Issue::SessionInfo, Issue::Timing]);
+    }
+
+    #[test]
+    fn no_race_control_messages_before_the_start_is_not_an_issue() {
+        let mut s = full();
+        for none in [Value::Null, json!({}), json!({ "Messages": null })] {
+            s["RaceControlMessages"] = none;
+            s["SessionStatus"]["Status"] = json!("Inactive");
+            assert!(check(&s).is_empty());
+            for status in ["Started", "Aborted", "Finished"] {
+                s["SessionStatus"]["Status"] = json!(status);
+                assert_eq!(check(&s), vec![Issue::RaceControl], "{status}");
+            }
+        }
+        // There, but in another form: that is a change, also before the start.
+        s["SessionStatus"]["Status"] = json!("Inactive");
+        s["RaceControlMessages"] = json!({ "Messages": "none" });
+        assert_eq!(check(&s), vec![Issue::RaceControl]);
     }
 
     #[test]
